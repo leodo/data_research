@@ -493,7 +493,7 @@ def main():
             "sources": {
                 "CFFEX": "cffex.com.cn 月度 zip（IO/MO/HO，Black-Scholes 反推）",
                 "SSE": "query.sse.com.cn 期权风险指标（官方隐含波动率）",
-                "SZSE": "官方风险指标仅 Greeks、无 IV/价格，创业板暂用 RV20 兜底",
+                "SZSE": "官方风险指标仅 Greeks、无 IV；getQqReportData 只返回当前报价、不支持历史日期；创业板暂用 RV20 兜底",
             },
         },
         "series": out_series,
