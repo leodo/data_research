@@ -10,6 +10,7 @@
   R6 verify/repair 自身不得写数值（无 to_csv）
   R7 新增 mood_*.csv 必须登记 REGISTRY 或进显式中间产物白名单
   R8 AGENTS.md 与 CI workflow 存在且引用规范/套件
+  R9 产逐日源缓存的 STEPS 步（含其 workbench 内部导入闭包）必须有 REGISTRY 覆盖或显式豁免
 运行：python -m tests.governance_gate
 """
 from __future__ import annotations
@@ -31,6 +32,65 @@ RAW_INTERMEDIATES = {
     "mood_erp_attrib.csv": "ERP 归因派生中间产物，mood 步重算",
     "mood_turnover_done.csv": "换手率逐日续抓进度标记，非序列",
 }
+
+# 产逐日源缓存但尚未登记 REGISTRY 的步：显式豁免+理由（治理侧跟进项，不得用于新栏目消红）
+SOURCE_CACHE_EXEMPT = {
+    "own_iv": "自建IV 逐日 SSE/CFFEX 源缓存未登记，属存量盲区（治理侧跟进登记项，非期权 WIP 引入）",
+}
+
+
+def scan_perday_cache_writer(src: str) -> bool:
+    """模块是否写逐日源缓存：日期变量命名的 .json/.csv/.jsonl  f-string 路径 + 写调用。
+    日期命名的派生产物目录（每日报告历史/暗盘快照）不算源缓存。"""
+    tree = ast.parse(src)
+    has_write = any(isinstance(n, ast.Attribute) and n.attr in ("write_text", "to_csv")
+                    for n in ast.walk(tree)) or "json.dump" in src
+    if not has_write:
+        return False
+    import re
+    dirmap = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.BinOp) \
+                and isinstance(n.value.op, ast.Div) and isinstance(n.value.left, ast.Name) \
+                and n.value.left.id == "DATA" and isinstance(n.value.right, ast.Constant):
+            for t in n.targets:
+                if isinstance(t, ast.Name):
+                    dirmap[t.id] = n.value.right.value
+    skip = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) \
+                and isinstance(n.right, ast.JoinedStr) and isinstance(n.left, ast.Name):
+            if dirmap.get(n.left.id) in ("daily_reports", "snapshots"):
+                skip.add(id(n.right))
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.JoinedStr) or id(n) in skip:
+            continue
+        consts = [v.value for v in n.values if isinstance(v, ast.Constant)]
+        if not consts or not str(consts[-1]).endswith((".json", ".csv", ".jsonl")):
+            continue
+        for v in n.values:
+            if isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name):
+                if re.search(r"date|ds|stem|day|ymd", v.value.id.lower()):
+                    return True
+    return False
+
+
+def step_module_closure(step_module: str) -> list[str]:
+    """步模块 + 其直接 workbench 内部导入（期权经 option_core 写缓存这类间接面）。"""
+    mods = [step_module]
+    p = BASE / (step_module.replace(".", "/") + ".py")
+    if not p.exists():
+        return mods
+    for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+        if isinstance(n, ast.ImportFrom) and n.module and n.module.startswith("workbench"):
+            mods.append(n.module)
+            for a in n.names:
+                mods.append(n.module + "." + a.name)
+        elif isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name.startswith("workbench"):
+                    mods.append(a.name)
+    return mods
 
 
 def scan_get_or_fetch_keys(src: str) -> set[str]:
@@ -101,7 +161,7 @@ def main() -> int:
     reg_files = {e["file"] for e in V.REGISTRY}
     reg_keys = {e["key"] for e in V.REGISTRY}
 
-    print("[1/8] REGISTRY 完整性")
+    print("[1/10] REGISTRY 完整性")
     check("键唯一", len(reg_keys) == len(V.REGISTRY))
     bad_freq = [e["key"] for e in V.REGISTRY if e["freq"] not in ("D", "W", "M", "E")]
     check("freq 合法", not bad_freq, str(bad_freq))
@@ -120,13 +180,13 @@ def main() -> int:
             bad_ref.append(e["key"])
     check("refetch 函数可导入", not bad_ref, str(bad_ref))
 
-    print("[2/8] get_or_fetch 键已登记")
+    print("[2/10] get_or_fetch 键已登记")
     used = set()
     for p in (BASE / "workbench").rglob("*.py"):
         used |= scan_get_or_fetch_keys(p.read_text(encoding="utf-8"))
     check("无未登记键", used <= reg_keys, str(used - reg_keys))
 
-    print("[3/8] STEPS 完整性与探针覆盖")
+    print("[3/10] STEPS 完整性与探针覆盖")
     bad_mod, bad_probe, bad_dep = [], [], []
     for s in ss.STEPS:
         # 静态编译断言：部分模块 import 即执行（L0/L1），门禁与 CI 无数据环境不得触发副作用
@@ -147,7 +207,7 @@ def main() -> int:
                  if not any(e["file"] == fn and e.get("step") == k for e in V.REGISTRY)]
     check("mood_csv 探针步有 REGISTRY 覆盖", not uncovered, str(uncovered))
 
-    print("[4/8] 出处路径（源盖章 / 派生补章）")
+    print("[4/10] 出处路径（源盖章 / 派生补章）")
     src_of = {}
     for p in (BASE / "workbench").rglob("*.py"):
         src_of[str(p.relative_to(BASE)).replace("\\", "/")] = p.read_text(encoding="utf-8")
@@ -163,7 +223,7 @@ def main() -> int:
     run_src = src_of.get("workbench/entry/start_site.py", "")
     check("run_steps 有派生补章", "_stamp_step_outputs" in run_src)
 
-    print("[5/8] daily 型采集节流")
+    print("[5/10] daily 型采集节流")
     bad_thr = []
     for e in V.REGISTRY:
         rf = e.get("refetch")
@@ -174,11 +234,11 @@ def main() -> int:
             bad_thr.append(e["key"])
     check("daily 模块有节流", not bad_thr, str(bad_thr))
 
-    print("[6/8] 校验/修复器不写数值")
+    print("[6/10] 校验/修复器不写数值")
     for name in ("workbench/verify.py", "workbench/repair.py"):
         check(f"{name} 无 to_csv", ".to_csv(" not in src_of.get(name, ""))
 
-    print("[7/8] 新增 mood_csv 必须登记或白名单")
+    print("[7/10] 新增 mood_csv 必须登记或白名单")
     unreg = {}
     for rel, src in src_of.items():
         if not rel.startswith("workbench/"):
@@ -199,7 +259,7 @@ def main() -> int:
                 bad_prov.append(f"{rel}:{fn}")
     check("注册文件写入有出处路径", not bad_prov, str(bad_prov))
 
-    print("[8/8] 约束载体存在")
+    print("[8/10] 约束载体存在")
     agents = BASE / "AGENTS.md"
     ok_agents = agents.exists() and "DATA_REPAIR_SPEC" in agents.read_text(encoding="utf-8") \
         and "REGISTRY" in agents.read_text(encoding="utf-8")
@@ -209,11 +269,35 @@ def main() -> int:
     need = ("tests.verify_repair", "tests.turnover_gate", "tests.data_governance", "tests.governance_gate")
     check("CI 跑零网络四套件", all(n in ci_src for n in need))
 
-    print("[9/9] 负面对照（门禁抓得住漂移）")
+    print("[9/10] 逐日源缓存步 REGISTRY 覆盖（含导入闭包）")
+    uncovered_src = []
+    for s in ss.STEPS:
+        writer = False
+        for m in step_module_closure(s["module"]):
+            p = BASE / (m.replace(".", "/") + ".py")
+            if p.exists() and scan_perday_cache_writer(p.read_text(encoding="utf-8")):
+                writer = True
+                break
+        if not writer:
+            continue
+        covered = any(e.get("step") == s["key"] for e in V.REGISTRY)
+        if not covered and s["key"] not in SOURCE_CACHE_EXEMPT:
+            uncovered_src.append(s["key"])
+    check("逐日源缓存步已登记或显式豁免", not uncovered_src,
+          f"{uncovered_src}（整改见 docs/OPTION_GOVERNANCE_RECTIFICATION.md R2）")
+    check("豁免表均有理由", all(isinstance(v, str) and v for v in SOURCE_CACHE_EXEMPT.values()))
+
+    print("[10/10] 负面对照（门禁抓得住漂移）")
     check("未登记 get_or_fetch 键被抓", scan_get_or_fetch_keys('get_or_fetch("ghost_key", f)') == {"ghost_key"})
     check("未登记 mood_csv 赋值被抓", scan_csv_assigns('OUT = DATA / "mood_ghost.csv"') == {"mood_ghost.csv"})
     check("非 mood 赋值不误报", scan_csv_assigns('OUT = DATA / "index_data.csv"') == set())
     check("repair 写数值会被抓", ".to_csv(" in 'df.to_csv(OUT)')
+    check("逐日缓存写点被抓", scan_perday_cache_writer(
+        '(EOD / f"{date_s}.json").write_text("{}")'))
+    check("非逐日产物不误报", not scan_perday_cache_writer(
+        '(DATA / "mood_data.json").write_text("{}")'))
+    check("日期命名派生产物不误报", not scan_perday_cache_writer(
+        'ARCHIVE = DATA / "daily_reports"\n(ARCHIVE / f"{date}.json").write_text("{}")'))
 
     print()
     if failures:
