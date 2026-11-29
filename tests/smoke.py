@@ -148,6 +148,15 @@ def main() -> int:
             check("VIX 面板 8 序列", len(vp.get("cards", {})) == 8, str(len(vp.get("cards", {}))))
         except Exception as e:  # noqa: BLE001
             check("VIX 面板数据可读", False, repr(e))
+
+        try:
+            mood = json.loads((DATA / "mood_data.json").read_text(encoding="utf-8"))
+            bp = (mood.get("macro_panels") or {}).get("breadth_ma200") or {}
+            fields = {x.get("field") for x in (bp.get("aux_lines") or [])}
+            check("宽度卡含30/60日辅助线", {"ma30", "ma60"} <= fields, str(fields))
+            check("宽度卡有30日当前值", "站上30日均线占比" in (bp.get("aux_text") or ""))
+        except Exception as e:  # noqa: BLE001
+            check("宽度卡数据可读", False, repr(e))
         status, _, body = get(port, "/vendor/echarts.min.js")
         check("/vendor/echarts.min.js 200", status == 200 and len(body) > 500000)
         status, _, body = get(port, "/web/app.css")

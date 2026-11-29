@@ -46,10 +46,11 @@ python start_site.py                              # DAG 末步自动带上
 
 | 标的 | 数据源 | 覆盖 |
 |---|---|---|
-| 沪深300 / 中证1000 / 上证50 | CFFEX 月度官方 zip（IO/MO/HO），Black-Scholes 反推 | 2022-07-22 起 |
+| 沪深300 / 中证1000 | CFFEX 月度官方 zip（IO/MO），Black-Scholes 反推 | 2019-12-23 / 2022-07-22 起 |
+| 上证50 | 上交所 510050 官方 IV（长历史；CFFEX HO 作后备） | 2015-02-09 起 |
 | 中证500 | 上交所 `option_risk_indicator_sse` 官方隐含波动率 | 2022-09-19 起（500ETF 期权上市后） |
 | 科创50 | 上交所官方 IV（588000 + 588080 平均） | 2023-06-05 起 |
-| 全市场 | 50/300/500 自建 IV 等权平均 | 2022-07-22 起 |
+| 全市场 | 50/300/500 自建 IV 等权平均 | 2022-09-19 起（500 期权上市后） |
 | 中证2000 / 创业板 | 无可用官方 IV/价格：SZSE 风险指标只有 Greeks、无 IV；`getQqReportData` 只返回当前报价、不支持历史日期；Sina 仅当前月份；暂用 RV20 | 2022-10 起 |
 
 口径：近月/次近月，剩余 ≥5 天；ATM ±5% 行权价、优先虚值一侧、最近 5 档；按 `1/(1+d²)` 加权；两个期限按日历天做方差插值到 30 天；`100×√var30`。`r=2%`，`q=0`；ETF 到期日按第四个周三、CFFEX 按第三个周五近似。
@@ -79,7 +80,7 @@ python -m workbench.pipeline.build_fear_greed
 `vix.html` + `vix.js` + `build_vix_panel.py`：把自建 IV 做成独立的“指数 VIX”面板，而不是只看恐贪指数里的一个因子。
 
 - **8 条序列**：全市场、沪深300、中证500、中证1000、中证2000、创业板指、科创50、上证50。
-- **来源**：沪深300/中证1000/上证50 用 CFFEX 官方 IO/MO/HO；中证500/科创50 用上交所官方 IV；全市场用 50/300/500 等权；创业板/中证2000 用 RV20（灰色虚线，页面明确标注）。
+- **来源**：沪深300/中证1000 用 CFFEX 官方 IO/MO；上证50 用上交所 510050（2015 起，长历史）；中证500/科创50 用上交所官方 IV；全市场用 50/300/500 等权；创业板/中证2000 用 RV20（灰色虚线，页面明确标注）。
 - **交互**：8 张独立小图按最新值从高到低排列，不再把所有指数挤在一张图；右侧「快速切换」浮动导航随滚动固定，点击平滑跳转并高亮当前指数；1 年 / 3 年 / 全部区间统一控制所有图；每张图带当前值、日变化、20 日变化、1 年/全历史分位、区间与来源。
 - **对照**：页面附与 300ETF/500ETF QVIX、k-chart IFL9/IML9/IHL9 的重叠期均值差与相关。
 - **口径**：30 日期权 IV，不是交易所官方 VIX；RV 与 IV 不可直接比较绝对水平。
@@ -89,6 +90,19 @@ python -m workbench.pipeline.build_vix_panel   # 只读本地数据，约 0.05 �
 ```
 
 DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.json/js`（约 287KB）。
+
+## 自动更新（定时增量）
+
+`start_site.py` 启动时仍会先做一次全量探针检查；如果进程不关闭，内置调度线程会在以下时点再检查增量：
+
+| 时点 | 目的 |
+|---|---|
+| 交易日 16:10 | 收盘后的日频行情、期权、宽度、成交额 |
+| 交易日 18:10 | T+1 发布的两融/ETF 份额、基金仓位等 |
+| 交易日 21:10 | 晚到数据与失败重试 |
+| 周六 10:10 | 周频/月频数据 |
+
+每次只跑 `probe` 落后于「应到日期」的步骤；上游更新会带下游。定时任务会忽略当日失败次数节流，允许下一时点重试；失败的步骤仍会在页面保留旧数据。`--no-schedule` 可关闭；`--only=` 同样约束定时任务；页面刷新后可见新数据。
 
 ## 快速开始
 
@@ -107,7 +121,8 @@ python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行�
 python start_site.py --force    # 忽略新鲜度，25 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
-python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）
+python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
+python start_site.py --no-schedule   # 关闭 16:10/18:10/21:10 + 周六 10:10 的定时增量
 python serve.py                 # 只起静态服务，不更新数据（调试页面时用）
 ```
 
@@ -476,8 +491,9 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 2026-11-29 每日报告 V1.1：`build_daily_report.py` 写 `data/daily_reports/YYYY-MM-DD.json` + `index.json`，latest 带 `history_index`；页面顶部日期切换（`?d=` 可分享）、相似历史日 top 5（按 20 交易日去重，含此后 20/60 日收益与单一行情集中提示）；README/DATA_LAYOUT/smoke 同步。
 - 2026-11-29 主题统一与恐贪降级：六个页面统一用 `fg_theme`，每页 `<head>` 内联脚本先设 `data-theme`（消除暗色闪白），daily 跟随全局；`build_fear_greed.py` 改为 5 秒探测快速失败、选截止日最新的缓存，QVIX 缺失的 4 个指数用 RV20 代理，7 个指数全部可更新，页面顶部与 `source_note` 标注「RV20 代理 / 缓存 QVIX」。
 - 2026-11-29 k-chart 隐波调研与 RV 修正：确认 k-chart 用通达信 7727 + Black-76 自算 CFFEX IO/MO/HO 近似 VIX，覆盖/历史有限（IF/IH 146 天、IM 27 天，无 ETF 期权），仅作交叉验证；中证2000 RV 改用指数 932000（512220 份额折算曾导致 RV 397%），RV 日收益裁剪 ±10%。
-- 2026-11-29 自建IV：`build_own_iv.py` 用 CFFEX 月度官方 zip（IO/MO/HO，Black-Scholes）、上交所官方期权风险指标（直接 IV）生成 2022-07 起 30 日 IV；6 条序列，验证 QVIX 相关 0.915/0.916、k-chart 0.764/0.716；恐贪指数优先 `iv_source=own`，创业板/中证2000 仍用 RV20；DAG 插 `build_own_iv` 并更新页面标签。
+- 2026-11-29 自建IV：`build_own_iv.py` 用 CFFEX 月度官方 zip（IO/MO，HO 后备）、上交所官方期权风险指标（直接 IV）生成长历史 30 日 IV；上证50 回溯到 2015-02、沪深300 到 2019-12，500/1000/科创50 受期权上市日限制；6 条序列，验证 QVIX 相关 0.915/0.916、k-chart 0.764/0.716；恐贪指数优先 `iv_source=own`，创业板/中证2000 仍用 RV20；DAG 插 `build_own_iv` 并更新页面标签。
 - 2026-11-29 VIX 面板：新增 `vix.html` + `vix.js` + `build_vix_panel.py`，8 条指数 30 日波动率历史（6 条自建IV + 2 条 RV20）、1/3/全部区间、**独立小多图 + 右侧浮动快速导航（滚动高亮/平滑跳转）**、分位/变化、QVIX/k-chart 对照；首页与五个页面导航加入口，`/vix.html` 302；DAG 插 `build_vix_panel`。
+- 2026-11-29 30日均线宽度并入 MA200 卡：`build_breadth.py` 在同一批“上市满200日”股票上增加 `pct_above_ma30`（与 MA60 同源、同分母），`breadth_ma200` 卡以 MA30/MA60 为辅助虚线，不新建卡片、不计综合分；参考阈值 10%，实测 2025-01-13 8.07%、2025-04-07 6.66%、2026-03-23 9.66% 三处触及，页面注明“阶段性底部观察，非单独买卖建议”。
 - 结构治理：`config.py` / `core.py` / `factor_utils.py` / `app.js` / `app.css`、`build_mood` 指标注册表、显式 DAG
 - 工程配套：git 版本控制、`.gitignore`、`.gitattributes`、`requirements.txt`、本文档
 - 数据更新：PCR 真增量、申万缓存与回退保护、成分股滞后容忍、启动器今日去重

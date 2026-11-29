@@ -77,7 +77,7 @@
 
   function method(){
     return '<div class="card foot note"><b>口径：</b>'+esc(D.meta.method)+'。<br>'+
-      '<b>来源：</b>沪深300/中证1000/上证50 → CFFEX 官方 IO/MO/HO 月度 zip（Black-Scholes 反推）；中证500/科创50 → 上交所官方期权风险指标（直接 IV）；全市场 → 50/300/500 等权；创业板/中证2000 → RV20。'+
+      '<b>来源：</b>沪深300/中证1000 → CFFEX 官方 IO/MO 月度 zip（Black-Scholes 反推）；上证50 → 上交所 510050 官方期权（2015 起，长历史）；中证500/科创50 → 上交所官方期权风险指标（直接 IV）；全市场 → 50/300/500 等权；创业板/中证2000 → RV20。'+
       '<br><b>边界：</b>'+esc(D.meta.note)+' 未计分红/股息率，到期日按交易所规则近似；不同来源的历史分位不可直接比较。'+
       '<br><b>关联：</b><a href="indicators.html" style="color:var(--brand-deep)">恐贪指数</a> · <a href="daily.html" style="color:var(--brand-deep)">每日报告</a></div>';
   }

@@ -25,6 +25,7 @@
     python start_site.py --force     # 忽略新鲜度，全部步骤按增量口径重跑
     python start_site.py --deep      # 与 --force 同时用：向子脚本传 --force 做全历史重算（很慢）
     python start_site.py --only=cb,mood   # 只允许指定分组（或步骤名）参与更新
+    python start_site.py --no-schedule    # 关闭每日 16:10/18:10/21:10 + 周六 10:10 的定时增量
 """
 from __future__ import annotations
 
@@ -375,7 +376,7 @@ def check_deps() -> tuple[bool, str]:
     return True, f"akshare {getattr(ak, '__version__', '?')}"
 
 
-def build_plan(force_all=False, only=()) -> tuple[list, list, str]:
+def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, list, str]:
     """逐步骤判断。返回 (要跑的步骤列表, 明细行, 基准交易日)。"""
     base = last_closed_trade_day()
     state = _step_state()["steps"]
@@ -405,7 +406,7 @@ def build_plan(force_all=False, only=()) -> tuple[list, list, str]:
         note = ""
         if run and not force_all:
             attempts = int(rec.get("attempts", 0))
-            if attempts >= MAX_ATTEMPTS and not rec.get("ok", True):
+            if attempts >= MAX_ATTEMPTS and not rec.get("ok", True) and not ignore_attempts:
                 run = False
                 note = f"今日已试 {attempts} 次未成功，跳过（--force 可重试）"
         if run and not force_all and s.get("guard"):
@@ -462,6 +463,65 @@ def run_steps(plan, deep=False) -> bool:
     return all_ok
 
 
+# ---------------------------------------------------------------- 定时增量
+# 数据不是同一时点就绪：16:10 多数日频/期权；18:10 两融、ETF 份额等 T+1；
+# 21:10 晚到数据；周六 10:10 周频/月频。每次只跑探针落后的步骤。
+SCHEDULE_WEEKDAY = ((16, 10), (18, 10), (21, 10))
+SCHEDULE_SATURDAY = ((10, 10),)
+
+
+def _current_slot(now: datetime.datetime) -> str | None:
+    if now.weekday() < 5:
+        slots = SCHEDULE_WEEKDAY
+    elif now.weekday() == 5:
+        slots = SCHEDULE_SATURDAY
+    else:
+        return None
+    for h, m in slots:
+        if now.hour == h and m <= now.minute < m + 10:
+            return f"{now.date().isoformat()}-{h:02d}:{m:02d}"
+    return None
+
+
+def scheduled_refresh(only=()):
+    """到点检查一次新鲜度；只重算落后/上游已更新的步骤。"""
+    now = datetime.datetime.now()
+    print(f"\n[定时 {now:%Y-%m-%d %H:%M}] 检查增量数据…", flush=True)
+    try:
+        plan, rows, base = build_plan(only=only, ignore_attempts=True)
+        print_plan(rows, base, plan)
+        if not plan:
+            print("[定时] 全部最新，无需更新。", flush=True)
+            return
+        deps_ok, deps_msg = check_deps()
+        if not deps_ok:
+            print(f"[定时] 依赖不满足，跳过：{deps_msg}", flush=True)
+            return
+        ok = run_steps(plan)
+        _write_stamp(ok, f"定时增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
+        print(f"[定时] {'完成' if ok else '部分失败'}；页面刷新后可见最新数据。", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[定时] 检查/更新异常：{type(e).__name__}: {e}", flush=True)
+
+
+def start_scheduler(only=()):
+    """守护线程：交易日 16:10/18:10/21:10，周六 10:10 检查一次。"""
+    done = set()
+
+    def loop():
+        while True:
+            now = datetime.datetime.now()
+            slot = _current_slot(now)
+            if slot and slot not in done:
+                done.add(slot)
+                scheduled_refresh(only=only)
+            time.sleep(20)
+
+    threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
+    print("[定时] 已启用：交易日 16:10 / 18:10 / 21:10，周六 10:10 检查增量；--no-schedule 可关闭",
+          flush=True)
+
+
 FEED = None
 
 
@@ -491,6 +551,7 @@ def main():
     force = "--force" in argv
     deep = "--deep" in argv
     dry = "--dry-run" in argv
+    schedule = "--no-schedule" not in argv
     only = ()
     for a in argv:
         if a.startswith("--only="):
@@ -538,6 +599,9 @@ def main():
             pass
     if "--no-browser" not in argv:
         threading.Thread(target=open_browser, daemon=True).start()
+
+    if schedule:
+        start_scheduler(only=only)
 
     try:
         with ThreadedServer(("127.0.0.1", PORT), Handler) as httpd:

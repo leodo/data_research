@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-全A市场宽度：站上 200 日均线的个股占比（公开数据自算）
-=====================================================
-口径：逐日横截面，统计当日收盘价 > 自身 200 日均线的个股数 ÷ 当日有效股票数 × 100。
-  - 高（>70%）= 普涨、趋势强、情绪偏热；低（<20%）= 普跌、超卖、常对应底部区域
-  - 同时输出 60 日均线口径作为辅助，用于观察短中期宽度背离
-  - 未复权价格：除权日会有跳空，但每日除权股票占比极小，横截面统计影响有限（见 source 说明）
+全A市场宽度：站上 200 / 60 / 30 日均线的个股占比（公开数据自算）
+=====================================================================
+口径：逐日横截面，统计当日收盘价 > 自身均线 的个股数 ÷ 当日有效股票数 × 100。
+  - 200 日：主口径（趋势参与度）
+  - 60 日：辅助（短中期宽度）
+  - 30 日：辅助（更敏感的短周期宽度；用户参考阈值 10%）
+  - 为保证可比，三条线使用同一批“上市满 200 个交易日”的股票
+  - 未复权价格：除权日会有跳空，但每日除权股票占比极小，横截面统计影响有限
+  - 30 日线只作为同一张宽度卡片的辅助线，不单独建卡、不计入综合情绪分
 
 数据：全A列表取 ak.stock_zh_a_spot_sina()；个股 close 取 ak.stock_zh_a_hist_sina()
       （与 build_crowding.py 同一接口，但拥挤度缓存只有 date,amount，无法复用，故单独建缓存）
       新浪底层 mini_racer 非线程安全 → 多进程 + 每只独立 CSV，天然断点续抓
 
-输出：data/mood_breadth.csv (date, pct_above_ma200, pct_above_ma60, n_stocks, n_above)
+输出：data/mood_breadth.csv (date, pct_above_ma200, pct_above_ma60, pct_above_ma30, n_stocks, n_above)
 用法：python build_breadth.py            # 增量抓取 + 计算
       python build_breadth.py compute   # 只用现有缓存重算
 """
@@ -121,6 +124,7 @@ def compute(out_path=None):
     total = np.zeros(n_days, dtype="float64")
     above_l = np.zeros(n_days, dtype="float64")
     above_s = np.zeros(n_days, dtype="float64")
+    above_m30 = np.zeros(n_days, dtype="float64")
 
     files = sorted(ADIR.glob("*.csv"))
     log(f"读取 {len(files)} 只股票的收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
@@ -133,11 +137,12 @@ def compute(out_path=None):
             s = pd.to_numeric(d["close"], errors="coerce")
             ma_l = s.rolling(MA_LONG, min_periods=MA_LONG).mean()
             ma_s = s.rolling(MA_SHORT, min_periods=MA_SHORT).mean()
+            ma_30 = s.rolling(30, min_periods=30).mean()
             ok = ma_l.notna() & s.notna()
             d = d.loc[ok]
             if not len(d):
                 continue
-            s, ma_l, ma_s = s[ok], ma_l[ok], ma_s[ok]
+            s, ma_l, ma_s, ma_30 = s[ok], ma_l[ok], ma_s[ok], ma_30[ok]
             dates = d["date"].astype(str)
             idx = dates.map(dmap)
             valid = idx.notna()
@@ -149,6 +154,8 @@ def compute(out_path=None):
                                    minlength=n_days)
             above_s += np.bincount(codes, weights=(s[valid] > ma_s[valid]).to_numpy(dtype="float64"),
                                    minlength=n_days)
+            above_m30 += np.bincount(codes, weights=(s[valid] > ma_30[valid]).to_numpy(dtype="float64"),
+                                     minlength=n_days)
             used += 1
         except Exception:
             continue
@@ -159,14 +166,16 @@ def compute(out_path=None):
         if n < BREADTH_MIN_STOCKS:
             continue
         rows.append((dt, round(above_l[i] / n * 100, 4),
-                     round(above_s[i] / n * 100, 4), n, int(above_l[i])))
+                     round(above_s[i] / n * 100, 4),
+                     round(above_m30[i] / n * 100, 4), n, int(above_l[i])))
     out = pd.DataFrame(rows, columns=["date", "pct_above_ma200", "pct_above_ma60",
-                                      "n_stocks", "n_above"])
+                                      "pct_above_ma30", "n_stocks", "n_above"])
     out.to_csv(out_path, index=False)
     log(f"有效股票 {used} 只，输出 {len(out)} 行：{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
     v = out["pct_above_ma200"].values
     log(f"200日宽度 min={v.min():.2f}% max={v.max():.2f}% 当前={v[-1]:.2f}%")
-    log(f"当前辅助：60日宽度={out['pct_above_ma60'].iloc[-1]:.2f}%  有效股票={out['n_stocks'].iloc[-1]}")
+    log(f"当前辅助：60日宽度={out['pct_above_ma60'].iloc[-1]:.2f}%  "
+        f"30日宽度={out['pct_above_ma30'].iloc[-1]:.2f}%  有效股票={out['n_stocks'].iloc[-1]}")
 
 
 def main():

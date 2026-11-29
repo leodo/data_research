@@ -920,7 +920,7 @@ def calc_margin_index_panel():
 
 
 def calc_breadth_panel():
-    """全A站上 200 日均线个股占比（新建，独立卡片）"""
+    """全A站上 200 日均线占比；同卡叠加 60/30 日均线宽度辅助线。"""
     try:
         d = fetch_breadth()
         if d is None or "pct_above_ma200" not in d.columns:
@@ -930,16 +930,33 @@ def calc_breadth_panel():
             "breadth_ma200", "全A站上200日均线占比", s,
             "逐日横截面：当日收盘价 > 自身200日均线的个股数 ÷ 当日有效股票数 ×100%。"
             "全A列表取新浪实时行情，个股收盘价取新浪 stock_zh_a_hist_sina（未复权，除权跳空对横截面统计影响有限），"
-            "多进程逐只缓存到 data/breadth_prices/ 后自算。",
+            "多进程逐只缓存到 data/breadth_prices/ 后自算。同卡辅助线为 60 日/30 日均线宽度，使用同一批上市满 200 日的股票。",
             reverse=False, unit="%",
             desc="市场宽度/趋势参与度。高（>70%）=普涨、趋势强、情绪偏热；低（<20%）=普跌、超卖，历史上常对应底部区域。"
             "宽度背离（指数创新高但占比走低）往往提示涨势由少数权重股支撑、内部动能转弱。本卡片不计入综合情绪分。")
         if p:
             s60 = d["pct_above_ma60"].dropna()
+            s30 = d["pct_above_ma30"].dropna() if "pct_above_ma30" in d.columns else None
             p["score_label"] = "情绪分位"
             p["score_hint"] = "（越高=市场越普涨）"
-            p["aux_text"] = (f"辅助指标：站上 60 日均线占比 {s60.iloc[-1]:.1f}%；"
-                             f"当日有效股票 {int(d['n_stocks'].iloc[-1])} 只（需上市满 200 个交易日才纳入统计）。")
+            aux = []
+            for dt, row in d.iterrows():
+                aux.append({
+                    "date": dt.strftime("%Y-%m-%d"),
+                    "ma60": round(float(row["pct_above_ma60"]), 2) if pd.notna(row.get("pct_above_ma60")) else None,
+                    "ma30": round(float(row["pct_above_ma30"]), 2) if "pct_above_ma30" in d.columns and pd.notna(row.get("pct_above_ma30")) else None,
+                })
+            p["auxiliary"] = aux
+            p["aux_lines"] = [{"field": "ma60", "name": "站上60日均线占比", "color": "#8b5cf6"}]
+            if s30 is not None and len(s30):
+                p["aux_lines"].append({"field": "ma30", "name": "站上30日均线占比", "color": "#16a34a"})
+            cur30 = float(s30.iloc[-1]) if s30 is not None and len(s30) else None
+            txt = (f"辅助指标：站上60日均线占比 {s60.iloc[-1]:.1f}%"
+                   + (f"；站上30日均线占比 {cur30:.1f}%" if cur30 is not None else "")
+                   + f"；当日有效股票 {int(d['n_stocks'].iloc[-1])} 只（需上市满200个交易日）。"
+                   + "30日宽度参考阈值 10%：2025-01-13 8.1%、2025-04-07 6.7%、2026-03-23 9.7% 均曾触及；"
+                   + "仅作阶段性底部观察，不单独构成买卖建议。")
+            p["aux_text"] = txt
         return p
     except Exception as e:
         log(f"    [breadth_ma200] 计算失败: {e}")

@@ -49,7 +49,8 @@ import pandas as pd
 
 from workbench.factor_utils import DATA, write_json_js
 
-START = "2022-07-22"
+START = "2015-02-09"          # 上交所 50ETF 期权上市日；300 从 2019-12 起
+CFFEX_START = "201912"        # CFFEX IO 2019-12 上市；更早月份无期权数据
 R = 0.02
 CACHE = DATA / "own_iv" / "cache"
 DAYS = CACHE / "days"
@@ -290,6 +291,7 @@ def cffex_days(dates, px):
     want = {d.replace("-", "") for d in dates}
     out = {}
     months = sorted({d[:7].replace("-", "") for d in dates})
+    months = [m for m in months if m >= CFFEX_START]
     for ym in months:
         try:
             z = zipfile.ZipFile(_cffex_zip(ym))
@@ -450,13 +452,17 @@ def main():
     for ds in dates:
         day = day_data.get(ds, {})
         c = cf.get(ds, {})
+        sse = day.get("sse", {})
         if "IO" in c:
             series["hs300"][ds] = c["IO"]
+        elif "510300" in sse:
+            series["hs300"][ds] = sse["510300"]
         if "MO" in c:
             series["zz1000"][ds] = c["MO"]
-        if "HO" in c:
+        if "510050" in sse:
+            series["50"][ds] = sse["510050"]
+        elif "HO" in c:
             series["50"][ds] = c["HO"]
-        sse = day.get("sse", {})
         if "510500" in sse:
             series["zz500"][ds] = sse["510500"]
         kcbs = [sse[x] for x in ("588000", "588080") if x in sse]
@@ -491,8 +497,8 @@ def main():
             "n_dates": len(all_dates),
             "method": "官方期权日线；近月/次近月 ATM±5%、虚值 5 档、方差插值 30 天；r=2%，q=0",
             "sources": {
-                "CFFEX": "cffex.com.cn 月度 zip（IO/MO/HO，Black-Scholes 反推）",
-                "SSE": "query.sse.com.cn 期权风险指标（官方隐含波动率）",
+                "CFFEX": "cffex.com.cn 月度 zip（IO/MO，HO 作后备；Black-Scholes 反推）",
+                "SSE": "query.sse.com.cn 期权风险指标（官方隐含波动率；上证50 优先 510050 长历史）",
                 "SZSE": "官方风险指标仅 Greeks、无 IV；getQqReportData 只返回当前报价、不支持历史日期；创业板暂用 RV20 兜底",
             },
         },
