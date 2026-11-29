@@ -233,8 +233,11 @@ def _guard_qvix() -> tuple[bool, str]:
 # depends = 该步读了哪些步骤的产物；上游本次跑了，本步也必须重算，避免吃旧缓存。
 STEPS = [
     # ---- 恐贪链 ----
+    dict(key="own_iv", group="fg", label="自建IV(交易所期权)",
+         module="workbench.pipeline.build_own_iv", probe=_p_json("own_iv.json", "meta.data_date"), lag=0),
     dict(key="fg", group="fg", label="恐贪指数(7指数)",
-         module="workbench.pipeline.build_fear_greed", probe=_p_index_min, lag=0),
+         module="workbench.pipeline.build_fear_greed", probe=_p_index_min, lag=0,
+         depends=("own_iv",)),
 
     # ---- 情绪链上游（互不依赖，可各自独立增量）----
     dict(key="turnover", group="mood", label="全市场换手率",

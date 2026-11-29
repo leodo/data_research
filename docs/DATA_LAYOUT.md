@@ -20,6 +20,7 @@ data/
 ├─ cb_cache/                 可转债逐券估值与长历史缓存
 ├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl）
 ├─ daily_reports/            每日报告历史（YYYY-MM-DD.json + index.json），供页面日期切换
+├─ own_iv/                   自建IV：own_iv.json/js、各标的 csv、cache/（SSE 日缓存 + CFFEX zip）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```
 
@@ -29,6 +30,7 @@ data/
 |---|---|---|
 | 页面数据产物 | `mood_data.json/js`、`index_data.*`、`confirm_data.*`、`factor_matrix.*`、`daily_report.json/js` | 可重生成；删前确认构建链能跑 |
 | 每日报告历史 | `daily_reports/YYYY-MM-DD.json` + `index.json` | 可重生成；删掉会丢历史日期，页面只保留最新 |
+| 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 3 分钟 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总、`mood_qvix.csv` | 可删，重抓几分钟 |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要删**，重建约 20 分钟/类 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |

@@ -32,6 +32,7 @@ import os
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -208,6 +209,29 @@ QVIX_KIND_TO_INDEX = {
 }
 QVIX_FALLBACK = {}   # kind -> (来源说明, 数据截止日)
 QVIX_LIVE = True     # main() 里用 5 秒探测；源不可达时直接走缓存/RV，避免每 kind 3 次重试
+IV_SOURCE = {}       # kind -> "own"/"qvix"/"rv"
+OWN_KIND = {"market": "allmarket", "300etf": "hs300", "500etf": "zz500",
+            "1000hybrid": "zz1000", "cyb": None, "100etf": None, "kcb": "kcb"}
+
+
+def load_own_iv():
+    """读 data/own_iv.json，返回 target -> Series（只含有效日期）。"""
+    p = os.path.join(DATA, "own_iv.json")
+    if not os.path.exists(p):
+        return {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {}
+    out = {}
+    for target, rows in (d.get("series") or {}).items():
+        s = pd.Series({r["date"]: r["iv"] for r in rows if r.get("iv") is not None})
+        if len(s):
+            s.index = pd.to_datetime(s.index).strftime("%Y-%m-%d")
+            s.name = "qvix"
+            out[target] = s.sort_index()
+    return out
 
 
 def qvix_source_ok(timeout=5) -> bool:
@@ -615,6 +639,7 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
 
     fb = QVIX_FALLBACK.get(cfg["qvix"])
     rv_mode = bool(fb and str(fb[0]).startswith("RV"))
+    own_mode = IV_SOURCE.get(cfg["qvix"]) == "own"
     factors, score_cols = [], []
     for k in list(W.keys()):
         if k not in raw.columns:
@@ -634,10 +659,16 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
                 })
         if series:
             last = series[-1]
-            nm = ("已实现波动率：RV20（QVIX代理）" if (rv_mode and k == "volatility")
-                  else FACTOR_NAME[k])
+            if own_mode and k == "volatility":
+                nm = "自建IV：30日期权波动率"
+            elif rv_mode and k == "volatility":
+                nm = "已实现波动率：RV20（QVIX代理）"
+            else:
+                nm = FACTOR_NAME[k]
             ana = analysis_text(k, last["value"], last["pct_all"])
-            if rv_mode and k == "volatility":
+            if own_mode and k == "volatility":
+                ana = ana.replace("期权隐含波动率目前为", "自建30日期权隐含波动率目前为")
+            elif rv_mode and k == "volatility":
                 ana = ana.replace("期权隐含波动率目前为", "20日已实现波动率目前为")
             factors.append({
                 "key": k, "name": nm, "unit": FACTOR_UNIT[k],
@@ -669,7 +700,10 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
     last = history[-1]
     state, color = state_of(last["value"])
     fb = QVIX_FALLBACK.get(cfg["qvix"])
-    if fb and str(fb[0]).startswith("RV"):
+    if own_mode:
+        fb_note = (" 本次隐波为自建IV（CFFEX/SSE 官方期权日线；近月/次近月 ATM±5%、"
+                   "虚值 5 档、方差插值 30 天，r=2%、q=0）。")
+    elif fb and str(fb[0]).startswith("RV"):
         fb_note = (f" 本次隐波源不可用，隐波改用 {fb[0]}（截至 {fb[1]}）；"
                    f"RV20 与 QVIX 口径不同，不可与历史 QVIX 直接比较，历史分位按 RV 自身序列计算。")
     elif fb:
@@ -680,6 +714,7 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
     return {
         "value": last["value"], "date": last["date"], "desc": state, "color": color,
         "has_data": True, "source": "transparent-reimplementation",
+        "iv_source": "own" if own_mode else ("rv" if rv_mode else "qvix"),
         "source_note": f"{cfg['name']}恐贪指数为透明复刻实现(非官方数值)：以隐波45%+150日乖离45%为核心(合计90%)，其余因子分摊10%，以便敏锐捕捉隐波飙升与价格深跌。{cfg['note']} 数据源 akshare。缺失因子按当日剩余权重归一化，不向前填充过期极值。{fb_note}",
         "latest_coverage": {
             "used": used, "missing": missing,
@@ -726,6 +761,7 @@ def rv20_proxy(kind: str, spot: dict):
 def main():
     global QVIX_LIVE
     QVIX_FALLBACK.clear()
+    IV_SOURCE.clear()
     print("=" * 64)
     print("恐贪指数：7 指数独立计算（全市场/沪深300/中证500/中证1000/中证2000/创业板/科创50）")
     print("=" * 64)
@@ -739,9 +775,20 @@ def main():
         if cfg["spot_type"] == "index" and cfg["spot"] not in spot:
             spot[cfg["spot"]] = fetch_index(cfg["spot"])["close"]
     qvix, qvix_missing = {}, {}
+    own = load_own_iv()
     for kind in sorted(set(c["qvix"] for c in INDEX_CFG.values())):
+        target = OWN_KIND.get(kind)
+        s = own.get(target)
+        if s is not None and len(s) >= 100:
+            last = pd.to_datetime(s.index.max())
+            if (pd.Timestamp(datetime.strptime(END, "%Y%m%d")) - last).days <= 7:
+                qvix[kind] = s
+                IV_SOURCE[kind] = "own"
+                print(f"  [自建IV] {kind} 使用 {target}（{len(s)} 天，截至 {s.index.max()}）", flush=True)
+                continue
         try:
             qvix[kind] = fetch_qvix(kind)
+            IV_SOURCE[kind] = "qvix"
         except Exception as e:  # noqa: BLE001
             qvix_missing[kind] = str(e)[:120]
             print(f"  [跳过] 隐波 {kind} 无可用数据：{e}", flush=True)
@@ -753,6 +800,7 @@ def main():
         s = _norm_qvix(s)
         qvix[kind] = s
         QVIX_FALLBACK[kind] = ("RV20代理（非真实隐波）", str(s.index.max()))
+        IV_SOURCE[kind] = "rv"
         qvix_missing.pop(kind, None)
         print(f"  [降级] 隐波 {kind} 改用 RV20 代理，截至 {s.index.max()}", flush=True)
     if not qvix:

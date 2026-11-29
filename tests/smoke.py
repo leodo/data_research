@@ -124,8 +124,18 @@ def main() -> int:
             fg = json.loads((DATA / "index_data.json").read_text(encoding="utf-8"))
             check("恐贪 7 指数齐备", len(fg.get("indices", {})) == 7, str(len(fg.get("indices", {}))))
             check("恐贪降级有记录", bool(fg.get("qvix_fallback")) or not fg.get("unavailable"))
+            check("恐贪有自建IV", any(v.get("iv_source") == "own" for v in fg.get("indices", {}).values()))
         except Exception as e:  # noqa: BLE001
             check("恐贪数据结构可读", False, repr(e))
+
+        status, _, body = get(port, "/data/own_iv.js")
+        check("/data/own_iv.js 200", status == 200 and body.startswith(b"window.OWN_IV"), str(status))
+        try:
+            own = json.loads((DATA / "own_iv.json").read_text(encoding="utf-8"))
+            check("自建IV 序列齐备", len(own.get("series", {})) >= 5, str(len(own.get("series", {}))))
+            check("自建IV 有 300/1000", "hs300" in own.get("series", {}) and "zz1000" in own.get("series", {}))
+        except Exception as e:  # noqa: BLE001
+            check("自建IV 数据结构可读", False, repr(e))
         status, _, body = get(port, "/vendor/echarts.min.js")
         check("/vendor/echarts.min.js 200", status == 200 and len(body) > 500000)
         status, _, body = get(port, "/web/app.css")

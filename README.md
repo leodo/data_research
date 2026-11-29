@@ -39,6 +39,40 @@ python -m workbench.pipeline.build_daily_report   # 只读本地数据，约 0.1
 python start_site.py                              # DAG 末步自动带上
 ```
 
+## 自建IV（2026-11-29 新增）
+
+为摆脱 optbbs QVIX 单点，新增 `build_own_iv.py`：用交易所官方期权日线自己算 30 日 IV。
+
+| 标的 | 数据源 | 覆盖 |
+|---|---|---|
+| 沪深300 / 中证1000 / 上证50 | CFFEX 月度官方 zip（IO/MO/HO），Black-Scholes 反推 | 2022-07-22 起 |
+| 中证500 | 上交所 `option_risk_indicator_sse` 官方隐含波动率 | 2022-09-19 起（500ETF 期权上市后） |
+| 科创50 | 上交所官方 IV（588000 + 588080 平均） | 2023-06-05 起 |
+| 全市场 | 50/300/500 自建 IV 等权平均 | 2022-07-22 起 |
+| 中证2000 / 创业板 | 无可用官方 IV/价格：SZSE 风险指标只有 Greeks、无 IV，Sina 仅当前月份；暂用 RV20 | 2022-10 起 |
+
+口径：近月/次近月，剩余 ≥5 天；ATM ±5% 行权价、优先虚值一侧、最近 5 档；按 `1/(1+d²)` 加权；两个期限按日历天做方差插值到 30 天；`100×√var30`。`r=2%`，`q=0`；ETF 到期日按第四个周三、CFFEX 按第三个周五近似。
+
+产物：`data/own_iv.json/js`（`window.OWN_IV`，6 条序列，约 475KB）、`data/own_iv/<target>.csv`；原始期权按日缓存到 `data/own_iv/cache/`，CFFEX 月度 zip 也缓存。
+
+验证（重叠期）：
+
+| 目标 | 对照 | 样本 | 均值差 | 相关 |
+|---|---|---|---|---|
+| 沪深300 | 300ETF QVIX | 1034 | −0.89pp | 0.915 |
+| 中证500 | 500ETF QVIX | 995 | −1.90pp | 0.916 |
+| 中证1000 | k-chart IML9 | 27 | −1.54pp | 0.764 |
+| 上证50 | k-chart IHL9 | 146 | −0.23pp | 0.716 |
+
+恐贪指数现在优先用自建 IV（`iv_source=own`），缺失时退回 QVIX 缓存 / RV20；页面标题旁标「自建IV 交易所期权」。DAG 在 `build_fear_greed` 前插 `build_own_iv`；首次全量约 3 分钟，有缓存后约 1 分钟。
+
+```bash
+python -m workbench.pipeline.build_own_iv
+python -m workbench.pipeline.build_fear_greed
+```
+
+边界：自建 IV 是近似 VIX，不处理分红/股息率；到期日按规则近似；SZSE 创业板仍不是官方 IV；不同口径的历史分位不可直接比较。
+
 ## 快速开始
 
 ```bat
@@ -53,7 +87,7 @@ python start_site.py                              # DAG 末步自动带上
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，23 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，24 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）
@@ -75,7 +109,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            24 个脚本（23 个 DAG 节点 + build_turning）
+│  ├─ pipeline/                            25 个脚本（24 个 DAG 节点 + build_turning）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
@@ -147,7 +181,7 @@ archive/                                治理前旧版脚本与备份（backups
 `build_mood.py` 内部按「取数 `load_sources()` → ERP 股债归因 `build_erp_attrib(src)` → 指标注册表 `METRIC_BUILDERS` / `MACRO_BUILDERS` / `SIGNAL_BUILDERS` → 共振板 `build_turning.build()` → 组装 `build_composite()` → 输出 `write_output()`」组织，每个指标一个 `calc_*` 函数。**新增指标只需写一个 `calc_*` 并在注册表登记一行**，不用动 `main()`；卡片带 `data-toc` / `data-toc-group` 后会自动进入二级目录。ERP 归因复用 `load_sources()` 已加载的 PE / 国债序列，落盘 `mood_erp_attrib.csv` 供归因卡片与 rp 主卡警示读取，故由 `main()` 同进程调用、不单独占 DAG 节点。
 
 `start_site.py` 的 `STEPS` 定义了显式依赖顺序与每一步的产物探针，情绪链必须按
-`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth → build_daily_report`
+`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth → build_own_iv → build_fear_greed → build_daily_report`
 执行，否则汇总脚本读到的是旧的上游数据。`build_arms.py` 必须排在宽度/成交额缓存之后（它读的是那些 CSV 与逐股缓存）；`build_confirm.py` 必须排在 `build_mood.py` **之后**（要读当天生成的 `mood_data.json` 综合分历史）；`build_factor_matrix.py → audit_efficacy.py` 顺序不可颠倒（L1 的因子值唯一来源是 L0 的 `data/factor_matrix.csv`）。这四个后置脚本都只读现有产物、只写自己的文件，不回写 `mood_data.json`。可转债链 `build_cb.py` 与前两条链无依赖，单独登记为 `group="cb"`。新增构建脚本时要同步登记到 `STEPS`，并写明 `probe`（产物日期探针）、`lag`（允许落后的交易日数）与 `depends`（读了哪些上游的产物）。
 
 `build_turning.py` 不单独列入 DAG：它由 `build_mood.main()` 在 `load_sources()` 之后同进程调用（此时各源缓存已落盘），并生成信号卡要读的 `mood_tech.csv`。也可 `python -m workbench.pipeline.build_turning` 单独重算。
@@ -216,7 +250,7 @@ archive/                                治理前旧版脚本与备份（backups
 - **全市场换手率**是分段近似：深交所数据 2021-07 后接口返回坏档，改用 2015–2021 深市×`0.72`、2022 起沪市×`1.36` 换算到全市场量级，绝对值有约 10–20% 误差，分位走势可靠。主图叠加"历史水位（分位）"线，下方另有全程同一口径的上交所官方对比图，用于跨时代比较。2024-09 后的换手率台阶是"924 行情"真实放量，非拼接错误。`rebuild_turnover.py` 一次运行同时产出主图与「上交所官方口径」对比图（后者由 2022 起沪市结果÷`1.36` 精确还原、零额外请求），两图日期严格对齐；2026-11-20 复核后主图已截断到最后一个有真实数据的交易日，避免把上一日数值插值成当天的「幽灵数据点」（官方交易日历含当天，但盘后数据可能尚未发布）。
 - **PCR 方向**：A 股持仓 PCR 是顺周期指标（与沪深300 价格正相关约 +0.45），低 PCR 对应市场底部、是布局机会，与美股教科书结论相反，已用本地 1422 日样本验证。
 - **A 股风险溢价 rp（2026-11-20 已修复）**：`stock_market_pe_lg(symbol=...)` 参数在 akshare 1.20.65 失效，曾误用科创板 PE(90.51) 使 ERP 为负值。现改用无参接口的全 A 平均市盈率（月频，最新 24.09），按交易日 ffill 对齐 10 年国债；历史起点由 2019 延至 2010，综合分因此由 40.2 变为 35.34（其余 7 指标零变化；2026-11-20 二次复核后为 35.32）。**注意低利率可能造成「便宜错觉」**：ERP 抬升也可能来自债券收益率下行而非股票变便宜。
-- **恐贪指数隐波降级（2026-11-22，2026-11-29 扩展）**：QVIX 唯一上游 optbbs 整站 502 时，脚本先用 5 秒探测快速失败，不再逐 kind 重试；按「截止日最新的本地缓存 → `mood_qvix.csv` → 上一版 `index_data.json` 的 QVIX 序列」降级；完全没有 QVIX 历史的指数（中证1000/中证2000/创业板/科创50）改用 **RV20 已实现波动率代理**，并在 `source_note` / `qvix_fallback` 标注。页面顶部会显示「RV20 代理 / 缓存 QVIX」；RV 与 QVIX 口径不同，历史分位不可直接比较。源恢复后重跑即自动切回真实 QVIX。
+- **恐贪指数隐波降级（2026-11-22，2026-11-29 扩展）**：隐波优先用 `build_own_iv.py` 的 **自建IV**（沪深300/中证1000/上证50 用 CFFEX 官方期权，500/科创50 用上交所官方 IV；约 2022-07 起），`iv_source=own`；创业板/中证2000 无官方 IV，用 RV20。自建 IV 缺失时才退回 QVIX 缓存：脚本先 5 秒探测 optbbs，源不可用时按「截止日最新的本地缓存 → `mood_qvix.csv` → 上一版 `index_data.json`」降级，并在 `source_note` / `qvix_fallback` 标注。页面顶部会显示「RV20 代理 / 缓存 QVIX」，当前指数标「自建IV 交易所期权」；不同口径历史分位不可直接比较。
 - **外部参考：k-chart 的隐波实现（2026-11-29 调研）**：`D:\project\develop\k-chart` 用 **通达信 7727 扩展行情 + Black-76** 自算近似 VIX：CFFEX 期权取 IO/MO/HO（300/1000/50），近月/次近月 ATM 附近 5 档、按日历天把两组方差插值到 30 天。`data/bars.sqlite3` 的 `vix_daily` 覆盖 IFL9/IHL9 146 天、IML9 27 天（截至 2026-11-23），只覆盖 300/1000/50，**不含 500/2000/创业板/科创50 的 ETF 期权**，且依赖本机通达信终端，不能作为 7 指数主源；适合做交叉验证/方法参考。对比：11-18 IF 近似 VIX 18.45 vs 300ETF QVIX 20.46（差约 2pp）；11-23 IM 近似 VIX 38.91 vs 中证1000 RV20 47.56（RV 偏高）。
 - **RV20 代理的数据修正（2026-11-29）**：中证2000 不再用 512220 ETF 的不复权 Sina 序列（2026-11-06 份额折算造成约 +68% 单日跳变，RV 曾算到 397%），改用 **中证2000 指数 932000**（东财日线，缓存 `data/zz2000_index_cache.csv`）；所有 RV 的日收益统一裁剪到 ±10% 以剔除数据跳变。
 - **交易拥挤度 / 市场宽度**：股票池为当前在市 A 股，存在幸存者偏差；收盘价为未复权口径，除权跳空对横截面统计影响有限；市场宽度要求个股上市满 200 个交易日才纳入。
@@ -425,6 +459,7 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 2026-11-29 每日报告 V1.1：`build_daily_report.py` 写 `data/daily_reports/YYYY-MM-DD.json` + `index.json`，latest 带 `history_index`；页面顶部日期切换（`?d=` 可分享）、相似历史日 top 5（按 20 交易日去重，含此后 20/60 日收益与单一行情集中提示）；README/DATA_LAYOUT/smoke 同步。
 - 2026-11-29 主题统一与恐贪降级：六个页面统一用 `fg_theme`，每页 `<head>` 内联脚本先设 `data-theme`（消除暗色闪白），daily 跟随全局；`build_fear_greed.py` 改为 5 秒探测快速失败、选截止日最新的缓存，QVIX 缺失的 4 个指数用 RV20 代理，7 个指数全部可更新，页面顶部与 `source_note` 标注「RV20 代理 / 缓存 QVIX」。
 - 2026-11-29 k-chart 隐波调研与 RV 修正：确认 k-chart 用通达信 7727 + Black-76 自算 CFFEX IO/MO/HO 近似 VIX，覆盖/历史有限（IF/IH 146 天、IM 27 天，无 ETF 期权），仅作交叉验证；中证2000 RV 改用指数 932000（512220 份额折算曾导致 RV 397%），RV 日收益裁剪 ±10%。
+- 2026-11-29 自建IV：`build_own_iv.py` 用 CFFEX 月度官方 zip（IO/MO/HO，Black-Scholes）、上交所官方期权风险指标（直接 IV）生成 2022-07 起 30 日 IV；6 条序列，验证 QVIX 相关 0.915/0.916、k-chart 0.764/0.716；恐贪指数优先 `iv_source=own`，创业板/中证2000 仍用 RV20；DAG 插 `build_own_iv` 并更新页面标签。
 - 结构治理：`config.py` / `core.py` / `factor_utils.py` / `app.js` / `app.css`、`build_mood` 指标注册表、显式 DAG
 - 工程配套：git 版本控制、`.gitignore`、`.gitattributes`、`requirements.txt`、本文档
 - 数据更新：PCR 真增量、申万缓存与回退保护、成分股滞后容忍、启动器今日去重
