@@ -234,8 +234,7 @@ def _guard_qvix() -> tuple[bool, str]:
 STEPS = [
     # ---- 恐贪链 ----
     dict(key="fg", group="fg", label="恐贪指数(7指数)",
-         module="workbench.pipeline.build_fear_greed", probe=_p_index_min, lag=0,
-         guard=_guard_qvix),
+         module="workbench.pipeline.build_fear_greed", probe=_p_index_min, lag=0),
 
     # ---- 情绪链上游（互不依赖，可各自独立增量）----
     dict(key="turnover", group="mood", label="全市场换手率",

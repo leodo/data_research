@@ -96,6 +96,7 @@ def main() -> int:
         check("index 引用 ../data", "../data/index_data.js" in text)
         check("index 引用 reports", "../reports/因子周期画像" in text)
         check("index 有每日报告入口", 'href="daily.html"' in text)
+        check("index 有主题预置脚本", "fg_theme" in text and "data-theme" in text)
 
         status, _, body = get(port, "/web/daily.html")
         dtext = body.decode("utf-8", "replace")
@@ -119,6 +120,12 @@ def main() -> int:
 
         status, _, body = get(port, "/data/index_data.js")
         check("/data/index_data.js 200", status == 200 and body.startswith(b"window.FG_DATA"))
+        try:
+            fg = json.loads((DATA / "index_data.json").read_text(encoding="utf-8"))
+            check("恐贪 7 指数齐备", len(fg.get("indices", {})) == 7, str(len(fg.get("indices", {}))))
+            check("恐贪降级有记录", bool(fg.get("qvix_fallback")) or not fg.get("unavailable"))
+        except Exception as e:  # noqa: BLE001
+            check("恐贪数据结构可读", False, repr(e))
         status, _, body = get(port, "/vendor/echarts.min.js")
         check("/vendor/echarts.min.js 200", status == 200 and len(body) > 500000)
         status, _, body = get(port, "/web/app.css")

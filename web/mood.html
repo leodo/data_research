@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||localStorage.getItem('mood_theme')||localStorage.getItem('us_theme')||localStorage.getItem('cb_theme')||localStorage.getItem('daily_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
 <title>情绪面板 · 8大指标 · 投研工作台</title>
 <script src="../vendor/echarts.min.js"></script>
 <script src="app.js"></script>
@@ -920,7 +921,7 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
     }
   }
 
-  var theme = (function(){ try{ return localStorage.getItem("mood_theme")||localStorage.getItem("fg_theme")||"light"; }catch(e){ return "light"; } })();
+  var theme = (function(){ try{ return localStorage.getItem("fg_theme")||localStorage.getItem("mood_theme")||"light"; }catch(e){ return "light"; } })();
   function applyTheme(t){
     theme = t;
     document.documentElement.setAttribute("data-theme", t==="dark"?"dark":"light");

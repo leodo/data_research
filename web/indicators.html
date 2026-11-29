@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||localStorage.getItem('mood_theme')||localStorage.getItem('us_theme')||localStorage.getItem('cb_theme')||localStorage.getItem('daily_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
 <title>恐贪指数 · 7大指数 · 投研工作台</title>
 <script src="../vendor/echarts.min.js"></script>
 <script src="app.js"></script>
@@ -163,7 +164,7 @@ a{text-decoration:none;color:inherit}
       </ul>
       <p>针对每个指标，我们观察相对于其平均水平的偏离程度，并赋予 0-100 的分值，分值越高代表投资者越贪婪，50 为中立。本页 7 个指数各自独立计算，均以<b>隐含波动率（45%）与 150 日乖离率（45%）</b>为核心恐慌指标（合计90%），其余因子分摊剩余10%（有股指期货的指数另含升贴水因子）。之所以对核心指标给高权重，是因为隐波飙升与价格深跌是市场恐慌最直接、最敏锐的度量。</p>
       <p class="note-inline">注：由于随着时间推移，观察的时间区间会发生改变，从而影响观察日每个指标对应时间区间历史均值的计算，因此每天回看历史的数据会与当时的数值有一定的差距，但并不影响该指标对当下市场情绪的刻画。</p>
-      <p class="note-inline"><b>本页说明：</b>全部 7 个指数均为依照韭圈儿公开方法论的<b>透明复刻实现</b>，不是官方数值，因子数据来自 akshare（新浪财经、中债估值）。各指数尽量使用专属隐波：中证1000在2026-03前用其专属股指期权波指、停更后用500ETF波指校准衔接；其余无专属隐波的采用合理代理（中证500用500ETF波指、中证2000用100ETF波指、全市场用50/300/500ETF波指合成、中证2000价格用ETF代理）。每个指数顶部的「i」标签与下方数据口径说明标注了具体代理来源。<b>2026-11-29 审计补注：</b>7 个指数历史仅 2022-10 起（约 993 个交易日），当前 3/7 可用；对事后区间顶/底的方向很强（底部 AUC 0.17~0.31、顶部 0.64~0.70），但精确顶/底只有约 15 个正例，只能作描述性参考，不能当独立择时信号。</p>
+      <p class="note-inline"><b>本页说明：</b>全部 7 个指数均为依照韭圈儿公开方法论的<b>透明复刻实现</b>，不是官方数值，因子数据来自 akshare（新浪财经、中债估值）。各指数尽量使用专属隐波：中证1000在2026-03前用其专属股指期权波指、停更后用500ETF波指校准衔接；其余无专属隐波的采用合理代理（中证500用500ETF波指、中证2000用100ETF波指、全市场用50/300/500ETF波指合成、中证2000价格用ETF代理）。每个指数顶部的「i」标签与下方数据口径说明标注了具体代理来源。<b>2026-11-29 审计补注：</b>7 个指数历史仅 2022-10 起（约 993 个交易日）；对事后区间顶/底的方向很强（底部 AUC 0.17~0.31、顶部 0.64~0.70），但精确顶/底只有约 15 个正例，只能作描述性参考，不能当独立择时信号。若 optbbs 隐波源不可用，无缓存的指数改用 <b>RV20 已实现波动率代理</b>、有缓存的沿用缓存 QVIX（页面顶部会标注）；RV 与 QVIX 口径不同，不可与历史 QVIX 直接比较。</p>
     </div>
   </div>
 </div>
@@ -182,6 +183,11 @@ a{text-decoration:none;color:inherit}
     return;
   }
   var UNAVAILABLE = window.FG_DATA.unavailable || [];
+  var FB = window.FG_DATA.qvix_fallback || {};
+  var FB_NAMES = { market: "全市场", "300etf": "沪深300", "500etf": "中证500",
+                   "1000hybrid": "中证1000", "100etf": "中证2000", cyb: "创业板", kcb: "科创50" };
+  var QV_KIND = { allmarket: "market", hs300: "300etf", zz500: "500etf", zz1000: "1000hybrid",
+                  zz2000: "100etf", cyb: "cyb", kcb: "kcb" };
   // 指数专属色：暗色主题下整体提亮，保证深背景可读
   var colorsLight = {allmarket:"#6b4fd6",hs300:"#ff4713",zz500:"#8b5cf6",zz1000:"#0b6fc4",zz2000:"#008f8f",cyb:"#d97706",kcb:"#c2185b"};
   var colorsDark  = {allmarket:"#a78bfa",hs300:"#ff6b4a",zz500:"#b08cff",zz1000:"#4fa8ff",zz2000:"#2dd4bf",cyb:"#fbbf24",kcb:"#ff6ba8"};
@@ -236,6 +242,16 @@ a{text-decoration:none;color:inherit}
     var m = META[current];
     var tagCls = "repl";
     var tagTxt = "● 复刻实现 非官方数值";
+    var fb = FB[QV_KIND[current]];
+    if(fb){
+      if(String(fb.source).indexOf("RV") >= 0){
+        tagTxt = "● RV20代理 非真实隐波";
+        tagCls = "repl";
+      }else{
+        tagTxt = "● 缓存QVIX " + (fb.as_of || "");
+        tagCls = "repl";
+      }
+    }
     var ch = calcChanges(d.history);
 
     var html = '';
@@ -243,6 +259,20 @@ a{text-decoration:none;color:inherit}
       html += '<div class="src-note-line" style="color:var(--cau);background:var(--cau-bg);border-left-color:var(--cau)">⚠ 隐波数据源 optbbs 暂不可用：' +
         UNAVAILABLE.map(function(u){ return esc(u.name); }).join('、') +
         ' 本次未能重算（当前 ' + order.length + '/7 个指数）。源恢复后重跑 <b>python build_fear_greed.py</b> 即可补齐，其余指数不受影响。</div>';
+    }
+    var fbKeys = Object.keys(FB);
+    if(fbKeys.length){
+      var rv = [], cache = [];
+      fbKeys.forEach(function(k){
+        var src = (FB[k] && FB[k].source) || "";
+        var nm = FB_NAMES[k] || k;
+        if(src.indexOf("RV") >= 0) rv.push(nm); else cache.push(nm);
+      });
+      html += '<div class="src-note-line" style="color:var(--cau);background:var(--cau-bg);border-left-color:var(--cau)">⚠ optbbs 隐波源不可用，本次使用降级口径：' +
+        (rv.length ? '<b>RV20 已实现波动率代理</b>（' + rv.join('、') + '）' : '') +
+        (rv.length && cache.length ? '；' : '') +
+        (cache.length ? '<b>缓存 QVIX</b>（' + cache.join('、') + '，之后按缺失处理）' : '') +
+        '。RV 与 QVIX 不是同一口径，历史分位与历史值不可直接比较，请看各指数数据口径说明。</div>';
     }
     html += '<div class="switch">';
     order.forEach(function(k){

@@ -1195,7 +1195,7 @@
 
   function readTheme(){
     var saved = "light";
-    try{ saved = localStorage.getItem("us_theme") || localStorage.getItem("fg_theme") || "light"; }catch(e){}
+    try{ saved = localStorage.getItem("fg_theme") || localStorage.getItem("us_theme") || "light"; }catch(e){}
     try{
       var q = new URLSearchParams(location.search).get("theme");
       if(q === "dark" || q === "light") saved = q;

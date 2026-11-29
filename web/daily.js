@@ -5,7 +5,7 @@
   var D = window.DAILY_REPORT;
   if(!D){ app.innerHTML = '<div class="loading">未找到 data/daily_report.js，请先运行 python -m workbench.pipeline.build_daily_report</div>'; return; }
 
-  var theme = (function(){ try{ return localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
+  var theme = (function(){ try{ return localStorage.getItem("fg_theme")||localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
   var charts = [];
   var LATEST = D;
   var HISTORY = (D.history_index || []).slice();
@@ -15,7 +15,7 @@
   function applyTheme(t){
     theme = t;
     document.documentElement.setAttribute("data-theme", t==="dark"?"dark":"light");
-    try{ localStorage.setItem("daily_theme", t); }catch(e){}
+    try{ localStorage.setItem("daily_theme", t); localStorage.setItem("fg_theme", t); }catch(e){}
     var b = document.getElementById("themeToggle");
     if(b){ b.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; b.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
   }

@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
@@ -174,6 +175,18 @@ QVIX_KIND_TO_INDEX = {
     "1000hybrid": "zz1000", "100etf": "zz2000", "cyb": "cyb", "kcb": "kcb",
 }
 QVIX_FALLBACK = {}   # kind -> (来源说明, 数据截止日)
+QVIX_LIVE = True     # main() 里用 5 秒探测；源不可达时直接走缓存/RV，避免每 kind 3 次重试
+
+
+def qvix_source_ok(timeout=5) -> bool:
+    """快速探测 optbbs k.csv；失败就跳过实时抓取，直接走缓存/RV20 降级。"""
+    url = "http://1.optbbs.com/d/csv/d/k.csv"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return getattr(r, "status", 200) == 200
+    except Exception:
+        return False
 
 
 def _qvix_cache_path(kind: str) -> str:
@@ -241,6 +254,10 @@ def _qvix_from_prev_index(kind: str):
         for fac in (d.get("indices", {}).get(key, {}) or {}).get("factors", []) or []:
             if fac.get("key") != "volatility":
                 continue
+            # 2026-11-29：上一版可能已经写入 RV20 代理（name 含“已实现波动率”），
+            # 它不是 QVIX，不能再被当作“上一版隐波”读回来，否则会把 RV 标成 QVIX。
+            if "已实现波动率" in str(fac.get("name", "")) or "RV20" in str(fac.get("name", "")):
+                return None
             rows = fac.get("series") or []
             s = pd.Series({r["date"]: r["value"] for r in rows if r.get("value") is not None})
             if s.empty:
@@ -256,6 +273,8 @@ def _qvix_from_prev_index(kind: str):
 
 def _qvix_live(n: str) -> pd.Series:
     """取单一 QVIX 序列并做中值滤波清洗；3 次重试应对源站偶发 502。"""
+    if not QVIX_LIVE:
+        raise RuntimeError("QVIX 源快速探测不可达")
     last = None
     for attempt in range(3):
         try:
@@ -325,16 +344,22 @@ def fetch_qvix(kind: str) -> pd.Series:
         return s
     except Exception as e:  # noqa: BLE001
         print(f"  [警告] 隐波源不可用（{kind}）：{type(e).__name__} {str(e)[:80]}", flush=True)
+        # 多个降级源可能截止日不同：取截止日最新的那个，而不是固定顺序取第一个
+        candidates = []
         for label, loader in (("本地缓存", _read_qvix_cache),
                               ("mood_qvix.csv", _qvix_from_mood),
                               ("上一版 index_data.json", _qvix_from_prev_index)):
             s = loader(kind)
             if s is not None and len(s):
                 s = _norm_qvix(s)
-                QVIX_FALLBACK[kind] = (label, str(s.index.max()))
-                _write_qvix_cache(kind, s)   # 把降级序列固化，避免旧数据文件被覆盖后彻底丢失
-                print(f"  [降级] 使用{label}，隐波截至 {s.index.max()}", flush=True)
-                return s
+                candidates.append((str(s.index.max()), label, s))
+        if candidates:
+            candidates.sort(key=lambda x: x[0], reverse=True)
+            as_of, label, s = candidates[0]
+            QVIX_FALLBACK[kind] = (label, as_of)
+            _write_qvix_cache(kind, s)   # 把降级序列固化，避免旧数据文件被覆盖后彻底丢失
+            print(f"  [降级] 使用{label}，隐波截至 {as_of}", flush=True)
+            return s
         raise RuntimeError(f"隐波 {kind} 无可用数据（源不可用且无本地缓存）") from e
 
 
@@ -556,6 +581,8 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
     for k in rest:
         W[k] = round(0.10 / len(rest), 4)
 
+    fb = QVIX_FALLBACK.get(cfg["qvix"])
+    rv_mode = bool(fb and str(fb[0]).startswith("RV"))
     factors, score_cols = [], []
     for k in list(W.keys()):
         if k not in raw.columns:
@@ -575,10 +602,15 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
                 })
         if series:
             last = series[-1]
+            nm = ("已实现波动率：RV20（QVIX代理）" if (rv_mode and k == "volatility")
+                  else FACTOR_NAME[k])
+            ana = analysis_text(k, last["value"], last["pct_all"])
+            if rv_mode and k == "volatility":
+                ana = ana.replace("期权隐含波动率目前为", "20日已实现波动率目前为")
             factors.append({
-                "key": k, "name": FACTOR_NAME[k], "unit": FACTOR_UNIT[k],
+                "key": k, "name": nm, "unit": FACTOR_UNIT[k],
                 "weight": round(W[k] * 100, 1),
-                "analysis": analysis_text(k, last["value"], last["pct_all"]),
+                "analysis": ana,
                 "series": series,
             })
 
@@ -605,9 +637,14 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
     last = history[-1]
     state, color = state_of(last["value"])
     fb = QVIX_FALLBACK.get(cfg["qvix"])
-    fb_note = (f" 本次隐波源不可用，隐波沿用{fb[0]}（截至 {fb[1]}）；该日之后的隐波按缺失处理，"
-               f"综合分由其余可用因子按剩余权重归一化得出。"
-               if fb else "")
+    if fb and str(fb[0]).startswith("RV"):
+        fb_note = (f" 本次隐波源不可用，隐波改用 {fb[0]}（截至 {fb[1]}）；"
+                   f"RV20 与 QVIX 口径不同，不可与历史 QVIX 直接比较，历史分位按 RV 自身序列计算。")
+    elif fb:
+        fb_note = (f" 本次隐波源不可用，隐波沿用 {fb[0]}（截至 {fb[1]}）；该日之后的隐波按缺失处理，"
+                   f"综合分由其余可用因子按剩余权重归一化得出。")
+    else:
+        fb_note = ""
     return {
         "value": last["value"], "date": last["date"], "desc": state, "color": color,
         "has_data": True, "source": "transparent-reimplementation",
@@ -620,12 +657,44 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
     }
 
 
+def rv20_proxy(kind: str, spot: dict):
+    """QVIX 完全无缓存时的兜底：20 日已实现波动率（年化 %）。
+
+    注意：RV 与期权隐含波动率不是同一口径，只用于「源长期不可用但指数仍想更新」的
+    显式降级；build_index 会在因子名与 source_note 标注为 RV20 代理。
+    """
+    code = {"market": "sh000001", "300etf": "sh000300", "500etf": "sh000905",
+            "1000hybrid": "sh000852", "100etf": "sh512220",
+            "cyb": "sz399006", "kcb": "sh000688"}.get(kind)
+    if not code:
+        return None
+    s = spot.get(code)
+    if s is None:
+        try:
+            s = fetch_etf(code)["close"]
+        except Exception:
+            return None
+    s = pd.to_numeric(s, errors="coerce").dropna()
+    if len(s) < 25:
+        return None
+    rv = np.log(s.astype(float)).diff().rolling(20, min_periods=20).std(ddof=0) * np.sqrt(244) * 100
+    rv = rv.dropna()
+    if rv.empty:
+        return None
+    rv.name = "qvix"
+    return rv
+
+
 def main():
+    global QVIX_LIVE
+    QVIX_FALLBACK.clear()
     print("=" * 64)
     print("恐贪指数：7 指数独立计算（全市场/沪深300/中证500/中证1000/中证2000/创业板/科创50）")
     print("=" * 64)
 
     t0 = time.time()
+    QVIX_LIVE = qvix_source_ok()
+    print(f"[隐波源] optbbs {'可用' if QVIX_LIVE else '不可达，直接走缓存/RV20 降级'}", flush=True)
     print("[1/4] 抓取公共数据（指数行情、隐波、国债、成交额）...", flush=True)
     spot = {}
     for key, cfg in INDEX_CFG.items():
@@ -638,6 +707,16 @@ def main():
         except Exception as e:  # noqa: BLE001
             qvix_missing[kind] = str(e)[:120]
             print(f"  [跳过] 隐波 {kind} 无可用数据：{e}", flush=True)
+    # 完全没有 QVIX 历史的指数（如 cyb/kcb/1000/2000）用 RV20 兜底，保证指数仍能更新
+    for kind in sorted(qvix_missing):
+        s = rv20_proxy(kind, spot)
+        if s is None or s.empty:
+            continue
+        s = _norm_qvix(s)
+        qvix[kind] = s
+        QVIX_FALLBACK[kind] = ("RV20代理（非真实隐波）", str(s.index.max()))
+        qvix_missing.pop(kind, None)
+        print(f"  [降级] 隐波 {kind} 改用 RV20 代理，截至 {s.index.max()}", flush=True)
     if not qvix:
         # 隐波是核心因子(45%)，一条都没有时绝不写入半成品；保留上一版 index_data.json
         print("[跳过] 所有隐波序列均不可用，保留上一版 index_data.json，本次不重建恐贪指数。", flush=True)
