@@ -611,8 +611,8 @@
       xAxis: timeAxis(rows, false, true),
       yAxis: {type:"value", scale:true, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(), {formatter:function(v){ return Number(v).toFixed(0); }})},
       series:[
-        {name:"全市场等权（自算）", type:"line", data:rows.map(function(x){return x.eq;}), symbol:"none", lineStyle:{width:2,color:brand}, areaStyle:{color:area(brand,brand)}},
-        {name:"中证转债（同起点）", type:"line", data:rows.map(function(x){return x.csi;}), symbol:"none", lineStyle:{width:1.5,color:neu,type:"dashed"}}
+        {name:"全市场等权（自算）", type:"line", data:rows.map(function(x){return x.eq;}), symbol:"none", lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)}},
+        {name:"中证转债（同起点）", type:"line", data:rows.map(function(x){return x.csi;}), symbol:"none", lineStyle:{width:1.5,color:neu,type:"dashed"}, itemStyle:{color:neu}}
       ]
     }, true);
   }
@@ -640,8 +640,8 @@
         {type:"value", scale:true, splitLine:{show:false}, axisLabel:axisLabel()}
       ],
       series:[
-        {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, areaStyle:{color:area(neu,neu)}},
-        {name:"平均双低", type:"line", yAxisIndex:1, data:rows.map(function(x){return x.avg_dblow;}), symbol:"none", lineStyle:{width:1.8,color:brand,type:"dashed"}}
+        {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, itemStyle:{color:neu}, areaStyle:{color:area(neu,neu)}},
+        {name:"平均双低", type:"line", yAxisIndex:1, data:rows.map(function(x){return x.avg_dblow;}), symbol:"none", lineStyle:{width:1.8,color:brand,type:"dashed"}, itemStyle:{color:brand}}
       ]
     }, true);
   }
@@ -668,8 +668,8 @@
       xAxis: timeAxis(rows, false, true),
       yAxis:{type:"value", min:0, max:100, splitLine:splitLine(), axisLabel:axisLabel()},
       series:[
-        {name:"自算温度代理", type:"line", data:rows.map(function(x){return x.temp;}), symbol:"none", smooth:0.2, lineStyle:{width:1.8,color:brand}},
-        {name:"集思录温度（近250日）", type:"line", data:rows.map(function(x){return jmap[x.d] === undefined ? null : jmap[x.d];}), symbol:"none", smooth:0.2, connectNulls:false, lineStyle:{width:1.5,color:neu,type:"dashed"}}
+        {name:"自算温度代理", type:"line", data:rows.map(function(x){return x.temp;}), symbol:"none", smooth:0.2, lineStyle:{width:1.8,color:brand}, itemStyle:{color:brand}},
+        {name:"集思录温度（近250日）", type:"line", data:rows.map(function(x){return jmap[x.d] === undefined ? null : jmap[x.d];}), symbol:"none", smooth:0.2, connectNulls:false, lineStyle:{width:1.5,color:neu,type:"dashed"}, itemStyle:{color:neu}}
       ]
     }, true);
   }
@@ -706,7 +706,7 @@
       yAxis: {type:"value", scale:true, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(), {formatter:function(v){return Number(v).toFixed(0);}})},
       series: [{
         type:"line", name:"中证转债", data:rows.map(function(x){return x.c;}),
-        symbol:"none", lineStyle:{width:2, color:brand},
+        symbol:"none", lineStyle:{width:2, color:brand}, itemStyle:{color:brand},
         areaStyle:{color:area(brand, brand)},
         emphasis:{focus:"series"}
       }]
@@ -736,7 +736,7 @@
         {type:"value", name:"", nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:axisLabel()}
       ],
       series:[
-        {name:"等权指数", type:"line", data:rows.map(function(x){return x.idx;}), symbol:"none", lineStyle:{width:2,color:brand}, areaStyle:{color:area(brand,brand)}},
+        {name:"等权指数", type:"line", data:rows.map(function(x){return x.idx;}), symbol:"none", lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)}},
         {name:"成交额(亿)", type:"bar", yAxisIndex:1, data:rows.map(function(x){return x.amount;}), barWidth:"55%", itemStyle:{color:rgba(neu,.18)}, emphasis:{itemStyle:{color:rgba(neu,.35)}}}
       ]
     }, true);
@@ -765,8 +765,8 @@
         {type:"value", name:"", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:axisLabel()}
       ],
       series:[
-        {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, areaStyle:{color:area(neu,neu)}},
-        {name:"平均双低", type:"line", yAxisIndex:1, data:rows.map(function(x){return x.dblow;}), symbol:"none", lineStyle:{width:1.8,color:brand,type:"dashed"}}
+        {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, itemStyle:{color:neu}, areaStyle:{color:area(neu,neu)}},
+        {name:"平均双低", type:"line", yAxisIndex:1, data:rows.map(function(x){return x.dblow;}), symbol:"none", lineStyle:{width:1.8,color:brand,type:"dashed"}, itemStyle:{color:brand}}
       ]
     }, true);
   }
@@ -790,7 +790,7 @@
       yAxis:{type:"value", min:0, max:100, splitLine:splitLine(), axisLabel:axisLabel()},
       series:[{
         name:"市场温度", type:"line", data:rows.map(function(x){return x.temp;}), symbol:"none",
-        lineStyle:{width:2,color:brand}, areaStyle:{color:area(brand,brand)},
+        lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)},
         markArea:{silent:true, itemStyle:{color:rgba(pos,.055)}, data:[[{yAxis:0},{yAxis:20}],[{yAxis:80},{yAxis:100}]]},
         markLine:{silent:true, symbol:"none", lineStyle:{type:"dashed",color:line}, label:{color:cssVar("--text-3"),fontSize:9,formatter:"{c}"}, data:[{yAxis:20},{yAxis:50},{yAxis:80}]}
       }]

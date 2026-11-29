@@ -1466,7 +1466,7 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
         dataZoom:dataZoomOpt({bottom:8,filterMode:"none",start:recentYearsStart(td,2)}),
         series:[
           {name:"底部共振度",type:"line",data:tb,showSymbol:false,smooth:false,
-           lineStyle:{width:2,color:bCol},areaStyle:{color:bCol+"1c"},
+           lineStyle:{width:2,color:bCol},itemStyle:{color:bCol},areaStyle:{color:bCol+"1c"},
            markLine:{silent:true,symbol:"none",label:{show:true,formatter:"60 触发线",color:axisLabel,fontSize:10,position:"insideEndTop"},
              lineStyle:{color:cssVar("--chart-mark")||"#d4d4d4",type:"dashed",width:1},data:[{yAxis:60}]}},
           {name:"顶部共振度",type:"line",data:tt,showSymbol:false,smooth:false,
@@ -1491,6 +1491,7 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
         series:[{
           type:"line",data:vals,showSymbol:false,smooth:false,
           lineStyle:{width:2,color:cssVar("--brand")||"#ff4713"},
+          itemStyle:{color:cssVar("--brand")||"#ff4713"},
           areaStyle:{color:(cssVar("--brand")||"#ff4713")+"22"},
           markLine:{silent:true,symbol:"none",label:{show:false},lineStyle:{color:cssVar("--chart-mark")||"#d4d4d4",type:"dashed",width:1},data:[{yAxis:50}]}
         }]
