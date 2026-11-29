@@ -245,11 +245,13 @@ STEPS = [
 
     # ---- 情绪链上游（互不依赖，可各自独立增量）----
     dict(key="turnover", group="mood", label="全市场换手率",
-         module="workbench.pipeline.rebuild_turnover", probe=_p_csv("mood_turnover_rate.csv"), lag=0),
+         module="workbench.pipeline.rebuild_turnover", probe=_p_csv("mood_turnover_rate.csv"), lag=0,
+         audit="mood_turnover_audit.json"),
     dict(key="crowding", group="mood", label="交易拥挤度",
          module="workbench.pipeline.build_crowding", probe=_p_csv("mood_crowding.csv", "date"), lag=0),
     dict(key="etf_ratio", group="mood", label="300ETF占比",
-         module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1),
+         module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
+         audit="mood_etf_ratio_audit.json"),
     dict(key="margin", group="mood", label="两融余额增速",
          module="workbench.pipeline.build_margin", probe=_p_csv("mood_margin.csv", "date"), lag=1),
     dict(key="pb", group="mood", label="全A PB(月频)",
@@ -376,6 +378,18 @@ def check_deps() -> tuple[bool, str]:
     return True, f"akshare {getattr(ak, '__version__', '?')}"
 
 
+def _audit_hard_gaps(s) -> int:
+    """步骤登记的连续性审计 json 若有硬缺口 → 判脏（探针升级，见 VERIFY_REPAIR_DESIGN §5）。"""
+    name = s.get("audit")
+    if not name:
+        return 0
+    try:
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
+            return len(json.load(f).get("hard_gaps") or [])
+    except Exception:
+        return 0
+
+
 def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, list, str]:
     """逐步骤判断。返回 (要跑的步骤列表, 明细行, 基准交易日)。"""
     base = last_closed_trade_day()
@@ -393,12 +407,17 @@ def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, l
             rec = {}
 
         stale = own is None or own < exp
+        n_hard = _audit_hard_gaps(s)
+        if n_hard:
+            stale = True
         upstream = [k for k in s.get("depends", ()) if k in ran]
         reasons = []
         if own is None:
             reasons.append("无产物")
         elif stale:
             reasons.append(f"止于 {own}")
+        if n_hard:
+            reasons.append(f"审计硬缺口 {n_hard} 个")
         if upstream:
             reasons.append("上游已更新")
 

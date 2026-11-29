@@ -117,6 +117,27 @@ DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.jso
 
 每次只跑 `probe` 落后于「应到日期」的步骤；上游更新会带下游。定时任务会忽略当日失败次数节流，允许下一时点重试；失败的步骤仍会在页面保留旧数据。`--no-schedule` 可关闭；`--only=` 同样约束定时任务；页面刷新后可见新数据。
 
+## 数据校验与修复（2026-11-29 新增）
+
+老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [docs/VERIFY_REPAIR_DESIGN.md](docs/VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)。
+
+```bash
+python -m workbench.verify                  # L1 结构 + L2 日历连续性，零网络（日历走缓存）
+python -m workbench.verify --sample --per-stock  # 追加 L3 出处重抓比对 + 逐股抽样（联网节流）
+python -m workbench.repair --dry-run        # 只打印隔离与重采计划，零写入
+python -m workbench.repair                  # 隔离 FAIL 产物 → 重采 → 再校验 + 逐日 diff
+python -m workbench.repair --deep           # 全量重采所有注册源缓存（2–3 小时，强保证）
+```
+
+- **L1**：重复日期/乱序/值域越界/主列全空 → FAIL；内部空值、样本过短 → WARN。
+- **L2**：对照官方交易日历查日期覆盖（含尾部截断）；长缺口 FAIL，短缺口/稀疏源/死源尾部 WARN；派生序列预热段值空但日期齐全不算缺口。
+- **L3**：用与采集**完全相同的函数**重抓比对——full 型源比全部重叠日，daily 型源（换手率/ETF 占比）分层抽 10 日；逐股缓存抽 20 只对新浪全历史。
+- **修复**：坏产物移入 `data/_quarantine/`（保留 30 天，不删除），标脏归属步骤及全部下游，走 `start_site.run_steps` 重采；修复器一行数值都不自己写。
+- **出处清单** `data/_manifest.json`：每次采集登记源/采集函数/git commit；无登记的老数据会被标「出处未知」WARN。
+- 探针升级：步骤登记的连续性审计 json 若有硬缺口，即使产物日期新鲜也判脏重跑。
+
+保证边界：抽样 L3 抓不住「精心伪造的全套假数据」，`--deep` 全量重采才是强保证；optbbs 死源的历史无法对活源复核，只能登记降级。校验退出码 0 = 无 FAIL，报告在 `data/_verify_report.json`。
+
 ## 快速开始
 
 ```bat

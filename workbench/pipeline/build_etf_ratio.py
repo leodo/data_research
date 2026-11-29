@@ -30,7 +30,7 @@ import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
 from workbench.core import (DATA, TODAY_TAG as TODAY, audit_daily_continuity, log,
-                  throttle, trade_dates as cal_dates_base)
+                  stamp_manifest, throttle, trade_dates as cal_dates_base)
 
 OUT = DATA / "mood_etf_ratio.csv"
 SHARES = DATA / "mood_etf_shares_raw.csv"
@@ -67,6 +67,20 @@ def fetch_share_once(ds):
             if np.isfinite(v) and v > 0:
                 r[code] = v  # 单位:份
     return r
+
+
+def compute_ratio(sh, nav, idx, coef):
+    """占比(%) = Σ份额×净值/1e8 ÷ (点位×系数) ×100。主流程与校验器 L3 共用。"""
+    nav_df = pd.DataFrame(nav)
+    nav_df.index = pd.to_datetime(nav_df.index)
+    nav_df = nav_df.sort_index().ffill()
+    etf_asset_yi = pd.DataFrame(index=sh.index)
+    for c in ETFS:
+        nv = nav_df[c].reindex(sh.index).ffill() if c in nav_df.columns else np.nan
+        etf_asset_yi[c] = sh[c] * nv / 1e8
+    numerator = etf_asset_yi.sum(axis=1, min_count=1)
+    mv_proxy = idx.reindex(sh.index).ffill() * coef
+    return numerator / mv_proxy * 100
 
 
 def main():
@@ -150,20 +164,8 @@ def main():
     coef = MV_ANCHOR_YI / latest_close  # 亿元/点
     log(f"沪深300最新点位 {latest_close:.2f}, 流通市值锚 {MV_ANCHOR_YI:.0f}亿, 系数 {coef:.2f}亿/点")
 
-    # 逐日: 分子(亿元) = Σ 份额(份) × 净值(元) / 1e8
-    nav_df = pd.DataFrame(nav)
-    nav_df.index = pd.to_datetime(nav_df.index)
-    nav_df = nav_df.sort_index().ffill()
-    etf_asset_yi = pd.DataFrame(index=sh.index)
-    for c in ETFS:
-        nv = nav_df[c].reindex(sh.index).ffill() if c in nav_df.columns else np.nan
-        etf_asset_yi[c] = sh[c] * nv / 1e8
-    numerator = etf_asset_yi.sum(axis=1, min_count=1)
-
-    # 分母: 流通市值代理(亿元) = 点位 × 系数
-    mv_proxy = idx.reindex(sh.index).ffill() * coef
-
-    raw = numerator / mv_proxy * 100
+    # 逐日: 分子(亿元) = Σ 份额(份) × 净值(元) / 1e8；分母: 点位 × 系数
+    raw = compute_ratio(sh, nav, idx, coef)
     raw, report = audit_daily_continuity(raw, cal, max_gap=7, label="etf_ratio", expected_start=cal[0])
     report["generated_at"] = datetime.now().isoformat(timespec="seconds")
     (DATA / "mood_etf_ratio_audit.json").write_text(
@@ -171,6 +173,9 @@ def main():
     ratio = raw.where((raw > 0) & (raw < 20)).dropna()
     ratio.name = "ratio"
     ratio.to_csv(OUT)
+    stamp_manifest("etf_ratio", source="sse fund_etf_scale_sse × em 净值 / sina sh000300",
+                   collector="workbench.pipeline.build_etf_ratio.main",
+                   start=cal[0], audit="mood_etf_ratio_audit.json")
     log(f"完成 {len(ratio)} 日 {ratio.index.min().date()}~{ratio.index.max().date()}，"
         f"插值 {len(report['interpolated'])} 日，硬缺口 {len(report['hard_gaps'])} 个")
     log(f"  min/max = {ratio.min():.3f}% / {ratio.max():.3f}%  最新 {ratio.iloc[-1]:.3f}%")

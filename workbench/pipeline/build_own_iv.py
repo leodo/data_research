@@ -44,7 +44,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import akshare as ak
-from workbench.core import throttle
+from workbench.core import stamp_manifest, throttle
 import numpy as np
 import pandas as pd
 
@@ -512,6 +512,8 @@ def main():
         "validation": _validation(series),
     }
     n1, n2 = write_json_js("own_iv", out, "OWN_IV")
+    stamp_manifest("own_iv", source="cffex 月度 zip + sse 期权风险指标",
+                   collector="workbench.pipeline.build_own_iv.main", start=all_dates[0])
     log(f"完成 {out['meta']['data_date']}：{len(out_series)} 条序列，"
         f"{len(all_dates)} 天，json {n1}B / js {n2}B，用时 {time.time()-t0:.0f}s")
     for k, v in out_series.items():

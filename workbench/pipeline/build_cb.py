@@ -492,6 +492,10 @@ def update_history(em_rows, trade_day):
     hist = hist[hist["price"] > 0].sort_values(["date", "code"])
     if len(hist):
         hist.to_csv(HIST_CACHE, index=False, date_format="%Y-%m-%d")
+        from workbench.core import stamp_manifest
+        stamp_manifest("cb_history", source="em RPTA_WEB_KZZ_LS 逐券（含退市券）",
+                       collector="workbench.pipeline.build_cb", freq="D",
+                       start=str(hist["date"].min().date()))
     return hist
 
 

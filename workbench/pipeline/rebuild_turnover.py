@@ -42,7 +42,8 @@ warnings.filterwarnings("ignore")
 import akshare as ak
 
 from workbench.config import (START_TURNOVER as START, K_SZ_TO_ALL, K_SH_TO_ALL)
-from workbench.core import DATA, TODAY_TAG as TODAY, log, trade_dates, audit_daily_continuity
+from workbench.core import (DATA, TODAY_TAG as TODAY, log, trade_dates,
+                            audit_daily_continuity, stamp_manifest)
 
 OUT = DATA / "mood_turnover_rate.csv"
 RAW = DATA / "mood_turnover_raw.csv"
@@ -167,6 +168,9 @@ def main():
     AUDIT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     full.name = "turnover_rate"
     full.to_csv(OUT)
+    stamp_manifest("turnover_rate", source="szse stock_summary_szse / sse stock_deal_daily_sse",
+                   collector="workbench.pipeline.rebuild_turnover.main",
+                   start=cal[0], audit="mood_turnover_audit.json")
 
     # 同步输出「上交所官方原始口径」对比序列：2022 起 done 本身就是
     # sh_rate × K_SH_TO_ALL，除以系数即可精确还原，零额外网络请求。

@@ -7,11 +7,12 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 import threading
 import time
 import warnings
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -67,7 +68,7 @@ def cache_path(key: str) -> Path:
     return DATA / f"mood_{key}.csv"
 
 
-def get_or_fetch(key, fetcher, max_age_hours=20, retries=3):
+def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None):
     """读缓存；无缓存则带重试抓取。任何失败返回 None，绝不让单源拖垮全局。"""
     p = cache_path(key)
     if p.exists() and not FORCE_REFRESH:
@@ -82,6 +83,10 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3):
             s = fetcher()
             if s is not None and len(s) > 0:
                 s.to_csv(p)
+                stamp_manifest(key, source=source or "akshare",
+                               collector=f"{getattr(fetcher, '__module__', '?')}."
+                                         f"{getattr(fetcher, '__qualname__', '?')}",
+                               start=str(s.index.min().date()))
                 return s
         except Exception as e:
             log(f"    [{key}] 第{i+1}/{retries}次失败: {type(e).__name__}")
@@ -127,22 +132,80 @@ def window_pct(series: pd.Series, years: int | None) -> float:
 
 
 # ---------------- 交易日历 ----------------
+_CAL_CACHE = DATA / "_trade_calendar.csv"
+
+
 def trade_dates(start: str, end: str | None = None) -> list[str]:
-    """官方完整交易日历（含最新交易日），返回 YYYYMMDD 字符串列表。"""
-    import akshare as ak
+    """官方完整交易日历（含最新交易日），返回 YYYYMMDD 字符串列表。
+
+    落缓存 _trade_calendar.csv（7 天有效）供无网络校验复用；抓取失败降级旧缓存。
+    """
     end = end or TODAY_TAG
-    d = ak.calendar_trade_date_hist_sina()
-    return [x.strftime("%Y%m%d") for x in pd.to_datetime(d["trade_date"])
-            if start <= x.strftime("%Y%m%d") <= end]
+    days = None
+    if _CAL_CACHE.exists() and not FORCE_REFRESH:
+        age = (time.time() - _CAL_CACHE.stat().st_mtime) / 3600
+        if age < 24 * 7:
+            try:
+                days = pd.read_csv(_CAL_CACHE)["trade_date"].astype(str).tolist()
+            except Exception:
+                days = None
+    if days is None:
+        import akshare as ak
+        try:
+            d = ak.calendar_trade_date_hist_sina()
+            days = [x.strftime("%Y%m%d") for x in pd.to_datetime(d["trade_date"])]
+            pd.DataFrame({"trade_date": days}).to_csv(_CAL_CACHE, index=False)
+        except Exception:
+            if _CAL_CACHE.exists():
+                days = pd.read_csv(_CAL_CACHE)["trade_date"].astype(str).tolist()
+            else:
+                raise
+    return [x for x in days if start <= x <= end]
+
+
+# ---------------- 出处清单 ----------------
+_MANIFEST = DATA / "_manifest.json"
+_commit_cache = None
+
+
+def _git_commit() -> str:
+    global _commit_cache
+    if _commit_cache is None:
+        try:
+            import subprocess
+            r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=BASE,
+                               capture_output=True, text=True, timeout=5)
+            _commit_cache = (r.stdout.strip()[:12] or "unknown")
+        except Exception:
+            _commit_cache = "unknown"
+    return _commit_cache
+
+
+def stamp_manifest(key, *, source, collector, freq="D", start=None, **extra):
+    """采集函数写缓存后登记出处；校验器盖 verified_at/verdict 章。失败只告警不拖垮采集。"""
+    try:
+        m = json.loads(_MANIFEST.read_text(encoding="utf-8")) if _MANIFEST.exists() else {}
+        rec = m.get(key) or {}
+        rec.update(source=source, collector=collector, freq=freq,
+                   written_at=datetime.now().isoformat(timespec="seconds"),
+                   commit=_git_commit(), **extra)
+        if start:
+            rec["start"] = str(start)
+        m[key] = rec
+        _MANIFEST.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception as e:
+        log(f"[manifest] {key} 登记失败：{type(e).__name__}")
 
 
 def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
                            max_gap: int = 7, label: str = "",
-                           expected_start: str | None = None) -> tuple[pd.Series, dict]:
+                           expected_start: str | None = None,
+                           raise_on_hard: bool = True) -> tuple[pd.Series, dict]:
     """对照官方交易日历审计日频序列，返回 (补齐序列, 审计报告)。
 
     内部短缺口（≤max_gap 个交易日）线性插值并逐日登记；长缺口或边界缺口
     抛 ValueError——绝不静默 interpolate/dropna 把缺失藏掉。
+    raise_on_hard=False 供校验器使用：硬缺口不抛出、不插值，仅在报告登记。
     """
     cal = pd.to_datetime(list(calendar), format="%Y%m%d")
     s = series.copy()
@@ -172,8 +235,14 @@ def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
         else:
             interp.extend(str(d.date()) for d in days)
     if hard:
-        detail = "; ".join(f'{g["start"]}~{g["end"]}({g["n"]}日)' for g in hard)
-        raise ValueError(f"[{label}] 交易日历缺口超阈值或位于边界，拒绝静默丢弃: {detail}")
+        if raise_on_hard:
+            detail = "; ".join(f'{g["start"]}~{g["end"]}({g["n"]}日)' for g in hard)
+            raise ValueError(f"[{label}] 交易日历缺口超阈值或位于边界，拒绝静默丢弃: {detail}")
+        return v.rename(series.name), {
+            "label": label, "start": str(start.date()), "end": str(end.date()),
+            "n_calendar": int(len(window)), "n_present": int(v.notna().sum()),
+            "interpolated": [], "hard_gaps": hard,
+        }
 
     filled = v.interpolate(method="linear", limit_area="inside")
     if interp:

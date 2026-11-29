@@ -15,6 +15,11 @@ data/
 ├─ *.json / *.js             页面数据产物（mood_data、index_data、cb_data、confirm_data…）
 ├─ last_update.json          启动器最近一次更新的汇总标记（人读用，判据已不依赖它）
 ├─ step_state.json           启动器逐步骤当日尝试次数与结果（失败节流用）
+├─ _trade_calendar.csv       官方交易日历缓存（7 天有效，供无网络校验复用）
+├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）
+├─ _verify_report.json       校验器最近一次报告（L1/L2/L3 + 逐股抽样）
+├─ _repair_log.json          修复器最近一次日志（隔离件/重采计划/逐日 diff）
+├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
 ├─ breadth_prices/           5579 只个股收盘价缓存（市场宽度/破净率/RSI 用）
 ├─ crowding_amounts/         5579 只个股成交额缓存（换手率/拥挤度/TRIN 用）
 ├─ sw_industries/            31 个申万行业缓存（低估行业指标）
@@ -22,6 +27,10 @@ data/
 ├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl）
 ├─ daily_reports/            每日报告历史（YYYY-MM-DD.json + index.json），供页面日期切换
 ├─ own_iv/                   自建IV：own_iv.json/js、各标的 csv、cache/（SSE 日缓存 + CFFEX zip）
+├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链）、
+│                            cache/sse/（SSE 原始风险指标）、cache/em/（盘中快照 jsonl，7 天清理）、live.json、
+│                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存）、cache/dce/（sina 快照逐日积累，日增差分用）、
+│                            cache/oi_stats/（官方每日汇总持仓信任锚）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```
 
@@ -33,9 +42,12 @@ data/
 | 每日报告历史 | `daily_reports/YYYY-MM-DD.json` + `index.json` | 可重生成；删掉会丢历史日期，页面只保留最新 |
 | 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 16–20 分钟（逐日节流） |
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
+| 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所历史用 `--backfill`；cache/dce 删后日增从首日起重新积累 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
+| 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
+| 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要删**，重建约 20 分钟/类 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl） | 保留 7 天，脚本会自动清理 |
