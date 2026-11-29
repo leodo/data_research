@@ -124,3 +124,19 @@
   .toc-l2{flex-wrap:nowrap;overflow-x:auto}
   .toc-item{flex:0 0 auto}
 }
+
+/* ---------------- 统一一级导航（app.js 注入到所有页面 body 顶部） ---------------- */
+.topnav{display:flex;align-items:center;gap:2px;padding:0 18px;background:var(--bg-sidebar);
+  border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+.topnav .tn-logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;
+  padding:10px 12px 10px 0;margin-right:4px;flex:0 0 auto;color:var(--ink)}
+.topnav .tn-logo img{width:22px;height:22px;border-radius:6px;display:block}
+.topnav a.tn-item{padding:13px 14px;font-size:13.5px;color:var(--text-2);
+  border-bottom:2px solid transparent;margin-bottom:-1px;flex:0 0 auto}
+.topnav a.tn-item:hover{color:var(--ink);background:var(--nav-hover)}
+.topnav a.tn-item.active{color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
+@media(max-width:820px){
+  .topnav{padding:0 8px}
+  .topnav .tn-logo{font-size:13px;padding-right:8px}
+  .topnav a.tn-item{padding:11px 10px;font-size:12.5px}
+}
