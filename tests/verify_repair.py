@@ -203,6 +203,121 @@ def main() -> int:
         finally:
             ss.DATA = odata
 
+    print("[8/8] 复审回归：崩溃/出处掩盖/死源保护/缺失补齐/回滚")
+    v, r, _ = V.check_l2(dict(key="t", freq="D", start="2020-01-01"), dup, cal, False)
+    check("重复日期 L2 不崩溃", v in ("PASS", "WARN"), f"{v} {r}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        od, om, orp = V.DATA, V.MANIFEST, V.REPORT
+        ocm = core._MANIFEST
+        V.DATA, V.MANIFEST, V.REPORT = tmp, tmp / "_manifest.json", tmp / "_verify_report.json"
+        core._MANIFEST = tmp / "_manifest.json"
+        otd = V.trade_dates
+        idx2 = pd.bdate_range("2002-01-04", periods=60)
+        V.trade_dates = lambda *a, **k: [d.strftime("%Y%m%d") for d in idx2]
+        pd.DataFrame({"date": idx2, "hs300": np.arange(60, dtype=float) + 1000}).to_csv(
+            tmp / "mood_hs300.csv", index=False)
+        try:
+            r1 = V.run_verify(keys=["hs300"], sample=0, no_network=True)
+            r2 = V.run_verify(keys=["hs300"], sample=0, no_network=True)
+            check("出处未知 WARN 不被掩盖",
+                  r1["entries"]["hs300"]["verdict"] == "WARN"
+                  and r2["entries"]["hs300"]["verdict"] == "WARN"
+                  and not (tmp / "_manifest.json").exists(),
+                  str(r2["entries"]["hs300"]["reasons"]))
+        finally:
+            V.DATA, V.MANIFEST, V.REPORT, V.trade_dates = od, om, orp, otd
+            core._MANIFEST = ocm
+
+    import workbench.pipeline.build_fear_greed as fg
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        odata, oquar, olog = R.DATA, R.QUAR, R.REPAIR_LOG
+        R.DATA, R.QUAR, R.REPAIR_LOG = tmp, tmp / "_quarantine", tmp / "_repair_log.json"
+        old = pd.DataFrame({"turnover_rate": np.arange(60, dtype=float)}, index=idx)
+        ov, orun = V.run_verify, ss.run_steps
+        opro = fg.qvix_source_ok
+        calls = {"n": 0}
+
+        def spy(plan, deep=False):
+            calls["n"] += 1
+            return True
+
+        ss.run_steps = spy
+        try:
+            (tmp / "mood_qvix.csv").write_text("date,qvix_300etf\n2020-01-01,20\n", encoding="utf-8")
+            V.run_verify = lambda **k: {"entries": {"qvix": {"verdict": "FAIL", "reasons": ["硬缺口"]}},
+                                        "per_stock": {}}
+            fg.qvix_source_ok = lambda: False
+            out = R.run_repair(sample=0, per_stock=0)
+            check("死源不可达不隔离", out["skipped_dead"] == ["qvix"] and not R.QUAR.exists()
+                  and (tmp / "mood_qvix.csv").exists() and calls["n"] == 0, str(out)[:120])
+
+            V.run_verify = lambda **k: {"entries": {"hs300": {"verdict": "FAIL", "reasons": ["文件缺失"]}},
+                                        "per_stock": {}}
+            out = R.run_repair(sample=0, per_stock=0)
+            check("缺失产物标脏重采", "mood" in out["plan"] and "daily_report" in out["plan"]
+                  and not R.QUAR.exists() and calls["n"] == 1, str(out["plan"]))
+
+            old.to_csv(tmp / "mood_turnover_rate.csv")
+            V.run_verify = lambda **k: {"entries": {"turnover_rate": {"verdict": "FAIL", "reasons": ["硬缺口"]}},
+                                        "per_stock": {}}
+            out = R.run_repair(sample=0, per_stock=0)   # spy 不重建文件 → 应回滚
+            rec = out["records"][0]
+            back = pd.read_csv(tmp / "mood_turnover_rate.csv")
+            check("重采未产出回滚隔离件", rec["rerun_verdict"] == "RESTORED"
+                  and len(back) == 60 and not list(R.QUAR.iterdir()), str(rec)[:120])
+        finally:
+            V.run_verify, ss.run_steps, fg.qvix_source_ok = ov, orun, opro
+            R.DATA, R.QUAR, R.REPAIR_LOG = odata, oquar, olog
+
+    print("[9/9] L3 覆盖补全：pcr/below_net + 步骤补章")
+    oak = bm.ak.option_daily_stats_sse
+    try:
+        bm.ak.option_daily_stats_sse = lambda date: pd.DataFrame(
+            {"未平仓认购合约数": [100, 200], "未平仓认沽合约数": [50, 50]})
+        check("pcr_day 公式", abs(bm.pcr_day("20260101") - 100 / 300) < 1e-12)
+        bm.ak.option_daily_stats_sse = lambda date: pd.DataFrame(
+            {"未平仓认购合约数": [0], "未平仓认沽合约数": [5]})
+        check("pcr_day 无效 None", bm.pcr_day("20260101") is None)
+    finally:
+        bm.ak.option_daily_stats_sse = oak
+
+    import workbench.pipeline.build_below_net as bn
+    eb = V.BY_KEY["below_net"]
+    locb = pd.Series(np.arange(60, dtype=float) / 10 + 1, index=idx, name="below_net_ratio")
+    obf = bn.fetch
+    try:
+        bn.fetch = lambda: pd.DataFrame({"date": idx, "below_net_ratio": locb.values})
+        v, r, d = V.check_l3(eb, locb, 10, False)
+        check("below_net full 相符 PASS", v == "PASS" and d["mismatch"] == 0, f"{v} {r}")
+        badb = locb.copy()
+        badb.iloc[5] += 1.0
+        bn.fetch = lambda: pd.DataFrame({"date": idx, "below_net_ratio": badb.values})
+        v, r, d = V.check_l3(eb, locb, 10, False)
+        check("below_net 不符 FAIL", v == "FAIL" and d["mismatch"] == 1, f"{v} {r}")
+    finally:
+        bn.fetch = obf
+
+    with tempfile.TemporaryDirectory() as tmp:
+        odata, oman = ss.DATA, core._MANIFEST
+        ss.DATA, core._MANIFEST = Path(tmp), Path(tmp) / "_manifest.json"
+        (Path(tmp) / "mood_breadth.csv").write_text(
+            "date,pct_above_ma200\n2020-01-01,50\n", encoding="utf-8")
+        try:
+            ss._stamp_step_outputs(dict(key="breadth", module="workbench.pipeline.build_breadth"))
+            m = json.loads(core._MANIFEST.read_text(encoding="utf-8"))
+            check("步骤补章派生序列",
+                  m.get("breadth", {}).get("collector") == "workbench.pipeline.build_breadth.main",
+                  str(m)[:100])
+            core.stamp_manifest("breadth", source="x", collector="real.fetcher")
+            ss._stamp_step_outputs(dict(key="breadth", module="workbench.pipeline.build_breadth"))
+            m = json.loads(core._MANIFEST.read_text(encoding="utf-8"))
+            check("补章不覆盖精确登记", m["breadth"]["collector"] == "real.fetcher")
+        finally:
+            ss.DATA, core._MANIFEST = odata, oman
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))

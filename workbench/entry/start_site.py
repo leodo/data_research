@@ -455,6 +455,25 @@ def print_plan(rows, base, plan):
 
 
 # ---------------------------------------------------------------- 执行
+def _stamp_step_outputs(s):
+    """步骤成功后给其产物补出处章；只补未登记/collector unknown 的键，
+    不覆盖 get_or_fetch 等采集函数的精确登记。派生序列由此获得出处。"""
+    try:
+        from workbench import verify as V
+        from workbench.core import stamp_manifest
+        mp = DATA / "_manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+        for e in V.REGISTRY:
+            if e.get("step") != s["key"] or not (DATA / e["file"]).exists():
+                continue
+            if (m.get(e["key"]) or {}).get("collector") not in (None, "unknown"):
+                continue
+            stamp_manifest(e["key"], source=e.get("source", "unknown"),
+                           collector=s["module"] + ".main", freq=e["freq"])
+    except Exception as ex:
+        print(f"[出处] {s['key']} 补章失败：{type(ex).__name__}", flush=True)
+
+
 def run_steps(plan, deep=False) -> bool:
     total = len(plan)
     all_ok = True
@@ -473,6 +492,8 @@ def run_steps(plan, deep=False) -> bool:
         except Exception as e:
             print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
             ok = False
+        if ok:
+            _stamp_step_outputs(s)
         all_ok = all_ok and ok
         got = s["probe"]()
         _record_state(s["key"], ok, f"产物 {got or '—'}")

@@ -60,9 +60,12 @@ repurchase、holder_change、fund_issue（非日频，只做 L1+覆盖检查，�
 ## 3. 出处清单 `data/_manifest.json`
 
 采集函数写缓存时登记：`{source, collector(模块.函数), freq, start, written_at, commit, verified_at, verdict}`。
-写入点：`core.get_or_fetch`（成功抓取后）、rebuild_turnover、build_etf_ratio、build_own_iv、build_cb（history）。
+写入点：`core.get_or_fetch`（成功抓取后）、rebuild_turnover、build_etf_ratio、build_own_iv、build_cb（history）、
+build_below_net；另有 `start_site.run_steps._stamp_step_outputs` 在步骤成功后为**未登记或 collector 未知**的
+该步产物补章（派生序列 breadth/turning/tech 等由此获得出处），不覆盖已有精确登记。
 `core.stamp_manifest()` 统一写入；commit 取 `git rev-parse HEAD`（失败记 unknown）。
-校验通过后由 verify 盖 `verified_at/verdict` 章。老版本/AI 数据无清单 → 自动「出处未知」。
+校验通过后由 verify 盖 `verified_at/verdict` 章，**只给已有登记的数据盖章，不新建条目**——
+否则「出处未知」WARN 会被校验自己掩盖。老版本/AI 数据无清单 → 持续「出处未知」直到重采登记。
 
 ## 4. 修复器 `python -m workbench.repair`
 
@@ -71,6 +74,10 @@ verify（每次重跑，含 L3 抽样与逐股）→ 隔离 FAIL 产物 → 标�
 ```
 
 - **隔离不删除**：`data/_quarantine/<name>.<UTC时间戳>`；保留 30 天，repair 启动时清理过期。
+- **死源保护**：`dead_source` 缓存（optbbs QVIX）源不可达时**绝不隔离**——隔离后无法重采，
+  历史孤本会丢；探测结果本次运行内缓存。
+- **回滚安全网**：重采后产物缺失（源中途死亡等）→ 隔离件移回原位，记 `RESTORED`，退出码 1。
+- **缺失补齐**：文件缺失的 FAIL 序列标脏归属步骤直接重采（无需隔离），新 clone 误删缓存也能修。
 - **下游闭包**：沿 STEPS.depends 反向传递（turnover 坏 → arms/mood/confirm/L0–L4/daily_report 全重算）。
 - **逐股缓存**：抽样校验（默认 20 只/目录），坏文件单独隔离，breadth/crowding 续抓只补被隔离的。
 - `--dry-run`：只打印计划，零写入。`--deep`：隔离全部注册源缓存 + 全量重采（2–3 小时，强保证）。
@@ -92,16 +99,20 @@ turnover / etf_ratio 步登记 `audit` 文件；`build_plan` 在日期判据之�
 
 ## 7. 测试与验收
 
-`tests/verify_repair.py`（无网络，mock fetcher/日历）29 项全绿（2026-11-29）：
+`tests/verify_repair.py`（无网络，mock fetcher/日历）39 项全绿（2026-11-30 复审后）：
 L1 重复/乱序/越界 FAIL、内部空值 WARN；L2 长缺口 FAIL、短缺口 WARN、稀疏与死源豁免、
-尾部截断 FAIL/短尾 WARN、lag 裁尾、预热 NaN 不误报；L3 full 相符 PASS/不符 FAIL、
-daily 换手率分段公式相符/不符；manifest 成功登记/失败不登记；repair dry-run 零写入、
-隔离非删除、下游闭包、diff 计数、复检 PASS；探针硬缺口判脏。
+尾部截断 FAIL/短尾 WARN、lag 裁尾、预热 NaN 不误报、重复日期不崩溃；L3 full 相符 PASS/不符 FAIL、
+daily 换手率分段公式相符/不符；manifest 成功登记/失败不登记/出处未知不被掩盖；
+repair dry-run 零数据写入、隔离非删除、下游闭包、diff 计数、复检 PASS、
+死源不可达不隔离、缺失产物标脏重采、重采未产出回滚隔离件；探针硬缺口判脏；
+pcr_day 公式/无效 None、below_net full 相符/不符、步骤补章派生序列且不覆盖精确登记。
 生产验收（2026-11-29）：`verify --sample 10 --per-stock 20` 29 序列 0 FAIL 退出码 0——
 7 个 full 型源全重叠逐值相符（hs300 6040 / bond10 4224 / bond_idx 6228 / fund_index 6444 /
 all_pe_lg 348 / fund_issue 814 / margin 3437 日），turnover/etf 各抽 10 日相符，
 逐股 2×20 只 0 坏；WARN 均为设计内（稀疏 bond_idx、死源 qvix 尾部、below_net 16 日短缺口、出处未知）。
 `repair --dry-run` 健康数据 0 隔离目标；turnover_gate / data_governance / smoke 三套回归全绿。
+复审补验（2026-11-30）：below_net 接入 full 型 L3（全重叠 5302 日逐值相符）、pcr 接入 daily 型 L3
+（抽 10 日相符）；修复后离线 verify 29 序列 0 FAIL、dry-run 0 隔离目标、上述回归与提交版 smoke 复跑全绿。
 
 ## 8. 分期
 

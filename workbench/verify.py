@@ -48,12 +48,14 @@ REGISTRY = [
          step="mood", refetch=("workbench.pipeline.build_mood", "fetch_fund_issue", "full"),
          source="em fund_new_found_em（源回溯有限）"),
     dict(key="pcr", file="mood_pcr.csv", value="pcr", freq="D", start="2021-01-04",
-         step="mood", refetch=None, range=(0, 10), source="sse option_daily_stats_sse"),
+         step="mood", refetch=("workbench.pipeline.build_mood", "pcr_day", "daily"),
+         range=(0, 10), source="sse option_daily_stats_sse"),
     dict(key="margin", file="mood_margin.csv", value="margin_bal", freq="D", start="2012-09-27",
          step="mood", refetch=("workbench.pipeline.build_margin", "fetch", "full"),
          lag=1, range=(0, 1e6), source="em stock_margin_account_info"),
     dict(key="below_net", file="mood_below_net.csv", value="below_net_ratio", freq="D",
-         start="2005-01-05", step="below_net", refetch=None, lag=1, range=(0, 100),
+         start="2005-01-05", step="below_net",
+         refetch=("workbench.pipeline.build_below_net", "fetch", "full"), lag=1, range=(0, 100),
          source="legulegu stock_a_below_net_asset_statistics"),
     dict(key="breadth", file="mood_breadth.csv", value="pct_above_ma200", freq="D",
          start="2015-10-30", step="breadth", refetch=None, range=(0, 100),
@@ -74,7 +76,7 @@ REGISTRY = [
          start="2015-01-05", step="turnover",
          refetch=("workbench.pipeline.rebuild_turnover", "fetch_sz_raw", "daily"),
          range=(0, 20), source="szse/sse 官方分段"),
-    dict(key="qvix", file="mood_qvix.csv", value="qvix_300etf", freq="D", start="2019-12-23",
+    dict(key="qvix", file="mood_qvix.csv", value="qvix_300etf", freq="D", start="2015-02-09",
          step="confirm", refetch=("workbench.pipeline.build_confirm", "fetch_qvix_full", "full"),
          max_gap=5, dead_source=True, tail_exempt="2026-11-18", range=(0, 200),
          source="optbbs（当前不可达，历史仅本地缓存）"),
@@ -180,8 +182,8 @@ def check_l2(entry, s, cal, no_network):
     end = cal[-(lag + 1)] if lag and len(cal) > lag else cal[-1]
     cal_w = [d for d in cal if d <= end]
     # 审计日期覆盖（而非值 NaN）：派生序列预热段值空但日期齐全，属正常；
-    # 值级空值由 L1 内部空值检查负责。
-    presence = pd.Series(1.0, index=s.index, name=entry["key"])
+    # 值级空值由 L1 内部空值检查负责。重复日期去重防 reindex 崩溃（L1 已判 FAIL）。
+    presence = pd.Series(1.0, index=s.index[~s.index.duplicated()], name=entry["key"])
     _, rep = audit_daily_continuity(
         presence, cal_w, max_gap=int(entry.get("max_gap", 7)), label=entry["key"],
         expected_start=entry.get("start"), raise_on_hard=False)
@@ -239,6 +241,13 @@ def _l3_daily(entry, s, n):
                 got[d] = r["amt"] / r["tot"] * 100.0 * rt.K_SZ_TO_ALL
             else:
                 got[d] = rt.fetch_sh_rate(ds) * rt.K_SH_TO_ALL
+    elif key == "pcr":
+        bm = importlib.import_module("workbench.pipeline.build_mood")
+        for d in dates:
+            throttle()
+            v = bm.pcr_day(d.strftime("%Y%m%d"))
+            if v is not None:
+                got[d] = float(v)
     elif key == "etf_ratio":
         er = importlib.import_module("workbench.pipeline.build_etf_ratio")
         throttle()
@@ -287,6 +296,8 @@ def check_l3(entry, s, n, no_network):
     if fresh is None or len(fresh) == 0:
         return "WARN", ["L3 重抓返回空，跳过"], None
     if isinstance(fresh, pd.DataFrame):
+        if "date" in fresh.columns:
+            fresh = fresh.set_index("date")
         if entry["value"] not in fresh.columns:
             return "WARN", [f"L3 重抓缺少主列 {entry['value']}"], None
         fresh = fresh[entry["value"]]
@@ -402,8 +413,10 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0):
             rec["l3"] = det
         entries[e["key"]] = rec
         n_fail += verdict == "FAIL"
-        if verdict != "FAIL":
-            m = manifest.get(e["key"]) or {}
+        if verdict != "FAIL" and e["key"] in manifest:
+            # 只给已有出处登记的数据盖校验章；不为「出处未知」的老数据新建条目，
+            # 否则 WARN 会被自己掩盖。
+            m = manifest[e["key"]]
             stamp_manifest(e["key"], source=m.get("source", e.get("source", "unknown")),
                            collector=m.get("collector", "unknown"), freq=e["freq"],
                            verified_at=datetime.now().isoformat(timespec="seconds"),

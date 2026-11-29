@@ -4,9 +4,10 @@
 核心原则（docs/VERIFY_REPAIR_DESIGN.md）：本工具一行数值都不自己写，
 重采全部走 start_site.run_steps → 各 build_* 的同一套采集函数。
 隔离不删除：data/_quarantine/<name>.<UTC时间戳>，保留 30 天。
+死源（optbbs）缓存源不可达时绝不隔离；重采未产出自动回滚隔离件。
 
 运行：
-  python -m workbench.repair --dry-run     # 只打印计划，零写入
+  python -m workbench.repair --dry-run     # 只打印计划，零数据写入
   python -m workbench.repair               # 校验(含L3抽样)+隔离+重采+diff
   python -m workbench.repair --deep        # 隔离全部注册源缓存，全量重采（2–3 小时，强保证）
 """
@@ -80,26 +81,51 @@ def diff_series(old_path, new_path, value_col):
             "changed": changed, "identical": int(len(ov)) - changed}
 
 
+def _source_alive(e, memo):
+    """死源缓存不可重采：源不可达时绝不隔离（历史孤本）。探测结果本次运行内缓存。"""
+    if not e.get("dead_source"):
+        return True
+    if "dead" not in memo:
+        import workbench.pipeline.build_fear_greed as fg
+        memo["dead"] = bool(fg.qvix_source_ok())
+    return memo["dead"]
+
+
 def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
     import workbench.entry.start_site as ss
     pruned = prune_quarantine()
     log(f"[repair] 清理过期隔离件 {pruned} 个；模式 {'deep 全量' if deep else ' targeted 定向'}"
-        f"{'（dry-run 零写入）' if dry_run else ''}")
+        f"{'（dry-run 零数据写入）' if dry_run else ''}")
     rep = V.run_verify(sample=sample, per_stock=per_stock)
 
+    memo = {}
     targets = []          # (registry_entry, reason)
+    skipped_dead = []
     if deep:
-        targets = [(e, "deep 全量重采") for e in V.REGISTRY if (DATA / e["file"]).exists()]
+        cand = [(e, "deep 全量重采") for e in V.REGISTRY if (DATA / e["file"]).exists()]
     else:
-        for k, rec in rep["entries"].items():
-            if rec["verdict"] == "FAIL" and (DATA / V.BY_KEY[k]["file"]).exists():
-                targets.append((V.BY_KEY[k], "；".join(rec["reasons"][:2])))
+        cand = [(V.BY_KEY[k], "；".join(rec["reasons"][:2]))
+                for k, rec in rep["entries"].items()
+                if rec["verdict"] == "FAIL" and (DATA / V.BY_KEY[k]["file"]).exists()]
+    for e, why in cand:
+        if _source_alive(e, memo):
+            targets.append((e, why))
+        else:
+            skipped_dead.append(e["key"])
+            log(f"  [保留] {e['file']}：死源不可达，隔离后无法重采，保留原缓存")
+    missing_steps = set()   # 文件缺失的 FAIL：标脏归属步骤直接重采（无需隔离）
+    for k, rec in rep["entries"].items():
+        if rec["verdict"] == "FAIL" and not (DATA / V.BY_KEY[k]["file"]).exists():
+            e = V.BY_KEY[k]
+            if e.get("step") and _source_alive(e, memo):
+                missing_steps.add(e["step"])
+                log(f"  [缺失] {e['file']}：标脏 {e['step']} 重采")
     bad_stocks = []       # (dirname, code)
     for dirname, res in (rep.get("per_stock") or {}).items():
         for b in res["bad"]:
             bad_stocks.append((dirname, b["code"]))
 
-    step_keys = {e["step"] for e, _ in targets if e.get("step")}
+    step_keys = {e["step"] for e, _ in targets if e.get("step")} | missing_steps
     if bad_stocks:
         step_keys |= {"breadth", "crowding"}
     closure = downstream_closure(step_keys)
@@ -112,9 +138,10 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             log(f"  [计划隔离] {e['file']}  ← {why}")
         for dirname, code in bad_stocks:
             log(f"  [计划隔离] {dirname}/{code}.csv")
-        log("[repair] dry-run 结束，未写入任何文件")
+        log("[repair] dry-run 结束，未写入任何数据文件（校验报告/manifest 元数据仍刷新）")
         return {"dry_run": True, "targets": [e["key"] for e, _ in targets],
-                "bad_stocks": bad_stocks, "plan": [s["key"] for s in plan]}
+                "skipped_dead": skipped_dead, "bad_stocks": bad_stocks,
+                "plan": [s["key"] for s in plan]}
 
     records = []
     for e, why in targets:
@@ -133,21 +160,35 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
 
     ok = ss.run_steps(plan) if plan else True
 
-    rep2 = V.run_verify(keys=[e["key"] for e, _ in targets] or None, sample=sample)
+    rep2 = V.run_verify(keys=[e["key"] for e, _ in targets] or None,
+                        sample=sample) if records else {"entries": {}}
     for r in records:
         e = V.BY_KEY.get(r["key"])
         if not e:
             continue
         new = DATA / e["file"]
+        if not new.exists():
+            # 重采未产出（源中途死亡等）：回滚隔离件，绝不留下空窗
+            q = QUAR / r["quarantine"]
+            if q.exists():
+                shutil.move(str(q), str(new))
+                r["rerun_verdict"] = "RESTORED"
+                r["diff"] = {"error": "重采未产出，已回滚隔离件"}
+                log(f"  [回滚] {r['key']}：重采未产出，隔离件已移回原位")
+                continue
+            r["rerun_verdict"] = "MISSING"
+            r["diff"] = {"error": "重采后文件缺失且无隔离件"}
+            continue
         r["rerun_verdict"] = rep2["entries"].get(r["key"], {}).get("verdict", "MISSING")
-        r["diff"] = diff_series(QUAR / r["quarantine"], new, e.get("value")) if new.exists() else {"error": "重采后文件缺失"}
+        r["diff"] = diff_series(QUAR / r["quarantine"], new, e.get("value"))
         log(f"  [修复结论] {r['key']}: {r['rerun_verdict']}  diff={r['diff']}")
     out = {"generated_at": datetime.now().isoformat(timespec="seconds"),
            "deep": deep, "steps_ok": ok, "plan": [s["key"] for s in plan],
-           "records": records, "bad_stocks": bad_stocks}
+           "skipped_dead": skipped_dead, "records": records, "bad_stocks": bad_stocks}
     REPAIR_LOG.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    n_bad = sum(r["rerun_verdict"] == "FAIL" for r in records)
-    log(f"[repair] 完成：{len(records)} 个产物，重采后仍 FAIL {n_bad}；日志 {REPAIR_LOG}")
+    n_bad = sum(r.get("rerun_verdict") not in ("PASS", "WARN")
+                for r in records if "rerun_verdict" in r)
+    log(f"[repair] 完成：{len(records)} 个产物，重采后未恢复 {n_bad}；日志 {REPAIR_LOG}")
     return out
 
 
@@ -162,7 +203,8 @@ def main() -> int:
     if a.dry_run:
         return 0
     return 0 if out.get("steps_ok") and all(
-        r.get("rerun_verdict") != "FAIL" for r in out["records"]) else 1
+        r.get("rerun_verdict") in ("PASS", "WARN")
+        for r in out["records"] if "rerun_verdict" in r) else 1
 
 
 if __name__ == "__main__":

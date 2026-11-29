@@ -145,6 +145,16 @@ def fetch_crowding():
 
 
 # 6) PCR：上交所ETF期权未平仓认沽/认购比（真增量：只补缓存最后日期之后的交易日）
+def pcr_day(ds):
+    """单日 PCR（纯函数，主流程与校验器 L3 共用）：认沽未平仓÷认购未平仓；无效返回 None。"""
+    d = ak.option_daily_stats_sse(date=ds)
+    if d is None or len(d) == 0:
+        return None
+    call = pd.to_numeric(d["未平仓认购合约数"], errors="coerce").sum()
+    put = pd.to_numeric(d["未平仓认沽合约数"], errors="coerce").sum()
+    return put / call if call > 0 and put > 0 else None
+
+
 def fetch_pcr():
     # 基线：已有缓存则从其最后日期之后继续补；--pcr-full 时丢弃基线做全量重建
     p = DATA / "mood_pcr.csv"
@@ -175,17 +185,12 @@ def fetch_pcr():
     for i, dt in enumerate(dates):
         ds = dt.strftime("%Y%m%d")
         try:
-            d = ak.option_daily_stats_sse(date=ds)
-            if d is None or len(d) == 0:
+            v = pcr_day(ds)
+            if v is None:
                 consec_fail += 1
             else:
-                call = pd.to_numeric(d["未平仓认购合约数"], errors="coerce").sum()
-                put = pd.to_numeric(d["未平仓认沽合约数"], errors="coerce").sum()
-                if call > 0 and put > 0:
-                    rows.append((dt, put / call))
-                    consec_fail = 0
-                else:
-                    consec_fail += 1
+                rows.append((dt, v))
+                consec_fail = 0
         except Exception:
             consec_fail += 1
         time.sleep(0.35)   # 逐日节流，防 IP 限流（与换手率采集同纪律）
