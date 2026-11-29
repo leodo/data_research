@@ -86,12 +86,24 @@ def main() -> int:
         check("/index.html 302", status == 302 and loc.endswith("/web/index.html"), f"{status} {loc}")
         status, loc, _ = get(port, "/mood.html")
         check("/mood.html 302", status == 302 and loc.endswith("/web/mood.html"), f"{status} {loc}")
+        status, loc, _ = get(port, "/daily.html")
+        check("/daily.html 302", status == 302 and loc.endswith("/web/daily.html"), f"{status} {loc}")
 
         status, _, body = get(port, "/web/index.html")
         text = body.decode("utf-8", "replace")
         check("/web/index.html 200", status == 200)
         check("index 引用 ../data", "../data/index_data.js" in text)
         check("index 引用 reports", "../reports/因子周期画像" in text)
+        check("index 有每日报告入口", 'href="daily.html"' in text)
+
+        status, _, body = get(port, "/web/daily.html")
+        dtext = body.decode("utf-8", "replace")
+        check("/web/daily.html 200", status == 200)
+        check("daily 引用 daily_report.js", "../data/daily_report.js" in dtext)
+        check("daily 引用 daily.js", 'src="daily.js"' in dtext)
+
+        status, _, body = get(port, "/data/daily_report.js")
+        check("/data/daily_report.js 200", status == 200 and body.startswith(b"window.DAILY_REPORT"), str(status))
 
         status, _, body = get(port, "/data/index_data.js")
         check("/data/index_data.js 200", status == 200 and body.startswith(b"window.FG_DATA"))

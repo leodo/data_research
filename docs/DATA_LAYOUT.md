@@ -26,7 +26,7 @@ data/
 
 | 类别 | 例子 | 处理 |
 |---|---|---|
-| 页面数据产物 | `mood_data.json/js`、`index_data.*`、`confirm_data.*`、`factor_matrix.*` | 可重生成；删前确认构建链能跑 |
+| 页面数据产物 | `mood_data.json/js`、`index_data.*`、`confirm_data.*`、`factor_matrix.*`、`daily_report.json/js` | 可重生成；删前确认构建链能跑 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总、`mood_qvix.csv` | 可删，重抓几分钟 |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要删**，重建约 20 分钟/类 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |

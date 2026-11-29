@@ -7,6 +7,7 @@
 | 首页 | `http://localhost:8040/index.html` | 导航与概览 |
 | 恐贪指数 | `http://localhost:8040/indicators.html` | 7 指数恐贪值、区间切换、因子拆解 |
 | 情绪面板 | `http://localhost:8040/mood.html` | 8 项综合情绪指标 + 交易拥挤度 + 10 张结构观察卡片 + 顶底共振信号板与 7 张顶底信号卡 |
+| 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
 | 暗盘行情 | `http://localhost:8040/us.html` | Hyperliquid 的美股 + 黄金/白银/布伦特油/WTI 油 + 比特币/以太坊 24 小时报价、迷你走势、选中标的 K 线与盘口 |
 
@@ -17,6 +18,25 @@
 **页面阅读顺序（2026-11-20 调整）**：总览（综合情绪分 + 历史走势）→ **顶底信号与转折点（结论前置）** → 8 张分项指标 → 交易拥挤度 → 估值·杠杆·市场结构 → 说明（含「解读有效性后视回测」全指标表）/ 注意事项。此前顶底栏目是按开发顺序追加在结构观察之后、夹在卡片中间；因顶底判断是本项目的核心诉求，现上移为「先给结论、再看支撑证据」。目录分组由 `mountToc()` 按 DOM 顺序自动扫描生成，无需手工调整分组顺序。共振板含 3 张 6–7 列的表格，必须全宽承载，因此单独用一张 `.card` 而非两列 `.panel-grid`。
 
 **可转债栏目（2026-11-21 新增）**：独立数据链，全部使用免登录公开接口——中证指数 000832 日线、东方财富全市场转债快照与逐券纯债估值、集思录等权指数与强赎状态、同花顺新债日历。页面包含 8 个市场 KPI、中证转债/等权指数走势、**2017-11 起的长周期横截面（2017-11-17~2026-11-20，2186 个交易日，含退市券，近250日与集思录相关 0.997/0.996/0.979）**、近 250 日集思录口径、双低 Top 20 与价格-溢价率散点、309 只全市场可筛选列表、价格/溢价率分布、强赎与不强赎日历、新债申购。双低口径与集思录交叉验证：中位溢价率 67.32% 与集思录完全一致，平均双低自算 211.84 vs 集思录 212.31（样本 309 vs 311）。
+
+## 每日报告（2026-11-29 新增）
+
+`daily.html` + `daily.js` + `workbench/pipeline/build_daily_report.py`：把「今天整体什么状态」压缩成一页。
+
+- **顶部快照**：综合情绪分、底部/顶部共振、趋势确认、底部确认（含反转核心）、恐贪可用数、每日可信度；各数据源日期与滞后。
+- **当日报告**：按模板自动生成「一句话 / 今日变化 / 支持项与逆风项 / 多窗口 / 边界」；数字全部来自本地数据，不调用 LLM。
+- **多窗口**：1 / 5 / 20 / 60 个交易日的历史条件分布（上涨概率、中位、10–90% 区间、全样本基准、优势、有效样本 n/h、置信度 A/B/C）。匹配顺序为「严格同状态（综合档 × 底部共振档 × 反转核心）→ 放宽 → 5 维状态标准化后的 k=200 相似历史日」。
+- **全指标总览**：27 张卡（含综合分、拥挤度）的现值/分位/情绪分/状态/研究角色/今日 Δ分位/数据至；可按组筛选，点击跳情绪面板对应卡。
+- **观察清单**：综合分 30/40、底部共振 60、反转核心、沪深300 20 日高低点、宽度、RSI 等阈值与当前状态。
+
+口径与边界：**不是点位预测**。1/5 日通常无显著优势；20 日只有位置极端时略有参考价值，且有效样本常不足 10 个不重叠窗口；60 日有效样本更少。历史条件分布不保证未来，样本重叠、未计成本与分红。恐贪指数当前 3/7 可用（数据至 2026-11-24），页面会单独标注。
+
+运行：
+
+```bash
+python -m workbench.pipeline.build_daily_report   # 只读本地数据，约 0.1 秒
+python start_site.py                              # DAG 末步自动带上
+```
 
 ## 快速开始
 
@@ -32,7 +52,7 @@
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，22 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，23 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）
@@ -54,12 +74,12 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            22 个 DAG 脚本 + build_turning
+│  ├─ pipeline/                            24 个脚本（23 个 DAG 节点 + build_turning）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
 │  └─ audit/transform.py                   原 audit_transform.py
-├─ web/                                    5 个页面 + app.css/app.js + 渲染器
+├─ web/                                    6 个页面 + app.css/app.js + 渲染器
 ├─ data/                                   派生数据（gitignore，不入库）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告（HTML）+ 1 份研究备忘（Markdown）
@@ -109,9 +129,10 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          四页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          六页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
-展示层   index.html / indicators.html / mood.html / cb.html / us.html / vendor/
+展示层   index.html / indicators.html / mood.html / daily.html / cb.html / us.html / vendor/
+         daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）
          us.js                            暗盘行情渲染器（5 秒轮询 + 可见性门控 + 迷你走势/盘口/K 线）
          confirm_cards.js                 拐点确认层独立渲染器（读 data/confirm_data.js）
@@ -125,7 +146,7 @@ archive/                                治理前旧版脚本与备份（backups
 `build_mood.py` 内部按「取数 `load_sources()` → ERP 股债归因 `build_erp_attrib(src)` → 指标注册表 `METRIC_BUILDERS` / `MACRO_BUILDERS` / `SIGNAL_BUILDERS` → 共振板 `build_turning.build()` → 组装 `build_composite()` → 输出 `write_output()`」组织，每个指标一个 `calc_*` 函数。**新增指标只需写一个 `calc_*` 并在注册表登记一行**，不用动 `main()`；卡片带 `data-toc` / `data-toc-group` 后会自动进入二级目录。ERP 归因复用 `load_sources()` 已加载的 PE / 国债序列，落盘 `mood_erp_attrib.csv` 供归因卡片与 rp 主卡警示读取，故由 `main()` 同进程调用、不单独占 DAG 节点。
 
 `start_site.py` 的 `STEPS` 定义了显式依赖顺序与每一步的产物探针，情绪链必须按
-`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth`
+`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth → build_daily_report`
 执行，否则汇总脚本读到的是旧的上游数据。`build_arms.py` 必须排在宽度/成交额缓存之后（它读的是那些 CSV 与逐股缓存）；`build_confirm.py` 必须排在 `build_mood.py` **之后**（要读当天生成的 `mood_data.json` 综合分历史）；`build_factor_matrix.py → audit_efficacy.py` 顺序不可颠倒（L1 的因子值唯一来源是 L0 的 `data/factor_matrix.csv`）。这四个后置脚本都只读现有产物、只写自己的文件，不回写 `mood_data.json`。可转债链 `build_cb.py` 与前两条链无依赖，单独登记为 `group="cb"`。新增构建脚本时要同步登记到 `STEPS`，并写明 `probe`（产物日期探针）、`lag`（允许落后的交易日数）与 `depends`（读了哪些上游的产物）。
 
 `build_turning.py` 不单独列入 DAG：它由 `build_mood.main()` 在 `load_sources()` 之后同进程调用（此时各源缓存已落盘），并生成信号卡要读的 `mood_tech.csv`。也可 `python -m workbench.pipeline.build_turning` 单独重算。
@@ -398,6 +419,7 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 2026-11-29 顶底状态标签审计（研究备忘 + 生产回填）：换目标变量（D 精确顶底 / C 区间顶底 / A 路径 / B 严格四种标签）重审 18 个日频因子 + 综合分 + 共振板 + 确认层，新增 `research/_target_audit.py`、`research/_gen_target_report.py` 与 `reports/顶底状态标签审计-20261129.md`；结论：顶部多与价格位置共线（朴素基准 topC AUC 0.73），非价格增量集中在底部（安全垫缺口 0.683、破净率 0.635、两融增速分层 0.681）；确认层 `confirm` 实为趋势/顶部确认而非底部确认（botD 均值 0.24 vs topD 2.44）。据此回填 `build_turning.py`：`confirm` 保留原义、界面改称「趋势确认」，新增 `bottom_confirm`（0–3：回撤≥8% + 昨日20日新低今收涨 + 缩量）与「底部反转确认」回测（24 次、60 日 59.1%/+4.16%），页面共振板改为 4 KPI；路径 A/B 无因子过 FDR。P1 walk-forward 初版：安全垫缺口/破净率/底部共振在 2022+ 仍成立（测试 C 0.76/0.72/0.82、D 0.72/0.66/0.83），两融增速未通过（测试 D 0.502、事件 D 0/3）。P2 长历史/多指数：破净率跨 2005/2008/2015/2022 与沪深300/中证500/1000 同向（C 0.60~0.72、D 0.55~0.66），综合分 C 0.66/D 0.69 但创业板 D 0.48，RSI 强而价格类，rp 极端高分位反而低于基准（便宜错觉），神奇指标极端尾失效。
 - 2026-11-29 P3 收尾（阈值/成本/滞后/交互）：`research/_bottom_final.py` 输出 `data/bottom_final.json`。底部共振 q80~q95 的 60 日毛收益全为正（1.13%~3.58%），阈值最稳；安全垫缺口 q85 以上为正、q80 为负；破净率/综合分阈值敏感，组合2/3/4 不优于单变量。20 日滞后把 D AUC 压到 0.45~0.48（5 日也降 0.05~0.14），**数据时效是第一阶风险**。慢变量极值 + 底部反转核心提高胜率（安全垫 80.0% vs 20.0%、共振 73.3% vs 61.1%、破净 83.3% vs 66.7%），但入场等 core、更晚；组合交互混合，不推荐把分数合成一个。报告第十五节。
 - 2026-11-29 页面回填（仅展示层）：卡片加 `research_role` 徽章（底部锚/底部候选/状态依赖/观察项/不作触发器），共振板加「数据至 + 滞后 N 个交易日」与「最近底部反转触发」，说明栏加 4 条研究结论与报告链接，恐贪页加「2022-10 起 / 3 of 7 / 描述性」提示。**不改综合分、共振板、确认层公式**。
+- 2026-11-29 每日报告页（新增）：`web/daily.html` + `daily.js` + `workbench/pipeline/build_daily_report.py` → `data/daily_report.json/js`；DAG 末步 `build_daily_report`（probe `meta.data_date`、lag=0、依赖 mood/confirm/daily_confidence/rsi_breadth/fg）。页面含当日快照、自动报告、1/5/20/60 日历史条件分布（严格同状态→放宽→k=200 相似历史日；n_eff 与置信度 A/B/C）、27 张卡总览、明日/5日/20日观察清单；**明确标注非点位预测**，1/5 日通常无优势、20/60 日有效样本很少。首页与五个页面的导航均加入口，`/daily.html` 302 到 `/web/daily.html`。
 - 结构治理：`config.py` / `core.py` / `factor_utils.py` / `app.js` / `app.css`、`build_mood` 指标注册表、显式 DAG
 - 工程配套：git 版本控制、`.gitignore`、`.gitattributes`、`requirements.txt`、本文档
 - 数据更新：PCR 真增量、申万缓存与回退保护、成分股滞后容忍、启动器今日去重

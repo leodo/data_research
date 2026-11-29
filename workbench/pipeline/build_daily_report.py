@@ -1,0 +1,390 @@
+# -*- coding: utf-8 -*-
+"""每日报告（V1）：当日快照 + 自动报告 + 多窗口历史条件分布 + 全指标总览 + 观察清单。
+
+设计原则
+--------
+- **不预测点位**：只给历史同状态/相似历史日的前瞻收益分布（概率、中位、区间、样本）。
+- 三个匹配层：严格同状态 → 放宽 → 相似历史日（k=200 最近邻）；页面显示用了哪一层。
+- 多窗口：1 / 5 / 20 / 60 个交易日；样本重叠，`n_eff=n/h`，置信度按有效样本分级。
+- 当日报告由本脚本按模板生成，数字全部来自本地数据；不调用 LLM、不发网络请求。
+
+输入  data/mood_data.json / confirm_data.json / confidence_data.json / index_data.json
+输出  data/daily_report.json / .js（window.DAILY_REPORT）
+"""
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+
+from workbench.factor_utils import DATA, write_json_js
+
+HORIZONS = [1, 5, 20, 60]
+K_ANALOG = 200
+MIN_EXACT = 30
+MIN_RELAX = 30
+
+
+def log(m):
+    print(f"[daily] {m}", flush=True)
+
+
+def load():
+    m = json.loads((DATA / "mood_data.json").read_text(encoding="utf-8"))
+    c = json.loads((DATA / "confirm_data.json").read_text(encoding="utf-8"))
+    cf = json.loads((DATA / "confidence_data.json").read_text(encoding="utf-8"))
+    idx = json.loads((DATA / "index_data.json").read_text(encoding="utf-8"))
+    return m, c, cf, idx
+
+
+def fnum(v, nd=2):
+    return round(float(v), nd) if v is not None and np.isfinite(v) else None
+
+
+def pct(v, nd=1):
+    return f"{v:.{nd}f}%"
+
+
+def build_frame(m):
+    t = pd.DataFrame(m["turning_panel"]["history"])
+    t["date"] = pd.to_datetime(t["date"])
+    t = t.set_index("date").sort_index()
+    comp = pd.DataFrame(m["composite"]["history"])
+    comp["date"] = pd.to_datetime(comp["date"])
+    comp = comp.set_index("date")["score"].astype(float)
+    t["composite"] = comp.reindex(t.index).ffill()
+    for col in ("bottom", "top", "confirm", "bottom_confirm", "hs300"):
+        t[col] = pd.to_numeric(t[col], errors="coerce")
+    t["bc_core"] = t.get("bc_core", pd.Series(False, index=t.index)).astype(bool)
+    t["trend_confirm"] = t["confirm"].fillna(0)
+    t["bottom_confirm"] = t["bottom_confirm"].fillna(0)
+    t = t.dropna(subset=["composite", "bottom", "hs300"])
+    return t
+
+
+def stats(arr):
+    a = np.asarray(arr, float)
+    a = a[np.isfinite(a)]
+    if len(a) == 0:
+        return {"n": 0}
+    q = np.percentile(a, [10, 25, 50, 75, 90])
+    return {
+        "n": int(len(a)),
+        "p_up": fnum(float((a > 0).mean() * 100), 1),
+        "mean": fnum(float(a.mean() * 100), 2),
+        "median": fnum(float(q[2] * 100), 2),
+        "q10": fnum(float(q[0] * 100), 2),
+        "q25": fnum(float(q[1] * 100), 2),
+        "q75": fnum(float(q[3] * 100), 2),
+        "q90": fnum(float(q[4] * 100), 2),
+    }
+
+
+def cbucket(v):
+    for i, edge in enumerate((20, 30, 40, 50, 60, 70)):
+        if v < edge:
+            return i
+    return 6
+
+
+def bbucket(v):
+    if v < 40:
+        return 0
+    if v < 60:
+        return 1
+    if v < 80:
+        return 2
+    return 3
+
+
+def similarity(dist):
+    return round(float(1.0 / (1.0 + dist)), 3)
+
+
+def horizon_table(t, cur):
+    close = t["hs300"].astype(float)
+    feats = ["composite", "bottom", "top", "bottom_confirm", "trend_confirm"]
+    X = t[feats].astype(float)
+    mu, sd = X.mean(), X.std(ddof=0).replace(0, np.nan)
+    Z = ((X - mu) / sd).fillna(0)
+    zcur = ((pd.to_numeric(cur[feats], errors="coerce") - mu) / sd).fillna(0)
+    dist = np.sqrt(((Z - zcur) ** 2).sum(axis=1))
+    cb, bb, core = cbucket(cur["composite"]), bbucket(cur["bottom"]), int(bool(cur["bc_core"]))
+
+    out = []
+    for h in HORIZONS:
+        fwd = (close.shift(-h) / close - 1.0)
+        valid = fwd.notna()
+        base = stats(fwd[valid].values)
+        exact_m = valid & (t["composite"].map(cbucket) == cb) & (t["bottom"].map(bbucket) == bb) & (t["bc_core"].astype(int) == core)
+        relax_m = valid & ((t["composite"] - cur["composite"]).abs() <= 10) & \
+            ((t["bottom"] - cur["bottom"]).abs() <= 20) & (t["bc_core"].astype(int) == core)
+        analog_idx = dist[valid].nsmallest(min(K_ANALOG, int(valid.sum()))).index
+        exact = stats(fwd[exact_m].values)
+        relax = stats(fwd[relax_m].values)
+        analog = stats(fwd[analog_idx].values)
+        if exact["n"] >= MIN_EXACT:
+            primary, pname = exact, "exact"
+        elif relax["n"] >= MIN_RELAX:
+            primary, pname = relax, "relaxed"
+        else:
+            primary, pname = analog, "analog"
+        n_eff = round(primary["n"] / h, 1) if primary.get("n") else 0
+        conf = "A" if n_eff >= 30 else ("B" if n_eff >= 15 else "C")
+        edge = None
+        if primary.get("p_up") is not None and base.get("p_up") is not None:
+            edge = round(primary["p_up"] - base["p_up"], 1)
+        if n_eff < 10:
+            grade = "样本不足，仅参考"
+        elif edge is None:
+            grade = "样本不足，仅参考"
+        elif abs(edge) < 5:
+            grade = "无显著优势"
+        elif edge >= 5:
+            grade = "弱正优势"
+        else:
+            grade = "弱负优势"
+        # 20 日分布样本（画图用）；最多保留 400 个点
+        dist_vals, base_vals = [], []
+        if pname == "analog":
+            arr = fwd[analog_idx].values
+        elif pname == "relaxed":
+            arr = fwd[relax_m].values
+        else:
+            arr = fwd[exact_m].values
+        arr = np.asarray(arr, float)
+        arr = arr[np.isfinite(arr)]
+        if len(arr) > 400:
+            arr = np.random.default_rng(20261129).choice(arr, 400, replace=False)
+        if h == 20:
+            dist_vals = [round(float(x * 100), 2) for x in arr]
+            b = np.asarray(fwd[valid].values, float)
+            b = b[np.isfinite(b)]
+            if len(b) > 400:
+                b = np.random.default_rng(20261129).choice(b, 400, replace=False)
+            base_vals = [round(float(x * 100), 2) for x in b]
+        out.append({
+            "h": h, "label": {1: "次日", 5: "5 日", 20: "20 日", 60: "60 日"}[h],
+            "primary": pname, "stats": primary, "base": base,
+            "exact": {"n": exact.get("n", 0)}, "relaxed": {"n": relax.get("n", 0)},
+            "analog": {"n": analog.get("n", 0), "dist_median": fnum(float(dist[analog_idx].median()), 3),
+                       "similarity": similarity(float(dist[analog_idx].median()))},
+            "n_eff": n_eff, "confidence": conf, "edge_up": edge, "grade": grade,
+            "dist20": dist_vals, "base20": base_vals,
+        })
+    return out, base
+
+
+def build_report(m, c, cf, idx, t, cur, hs):
+    cur_date = t.index[-1].date().isoformat()
+    prev = t.iloc[-2] if len(t) >= 2 else cur
+    comp = fnum(cur["composite"], 2)
+    bottom = fnum(cur["bottom"], 1)
+    top = fnum(cur["top"], 1)
+    trend = int(cur["trend_confirm"])
+    bc = int(cur["bottom_confirm"])
+    core = bool(cur["bc_core"])
+    state = m["turning_panel"]["current"].get("state", "—")
+
+    d_comp = fnum(cur["composite"] - prev["composite"], 2)
+    d_bot = fnum(cur["bottom"] - prev["bottom"], 1)
+    d_top = fnum(cur["top"] - prev["top"], 1)
+    d_trend = int(cur["trend_confirm"] - prev["trend_confirm"])
+    d_bc = int(cur["bottom_confirm"] - prev["bottom_confirm"])
+
+    # 支持 / 逆风：按卡片 state，排除综合分
+    items = []
+    for coll, group in ((m["panels"], "分项"), (m["macro_panels"], "结构"), (m["signal_panels"], "顶底")):
+        for k, p in coll.items():
+            if p.get("score") is None:
+                continue
+            role = p.get("research_role") or {}
+            # 支持/逆风只列已进入证据分级的卡片；观察项/未入审计(D)不参与当日结论
+            if role.get("level") == "D":
+                continue
+            items.append({"key": k, "name": p.get("name", k), "group": group,
+                          "score": p.get("score"), "pct": p.get("pct_all"),
+                          "state": p.get("state"), "role": role.get("role")})
+    # rp 与 ERP 股债归因 r=1.0，是同一底层序列的两张卡，不在同一份日报里重复出现
+    DEDUPE = {"erp_attrib": "rp"}
+    def dedupe(rows):
+        seen, out = set(), []
+        for x in rows:
+            if x["key"] in DEDUPE and DEDUPE[x["key"]] in seen:
+                continue
+            seen.add(x["key"])
+            out.append(x)
+        return out
+    supports = dedupe(sorted([x for x in items if x["state"] == "积极"], key=lambda x: x["score"]))[:3]
+    headwinds = dedupe(sorted([x for x in items if x["state"] == "谨慎"], key=lambda x: -x["score"]))[:3]
+
+    # 数据源日期
+    idx_dates = [v.get("date") for v in (idx.get("indices") or {}).values() if v.get("date")]
+    idx_date = max(idx_dates) if idx_dates else None
+    n_fg = len(idx.get("indices") or {})
+    conf_date = c.get("data_date")
+    confidence_date = (cf.get("today") or {}).get("date")
+    lag = int((t.index[-1] - pd.Timestamp(cur_date)).days)  # 0，保留字段
+    # 用 hs300 最后日期与报告日对比
+    hs_last = pd.Timestamp(hs[-1][0]) if hs else t.index[-1]
+    stale = int(len(t.index[t.index > t.index[-1]]))  # 0
+
+    hz, base = horizon_table(t, cur)
+    horizon_text = []
+    for x in hz:
+        s = x["stats"]
+        if not s.get("n"):
+            horizon_text.append(f"{x['label']}：样本不足。")
+            continue
+        horizon_text.append(
+            f"{x['label']}：上涨概率 {pct(s['p_up'])}（基准 {pct(x['base']['p_up'])}，优势 {x['edge_up']:+.1f}pp）；"
+            f"中位 {s['median']:+.2f}%，10–90% 区间 [{s['q10']:+.2f}%, {s['q90']:+.2f}%]；"
+            f"n={s['n']}，有效 n≈{x['n_eff']}，置信度 {x['confidence']}（{x['grade']}）。"
+        )
+
+    sections = [
+        {"key": "summary", "title": "一句话",
+         "text": (f"数据至 {cur_date}（恐贪数据至 {idx_date or '—'}，{n_fg}/7 可用）。"
+                  f"综合情绪分 {comp}（{state}），底部共振 {bottom}、顶部共振 {top}；"
+                  f"趋势确认 {trend}/3、底部确认 {bc}/3，反转核心{'已成立' if core else '未成立'}。")},
+        {"key": "changes", "title": "今日变化",
+         "text": (f"较上一交易日：综合 {d_comp:+.2f}，底部共振 {d_bot:+.1f}，顶部共振 {d_top:+.1f}；"
+                  f"趋势确认 {d_trend:+d}，底部确认 {d_bc:+d}。")},
+        {"key": "balance", "title": "支持项 / 逆风项",
+         "text": ("支持（偏冷/偏底）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in supports) or "—") +
+                  "；逆风（偏热/偏紧）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in headwinds) or "—") + "。")},
+        {"key": "horizons", "title": "多窗口历史条件分布",
+         "text": "；".join(x.rstrip("。") for x in horizon_text) + "。"},
+        {"key": "boundary", "title": "边界",
+         "text": ("以上是历史同状态/相似历史日的前瞻收益分布，不是点位预测；样本重叠、"
+                  "未计成本与分红，1/5 日通常无显著优势，20 日只在位置极端时略有参考价值。")},
+    ]
+    return sections, supports, headwinds, {"mood": cur_date, "confirm": conf_date,
+                                           "confidence": confidence_date, "fear_greed": idx_date,
+                                           "fear_greed_n": n_fg, "unavailable": idx.get("unavailable", [])}, hz
+
+
+def build_overview(m):
+    rows = []
+    groups = ((m.get("order") or []), "分项指标"), ((m.get("macro_order") or []), "结构观察"), ((m.get("signal_order") or []), "顶底信号")
+    for keys, gname in groups:
+        coll = {"分项指标": m["panels"], "结构观察": m["macro_panels"], "顶底信号": m["signal_panels"]}[gname]
+        for k in keys:
+            p = coll.get(k)
+            if not p:
+                continue
+            h = p.get("history") or []
+            last = h[-1] if h else {}
+            prev = h[-2] if len(h) >= 2 else {}
+            dp = None
+            if last.get("pct") is not None and prev.get("pct") is not None:
+                dp = round(float(last["pct"]) - float(prev["pct"]), 1)
+            rows.append({"key": k, "name": p.get("name", k), "group": gname,
+                         "value": p.get("value"), "unit": p.get("unit", ""),
+                         "pct": p.get("pct_all"), "score": p.get("score"), "state": p.get("state"),
+                         "role": p.get("research_role"), "data_date": last.get("date"),
+                         "delta_pct": dp, "delta_span": (prev.get("date") and last.get("date") and
+                                                           (pd.Timestamp(last["date"]) - pd.Timestamp(prev["date"])).days) or None,
+                         "link": f"mood.html#toc_{k}"})
+    cd = m.get("crowding_panel") or {}
+    if cd:
+        h = cd.get("history") or []
+        rows.append({"key": "crowding", "name": cd.get("name", "交易拥挤度"), "group": "交易拥挤度",
+                     "value": cd.get("value"), "unit": cd.get("unit", ""), "pct": cd.get("pct_all"),
+                     "score": cd.get("score"), "state": cd.get("state"),
+                     "role": cd.get("research_role"), "data_date": h[-1].get("date") if h else None,
+                     "delta_pct": None, "delta_span": None, "link": "mood.html#toc_crowding"})
+    comp = m.get("composite") or {}
+    rows.insert(0, {"key": "composite", "name": "综合情绪分", "group": "总览",
+                    "value": comp.get("score"), "unit": "", "pct": None,
+                    "score": comp.get("score"), "state": comp.get("state"),
+                    "role": comp.get("research_role"), "data_date": (comp.get("history") or [{}])[-1].get("date"),
+                    "delta_pct": None, "delta_span": None, "link": "mood.html#toc_overview"})
+    return rows
+
+
+def build_observations(t, m):
+    cur = t.iloc[-1]
+    hs = t["hs300"].astype(float)
+    last = float(hs.iloc[-1])
+    low20, high20 = float(hs.tail(20).min()), float(hs.tail(20).max())
+    low60, high60 = float(hs.tail(60).min()), float(hs.tail(60).max())
+    breadth = (m["macro_panels"].get("breadth_ma200") or {}).get("value")
+    rsi = (m["signal_panels"].get("hs300_rsi") or {}).get("value")
+    def mark(ok, near=False):
+        return "已触发" if ok else ("接近" if near else "未触发")
+    obs = [
+        {"label": "综合情绪分", "current": fnum(cur["composite"], 2), "condition": "跌破 30 / 升破 40",
+         "status": "区间内 (30–40)" if 30 <= cur["composite"] < 40 else "区间外",
+         "note": "位置指标，非择时"},
+        {"label": "底部共振度", "current": fnum(cur["bottom"], 1), "condition": "回到 60 以上",
+         "status": mark(cur["bottom"] >= 60, cur["bottom"] >= 55), "note": "阈值最稳的慢变量"},
+        {"label": "顶部共振度", "current": fnum(cur["top"], 1), "condition": "升破 60",
+         "status": mark(cur["top"] >= 60, cur["top"] >= 50), "note": "顶部警戒"},
+        {"label": "底部反转核心", "current": "成立" if cur["bc_core"] else "未成立",
+         "condition": "回撤≥8% + 昨日20日新低今收涨", "status": mark(bool(cur["bc_core"])),
+         "note": "迟到过滤器，不保证不破位"},
+        {"label": "趋势确认", "current": f"{int(cur['trend_confirm'])}/3", "condition": "≥2",
+         "status": mark(cur["trend_confirm"] >= 2), "note": "顺势/顶部确认"},
+        {"label": "沪深300 20日低点", "current": fnum(last, 0), "condition": f"守住 {fnum(low20, 0)}",
+         "status": "上方" if last > low20 else "已触及", "note": "破位需重估"},
+        {"label": "沪深300 20日高点", "current": fnum(last, 0), "condition": f"突破 {fnum(high20, 0)}",
+         "status": "下方" if last < high20 else "已突破", "note": "突破才谈右侧"},
+        {"label": "全A站上200日线占比", "current": fnum(breadth, 1), "condition": "回到 20% / 40%",
+         "status": mark(breadth is not None and breadth >= 20, breadth is not None and breadth >= 15), "note": "宽度修复"},
+        {"label": "沪深300 RSI14", "current": fnum(rsi, 1), "condition": "跌破 30 / 升破 70",
+         "status": "区间内" if rsi is not None and 30 <= rsi <= 70 else "区间外", "note": "价格类，非独立"},
+    ]
+    return obs
+
+
+def main():
+    t0 = time.time()
+    m, c, cf, idx = load()
+    t = build_frame(m)
+    cur = t.iloc[-1]
+    sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
+    overview = build_overview(m)
+    obs = build_observations(t, m)
+    out = {
+        "meta": {
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "data_date": t.index[-1].date().isoformat(),
+            "start": t.index[0].date().isoformat(),
+            "n_days": int(len(t)),
+            "horizons": HORIZONS,
+            "k_analog": K_ANALOG,
+            "method": "严格同状态 → 放宽 → 相似历史日(k=200)；历史条件分布，非点位预测",
+        },
+        "snapshot": {
+            "date": t.index[-1].date().isoformat(),
+            "state": (m["turning_panel"]["current"] or {}).get("state"),
+            "level": (m["turning_panel"]["current"] or {}).get("level"),
+            "composite": fnum(cur["composite"], 2),
+            "bottom": fnum(cur["bottom"], 1),
+            "top": fnum(cur["top"], 1),
+            "trend_confirm": int(cur["trend_confirm"]),
+            "bottom_confirm": int(cur["bottom_confirm"]),
+            "bc_core": bool(cur["bc_core"]),
+            "confidence": cf.get("today", {}),
+            "fear_greed": {"n": sources["fear_greed_n"], "date": sources["fear_greed"],
+                           "indices": [{"key": k, "name": v.get("name", k), "value": v.get("value"),
+                                        "desc": v.get("desc"), "date": v.get("date")}
+                                       for k, v in (idx.get("indices") or {}).items()]},
+        },
+        "sections": sections,
+        "horizons": hz,
+        "overview": overview,
+        "observations": obs,
+        "sources": sources,
+    }
+    n1, n2 = write_json_js("daily_report", out, "DAILY_REPORT")
+    log(f"完成 {out['meta']['data_date']}：{len(overview)} 张卡、{len(hz)} 个窗口、"
+        f"json {n1}B / js {n2}B，用时 {time.time()-t0:.1f}s")
+
+
+if __name__ == "__main__":
+    main()

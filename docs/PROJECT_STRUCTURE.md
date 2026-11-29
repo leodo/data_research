@@ -14,16 +14,16 @@ data_research/
 │  ├─ config.py                            全局口径系数、抓取参数、端口、暗盘标的清单
 │  ├─ core.py                              路径/日期/日志/缓存/分位/交易日历
 │  ├─ factor_utils.py                      L0/L1 研究公共层
-│  ├─ pipeline/                            22 个 DAG 脚本 + build_turning（23 个文件）
+│  ├─ pipeline/                            24 个脚本（23 个 DAG 节点 + build_turning 由 build_mood 调用）
 │  ├─ services/us_dark.py                  暗盘行情服务（WS + 5 秒快照 + /api/usdark/*）
 │  ├─ entry/start_site.py                  新鲜度判定 + DAG 编排 + 站点
 │  ├─ entry/serve.py                       只起静态服务（可带端口）
 │  ├─ web/server.py                        SiteHandler：旧 URL 302 → /web/
 │  └─ audit/transform.py                   可重复审计（原 audit_transform.py）
 ├─ web/                                    纯静态前端
-│  ├─ index.html / indicators.html / mood.html / cb.html / us.html
+│  ├─ index.html / indicators.html / mood.html / daily.html / cb.html / us.html
 │  ├─ app.css / app.js
-│  └─ cb.js / us.js / *_cards.js / confidence_card.js / horizon_cards.js
+│  └─ cb.js / us.js / daily.js / *_cards.js / confidence_card.js / horizon_cards.js
 ├─ data/                                   全部派生产物（CSV/JSON/JS，.gitignore）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告 HTML
@@ -60,6 +60,7 @@ python -m tests.smoke                           # 结构/路由冒烟
 ```
 /index.html       302 → /web/index.html
 /mood.html        302 → /web/mood.html
+/daily.html       302 → /web/daily.html
 /us.html          302 → /web/us.html
 …
 ```

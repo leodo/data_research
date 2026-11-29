@@ -292,6 +292,9 @@ STEPS = [
     dict(key="rsi_breadth", group="mood", label="L4 大小盘RSI分化(观察)",
          module="workbench.pipeline.build_rsi_breadth", probe=_p_json("rsi_breadth.json", "today.date"), lag=0,
          depends=("breadth",)),
+    dict(key="daily_report", group="mood", label="每日报告(当日全景/多窗口)",
+         module="workbench.pipeline.build_daily_report", probe=_p_json("daily_report.json", "meta.data_date"), lag=0,
+         depends=("mood", "confirm", "daily_confidence", "rsi_breadth", "fg")),
 
     # ---- 可转债：独立链 ----
     dict(key="cb", group="cb", label="可转债数据(指数/双低/强赎/新债)",
