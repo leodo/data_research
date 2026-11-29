@@ -16,6 +16,7 @@ PAGE_MAP = {
     "/mood.html": "/web/mood.html",
     "/daily.html": "/web/daily.html",
     "/vix.html": "/web/vix.html",
+    "/option.html": "/web/option.html",
     "/cb.html": "/web/cb.html",
     "/us.html": "/web/us.html",
 }

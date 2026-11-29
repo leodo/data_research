@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import json
 import random
 from datetime import datetime
@@ -111,6 +112,34 @@ REGISTRY = [
     dict(key="holder_change", file="mood_holder_change.csv", value="net_amt", freq="E",
          start="2015-12-01", step="holder_change", refetch=None,
          source="em datacenter 增减持"),
+    # ---- 期权专栏（eod 派生日链 + 各所日档源缓存的日期覆盖索引；step=option_chain）----
+    # 索引 CSV 由 build_option_chain 从逐日 JSON 缓存汇总（date,n_rows/n_records），
+    # 使 CSV 型校验器对期权缓存获得 L1 结构 + L2 日历覆盖；修复=重跑 option_chain 步。
+    # refetch 指向写该源缓存的原始采集函数（daily 型，带 force=True 真活源重抓）；
+    # 逐值 L3 已由治理侧 _l3_daily 通用分派接入（索引计数 vs 原始日档记录数）。
+    dict(key="option_eod", file="option_chain/index_eod.csv", value="n_rows", freq="D",
+         start="2017-04-19", step="option_chain", refetch=None, range=(0, 1e6),
+         source="四所官方日档+交易所官方IV 解析/远期rebase 派生日链（郑商所存档起点）"),
+    dict(key="option_src_czce", file="option_chain/index_src_czce.csv", value="n_records",
+         freq="D", start="2017-04-19", step="option_chain",
+         refetch=("workbench.option_core", "_czce_daily", "daily"), range=(0, 1e6),
+         source="czce OptionDataDaily.txt 官方日档"),
+    dict(key="option_src_shfe", file="option_chain/index_src_shfe.csv", value="n_records",
+         freq="D", start="2023-01-03", step="option_chain",
+         refetch=("workbench.option_core", "_shfe_daily", "daily"), range=(0, 1e6),
+         source="shfe dailydata/kx 官方日档（存档起点）"),
+    dict(key="option_src_gfex", file="option_chain/index_src_gfex.csv", value="n_records",
+         freq="D", start="2022-12-26", step="option_chain",
+         refetch=("workbench.option_core", "_gfex_daily", "daily"), range=(0, 1e6),
+         source="gfex loadList 官方日档（存档起点）"),
+    dict(key="option_src_sse", file="option_chain/index_src_sse.csv", value="n_records",
+         freq="D", start=None, step="option_chain",
+         refetch=("workbench.option_core", "sse_raw", "daily"), range=(0, 1e6),
+         retain_window=120, source="sse option_risk_indicator_sse（仅最近窗口层，历史不回填）"),
+    dict(key="option_src_dce", file="option_chain/index_src_dce.csv", value="n_records",
+         freq="E", start=None, step="option_chain",
+         refetch=("workbench.option_core", "dce_rows", "daily"), range=(0, 1e6),
+         source="sina 快照持仓状态缓存（事件驱动差分，无历史源，不做日历门禁）"),
 ]
 
 BY_KEY = {e["key"]: e for e in REGISTRY}
@@ -231,6 +260,7 @@ def _l3_daily(entry, s, n):
     dates = _sample_dates(s.dropna().index, n)
     key = entry["key"]
     got = {}
+    cache_first = False
     if key == "turnover_rate":
         rt = importlib.import_module("workbench.pipeline.rebuild_turnover")
         for d in dates:
@@ -265,6 +295,22 @@ def _l3_daily(entry, s, n):
         sh = pd.DataFrame(rows).T.sort_index()
         fresh = er.compute_ratio(sh, nav, idx, coef)
         got = {d: float(fresh.loc[d]) for d in fresh.index}
+    elif key.startswith("option_src_"):
+        ex = key.rsplit("_", 1)[-1]
+        if ex == "dce":
+            return "WARN", ["dce 为 sina 当前快照差分，无历史源，L3 跳过"], None
+        oc = importlib.import_module(entry["refetch"][0])
+        # 索引 n_records 计的是逐日源缓存原始记录数，refetch 登记为写该缓存的
+        # 原始日档函数（*_rows 是过滤后解析层，计数口径不同，不得用于此比对）。
+        fn = getattr(oc, entry["refetch"][1])
+        force = "force" in inspect.signature(fn).parameters
+        cache_first = not force
+        for d in dates:
+            try:
+                rows = fn(d.strftime("%Y-%m-%d"), **({"force": True} if force else {}))
+                got[d] = float(len(rows))
+            except Exception:
+                continue
     else:
         return "WARN", [f"daily 型 L3 未接入 {key}"], None
     pairs = [(d, float(s.loc[d]), got[d]) for d in dates if d in got and np.isfinite(got[d])]
@@ -276,6 +322,9 @@ def _l3_daily(entry, s, n):
     if bad:
         ex = [f"{d.date()}:{a:.6g}≠{b:.6g}" for d, a, b in bad[:10]]
         return "FAIL", [f"L3 样本日与官方源不符 {len(bad)}/{len(pairs)}：{'; '.join(ex)}"], detail
+    if cache_first:
+        return "WARN", [f"L3 样本 {len(pairs)} 日与源缓存相符"
+                        "（缓存优先：命中日为索引-源缓存一致性复核，非活源重抓）"], detail
     return "PASS", [f"L3 样本 {len(pairs)} 日逐值相符"], detail
 
 

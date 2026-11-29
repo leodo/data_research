@@ -318,6 +318,47 @@ def main() -> int:
         finally:
             ss.DATA, core._MANIFEST = odata, oman
 
+    print("[10/10] 期权源索引 daily L3 分派（零网络 mock）")
+    import workbench.option_core as oc
+    ec = V.BY_KEY["option_src_czce"]
+    locc = pd.Series(3.0, index=idx, name="n_records")
+    ocz, osse = oc._czce_daily, oc.sse_raw
+    try:
+        oc._czce_daily = lambda ds: [1, 2, 3]
+        v, r, d = V.check_l3(ec, locc, 100, False)
+        check("czce 缓存命中相符 WARN 披露", v == "WARN" and d["mismatch"] == 0
+              and any("源缓存" in x for x in r), f"{v} {r} {d}")
+        oc._czce_daily = lambda ds: [1, 2, 3, 4]
+        v, r, d = V.check_l3(ec, locc, 100, False)
+        check("czce 计数不符 FAIL", v == "FAIL" and d["mismatch"] == len(idx), f"{v} {r} {d}")
+        seen = {}
+
+        def forced(ds, force=False):
+            seen["force"] = force
+            return [1, 2, 3]
+
+        oc._czce_daily = forced
+        v, r, d = V.check_l3(ec, locc, 100, False)
+        check("force 签名自适应真重抓 PASS", v == "PASS" and seen.get("force") is True,
+              f"{v} {r} {seen}")
+
+        def part(ds):
+            if ds == idx[0].strftime("%Y-%m-%d"):
+                raise RuntimeError("源故障")
+            return [1, 2, 3]
+
+        oc._czce_daily = part
+        v, r, d = V.check_l3(ec, locc, 100, False)
+        check("单日失败跳过其余照比", d["compared"] == len(idx) - 1, f"{v} {r} {d}")
+        oc.sse_raw = lambda ds: [1, 2, 3]
+        v, r, d = V.check_l3(V.BY_KEY["option_src_sse"], locc, 100, False)
+        check("sse 走 sse_raw 计数口径", d["mismatch"] == 0, f"{v} {r} {d}")
+        v, r, d = V.check_l3(V.BY_KEY["option_src_dce"], locc, 100, False)
+        check("dce 无历史源 WARN 跳过", v == "WARN" and any("无历史源" in x for x in r),
+              f"{v} {r}")
+    finally:
+        oc._czce_daily, oc.sse_raw = ocz, osse
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))

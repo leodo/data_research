@@ -13,7 +13,7 @@
 
 ## 1. 标准编排（clone 用户首选路径）
 
-- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 25 步按探针自检、增量补齐；
+- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 27 步按探针自检、增量补齐；
   不要手动跳步、改探针或改 `step_state.json`。
 - 单步手动：`python -m workbench.pipeline.<module>`；失败步骤当日节流，`--force` 手动重试。
 - 中断直接重跑即续抓：DONE/RAW、逐股缓存、期权日缓存均断点续抓。
@@ -65,7 +65,11 @@
 | 东财 `fund_new_found_em`（新基金发行） | 密集历史仅 2023-01 起；2023 前仅 1 个残留孤点（2013-08-20），`calc_fx_fe` 已剔除 | 更早历史不可补，页面口径已注明；L3 全重叠 814 日相符确认缓存与源一致 |
 | 东财转债逐券历史（RPTA_WEB_KZZ_LS） | 2017 起才有足够样本（`build_cb.py` `LONG_START=2017-01-01`） | 2008–2016 老债不抓，属口径设计而非缺口 |
 | 中证1000股指期权波指（`index_option_1000index_qvix`） | 数据源 2026-03-13 后停更（之后全是重复死值），2025-12 起稀疏失真 | 恐贪链已改用自建IV/代理，见 `build_fear_greed.py` 注释；不要试图「补」停更后的值 |
-| 期权收盘链 eod 缓存 | 仅保留最近 120 个交易日（期权专栏 `OPTION_EOD_RETAIN` 设置，随期权栏目代码入库） | 更早历史用 `--backfill` 重抓；CFFEX 历史链不受此限 |
+| 期权收盘链 eod 缓存（分层历史） | 全品种 70 标的；13 个代表品种（`option_core.DEEP_HIST`：cu/al/au/ag/SR/CF/TA/MA/si/lc/m/c/i）+ CFFEX 股指保留全历史；其余品种与 ETF 仅最近 `OPTION_EOD_RETAIN=120` 个交易日窗口层 | 窗口层随 `_prune` 滚动清理（只删窗口外非代表文件，代表/股指历史永不删）；clone 首跑无窗口前历史时 `build_option_chain` 自动回填代表品种全历史；非代表品种历史不回填属口径设计，页面已标注「回看限最近窗口」 |
+| 期权三所官方日档源缓存（czce/shfe/gfex） | czce 2017-04-19 起、shfe 2023-01-03 起、gfex 2022-12-26 起逐日整文件 | 只增不减；按日 JSON 缓存断点续抓；日期覆盖索引 `option_chain/index_src_*.csv` 进 REGISTRY 受 L1/L2 门禁 |
+| 期权 SSE 风险指标源缓存 | 仅最近窗口层（`retain_window=120`），历史不回填 | ETF 历史持仓源不给全量；索引 `index_src_sse.csv` 起点即窗口起点，L2 按窗口内连续性审计 |
+| 期权 DCE 快照缓存（sina） | 官方接口被拦（HTTP 412），无历史源；事件驱动（freq=E） | `cache/dce/YYYYMMDD.json` 逐日快照差分算 oi_chg，首日为 None；不做日历门禁，不做历史回填 |
+| 期权东财盘中快照（em jsonl） | 盘中活口径，非权威历史 | `cache/em/YYYYMMDD.jsonl` 保留 7 天自动清理；收盘权威口径以 eod 链为准 |
 
 ### 已修复的韧性问题（2026-11-29，clone 自动补齐的前提）
 

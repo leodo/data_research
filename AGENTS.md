@@ -28,10 +28,11 @@ python -m tests.governance_gate
 python -m tests.verify_repair
 python -m tests.turnover_gate
 python -m tests.data_governance
+python -m tests.option_governance
 python -m workbench.verify --no-network
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑前四套；值级 L3 抽样
+GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑前五套；值级 L3 抽样
 （`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。
 
 ## 协作纪律

@@ -305,3 +305,28 @@ function mountToc(opts){
     }
   }
 }
+
+/* ---------------- 统一一级导航：所有页面 body 顶部注入 ----------------
+ * 栏目顺序与侧栏一致；当前页按 pathname 高亮。非 sticky，避免改动各页 sticky 偏移。
+ */
+(function(){
+  var ITEMS = [
+    ["index.html", "首页"], ["indicators.html", "恐贪指数"], ["mood.html", "情绪面板"],
+    ["daily.html", "每日报告"], ["vix.html", "VIX 面板"],
+    ["option.html", "波动率曲面"], ["us.html", "暗盘行情"], ["cb.html", "可转债"]
+  ];
+  function mountTopnav(){
+    if(document.querySelector(".topnav")) return;
+    var cur = location.pathname.split("/").pop() || "index.html";
+    var nav = document.createElement("nav");
+    nav.className = "topnav";
+    var h = '<a class="tn-logo" href="index.html"><img src="assets/brand/logo.svg" alt="投研工作台" />投研工作台</a>';
+    ITEMS.forEach(function(it){
+      h += '<a class="tn-item' + (it[0] === cur ? ' active' : '') + '" href="' + it[0] + '">' + it[1] + '</a>';
+    });
+    nav.innerHTML = h;
+    document.body.insertBefore(nav, document.body.firstChild);
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountTopnav);
+  else mountTopnav();
+})();

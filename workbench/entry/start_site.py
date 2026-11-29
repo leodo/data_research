@@ -43,6 +43,7 @@ import webbrowser
 from workbench.config import PORT
 from workbench.paths import ROOT
 from workbench.services import us_dark
+from workbench.services import option_feed
 from workbench.web.server import SiteHandler
 
 BASE = str(ROOT)
@@ -307,6 +308,12 @@ STEPS = [
     # ---- 可转债：独立链 ----
     dict(key="cb", group="cb", label="可转债数据(指数/双低/强赎/新债)",
          module="workbench.pipeline.build_cb", probe=_p_json("cb_data.json", "meta.date"), lag=0),
+
+    # ---- 期权专栏：独立链 ----
+    dict(key="option_chain", group="option", label="期权合约链(微笑/持仓)",
+         module="workbench.pipeline.build_option_chain",
+         probe=_p_json("option_chain.json", "meta.data_date"), lag=0,
+         audit="option_eod_audit.json"),
 ]
 
 BY_KEY = {s["key"]: s for s in STEPS}
@@ -563,12 +570,16 @@ def start_scheduler(only=()):
 
 
 FEED = None
+FEED_OPTION = None
 
 
 class Handler(SiteHandler):
     def do_GET(self):
         # 暗盘行情接口：同一进程内的采集线程，按需连接 Hyperliquid WS
         if FEED is not None and FEED.handle_api(self):
+            return
+        # 期权盘中接口：东财快照按需轮询
+        if FEED_OPTION is not None and FEED_OPTION.handle_api(self):
             return
         super().do_GET()
 
@@ -582,7 +593,7 @@ class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
-    global FEED
+    global FEED, FEED_OPTION
     print("=" * 54)
     print("  投研指标工作台 · 本地站点启动器")
     print("=" * 54)
@@ -629,6 +640,10 @@ def main():
     # 暗盘行情：只启动线程，真正连接 Hyperliquid WS 要等页面心跳（按需采集）
     FEED = us_dark.get_feed()
     print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（页面可见时才连接行情源）", flush=True)
+
+    # 期权盘中：只启动线程，真正轮询东财要等页面心跳（按需采集）
+    FEED_OPTION = option_feed.get_feed()
+    print("[期权专栏] 行情接口 /api/option/* 已挂载（页面可见时才轮询东财）", flush=True)
 
     # 服务起来后自动打开浏览器（--no-browser 可关闭，供后台/测试启动）
     def open_browser():

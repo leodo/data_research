@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
+<title>波动率曲面 · 微笑曲线与持仓 · 投研工作台</title>
+<script src="../vendor/echarts.min.js"></script>
+<script src="app.js"></script>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+a{text-decoration:none;color:inherit}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:208px;flex:0 0 208px;background:var(--bg-sidebar);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:17px;padding:2px 8px 20px}
+.logo img.mark{background:none;display:block;object-fit:cover;border-radius:6px;width:26px;height:26px}
+.nav-group{margin-bottom:16px}
+.nav-title{font-size:11px;color:var(--text-3);padding:6px 10px;letter-spacing:.5px}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;color:var(--text-2);cursor:pointer;font-size:13px}
+.nav-item:hover{background:var(--nav-hover)}
+.nav-item.active{background:var(--brand-soft);color:var(--brand-deep);font-weight:600}
+.nav-item .ico{width:16px;text-align:center;font-size:14px}
+.main{flex:1;min-width:0}
+.topbar{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;background:var(--bg);position:sticky;top:0;z-index:20}
+.topbar .crumb{color:var(--text-3);font-size:13px}
+.topbar .crumb b{color:var(--ink)}
+.topbar .right{display:flex;align-items:center;gap:18px;color:var(--text-2);font-size:12px}
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;transition:.18s;white-space:nowrap}
+.theme-toggle:hover{border-color:var(--brand);color:var(--brand)}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 26px 60px}
+.card{background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
+.hero{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-end}
+.hero h1{font-size:27px;margin:0 0 6px;letter-spacing:-.5px}
+.hero .sub{color:var(--text-2);font-size:13px;line-height:1.7;max-width:820px}
+.hero .stamp{color:var(--text-3);font-size:11.5px;text-align:right;line-height:1.7}
+.opt-layout{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:18px;align-items:start}
+.chart-stack{min-width:0}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.toolbar .grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar label{font-size:12px;color:var(--text-3)}
+.toolbar select{border:1px solid var(--line);background:var(--bg-soft);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
+.mode-badge{font-size:11px;font-weight:600;border-radius:999px;padding:3px 10px;border:1px solid var(--line)}
+.mode-badge.live{color:var(--pos);background:var(--bg-soft);border-color:var(--pos)}
+.mode-badge.eod{color:var(--text-3);background:var(--bg-soft)}
+.quick{position:sticky;top:72px;background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;z-index:8;max-height:calc(100vh - 96px);overflow-y:auto}
+.quick h3{margin:0 0 8px;font-size:12px;color:var(--text-3);font-weight:600;letter-spacing:.3px}
+.qitem{width:100%;display:flex;align-items:center;gap:7px;border:0;background:none;color:var(--text-2);padding:7px 6px;border-radius:7px;cursor:pointer;font-size:12px;text-align:left}
+.qitem:hover{background:var(--nav-hover)}
+.qitem.active{background:var(--brand-soft);color:var(--brand-deep);font-weight:700}
+.qitem .dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
+.qitem .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qitem .vv{font-variant-numeric:tabular-nums;font-weight:700}
+.totop{width:100%;margin-top:8px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-3);border-radius:7px;padding:6px;font-size:11px;cursor:pointer}
+.opt-card{scroll-margin-top:78px;padding:18px 20px}
+.opt-group{margin:18px 0 10px;font-size:12px;font-weight:700;color:var(--text-2);letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+.chart-stack>.opt-group:first-child{margin-top:0}
+.opt-group::after{content:"";flex:1;height:1px;background:var(--line)}
+.qgroup{margin:8px 0 2px;font-size:10.5px;color:var(--text-3);font-weight:600}
+.opt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.opt-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.opt-title .dot{width:9px;height:9px;border-radius:50%}
+.opt-title .code{font-size:11px;color:var(--text-3);font-weight:500}
+.opt-atm{text-align:right}
+.opt-atm .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.opt-atm .k{font-size:10.5px;color:var(--text-3)}
+.opt-meta{font-size:11px;color:var(--text-3);line-height:1.7;margin-top:4px}
+.exp-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.exp-tabs button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}
+.exp-tabs button.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.exp-tabs button .d{font-size:10px;opacity:.75;margin-left:4px}
+.opt-chart{width:100%;height:320px;margin-top:4px}
+.opt-foot{font-size:10.5px;color:var(--text-3);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:2px}
+.pos{color:var(--pos)} .neg{color:var(--cau)}
+.note{font-size:11.5px;color:var(--text-3);line-height:1.8}
+.note b{color:var(--text-2)}
+.loading{padding:60px;text-align:center;color:var(--text-3)}
+.warn{font-size:11px;color:var(--cau);margin-top:6px}
+@media(max-width:1100px){.opt-layout{grid-template-columns:1fr}.quick{position:sticky;top:56px;order:-1;display:flex;gap:6px;overflow-x:auto;padding:8px;align-items:center}.quick h3{display:none}.qgroup{display:none}.qitem{width:auto;flex:0 0 auto;border:1px solid var(--line);padding:5px 9px}.totop{display:none}}
+@media(max-width:820px){.sidebar{display:none}.wrap{padding:16px}.opt-chart{height:260px}.hero h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group">
+      <div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">期权</div>
+      <a class="nav-item active" href="option.html"><span class="ico">⌥</span> 波动率曲面</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">市场数据</div>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb">期权 / <b>波动率曲面</b></div>
+      <div class="right"><span id="topDate">数据加载中</span><span id="modeBadge" class="mode-badge eod">收盘口径</span><button class="theme-toggle" id="themeToggle"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
+    </div>
+    <div class="wrap">
+      <div id="app" class="loading">数据加载中…</div>
+    </div>
+  </div>
+</div>
+
+<script src="../data/option_chain.js"></script>
+<script src="option.js"></script>
+</body>
+</html>

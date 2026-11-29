@@ -37,9 +37,6 @@ a{text-decoration:none;color:inherit}
 .theme-toggle:hover{border-color:var(--brand);color:var(--brand)}
 .theme-toggle .tt-ico{font-size:14px;line-height:1}
 .wrap{max-width:1280px;margin:0 auto;padding:22px 26px 60px}
-.subnav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
-.subnav button{border:0;background:none;padding:10px 14px;font-size:14px;color:var(--text-2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
-.subnav button.active{color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
 .page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:4px 0 16px}
 .page-head h1{font-size:27px;font-weight:800;margin:0;letter-spacing:-.5px}
 .page-head h1 span{font-size:12.5px;font-weight:400;color:var(--text-3);margin-left:10px}
@@ -172,6 +169,10 @@ a{text-decoration:none;color:inherit}
       <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
     </div>
     <div class="nav-group">
+      <div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a>
+    </div>
+    <div class="nav-group">
       <div class="nav-title">市场数据</div>
       <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
       <a class="nav-item active" href="cb.html"><span class="ico">◎</span> 可转债</a>
@@ -185,15 +186,6 @@ a{text-decoration:none;color:inherit}
       <div class="right"><span>公开数据自算</span><span>双低 · 溢价率 · 强赎</span><button class="theme-toggle" id="themeToggle" title="切换主题"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
     </div>
     <div class="wrap">
-      <div class="subnav">
-        <a href="index.html"><button>首页</button></a>
-        <a href="indicators.html"><button>恐贪指数</button></a>
-        <a href="mood.html"><button>情绪面板</button></a>
-        <a href="daily.html"><button>每日报告</button></a>
-        <a href="vix.html"><button>VIX 面板</button></a>
-        <a href="us.html"><button>暗盘行情</button></a>
-        <a href="cb.html"><button class="active">可转债</button></a>
-      </div>
       <div id="tocBar"></div>
       <div id="app" class="loading">数据加载中…</div>
     </div>

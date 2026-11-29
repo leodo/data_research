@@ -46,6 +46,8 @@ def main() -> int:
     import workbench.core  # noqa: F401
     import workbench.factor_utils  # noqa: F401
     import workbench.services.us_dark  # noqa: F401
+    import workbench.services.option_feed  # noqa: F401
+    import workbench.option_core  # noqa: F401
     check("ROOT 指向项目根", (ROOT / "README.md").exists())
     check("DATA 存在", DATA.is_dir())
     check("REPORTS 存在", REPORTS.is_dir())
@@ -148,6 +150,26 @@ def main() -> int:
             check("VIX 面板 8 序列", len(vp.get("cards", {})) == 8, str(len(vp.get("cards", {}))))
         except Exception as e:  # noqa: BLE001
             check("VIX 面板数据可读", False, repr(e))
+
+        status, loc, _ = get(port, "/option.html")
+        check("/option.html 302", status == 302 and loc.endswith("/web/option.html"), f"{status} {loc}")
+        status, _, body = get(port, "/web/option.html")
+        check("/web/option.html 200", status == 200 and b"option_chain.js" in body, str(status))
+        status, _, body = get(port, "/data/option_chain.js")
+        check("/data/option_chain.js 200", status == 200 and body.startswith(b"window.OPTION_CHAIN"), str(status))
+        status, _, body = get(port, "/web/app.js")
+        check("app.js 统一一级导航含波动率曲面", b"topnav" in body and "波动率曲面".encode() in body, str(status))
+        try:
+            oc = json.loads((DATA / "option_chain.json").read_text(encoding="utf-8"))
+            check("期权链有最近两日", len(oc.get("chains", {})) == 2, str(len(oc.get("chains", {}))))
+            tg = oc.get("meta", {}).get("targets", {})
+            check("期权链标的覆盖金融+商品", {"000852", "000300", "510050", "cu", "SR", "m"} <= set(tg), str(len(tg)))
+            latest = oc["chains"][oc["meta"]["data_date"]]
+            check("期权链最新日有行", len(latest.get("rows", [])) > 500, str(len(latest.get("rows", []))))
+            check("期权链门禁无偏差", not oc["meta"].get("warnings"), str(oc["meta"].get("warnings")))
+            check("期权链含持仓字段", any(r.get("oi") is not None for r in latest["rows"]))
+        except Exception as e:  # noqa: BLE001
+            check("期权链数据结构可读", False, repr(e))
 
         try:
             mood = json.loads((DATA / "mood_data.json").read_text(encoding="utf-8"))

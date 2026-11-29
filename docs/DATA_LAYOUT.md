@@ -30,7 +30,9 @@ data/
 ├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链）、
 │                            cache/sse/（SSE 原始风险指标）、cache/em/（盘中快照 jsonl，7 天清理）、live.json、
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存）、cache/dce/（sina 快照逐日积累，日增差分用）、
-│                            cache/oi_stats/（官方每日汇总持仓信任锚）
+│                            cache/oi_stats/（官方每日汇总持仓信任锚）、
+│                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
+├─ option_eod_audit.json     期权 eod 链连续性审计（硬缺口/插值登记，DAG 探针升级判脏用）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```
 
@@ -42,7 +44,8 @@ data/
 | 每日报告历史 | `daily_reports/YYYY-MM-DD.json` + `index.json` | 可重生成；删掉会丢历史日期，页面只保留最新 |
 | 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 16–20 分钟（逐日节流） |
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
-| 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所历史用 `--backfill`；cache/dce 删后日增从首日起重新积累 |
+| 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所**代表品种**历史用 `--backfill`（clone 首跑无窗口前历史时自动回填）；非代表品种仅最近 120 日窗口（分层历史，随窗口滚动清理）；cache/dce 删后日增从首日起重新积累 |
+| 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
@@ -55,7 +58,7 @@ data/
 
 ## 命名约定
 
-- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；
+- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期权）；
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
 - **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl`，一行一次 5 秒快照；

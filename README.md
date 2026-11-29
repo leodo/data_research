@@ -1,6 +1,6 @@
 # 投研指标工作台
 
-基于公开数据自算的本地指标站点：恐贪指数（7 个指数）、市场情绪面板与可转债栏目。纯静态页面 + Python 数据脚本，无后端、无数据库、无第三方付费接口。
+基于公开数据自算的本地指标站点：恐贪指数（7 个指数）、市场情绪面板、波动率曲面与可转债栏目。纯静态页面 + Python 数据脚本，无后端、无数据库、无第三方付费接口。
 
 | 页面 | 地址 | 内容 |
 |---|---|---|
@@ -8,6 +8,7 @@
 | 恐贪指数 | `http://localhost:8040/indicators.html` | 7 指数恐贪值、区间切换、因子拆解 |
 | 情绪面板 | `http://localhost:8040/mood.html` | 8 项综合情绪指标 + 交易拥挤度 + 10 张结构观察卡片 + 顶底共振信号板与 7 张顶底信号卡 |
 | 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
+| 波动率曲面 | `http://localhost:8040/option.html` | 70 标的期权合约链：微笑/偏斜、持仓与增减、官方IV 与自建IV 对照、分层历史回看 |
 | VIX 面板 | `http://localhost:8040/vix.html` | 8 个指数的 30 日年化波动率历史、分位/变化、来源与 QVIX 对照 |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
 | 暗盘行情 | `http://localhost:8040/us.html` | Hyperliquid 的美股 + 黄金/白银/布伦特油/WTI 油 + 比特币/以太坊 24 小时报价、迷你走势、选中标的 K 线与盘口 |
@@ -91,14 +92,35 @@ python -m workbench.pipeline.build_vix_panel   # 只读本地数据，约 0.05 �
 
 DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.json/js`（约 287KB）。
 
+## 波动率曲面（2026-11-30 新增）
+
+`option.html` + `option.js` + `workbench/pipeline/build_option_chain.py` + `workbench/option_core.py`：70 标的（59 商品 + 11 金融）期权合约链的微笑/偏斜、持仓与增减、官方IV 与自建IV 对照。设计与口径详见 [docs/OPTION_SECTION_DESIGN.md](docs/OPTION_SECTION_DESIGN.md)。
+
+数据与产物：
+
+| 项 | 说明 |
+|---|---|
+| 源 | 郑商所/上期所/广期所官方日档整文件（逐日缓存）、上交所官方风险指标（窗口层）、大商所 sina 快照差分（事件驱动）、CFFEX 官方 + 东财盘中快照 |
+| 缓存 | `data/option_chain/cache/{czce,shfe,gfex,sse,dce,em}/`、`cache/eod/`（逐日链）；`index_eod.csv` / `index_src_*.csv` 日期覆盖索引 |
+| 派生 | `option_chain.json/js`（最近两日全链）、`option_eod_audit.json`（连续性审计） |
+| 历史分层 | 13 代表品种 + CFFEX 全历史；其余品种与 ETF 仅最近 `OPTION_EOD_RETAIN=120` 交易日窗口；clone 首跑自动回填代表品种全历史 |
+| DAG | `start_site.py` 独立步 `option_chain`，probe 读 `meta.data_date`，审计硬缺口判脏 |
+
+```bash
+python -m workbench.pipeline.build_option_chain             # 增量（窗口滚动 + 代表品种回填自愈）
+python -m workbench.pipeline.build_option_chain --backfill  # 代表品种全历史回填
+python -m tests.option_governance                           # 期权治理专项（零网络）
+```
+
 ## 首次启动（新 clone）
 
 `data/` 是派生产物、被 `.gitignore` 排除，**新 clone 没有历史缓存**。第一次 `启动.cmd` / `python start_site.py` 会：
 
-- 因为没有探针产物，25 个步骤全部进入计划；
+- 因为没有探针产物，26 个步骤全部进入计划；
 - 先跑个股缓存类步骤：`build_crowding` 与 `build_breadth` 各约 33 分钟起（5580 只逐股历史 × 全局节流 0.35s/请求），其余步骤数分钟；
 - `rebuild_turnover` 首抓约 2900 个交易日（深市约 1700 + 沪市约 1200），节流 0.35s/请求，约 20–30 分钟；中断后重跑自动续抓；
 - `build_own_iv` 首次会拉 CFFEX 月度 zip（2019-12 起）与上交所官方风险指标（2015 起约 2800 个交易日，逐日节流），约 16–20 分钟；
+- `build_option_chain` 首跑自动回填 13 代表品种 + CFFEX 全历史（逐日节流）；非代表品种仅最近 120 日窗口；
 - 之后 `build_fear_greed`、`build_vix_panel`、`build_daily_report` 依次生成；
 - **不是每个指标都从 2002 年全量历史开始**：各构建器有自己的起点（如自建IV 50 2015-02、300 2019-12、500 2022-09、1000 2022-07、科创50 2023-06；恐贪指数历史从 2022-07 起）；没有缓存时 QVIX 不可用，会优先用自建IV/ RV20。
 
@@ -144,7 +166,7 @@ python -m workbench.repair --deep           # 全量重采所有注册源缓存�
 
 - **[AGENTS.md](AGENTS.md)**：仓库根硬约束入口，AI 协作者自动读取；采集走 core、修数只准 verify/repair、死源孤本禁删等。
 - **`python -m tests.governance_gate`**：零网络静态门禁——REGISTRY 完整性、get_or_fetch 键已登记、DAG probe/depends 闭包、源写入盖章路径、daily 节流、verify/repair 不写数值、新增 `mood_*.csv` 必须登记或白名单、**产逐日源缓存的步（含导入闭包）必须有 REGISTRY 覆盖或显式豁免**。漏登记即红。
-- **GitHub Actions**（`.github/workflows/ci.yml`）：push/PR 自动跑 governance_gate / verify_repair / turnover_gate / data_governance 四套零网络测试。值级 L3 留本地手动，CI 不覆盖值级漂移。
+- **GitHub Actions**（`.github/workflows/ci.yml`）：push/PR 自动跑 governance_gate / verify_repair / turnover_gate / data_governance / option_governance 五套零网络测试。值级 L3 留本地手动，CI 不覆盖值级漂移。
 
 新序列准入六步清单见 [docs/DATA_REPAIR_SPEC.md §7](docs/DATA_REPAIR_SPEC.md)。
 
@@ -162,7 +184,7 @@ python -m workbench.repair --deep           # 全量重采所有注册源缓存�
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，25 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，26 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
@@ -185,7 +207,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            26 个脚本（25 个 DAG 节点 + build_turning）
+│  ├─ pipeline/                            27 个脚本（26 个 DAG 节点 + build_turning）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
@@ -524,6 +546,7 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 2026-11-21 拐点确认层：情绪-价格底背离、涨跌停家数/缩量止跌、VRP，独立 `build_confirm.py` + `confirm_cards.js`，不进综合分、不改共振板；严格 PIT 回测 + 阈值稳健性 + 方向自证伪，浅/暗主题与 TOC 均已验证
 - 2026-11-21 因子研究层：L0 双轨 PIT 因子矩阵（25 因子 × 12 变换 + 元数据 + PIT 回放自检）+ L1 常驻效力审计（统一输入、条件 IC 纳入 FDR、联合校正、试验日志、多轨道稳健性），独立 `factor_utils.py` / `build_factor_matrix.py` / `audit_efficacy.py` / `factor_audit_cards.js`，接入 DAG 末尾，浅/暗主题与 TOC 已验证
 - 2026-11-21 可转债栏目：中证 000832 指数、集思录等权指数/温度、309 只全市场双低与溢价率、纯债价值、强赎/不强赎日历、新债申购；独立 `build_cb.py` + `cb.html` + `cb.js`，浅/暗主题与 TOC 已验证
+- 2026-11-30 波动率曲面栏目：四所官方日档 + 交易所官方IV，70 标的合约链微笑/持仓；13 代表品种全历史 + 其余 120 日窗口分层；REGISTRY 6 键 + eod 连续性审计 + 治理专项测试；独立 `build_option_chain.py` + `option_core.py` + `option.html` + `option.js`
 - 2026-11-21 可转债长周期补全：东财逐券历史（含退市券）复算 2017-11 至 2026-11 的横截面/等权指数/温度代理，2186 个交易日；近 250 日与集思录相关 0.997/0.996/0.979；首次全量约 5–10 分钟，日常增量约数秒到几十秒
 - 2026-11-22 暗盘行情栏目：Hyperliquid 65 → 66 个标的（61 美股 + 黄金/白银/布伦特油/WTI 油 + 主交易所 BTC；2026-11-24 再加主交易所 ETH，合计 68 个），标准库 WebSocket 采集 trades/bbo/l2Book，表格 9 列（含「收盘以来」「前一日」）+ 中文名主显示 + 24h 迷你走势，2026-11-23 把原「24h 涨跌」改为「收盘以来」，右侧选中标的 24h K 线与买卖盘（窄屏自动上下排列）；每 5 秒落快照；按可见性门控采集（CDP 实测隐藏期间 0 请求，20 秒无心跳断开），无新成交时只显示真实成交/报价时间
 - 2026-11-22 依赖与隐波容错：环境 akshare 由 1.17.8 升到 requirements 锁定的 1.20.65，修复 `calendar_trade_date_hist_sina` / `index_zh_daily_sina` / `stock_zh_a_spot_sina` 缺失导致的启动报错；`start_site.py` 启动前检查这三个接口，缺失时跳过更新而不是刷 22 段 traceback；`build_fear_greed.py` 对 optbbs 502 做「重试 → 本地缓存 → mood_qvix.csv → 上一版隐波序列」多级降级，无数据时只跳过受影响指数、不写空文件，页面顶部明示暂缺
