@@ -26,6 +26,8 @@ HORIZONS = [1, 5, 20, 60]
 K_ANALOG = 200
 MIN_EXACT = 30
 MIN_RELAX = 30
+ARCHIVE = DATA / "daily_reports"
+ARCHIVE.mkdir(exist_ok=True)
 
 
 def log(m):
@@ -166,6 +168,26 @@ def horizon_table(t, cur):
             if len(b) > 400:
                 b = np.random.default_rng(20261129).choice(b, 400, replace=False)
             base_vals = [round(float(x * 100), 2) for x in b]
+        # 相似历史日 top 5（20 日窗口，按 20 个交易日去重，避免同一段行情重复）
+        analogs = []
+        if h == 20:
+            cand = dist[valid].sort_values()
+            kept, kept_pos = [], []
+            for dt, dv in cand.items():
+                pos = int(t.index.get_loc(dt))
+                if all(abs(pos - k) >= 20 for k in kept_pos):
+                    kept.append((dt, float(dv)))
+                    kept_pos.append(pos)
+                if len(kept) >= 5:
+                    break
+            for dt, dv in kept:
+                row = {"date": dt.date().isoformat(), "distance": fnum(dv, 3),
+                       "similarity": similarity(dv), "composite": fnum(t.at[dt, "composite"], 2),
+                       "bottom": fnum(t.at[dt, "bottom"], 1), "top": fnum(t.at[dt, "top"], 1)}
+                for hh in HORIZONS:
+                    f = (close.shift(-hh) / close - 1.0)
+                    row[f"fwd{hh}"] = fnum(float(f.loc[dt] * 100), 2) if pd.notna(f.loc[dt]) else None
+                analogs.append(row)
         out.append({
             "h": h, "label": {1: "次日", 5: "5 日", 20: "20 日", 60: "60 日"}[h],
             "primary": pname, "stats": primary, "base": base,
@@ -173,7 +195,7 @@ def horizon_table(t, cur):
             "analog": {"n": analog.get("n", 0), "dist_median": fnum(float(dist[analog_idx].median()), 3),
                        "similarity": similarity(float(dist[analog_idx].median()))},
             "n_eff": n_eff, "confidence": conf, "edge_up": edge, "grade": grade,
-            "dist20": dist_vals, "base20": base_vals,
+            "dist20": dist_vals, "base20": base_vals, "analogs": analogs,
         })
     return out, base
 
@@ -244,6 +266,17 @@ def build_report(m, c, cf, idx, t, cur, hs):
             f"中位 {s['median']:+.2f}%，10–90% 区间 [{s['q10']:+.2f}%, {s['q90']:+.2f}%]；"
             f"n={s['n']}，有效 n≈{x['n_eff']}，置信度 {x['confidence']}（{x['grade']}）。"
         )
+    h20 = next((x for x in hz if x["h"] == 20), None)
+    analog_text = ""
+    if h20 and h20.get("analogs"):
+        vals = [a["fwd20"] for a in h20["analogs"] if a.get("fwd20") is not None]
+        analog_text = ("；相似历史日（20 日）：" +
+                       "、".join(f"{a['date']} {a['fwd20']:+.2f}%" for a in h20["analogs"]
+                                if a.get("fwd20") is not None) +
+                       (f"；区间 {min(vals):+.2f}%~{max(vals):+.2f}%，同状态内部差异很大，不能把上涨概率当保证。" if vals else "。"))
+        years = sorted({a["date"][:4] for a in h20["analogs"]})
+        if len(years) <= 2:
+            analog_text += f" 相似日集中在 {'、'.join(years)}，注意单一行情主导。"
 
     sections = [
         {"key": "summary", "title": "一句话",
@@ -257,7 +290,7 @@ def build_report(m, c, cf, idx, t, cur, hs):
          "text": ("支持（偏冷/偏底）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in supports) or "—") +
                   "；逆风（偏热/偏紧）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in headwinds) or "—") + "。")},
         {"key": "horizons", "title": "多窗口历史条件分布",
-         "text": "；".join(x.rstrip("。") for x in horizon_text) + "。"},
+         "text": "；".join(x.rstrip("。") for x in horizon_text) + analog_text},
         {"key": "boundary", "title": "边界",
          "text": ("以上是历史同状态/相似历史日的前瞻收益分布，不是点位预测；样本重叠、"
                   "未计成本与分红，1/5 日通常无显著优势，20 日只在位置极端时略有参考价值。")},
@@ -381,9 +414,33 @@ def main():
         "observations": obs,
         "sources": sources,
     }
+    # 历史存档：每日一份，index 供页面日期切换；同日重跑覆盖当天
+    date = out["meta"]["data_date"]
+    summary = {k: out["snapshot"].get(k) for k in
+               ("date", "state", "composite", "bottom", "top", "trend_confirm",
+                "bottom_confirm", "bc_core")}
+    summary["generated_at"] = out["meta"]["generated_at"]
+    idx_path = ARCHIVE / "index.json"
+    try:
+        idx = json.loads(idx_path.read_text(encoding="utf-8"))
+        items = [x for x in idx.get("items", []) if x.get("date") != date]
+    except Exception:
+        items = []
+    items.append(summary)
+    items.sort(key=lambda x: x["date"], reverse=True)
+    history_index = {"generated_at": out["meta"]["generated_at"],
+                     "latest": items[0]["date"] if items else date,
+                     "dates": [x["date"] for x in items],
+                     "items": items}
+    idx_path.write_text(json.dumps(history_index, ensure_ascii=False, allow_nan=False,
+                                   separators=(",", ":")), encoding="utf-8")
+    out["history_index"] = items[:60]
+    (ARCHIVE / f"{date}.json").write_text(
+        json.dumps(out, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        encoding="utf-8")
     n1, n2 = write_json_js("daily_report", out, "DAILY_REPORT")
-    log(f"完成 {out['meta']['data_date']}：{len(overview)} 张卡、{len(hz)} 个窗口、"
-        f"json {n1}B / js {n2}B，用时 {time.time()-t0:.1f}s")
+    log(f"完成 {date}：{len(overview)} 张卡、{len(hz)} 个窗口、"
+        f"json {n1}B / js {n2}B，历史 {len(items)} 天，用时 {time.time()-t0:.1f}s")
 
 
 if __name__ == "__main__":

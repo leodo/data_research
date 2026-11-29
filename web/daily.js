@@ -7,6 +7,10 @@
 
   var theme = (function(){ try{ return localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
   var charts = [];
+  var LATEST = D;
+  var HISTORY = (D.history_index || []).slice();
+  var curDate = D.meta.data_date;
+  var loadingDate = false;
 
   function applyTheme(t){
     theme = t;
@@ -26,6 +30,44 @@
     if(!r) return "";
     var lv = r.level||"C";
     return '<span class="ptag '+lv+'" title="'+esc(r.note||"")+'">'+esc(r.role||"—")+'</span>';
+  }
+
+  function dateBarHtml(){
+    if(!HISTORY.length) return "";
+    var opts = HISTORY.map(function(x){
+      return '<option value="'+esc(x.date)+'"'+(x.date===curDate?' selected':'')+'>'+esc(x.date)+
+        ' · 综合 '+fmt(x.composite,1)+' · 底部 '+fmt(x.bottom,0)+'</option>';
+    }).join("");
+    var idx = HISTORY.findIndex(function(x){ return x.date===curDate; });
+    var prev = (idx>=0 && idx<HISTORY.length-1) ? HISTORY[idx+1].date : "";
+    var next = (idx>0) ? HISTORY[idx-1].date : "";
+    var oldest = HISTORY[HISTORY.length-1].date;
+    return '<div class="datebar"><button id="prevDate" title="更早"'+(prev?'':' disabled')+'>‹</button>'+
+      '<select id="dateSel">'+opts+'</select>'+
+      '<button id="nextDate" title="更新"'+(next?'':' disabled')+'>›</button>'+
+      '<span class="hint" id="dateHint">历史报告 '+HISTORY.length+' 天 · 从 '+esc(oldest)+' 起（功能上线日）</span></div>';
+  }
+
+  function loadDate(date){
+    if(loadingDate || !date || date===curDate) return;
+    loadingDate = true;
+    var hint = document.getElementById("dateHint");
+    if(hint) hint.textContent = "加载 "+date+" …";
+    if(date===LATEST.meta.data_date){
+      D = LATEST; curDate = date; loadingDate = false; render();
+      try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
+      return;
+    }
+    fetch("../data/daily_reports/"+encodeURIComponent(date)+".json", {cache:"no-store"})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .then(function(obj){
+        D = obj; curDate = date; loadingDate = false; render();
+        try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
+      })
+      .catch(function(err){
+        loadingDate = false;
+        if(hint) hint.textContent = "加载失败："+err.message+"（仅保留最新报告）";
+      });
   }
 
   function heroHtml(){
@@ -82,7 +124,23 @@
     var h20=(D.horizons||[]).filter(function(x){return x.h===20;})[0]||{};
     h+='<div class="match-note">严格同状态 = 综合分档 × 底部共振档 × 反转核心；相似历史日 = 5 维状态标准化后 k=200 最近邻。20 日有效样本约 '+fmt(h20.n_eff,1)+' 个不重叠窗口，只能作概率参考；1/5 日通常无显著优势。</div>';
     h+='<div class="chart" id="distChart"></div>';
-    h+='<div class="match-note" id="chartNote"></div></div>';
+    h+='<div class="match-note" id="chartNote"></div>';
+    var ana=(h20.analogs||[]);
+    if(ana.length){
+      h+='<div style="font-size:12.5px;font-weight:700;color:var(--text-2);margin:14px 0 6px">相似历史日（20 日窗口，按 20 个交易日去重）</div>';
+      h+='<div class="hz-wrap"><table class="hz"><thead><tr><th>日期</th><th>相似度</th><th>当日综合</th><th>当日底部</th><th>此后 20 日</th><th>此后 60 日</th></tr></thead><tbody>';
+      ana.forEach(function(a){
+        h+='<tr><td><b>'+esc(a.date)+'</b></td><td>'+fmt(a.similarity,3)+'</td><td>'+fmt(a.composite,1)+'</td><td>'+fmt(a.bottom,0)+'</td>';
+        h+='<td class="'+cls(a.fwd20)+'">'+(a.fwd20===null||a.fwd20===undefined?'—':signed(a.fwd20,2)+'%')+'</td>';
+        h+='<td class="'+cls(a.fwd60)+'">'+(a.fwd60===null||a.fwd60===undefined?'—':signed(a.fwd60,2)+'%')+'</td></tr>';
+      });
+      var years = [];
+      ana.forEach(function(a){ var y=String(a.date).slice(0,4); if(years.indexOf(y)<0) years.push(y); });
+      var anaNote = "这 5 天是状态最接近的历史日，不是「必然重演」；同状态内部差异可能很大，不能把上涨概率当保证。"+
+        (years.length<=2 ? " 相似日集中在 "+years.join("、")+"，注意单一行情主导。" : "");
+      h+='</tbody></table></div><div class="match-note">'+esc(anaNote)+'</div>';
+    }
+    h+='</div>';
     return h;
   }
 
@@ -128,7 +186,7 @@
   }
 
   function render(){
-    var h = heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
+    var h = dateBarHtml()+heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
     app.className="";
     app.innerHTML=h;
     document.getElementById("topDate").textContent = "数据至 "+(D.meta.data_date||"—");
@@ -149,6 +207,16 @@
         });
       });
     }
+    var sel=document.getElementById("dateSel");
+    if(sel) sel.addEventListener("change",function(){ loadDate(sel.value); });
+    var idx=HISTORY.findIndex(function(x){ return x.date===curDate; });
+    var prev=document.getElementById("prevDate"), next=document.getElementById("nextDate");
+    if(prev) prev.addEventListener("click",function(){
+      if(idx>=0 && idx<HISTORY.length-1) loadDate(HISTORY[idx+1].date);
+    });
+    if(next) next.addEventListener("click",function(){
+      if(idx>0) loadDate(HISTORY[idx-1].date);
+    });
     var tt=document.getElementById("themeToggle");
     if(tt) tt.addEventListener("click",function(){
       applyTheme(theme==="dark"?"light":"dark");
@@ -198,5 +266,8 @@
   }
 
   applyTheme(theme);
-  render();
+  var initDate = null;
+  try{ initDate = new URLSearchParams(location.search).get("d"); }catch(e){}
+  if(initDate && initDate!==curDate && HISTORY.some(function(x){ return x.date===initDate; })) loadDate(initDate);
+  else render();
 })();

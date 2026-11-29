@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import socketserver
 import sys
 import threading
@@ -104,6 +105,17 @@ def main() -> int:
 
         status, _, body = get(port, "/data/daily_report.js")
         check("/data/daily_report.js 200", status == 200 and body.startswith(b"window.DAILY_REPORT"), str(status))
+        try:
+            dr = json.loads((DATA / "daily_report.json").read_text(encoding="utf-8"))
+            ddate = dr["meta"]["data_date"]
+            status, _, body = get(port, "/data/daily_reports/index.json")
+            check("每日报告历史 index 200", status == 200 and b'"latest"' in body, str(status))
+            status, _, body = get(port, f"/data/daily_reports/{ddate}.json")
+            check("每日报告历史份 200", status == 200 and body.startswith(b"{"), str(status))
+            check("每日报告含相似历史日", bool(dr.get("horizons")) and
+                  any(x.get("analogs") for x in dr.get("horizons", []) if x.get("h") == 20))
+        except Exception as e:  # noqa: BLE001
+            check("每日报告历史产物可读", False, repr(e))
 
         status, _, body = get(port, "/data/index_data.js")
         check("/data/index_data.js 200", status == 200 and body.startswith(b"window.FG_DATA"))
