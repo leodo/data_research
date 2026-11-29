@@ -36,7 +36,7 @@
 
   function rangeBar(){
     return '<div class="rangebar"><div class="ranges" id="ranges"><button data-range="1y">1 年</button><button data-range="3y">3 年</button><button data-range="all" class="active">全部</button></div>'+
-      '<span class="note">默认全部历史 · 统一控制下方 8 张图 · 50 从 2015 起、300 从 2019 起，其余受期权上市日限制</span></div>';
+      '<span class="note">默认全部历史 · 滚轮缩放 · 拖拽平移 · <button id="resetZoom" class="resetbtn">重置缩放</button></span></div>';
   }
 
   function idxCard(c){
@@ -113,6 +113,8 @@
     });
     var top=document.getElementById("totop");
     if(top) top.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+    var rz=document.getElementById("resetZoom");
+    if(rz) rz.addEventListener("click",function(){renderCharts();});
     var tt=document.getElementById("themeToggle");
     if(tt) tt.addEventListener("click",function(){applyTheme(theme==="dark"?"light":"dark");render();});
     if(onResize) window.removeEventListener("resize",onResize);
@@ -142,6 +144,8 @@
         xAxis:{type:"time",axisLabel:{color:cssVar("--text-3"),fontSize:9},axisLine:{lineStyle:{color:cssVar("--line")}},splitLine:{show:false}},
         yAxis:{type:"value",min:0,axisLabel:{color:cssVar("--text-3"),fontSize:9,formatter:"{value}%"},
           splitLine:{lineStyle:{color:cssVar("--line")}},axisLine:{show:true,lineStyle:{color:cssVar("--line")}}},
+        dataZoom:[{type:"inside",start:0,end:100,throttle:50,
+          zoomOnMouseWheel:true,moveOnMouseMove:true,moveOnMouseWheel:false}],
         series:[{type:"line",data:data,symbol:"none",smooth:true,connectNulls:true,
           lineStyle:{width:2,color:c.color,type:c.source==="own"?"solid":"dashed"},
           itemStyle:{color:c.color},areaStyle:{opacity:0.07,color:c.color}}]
