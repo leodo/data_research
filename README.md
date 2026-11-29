@@ -8,6 +8,7 @@
 | 恐贪指数 | `http://localhost:8040/indicators.html` | 7 指数恐贪值、区间切换、因子拆解 |
 | 情绪面板 | `http://localhost:8040/mood.html` | 8 项综合情绪指标 + 交易拥挤度 + 10 张结构观察卡片 + 顶底共振信号板与 7 张顶底信号卡 |
 | 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
+| VIX 面板 | `http://localhost:8040/vix.html` | 8 个指数的 30 日年化波动率历史、分位/变化、来源与 QVIX 对照 |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
 | 暗盘行情 | `http://localhost:8040/us.html` | Hyperliquid 的美股 + 黄金/白银/布伦特油/WTI 油 + 比特币/以太坊 24 小时报价、迷你走势、选中标的 K 线与盘口 |
 
@@ -73,6 +74,22 @@ python -m workbench.pipeline.build_fear_greed
 
 边界：自建 IV 是近似 VIX，不处理分红/股息率；到期日按规则近似；SZSE 创业板仍不是官方 IV；不同口径的历史分位不可直接比较。
 
+## VIX 面板（2026-11-29 新增）
+
+`vix.html` + `vix.js` + `build_vix_panel.py`：把自建 IV 做成独立的“指数 VIX”面板，而不是只看恐贪指数里的一个因子。
+
+- **8 条序列**：全市场、沪深300、中证500、中证1000、中证2000、创业板指、科创50、上证50。
+- **来源**：沪深300/中证1000/上证50 用 CFFEX 官方 IO/MO/HO；中证500/科创50 用上交所官方 IV；全市场用 50/300/500 等权；创业板/中证2000 用 RV20（灰色虚线，页面明确标注）。
+- **交互**：1 年 / 3 年 / 全部区间；点击卡片或标签切换曲线；ECharts 时间轴、缩放；表格给最新值、日变化、20 日变化、1 年/全历史分位、区间、来源与样本数。
+- **对照**：页面附与 300ETF/500ETF QVIX、k-chart IFL9/IML9/IHL9 的重叠期均值差与相关。
+- **口径**：30 日期权 IV，不是交易所官方 VIX；RV 与 IV 不可直接比较绝对水平。
+
+```bash
+python -m workbench.pipeline.build_vix_panel   # 只读本地数据，约 0.05 秒
+```
+
+DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.json/js`（约 287KB）。
+
 ## 快速开始
 
 ```bat
@@ -87,7 +104,7 @@ python -m workbench.pipeline.build_fear_greed
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，24 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，25 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）
@@ -109,7 +126,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            25 个脚本（24 个 DAG 节点 + build_turning）
+│  ├─ pipeline/                            26 个脚本（25 个 DAG 节点 + build_turning）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
@@ -181,7 +198,7 @@ archive/                                治理前旧版脚本与备份（backups
 `build_mood.py` 内部按「取数 `load_sources()` → ERP 股债归因 `build_erp_attrib(src)` → 指标注册表 `METRIC_BUILDERS` / `MACRO_BUILDERS` / `SIGNAL_BUILDERS` → 共振板 `build_turning.build()` → 组装 `build_composite()` → 输出 `write_output()`」组织，每个指标一个 `calc_*` 函数。**新增指标只需写一个 `calc_*` 并在注册表登记一行**，不用动 `main()`；卡片带 `data-toc` / `data-toc-group` 后会自动进入二级目录。ERP 归因复用 `load_sources()` 已加载的 PE / 国债序列，落盘 `mood_erp_attrib.csv` 供归因卡片与 rp 主卡警示读取，故由 `main()` 同进程调用、不单独占 DAG 节点。
 
 `start_site.py` 的 `STEPS` 定义了显式依赖顺序与每一步的产物探针，情绪链必须按
-`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth → build_own_iv → build_fear_greed → build_daily_report`
+`rebuild_turnover → build_crowding → build_etf_ratio → build_margin → build_pb → build_breadth → build_below_net → build_breadth_extra → build_arms → build_fund_position → build_money_supply → build_repurchase → build_holder_change → build_mood → build_confirm → build_factor_matrix → audit_efficacy → build_horizon_profile → build_daily_confidence → build_rsi_breadth → build_own_iv → build_fear_greed → build_vix_panel → build_daily_report`
 执行，否则汇总脚本读到的是旧的上游数据。`build_arms.py` 必须排在宽度/成交额缓存之后（它读的是那些 CSV 与逐股缓存）；`build_confirm.py` 必须排在 `build_mood.py` **之后**（要读当天生成的 `mood_data.json` 综合分历史）；`build_factor_matrix.py → audit_efficacy.py` 顺序不可颠倒（L1 的因子值唯一来源是 L0 的 `data/factor_matrix.csv`）。这四个后置脚本都只读现有产物、只写自己的文件，不回写 `mood_data.json`。可转债链 `build_cb.py` 与前两条链无依赖，单独登记为 `group="cb"`。新增构建脚本时要同步登记到 `STEPS`，并写明 `probe`（产物日期探针）、`lag`（允许落后的交易日数）与 `depends`（读了哪些上游的产物）。
 
 `build_turning.py` 不单独列入 DAG：它由 `build_mood.main()` 在 `load_sources()` 之后同进程调用（此时各源缓存已落盘），并生成信号卡要读的 `mood_tech.csv`。也可 `python -m workbench.pipeline.build_turning` 单独重算。
@@ -460,6 +477,7 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 2026-11-29 主题统一与恐贪降级：六个页面统一用 `fg_theme`，每页 `<head>` 内联脚本先设 `data-theme`（消除暗色闪白），daily 跟随全局；`build_fear_greed.py` 改为 5 秒探测快速失败、选截止日最新的缓存，QVIX 缺失的 4 个指数用 RV20 代理，7 个指数全部可更新，页面顶部与 `source_note` 标注「RV20 代理 / 缓存 QVIX」。
 - 2026-11-29 k-chart 隐波调研与 RV 修正：确认 k-chart 用通达信 7727 + Black-76 自算 CFFEX IO/MO/HO 近似 VIX，覆盖/历史有限（IF/IH 146 天、IM 27 天，无 ETF 期权），仅作交叉验证；中证2000 RV 改用指数 932000（512220 份额折算曾导致 RV 397%），RV 日收益裁剪 ±10%。
 - 2026-11-29 自建IV：`build_own_iv.py` 用 CFFEX 月度官方 zip（IO/MO/HO，Black-Scholes）、上交所官方期权风险指标（直接 IV）生成 2022-07 起 30 日 IV；6 条序列，验证 QVIX 相关 0.915/0.916、k-chart 0.764/0.716；恐贪指数优先 `iv_source=own`，创业板/中证2000 仍用 RV20；DAG 插 `build_own_iv` 并更新页面标签。
+- 2026-11-29 VIX 面板：新增 `vix.html` + `vix.js` + `build_vix_panel.py`，8 条指数 30 日波动率历史（6 条自建IV + 2 条 RV20）、1/3/全部区间、曲线切换、分位/变化表、QVIX/k-chart 对照；首页与五个页面导航加入口，`/vix.html` 302；DAG 插 `build_vix_panel`。
 - 结构治理：`config.py` / `core.py` / `factor_utils.py` / `app.js` / `app.css`、`build_mood` 指标注册表、显式 DAG
 - 工程配套：git 版本控制、`.gitignore`、`.gitattributes`、`requirements.txt`、本文档
 - 数据更新：PCR 真增量、申万缓存与回退保护、成分股滞后容忍、启动器今日去重

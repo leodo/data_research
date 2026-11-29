@@ -238,6 +238,9 @@ STEPS = [
     dict(key="fg", group="fg", label="恐贪指数(7指数)",
          module="workbench.pipeline.build_fear_greed", probe=_p_index_min, lag=0,
          depends=("own_iv",)),
+    dict(key="vix_panel", group="fg", label="VIX面板(自建波动率)",
+         module="workbench.pipeline.build_vix_panel", probe=_p_json("vix_panel.json", "meta.data_date"), lag=0,
+         depends=("own_iv", "fg")),
 
     # ---- 情绪链上游（互不依赖，可各自独立增量）----
     dict(key="turnover", group="mood", label="全市场换手率",

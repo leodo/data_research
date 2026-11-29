@@ -89,6 +89,8 @@ def main() -> int:
         check("/mood.html 302", status == 302 and loc.endswith("/web/mood.html"), f"{status} {loc}")
         status, loc, _ = get(port, "/daily.html")
         check("/daily.html 302", status == 302 and loc.endswith("/web/daily.html"), f"{status} {loc}")
+        status, loc, _ = get(port, "/vix.html")
+        check("/vix.html 302", status == 302 and loc.endswith("/web/vix.html"), f"{status} {loc}")
 
         status, _, body = get(port, "/web/index.html")
         text = body.decode("utf-8", "replace")
@@ -136,6 +138,16 @@ def main() -> int:
             check("自建IV 有 300/1000", "hs300" in own.get("series", {}) and "zz1000" in own.get("series", {}))
         except Exception as e:  # noqa: BLE001
             check("自建IV 数据结构可读", False, repr(e))
+
+        status, _, body = get(port, "/web/vix.html")
+        check("/web/vix.html 200", status == 200 and b"vix_panel.js" in body, str(status))
+        status, _, body = get(port, "/data/vix_panel.js")
+        check("/data/vix_panel.js 200", status == 200 and body.startswith(b"window.VIX_PANEL"), str(status))
+        try:
+            vp = json.loads((DATA / "vix_panel.json").read_text(encoding="utf-8"))
+            check("VIX 面板 8 序列", len(vp.get("cards", {})) == 8, str(len(vp.get("cards", {}))))
+        except Exception as e:  # noqa: BLE001
+            check("VIX 面板数据可读", False, repr(e))
         status, _, body = get(port, "/vendor/echarts.min.js")
         check("/vendor/echarts.min.js 200", status == 200 and len(body) > 500000)
         status, _, body = get(port, "/web/app.css")
