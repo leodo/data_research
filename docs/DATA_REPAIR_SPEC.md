@@ -66,8 +66,8 @@
 | 东财转债逐券历史（RPTA_WEB_KZZ_LS） | 2017 起才有足够样本（`build_cb.py` `LONG_START=2017-01-01`） | 2008–2016 老债不抓，属口径设计而非缺口 |
 | 中证1000股指期权波指（`index_option_1000index_qvix`） | 数据源 2026-03-13 后停更（之后全是重复死值），2025-12 起稀疏失真 | 恐贪链已改用自建IV/代理，见 `build_fear_greed.py` 注释；不要试图「补」停更后的值 |
 | 期权收盘链 eod 缓存（分层历史） | 全品种 70 标的；13 个代表品种（`option_core.DEEP_HIST`：cu/al/au/ag/SR/CF/TA/MA/si/lc/m/c/i）+ CFFEX 股指保留全历史；其余品种与 ETF 仅最近 `OPTION_EOD_RETAIN=120` 个交易日窗口层 | 窗口层随 `_prune` 滚动清理（只删窗口外非代表文件，代表/股指历史永不删）；clone 首跑无窗口前历史时 `build_option_chain` 自动回填代表品种全历史；非代表品种历史不回填属口径设计，页面已标注「回看限最近窗口」 |
-| 期权三所官方日档源缓存（czce/shfe/gfex） | czce 2017-04-19 起、shfe 2023-01-03 起、gfex 2022-12-26 起逐日整文件 | 只增不减；按日 JSON 缓存断点续抓；日期覆盖索引 `option_chain/index_src_*.csv` 进 REGISTRY 受 L1/L2 门禁 |
-| 期权 SSE 风险指标源缓存 | 仅最近窗口层（`retain_window=120`），历史不回填 | ETF 历史持仓源不给全量；索引 `index_src_sse.csv` 起点即窗口起点，L2 按窗口内连续性审计 |
+| 期权三所官方日档源缓存（czce/shfe/gfex） | czce 2017-04-19 起、shfe 2023-01-03 起、gfex 2022-12-26 起逐日整文件 | 只增不减；按日 JSON 缓存断点续抓；日期覆盖索引 `option_chain/index_src_*.csv` 进 REGISTRY 受 L1/L2 门禁；REGISTRY 带 `day_cache` 模板，L3 逐值不符日由 repair 按日隔离重抓（未治愈则索引+源缓存整体回滚），不整目录削历史 |
+| 期权 SSE 风险指标源缓存 | 仅最近窗口层（`retain_window=120`），历史不回填 | ETF 历史持仓源不给全量；索引 `index_src_sse.csv` 起点即窗口起点，L2 按窗口内连续性审计；`retain_window` 为机械断言：索引行数 > retain_window+max_gap → WARN（滚动清理可能失效） |
 | 期权 DCE 快照缓存（sina） | 官方接口被拦（HTTP 412），无历史源；事件驱动（freq=E） | `cache/dce/YYYYMMDD.json` 逐日快照差分算 oi_chg，首日为 None；不做日历门禁，不做历史回填 |
 | 期权东财盘中快照（em jsonl） | 盘中活口径，非权威历史 | `cache/em/YYYYMMDD.jsonl` 保留 7 天自动清理；收盘权威口径以 eod 链为准 |
 
@@ -91,7 +91,8 @@
 任何新增指标/栏目/数据源，落数据前六步缺一不可；`tests.governance_gate` 与 CI 机器强制：
 
 1. **登记** `workbench.verify.REGISTRY`：key/file/value/freq/start(观测起点)/step/refetch/tol/range；
-   日频定 max_gap，稀疏/死源显式豁免字段，不得静默放宽。
+   日频定 max_gap，稀疏/死源显式豁免字段，不得静默放宽；
+   逐日目录型源缓存加 `day_cache` 路径模板（repair 按日隔离用），窗口层源加 `retain_window`（超窗机械 WARN）。
 2. **fetcher 走 core**：逐日接口逐日节流（throttle 或 sleep 0.35s），full 型一次全历史；
    优先 `core.get_or_fetch`（其键必须已登记，门禁断言）。
 3. **写缓存盖章** `core.stamp_manifest`（source/collector/freq/start）；

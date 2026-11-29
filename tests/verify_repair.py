@@ -359,6 +359,103 @@ def main() -> int:
     finally:
         oc._czce_daily, oc.sse_raw = ocz, osse
 
+    print("[11/11] 窗口保留期断言 + L3 bad_days + repair 逐日源缓存隔离")
+    erw = dict(key="t", freq="D", start="2020-01-01", retain_window=30)
+    v, r, _ = V.check_l2(erw, s, cal, False)
+    check("超保留期 WARN", v == "WARN" and any("保留期" in x for x in r), f"{v} {r}")
+    v, r, _ = V.check_l2(dict(erw, retain_window=120), s, cal, False)
+    check("窗口内不误报", v == "PASS", f"{v} {r}")
+
+    locbad = pd.Series(3.0, index=idx, name="n_records")
+    locbad.iloc[7] = 9.0
+    ocz2 = oc._czce_daily
+    try:
+        oc._czce_daily = lambda ds: [1, 2, 3]
+        v, r, d = V.check_l3(ec, locbad, 100, False)
+        check("bad_days 定位不符日", v == "FAIL"
+              and d.get("bad_days") == [idx[7].strftime("%Y-%m-%d")], f"{v} {r} {d}")
+    finally:
+        oc._czce_daily = ocz2
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        odata, oquar, olog = R.DATA, R.QUAR, R.REPAIR_LOG
+        R.DATA, R.QUAR, R.REPAIR_LOG = tmp, tmp / "_quarantine", tmp / "_repair_log.json"
+        idxfile = tmp / "option_chain/index_src_czce.csv"
+        dayrel = f"option_chain/cache/czce/{idx[7].strftime('%Y%m%d')}.json"
+        dayp = tmp / dayrel
+        oldi = pd.DataFrame({"n_records": np.arange(60, dtype=float)}, index=idx)
+        badds = idx[7].strftime("%Y-%m-%d")
+
+        def reset():
+            idxfile.parent.mkdir(parents=True, exist_ok=True)
+            oldi.to_csv(idxfile)
+            dayp.parent.mkdir(parents=True, exist_ok=True)
+            dayp.write_text('[{"a":1}]', encoding="utf-8")
+            if R.QUAR.exists():
+                for p in R.QUAR.iterdir():
+                    p.unlink()
+
+        def fake_verify(keys=None, sample=0, no_network=False, per_stock=0):
+            if keys:
+                return {"entries": {"option_src_czce": {"verdict": rerun[0], "reasons": []}},
+                        "per_stock": {}}
+            return {"entries": {"option_src_czce": {
+                        "verdict": "FAIL", "reasons": ["L3 计数不符"],
+                        "l3": {"bad_days": [badds]}}},
+                    "per_stock": {}}
+
+        rerun = ["PASS"]
+        calls = {"n": 0}
+
+        def heal(plan, deep=False):
+            calls["n"] += 1
+            oldi.to_csv(idxfile)
+            return True
+
+        def noop(plan, deep=False):
+            calls["n"] += 1
+            return True
+
+        ov, orun = V.run_verify, ss.run_steps
+        V.run_verify = fake_verify
+        try:
+            reset()
+            ss.run_steps = heal
+            out = R.run_repair(dry_run=True, sample=0, per_stock=0)
+            check("dry-run 计划含逐日源缓存", out["day_targets"] == [dayrel]
+                  and not R.QUAR.exists() and dayp.exists(), str(out)[:150])
+            out = R.run_repair(sample=0, per_stock=0)
+            rec = out["records"][0]
+            dq = (rec.get("day_quarantine") or [{}])[0]
+            check("不符日源缓存隔离", not dayp.exists() and dq.get("orig") == dayrel, str(rec)[:150])
+            check("隔离别名含交易所路径", dq.get("q", "").startswith(
+                f"option_chain_cache_czce_{idx[7].strftime('%Y%m%d')}.json."), str(dq))
+            check("只隔离不符日不整目录", len(list(R.QUAR.iterdir())) == 2
+                  and "option_chain" in out["plan"], str(out["plan"]))
+            check("重采治愈 PASS", rec["rerun_verdict"] == "PASS" and idxfile.exists()
+                  and calls["n"] == 1, str(rec)[:150])
+
+            reset()
+            rerun[0] = "FAIL"
+            out = R.run_repair(sample=0, per_stock=0)
+            rec = out["records"][0]
+            check("未治愈回滚索引+源缓存", rec["rerun_verdict"] == "RESTORED"
+                  and dayp.exists() and dayp.read_text(encoding="utf-8") == '[{"a":1}]'
+                  and len(pd.read_csv(idxfile)) == 60 and not list(R.QUAR.iterdir()),
+                  str(rec)[:150])
+
+            reset()
+            ss.run_steps = noop
+            out = R.run_repair(sample=0, per_stock=0)
+            rec = out["records"][0]
+            check("重采未产出也回滚源缓存", rec["rerun_verdict"] == "RESTORED"
+                  and dayp.exists() and idxfile.exists() and not list(R.QUAR.iterdir()),
+                  str(rec)[:150])
+        finally:
+            V.run_verify, ss.run_steps = ov, orun
+            R.DATA, R.QUAR, R.REPAIR_LOG = odata, oquar, olog
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))

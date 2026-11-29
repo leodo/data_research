@@ -34,9 +34,7 @@ RAW_INTERMEDIATES = {
 }
 
 # 产逐日源缓存但尚未登记 REGISTRY 的步：显式豁免+理由（治理侧跟进项，不得用于新栏目消红）
-SOURCE_CACHE_EXEMPT = {
-    "own_iv": "自建IV 逐日 SSE/CFFEX 源缓存未登记，属存量盲区（治理侧跟进登记项，非期权 WIP 引入）",
-}
+SOURCE_CACHE_EXEMPT = {}
 
 
 def scan_perday_cache_writer(src: str) -> bool:
@@ -266,8 +264,9 @@ def main() -> int:
     check("AGENTS.md 引用规范与注册表", ok_agents)
     ci = BASE / ".github/workflows/ci.yml"
     ci_src = ci.read_text(encoding="utf-8") if ci.exists() else ""
-    need = ("tests.verify_repair", "tests.turnover_gate", "tests.data_governance", "tests.governance_gate")
-    check("CI 跑零网络四套件", all(n in ci_src for n in need))
+    need = ("tests.verify_repair", "tests.turnover_gate", "tests.data_governance",
+            "tests.governance_gate", "tests.option_governance")
+    check("CI 跑零网络五套件", all(n in ci_src for n in need))
 
     print("[9/10] 逐日源缓存步 REGISTRY 覆盖（含导入闭包）")
     uncovered_src = []

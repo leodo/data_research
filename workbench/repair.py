@@ -4,6 +4,8 @@
 核心原则（docs/VERIFY_REPAIR_DESIGN.md）：本工具一行数值都不自己写，
 重采全部走 start_site.run_steps → 各 build_* 的同一套采集函数。
 隔离不删除：data/_quarantine/<name>.<UTC时间戳>，保留 30 天。
+逐日源缓存（REGISTRY day_cache 模板）：L3 逐值不符日只隔离对应日文件，
+重跑缓存缺失走网络重抓；重采未治愈则索引+源缓存全部回滚。
 死源（optbbs）缓存源不可达时绝不隔离；重采未产出自动回滚隔离件。
 
 运行：
@@ -41,10 +43,10 @@ def downstream_closure(keys):
         closure |= added
 
 
-def quarantine(path):
+def quarantine(path, alias=None):
     QUAR.mkdir(exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    dst = QUAR / f"{path.name}.{ts}"
+    dst = QUAR / f"{alias or path.name}.{ts}"
     shutil.move(str(path), str(dst))
     return dst
 
@@ -113,6 +115,18 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
         else:
             skipped_dead.append(e["key"])
             log(f"  [保留] {e['file']}：死源不可达，隔离后无法重采，保留原缓存")
+    # 逐日源缓存隔离（协商②）：索引 FAIL 且 L3 给出逐值不符日 → 隔离对应日源缓存，
+    # 重跑时缓存缺失走网络重抓；只隔离不符日，不整目录削历史。
+    day_targets = []   # (entry, relpath)
+    for e, _why in targets:
+        tmpl = e.get("day_cache")
+        if not tmpl:
+            continue
+        l3 = rep["entries"].get(e["key"], {}).get("l3") or {}
+        for ds in l3.get("bad_days", []):
+            rel = tmpl.format(ymd=ds.replace("-", ""))
+            if (DATA / rel).exists():
+                day_targets.append((e, rel))
     missing_steps = set()   # 文件缺失的 FAIL：标脏归属步骤直接重采（无需隔离）
     for k, rec in rep["entries"].items():
         if rec["verdict"] == "FAIL" and not (DATA / V.BY_KEY[k]["file"]).exists():
@@ -131,15 +145,18 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
     closure = downstream_closure(step_keys)
     plan = [s for s in ss.STEPS if s["key"] in closure]
 
-    log(f"[repair] 隔离目标 {len(targets)} 个产物 + {len(bad_stocks)} 个逐股文件；"
-        f"重采步骤 {len(plan)}：{[s['key'] for s in plan]}")
+    log(f"[repair] 隔离目标 {len(targets)} 个产物 + {len(day_targets)} 个逐日源缓存 + "
+        f"{len(bad_stocks)} 个逐股文件；重采步骤 {len(plan)}：{[s['key'] for s in plan]}")
     if dry_run:
         for e, why in targets:
             log(f"  [计划隔离] {e['file']}  ← {why}")
+        for _e, rel in day_targets:
+            log(f"  [计划隔离源缓存] {rel}")
         for dirname, code in bad_stocks:
             log(f"  [计划隔离] {dirname}/{code}.csv")
         log("[repair] dry-run 结束，未写入任何数据文件（校验报告/manifest 元数据仍刷新）")
         return {"dry_run": True, "targets": [e["key"] for e, _ in targets],
+                "day_targets": [rel for _, rel in day_targets],
                 "skipped_dead": skipped_dead, "bad_stocks": bad_stocks,
                 "plan": [s["key"] for s in plan]}
 
@@ -150,6 +167,15 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
         records.append({"key": e["key"], "file": e["file"], "reason": why,
                         "quarantine": dst.name, "value_col": e.get("value")})
         log(f"  [隔离] {e['file']} → _quarantine/{dst.name}")
+    for e, rel in day_targets:
+        src = DATA / rel
+        if not src.exists():
+            continue
+        dst = quarantine(src, alias=rel.replace("/", "_").replace("\\", "_"))
+        rec = next((r for r in records if r["key"] == e["key"]), None)
+        if rec is not None:
+            rec.setdefault("day_quarantine", []).append({"q": dst.name, "orig": rel})
+        log(f"  [隔离源缓存] {rel} → _quarantine/{dst.name}")
     for dirname, code in bad_stocks:
         src = DATA / dirname / f"{code}.csv"
         if src.exists():
@@ -162,6 +188,14 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
 
     rep2 = V.run_verify(keys=[e["key"] for e, _ in targets] or None,
                         sample=sample) if records else {"entries": {}}
+    def _restore_days(r):
+        for d in r.get("day_quarantine", []):
+            q = QUAR / d["q"]
+            if q.exists():
+                dst = DATA / d["orig"]
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(q), str(dst))
+
     for r in records:
         e = V.BY_KEY.get(r["key"])
         if not e:
@@ -172,6 +206,7 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             q = QUAR / r["quarantine"]
             if q.exists():
                 shutil.move(str(q), str(new))
+                _restore_days(r)
                 r["rerun_verdict"] = "RESTORED"
                 r["diff"] = {"error": "重采未产出，已回滚隔离件"}
                 log(f"  [回滚] {r['key']}：重采未产出，隔离件已移回原位")
@@ -180,6 +215,16 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             r["diff"] = {"error": "重采后文件缺失且无隔离件"}
             continue
         r["rerun_verdict"] = rep2["entries"].get(r["key"], {}).get("verdict", "MISSING")
+        if r["rerun_verdict"] == "FAIL" and r.get("day_quarantine"):
+            # 逐日源缓存隔离后重采仍未治愈：索引与源缓存全部回滚，不留降级态
+            _restore_days(r)
+            q = QUAR / r["quarantine"]
+            if q.exists():
+                shutil.move(str(q), str(new))
+            r["rerun_verdict"] = "RESTORED"
+            r["diff"] = {"error": "重采未治愈，已回滚索引与逐日源缓存"}
+            log(f"  [回滚] {r['key']}：重采未治愈，索引与逐日源缓存已移回原位")
+            continue
         r["diff"] = diff_series(QUAR / r["quarantine"], new, e.get("value"))
         log(f"  [修复结论] {r['key']}: {r['rerun_verdict']}  diff={r['diff']}")
     out = {"generated_at": datetime.now().isoformat(timespec="seconds"),

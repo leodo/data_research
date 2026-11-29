@@ -27,6 +27,8 @@
 | sparse / tail_exempt | 稀疏源豁免（bond_idx）；死源尾部豁免（qvix 2026-11-18 起） |
 | step | 归属 DAG 步骤（修复时标脏用） |
 | refetch | (模块, 函数, full/daily)：L3 用同一个采集函数重抓 |
+| day_cache | 逐日目录型源缓存路径模板（`{ymd}` 占位）：L3 逐值不符日由 repair 按日隔离 |
+| retain_window | 窗口层源保留交易日数：索引行数 > retain_window+max_gap → WARN（滚动清理可能失效） |
 | tol / range | L3 比对容差（默认相对 1e-6）；L1 值域 |
 
 覆盖：hs300、bond10、bond_idx、fund_index、pcr、margin、below_net、breadth、crowding、
@@ -34,6 +36,8 @@ breadth_advance、breadth_extra、arms、etf_ratio、turnover_rate、qvix、fear
 turning、tech、confirm、confirm_limits（日频）；a_pb、all_pe_lg、m1m2、fund_position、
 repurchase、holder_change、fund_issue（非日频，只做 L1+覆盖检查，不做日历门禁）。
 逐股目录 breadth_prices / crowding_amounts 按文件抽样校验。cb_cache/history.csv 做 L1（逐券停牌缺口属正常，不做 L2）。
+期权 6 键（eod 链 + 四所日档索引 + dce 快照）与自建IV 6 派生日序列（own_iv_*，refetch=None，
+L3 由底层期权源索引承担）已登记；门禁 SOURCE_CACHE_EXEMPT 豁免表已清空。
 
 ## 2. 校验器 `python -m workbench.verify`
 
@@ -46,12 +50,16 @@ repurchase、holder_change、fund_issue（非日频，只做 L1+覆盖检查，�
   尾部截断由校验器单独补查：尾部缺失 >max_gap → FAIL，≤max_gap → WARN（待发布/短缺口），
   死源 `tail_exempt` 之后 → WARN 豁免。T+1 序列用 `lag` 裁日历尾。
   硬缺口 → FAIL；短缺口 → WARN（登记）；豁免内的稀疏源缺口 → WARN。
+  `retain_window` 窗口层源另做机械断言：索引行数 > retain_window+max_gap → WARN（滚动清理可能失效）。
   日历由 `core.trade_dates` 落缓存 `data/_trade_calendar.csv`（7 天有效），
   无缓存且 `--no-network` 时 L2 跳过并 WARN。
 - **L3 出处抽样**（`--sample [N]`，默认 N=10，联网、走全局节流）：
   - full 型 fetcher（一次返回全历史）：抓一次，比对**全部重叠日**（成本=1 请求，强度>抽样）；
   - daily 型 fetcher（逐日接口）：只抓分层样本日（首/四分位/末 + 固定种子随机）；
-  - 容差外不一致 → FAIL（附逐日 diff）；死源（qvix）先探测，不可达则跳过 L3 记 WARN。
+  - 容差外不一致 → FAIL（附逐日 diff；daily 型详情附 `bad_days` 供 repair 按日隔离源缓存）；
+    死源（qvix）先探测，不可达则跳过 L3 记 WARN。
+  - 期权源索引 daily 分派：refetch 指向写缓存的原始日档函数，签名带 `force` 则 force=True 真活源重抓，
+    否则缓存优先一致性比对记 WARN 披露；dce（sina 快照）无历史源 WARN 跳过。
   - L3 经官方 fetcher 重抓可能顺带刷新源缓存——这与采集同路径，属预期副作用，文档明示。
 
 **verdict**：PASS / WARN（短缺口、豁免、无 manifest、死源不可复核）/ FAIL（结构坏、超豁免硬缺口、L3 值不符）。
@@ -74,6 +82,9 @@ verify（每次重跑，含 L3 抽样与逐股）→ 隔离 FAIL 产物 → 标�
 ```
 
 - **隔离不删除**：`data/_quarantine/<name>.<UTC时间戳>`；保留 30 天，repair 启动时清理过期。
+- **逐日源缓存按日隔离**：REGISTRY 带 `day_cache` 模板的键，L3 `bad_days` 只隔离对应日文件
+  （别名含相对路径防跨所同名碰撞），重跑缓存缺失走网络重抓；重采未治愈/未产出 → 索引+逐日源缓存
+  全部回滚（RESTORED），不整目录削历史。`--deep` 仍只隔离索引层，逐日源缓存由采集函数按需重抓（显式披露）。
 - **死源保护**：`dead_source` 缓存（optbbs QVIX）源不可达时**绝不隔离**——隔离后无法重采，
   历史孤本会丢；探测结果本次运行内缓存。
 - **回滚安全网**：重采后产物缺失（源中途死亡等）→ 隔离件移回原位，记 `RESTORED`，退出码 1。
@@ -99,13 +110,16 @@ turnover / etf_ratio 步登记 `audit` 文件；`build_plan` 在日期判据之�
 
 ## 7. 测试与验收
 
-`tests/verify_repair.py`（无网络，mock fetcher/日历）39 项全绿（2026-11-30 复审后）：
+`tests/verify_repair.py`（无网络，mock fetcher/日历）56 项全绿（2026-11-30 治理侧收尾波次后）：
 L1 重复/乱序/越界 FAIL、内部空值 WARN；L2 长缺口 FAIL、短缺口 WARN、稀疏与死源豁免、
 尾部截断 FAIL/短尾 WARN、lag 裁尾、预热 NaN 不误报、重复日期不崩溃；L3 full 相符 PASS/不符 FAIL、
 daily 换手率分段公式相符/不符；manifest 成功登记/失败不登记/出处未知不被掩盖；
 repair dry-run 零数据写入、隔离非删除、下游闭包、diff 计数、复检 PASS、
 死源不可达不隔离、缺失产物标脏重采、重采未产出回滚隔离件；探针硬缺口判脏；
-pcr_day 公式/无效 None、below_net full 相符/不符、步骤补章派生序列且不覆盖精确登记。
+pcr_day 公式/无效 None、below_net full 相符/不符、步骤补章派生序列且不覆盖精确登记；
+期权源索引 daily L3 分派（缓存命中 WARN 披露/计数不符 FAIL/force 签名自适应/单日失败跳过/sse 口径/dce 跳过）；
+retain_window 超窗 WARN/窗口内不误报、L3 bad_days 定位、repair 逐日源缓存
+dry-run 计划/按日隔离/别名防撞/治愈 PASS/未治愈与未产出双路回滚。
 生产验收（2026-11-29）：`verify --sample 10 --per-stock 20` 29 序列 0 FAIL 退出码 0——
 7 个 full 型源全重叠逐值相符（hs300 6040 / bond10 4224 / bond_idx 6228 / fund_index 6444 /
 all_pe_lg 348 / fund_issue 814 / margin 3437 日），turnover/etf 各抽 10 日相符，

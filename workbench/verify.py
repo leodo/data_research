@@ -123,23 +123,48 @@ REGISTRY = [
     dict(key="option_src_czce", file="option_chain/index_src_czce.csv", value="n_records",
          freq="D", start="2017-04-19", step="option_chain",
          refetch=("workbench.option_core", "_czce_daily", "daily"), range=(0, 1e6),
+         day_cache="option_chain/cache/czce/{ymd}.json",
          source="czce OptionDataDaily.txt 官方日档"),
     dict(key="option_src_shfe", file="option_chain/index_src_shfe.csv", value="n_records",
          freq="D", start="2023-01-03", step="option_chain",
          refetch=("workbench.option_core", "_shfe_daily", "daily"), range=(0, 1e6),
+         day_cache="option_chain/cache/shfe/{ymd}.json",
          source="shfe dailydata/kx 官方日档（存档起点）"),
     dict(key="option_src_gfex", file="option_chain/index_src_gfex.csv", value="n_records",
          freq="D", start="2022-12-26", step="option_chain",
          refetch=("workbench.option_core", "_gfex_daily", "daily"), range=(0, 1e6),
+         day_cache="option_chain/cache/gfex/{ymd}.json",
          source="gfex loadList 官方日档（存档起点）"),
     dict(key="option_src_sse", file="option_chain/index_src_sse.csv", value="n_records",
          freq="D", start=None, step="option_chain",
          refetch=("workbench.option_core", "sse_raw", "daily"), range=(0, 1e6),
+         day_cache="option_chain/cache/sse/{ymd}.json",
          retain_window=120, source="sse option_risk_indicator_sse（仅最近窗口层，历史不回填）"),
     dict(key="option_src_dce", file="option_chain/index_src_dce.csv", value="n_records",
          freq="E", start=None, step="option_chain",
          refetch=("workbench.option_core", "dce_rows", "daily"), range=(0, 1e6),
          source="sina 快照持仓状态缓存（事件驱动差分，无历史源，不做日历门禁）"),
+    # ---- 自建IV 派生日序列（step=own_iv；源缓存为 SSE 日档/CFFEX 月度 zip，修复=重跑 own_iv 步）----
+    # 各序列起点=观测起点（CFFEX IO 2019-12、SSE 50 2015-02 等）；refetch=None：
+    # 派生序列无单函数重抓口径，L3 由底层期权源索引承担，此处只做 L1/L2+出处。
+    dict(key="own_iv_hs300", file="own_iv/hs300.csv", value="iv", freq="D",
+         start="2019-12-23", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：CFFEX IO 官方日线 BS 反推，SSE 510300 官方IV 后备"),
+    dict(key="own_iv_zz1000", file="own_iv/zz1000.csv", value="iv", freq="D",
+         start="2022-07-22", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：CFFEX MO 官方日线 BS 反推"),
+    dict(key="own_iv_zz500", file="own_iv/zz500.csv", value="iv", freq="D",
+         start="2022-09-19", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：SSE 510500 官方隐含波动率"),
+    dict(key="own_iv_kcb", file="own_iv/kcb.csv", value="iv", freq="D",
+         start="2023-06-05", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：SSE 588000/588080 官方IV 均值"),
+    dict(key="own_iv_50", file="own_iv/50.csv", value="iv", freq="D",
+         start="2015-02-09", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：SSE 510050 官方IV，CFFEX HO 后备"),
+    dict(key="own_iv_allmarket", file="own_iv/allmarket.csv", value="iv", freq="D",
+         start="2022-09-19", step="own_iv", refetch=None, range=(0, 200),
+         source="自建IV：SSE 50/300/500 三官方IV 均值（全市场代理）"),
 ]
 
 BY_KEY = {e["key"]: e for e in REGISTRY}
@@ -241,6 +266,10 @@ def check_l2(entry, s, cal, no_network):
     if rep["interpolated"]:
         reasons.append(f"短缺口 {len(rep['interpolated'])} 日（采集端应已插值登记）")
         verdict = "WARN" if verdict == "PASS" else verdict
+    rw = entry.get("retain_window")
+    if rw and len(s) > int(rw) + int(entry.get("max_gap", 7)):
+        reasons.append(f"窗口层 {len(s)} 日超保留期 {rw}（滚动清理可能失效）")
+        verdict = "WARN" if verdict == "PASS" else verdict
     return verdict, reasons, rep
 
 
@@ -320,6 +349,7 @@ def _l3_daily(entry, s, n):
     bad = [(d, a, b) for d, a, b in pairs if abs(a - b) > tol * max(1.0, abs(b))]
     detail = {"compared": len(pairs), "mismatch": len(bad)}
     if bad:
+        detail["bad_days"] = [str(d.date()) for d, _, _ in bad]
         ex = [f"{d.date()}:{a:.6g}≠{b:.6g}" for d, a, b in bad[:10]]
         return "FAIL", [f"L3 样本日与官方源不符 {len(bad)}/{len(pairs)}：{'; '.join(ex)}"], detail
     if cache_first:

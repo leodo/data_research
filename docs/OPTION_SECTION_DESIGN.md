@@ -313,9 +313,14 @@ gfex `interfacesWebTiDayQuotes/loadList` POST（`trade_type=1`）。sina DCE 仍
   `_czce_daily/_shfe_daily/_gfex_daily` 比对索引 n_records，sse 走 sse_raw，dce WARN 跳过）；
   作者侧已给这 4 函数加 `force=False`（force=True 跳缓存真活源重抓，仍写缓存+盖章、节流不变），
   分派签名自适应升级 L3 为真重抓 PASS；REGISTRY refetch 同步改为原始日档函数使契约自洽。
-  ② **仍开放**：repair 隔离单文件 CSV，逐日 JSON 目录缓存无法按日隔离——需目录型产物隔离/重采接口。
-  ③ `retain_window=120` 目前仅登记语义（索引 start=None 已使 L2 窗口内审计成立），
-  若治理侧要显式窗口门禁需加逻辑。
+  ② **已闭环**（2026-11-30 治理侧）：REGISTRY 期权源键增 `day_cache` 模板
+  （`option_chain/cache/{ex}/{ymd}.json`）；L3 FAIL 详情附 `bad_days`，repair 据此**只隔离逐值不符日**
+  的源缓存文件（别名含交易所路径防跨所同名碰撞），重跑缓存缺失走网络重抓；
+  重采未治愈/未产出则索引+逐日源缓存全部回滚（RESTORED），不整目录削历史。
+  `--deep` 仍只隔离索引层（逐日源缓存由缓存优先采集函数按需重抓），显式披露。
+  ③ **已闭环**（2026-11-30 治理侧）：`retain_window` 从登记语义升级为机械断言——
+  L2 检查索引行数 > retain_window + max_gap → WARN「滚动清理可能失效」；
+  窗口内连续性审计仍由 start=None（按序列自身起点）承担，两层互补。
 
 ## 9. 落点清单（按 PROJECT_STRUCTURE 约定）
 
