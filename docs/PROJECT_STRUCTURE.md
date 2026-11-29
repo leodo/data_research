@@ -14,22 +14,23 @@ data_research/
 │  ├─ config.py                            全局口径系数、抓取参数、端口、暗盘标的清单
 │  ├─ core.py                              路径/日期/日志/缓存/分位/交易日历
 │  ├─ factor_utils.py                      L0/L1 研究公共层
-│  ├─ pipeline/                            27 个脚本（26 个 DAG 节点 + build_turning 由 build_mood 调用）
+│  ├─ pipeline/                            28 个脚本（27 个 DAG 节点 + build_turning 由 build_mood 调用）
 │  ├─ services/us_dark.py                  暗盘行情服务（WS + 5 秒快照 + /api/usdark/*）
 │  ├─ entry/start_site.py                  新鲜度判定 + DAG 编排 + 站点
 │  ├─ entry/serve.py                       只起静态服务（可带端口）
 │  ├─ web/server.py                        SiteHandler：旧 URL 302 → /web/
 │  └─ audit/transform.py                   可重复审计（原 audit_transform.py）
 ├─ web/                                    纯静态前端
-│  ├─ index.html / indicators.html / mood.html / daily.html / vix.html / option.html / cb.html / us.html
+│  ├─ index.html / indicators.html / mood.html / daily.html / futures.html / vix.html / option.html / cb.html / us.html
 │  ├─ app.css / app.js                     主题变量 + 统一一级导航（body 顶部注入）+ 二级目录 mountToc
-│  └─ cb.js / us.js / daily.js / *_cards.js / confidence_card.js / horizon_cards.js
+│  └─ cb.js / us.js / daily.js / futures.js / *_cards.js / confidence_card.js / horizon_cards.js
 ├─ data/                                   全部派生产物（CSV/JSON/JS，.gitignore）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告 HTML
 ├─ docs/                                   本文件 + REFACTOR_PLAN + DATA_LAYOUT + previews/
 ├─ research/                               一次性探针与报告生成器
 ├─ tests/smoke.py                          无网络冒烟测试
+├─ tests/futures_history_gate.py           期指回看专项（500日截面/会员加总/PIT分位，零网络）
 ├─ tests/option_governance.py              期权治理专项（节流覆盖/合并只增不减/窗口清理/rebase 确定性/审计判脏，零网络）
 └─ archive/                                旧版脚本 + backups/
 ```
@@ -44,6 +45,7 @@ python serve.py                 # 只起静态服务，可加端口：python ser
 python -m workbench.pipeline.build_mood         # 单个 DAG 节点
 python -m workbench.audit.transform             # 因子预处理审计
 python -m tests.smoke                           # 结构/路由冒烟
+python -m tests.futures_history_gate            # 期指回看专项（零网络）
 python -m tests.option_governance               # 期权治理专项（零网络）
 ```
 

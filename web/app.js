@@ -312,7 +312,7 @@ function mountToc(opts){
 (function(){
   var ITEMS = [
     ["index.html", "首页"], ["indicators.html", "恐贪指数"], ["mood.html", "情绪面板"],
-    ["daily.html", "每日报告"], ["vix.html", "VIX 面板"],
+    ["daily.html", "每日报告"], ["futures.html", "期指持仓"], ["vix.html", "VIX 面板"],
     ["option.html", "波动率曲面"], ["us.html", "暗盘行情"], ["cb.html", "可转债"]
   ];
   function mountTopnav(){

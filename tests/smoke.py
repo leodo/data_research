@@ -132,6 +132,35 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             check("恐贪数据结构可读", False, repr(e))
 
+        status, loc, _ = get(port, "/futures.html")
+        check("/futures.html 302", status == 302 and loc.endswith("/web/futures.html"), f"{status} {loc}")
+        status, _, body = get(port, "/web/futures.html")
+        check("/web/futures.html 200", status == 200 and b"futures_data.js" in body, str(status))
+        check("futures 有历史回看条", b"rvSlider" in body and b"futures_history" in body)
+        status, _, body = get(port, "/data/futures_data.js")
+        check("/data/futures_data.js 200", status == 200 and body.startswith(b"window.FUTURES_DATA"), str(status))
+        try:
+            fu = json.loads((DATA / "futures_data.json").read_text(encoding="utf-8"))
+            check("期指持仓 4 品种", len(fu.get("products", {})) == 4, str(len(fu.get("products", {}))))
+            check("期指持仓探针日期", fu.get("meta", {}).get("data_date") == fu.get("meta", {}).get("date"))
+            check("期指持仓有净持仓与净变化", "total_net" in fu.get("summary", {}) and
+                  "total_net_chg" in fu.get("summary", {}) and "citic_net" in fu.get("summary", {}))
+            check("期指持仓有历史序列", len((fu.get("history") or {}).get("date", [])) >= 20)
+            check("期指持仓有中信/国君", all("citic" in p and "gtja" in p for p in fu.get("products", {}).values()))
+            fd = fu["meta"]["date"]
+            status, _, body = get(port, "/data/futures_history/index.csv")
+            check("期指回看索引 200", status == 200 and b"date,n_members" in body, str(status))
+            status, _, body = get(port, f"/data/futures_history/{fd}.json")
+            check("期指回看快照 200", status == 200 and body.startswith(b"{"), str(status))
+            snap = json.loads(body)
+            check("期指回看快照字段", snap.get("date") == fd and
+                  snap.get("summary", {}).get("total_net") == fu.get("summary", {}).get("total_net") and
+                  len(snap.get("members", [])) > 0)
+        except Exception as e:  # noqa: BLE001
+            check("期指持仓数据结构可读", False, repr(e))
+        check("app.js 统一一级导航含期指持仓", b"topnav" in get(port, "/web/app.js")[2] and
+              "期指持仓".encode() in get(port, "/web/app.js")[2])
+
         status, _, body = get(port, "/data/own_iv.js")
         check("/data/own_iv.js 200", status == 200 and body.startswith(b"window.OWN_IV"), str(status))
         try:

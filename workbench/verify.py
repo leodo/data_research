@@ -165,6 +165,36 @@ REGISTRY = [
     dict(key="own_iv_allmarket", file="own_iv/allmarket.csv", value="iv", freq="D",
          start="2022-09-19", step="own_iv", refetch=None, range=(0, 200),
          source="自建IV：SSE 50/300/500 三官方IV 均值（全市场代理）"),
+    # ---- 期指持仓（CFFEX 前20会员；源缓存按日 + 派生净持仓宽表）----
+    # index 只登记新增日期的完整持仓行数；L3 走 day_rank_rows(force=True) 重抓 4 个品种。
+    dict(key="futures_rank_cov", file="futures_holdings/index.csv", value="n_rank_rows",
+         freq="D", start=None, step="futures",
+         refetch=("workbench.pipeline.build_futures", "day_rank_rows", "daily"),
+         range=(0, 1e6), source="cffex.com.cn 成交持仓排名前20会员（逐日逐品种）"),
+    dict(key="futures_net", file="futures_net.csv", value="TOTAL", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员持买单/卖单派生：多单-空单（四品种合计）"),
+    dict(key="futures_net_citic", file="futures_net.csv", value="CITIC", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：中信期货(代客)净持仓"),
+    dict(key="futures_net_gtja", file="futures_net.csv", value="GTJA", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：国泰君安(代客)净持仓"),
+    dict(key="futures_net_if", file="futures_net.csv", value="IF", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：IF 净持仓"),
+    dict(key="futures_net_ih", file="futures_net.csv", value="IH", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：IH 净持仓"),
+    dict(key="futures_net_ic", file="futures_net.csv", value="IC", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：IC 净持仓"),
+    dict(key="futures_net_im", file="futures_net.csv", value="IM", freq="D", start=None,
+         step="futures", refetch=None, range=(-1e7, 1e7),
+         source="CFFEX 前20会员派生：IM 净持仓"),
+    dict(key="futures_history", file="futures_history/index.csv", value="n_members",
+         freq="D", start=None, step="futures", refetch=None, range=(0, 1000),
+         source="CFFEX 前20会员派生：逐日回看快照覆盖索引"),
 ]
 
 BY_KEY = {e["key"]: e for e in REGISTRY}
@@ -307,6 +337,10 @@ def _l3_daily(entry, s, n):
             v = bm.pcr_day(d.strftime("%Y%m%d"))
             if v is not None:
                 got[d] = float(v)
+    elif key == "futures_rank_cov":
+        bf = importlib.import_module("workbench.pipeline.build_futures")
+        for d in dates:
+            got[d] = float(bf.day_rank_rows(d.strftime("%Y%m%d"), force=True))
     elif key == "etf_ratio":
         er = importlib.import_module("workbench.pipeline.build_etf_ratio")
         throttle()

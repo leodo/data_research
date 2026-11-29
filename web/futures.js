@@ -1,0 +1,785 @@
+/* 期指持仓页：CFFEX 前20会员净多空。
+ * 数据由 workbench/pipeline/build_futures.py 生成到 data/futures_data.js。
+ * 展示原则：先把「方向（净持仓）」和「动作（净变化）」分开，再看多空拆解与价仓关系。
+ */
+(function () {
+  "use strict";
+  var D = window.FUTURES_DATA;
+  var PRODS = ["IF", "IH", "IC", "IM"];
+  var state = { trend: "TOTAL", quad: "IF", seatProduct: "ALL", seatSort: "net_asc", seatQuery: "" };
+  var charts = { flow: null, trend: null, quad: null };
+  var REVIEW = { snap: null, idx: null, cache: {}, compare: 5, range: 120, loading: false, token: 0 };
+  var reviewTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function isNum(v) { return v !== null && v !== undefined && v !== "" && isFinite(Number(v)); }
+  function num(v, d) {
+    d = d == null ? 0 : d;
+    if (!isNum(v)) return "—";
+    return Number(v).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function sgn(v, d) {
+    if (!isNum(v)) return "—";
+    return (Number(v) > 0 ? "+" : "") + num(v, d == null ? 0 : d);
+  }
+  function pct(v, d) {
+    if (!isNum(v)) return "—";
+    return sgn(v, d == null ? 2 : d) + "%";
+  }
+  function amt(v) {
+    if (!isNum(v)) return "—";
+    return sgn(v, 1) + " 亿";
+  }
+  function cls(v) { return Number(v) > 0 ? "up" : Number(v) < 0 ? "down" : ""; }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function stanceSmall(v) {
+    return '<span class="tag ' + (Number(v) > 0 ? "bull" : Number(v) < 0 ? "bear" : "mute") + '">' +
+      (Number(v) > 0 ? "净多" : Number(v) < 0 ? "净空" : "平衡") + "</span>";
+  }
+  function stanceTag(v, text) {
+    var s = text || (Number(v) > 0 ? "净多" : Number(v) < 0 ? "净空" : "平衡");
+    var c = Number(v) > 0 ? "bull" : Number(v) < 0 ? "bear" : "mute";
+    return '<span class="pill ' + c + '">' + esc(s) + "</span>";
+  }
+  function chgWord(net, chg) {
+    if (!isNum(chg) || Number(chg) === 0) return "持平";
+    if (Number(net) < 0) return Number(chg) < 0 ? "加空" : "减空";
+    if (Number(net) > 0) return Number(chg) > 0 ? "加多" : "减多";
+    return Number(chg) > 0 ? "转多" : "转空";
+  }
+  function chgTag(net, chg, text) {
+    var w = text || chgWord(net, chg);
+    var c = /加多|转多|减空/.test(w) ? "bull" : /加空|转空|减多/.test(w) ? "bear" : "mute";
+    return '<span class="tag ' + c + '">' + esc(w) + "</span>";
+  }
+  function actionTag(a) {
+    var c = /多增空减|只增多/.test(a) ? "bull" : /多减空增|只增空/.test(a) ? "bear"
+      : /双增/.test(a) ? "warn" : "mute";
+    return '<span class="tag ' + c + '">' + esc(a || "—") + "</span>";
+  }
+  function divTag(s) {
+    var c = /背离|价涨仓空|价跌仓多/.test(s) ? "warn" : "neutral";
+    return '<span class="pill ' + c + '">' + esc(s || "—") + "</span>";
+  }
+  function stanceOf(v) { return Number(v) > 0 ? "净多" : Number(v) < 0 ? "净空" : "平衡"; }
+  function histDates() { return (D && D.history && D.history.date) || []; }
+  function activeIdx() {
+    var n = histDates().length;
+    return REVIEW.idx == null ? n - 1 : REVIEW.idx;
+  }
+  function activeN() { return Math.max(1, activeIdx() + 1); }
+  function activeData() {
+    if (REVIEW.snap) return REVIEW.snap;
+    return { date: D.meta.date, summary: D.summary, products: D.products,
+             members: D.members, movers: D.movers };
+  }
+  function histSlice(h) {
+    var end = activeIdx() + 1, out = {};
+    Object.keys(h || {}).forEach(function (k) {
+      out[k] = Array.isArray(h[k]) ? h[k].slice(0, end) : h[k];
+    });
+    return out;
+  }
+  function productSpark(p) {
+    var h = D.products[p] && D.products[p].history;
+    if (!h || !h.net) return [];
+    return h.net.slice(0, activeIdx() + 1);
+  }
+  function pctState(p) {
+    if (!isNum(p)) return ["—", "mute"];
+    if (Number(p) >= 70) return ["偏多", "bull"];
+    if (Number(p) <= 30) return ["偏空", "bear"];
+    return ["中性", "mute"];
+  }
+  function topProducts(by, n) {
+    var arr = Object.keys(by || {}).map(function (k) { return [k, by[k]]; })
+      .sort(function (a, b) { return Math.abs(b[1]) - Math.abs(a[1]); });
+    return arr.slice(0, n || 2).map(function (x) { return x[0] + " " + sgn(x[1]); }).join(" · ");
+  }
+
+  /* ---------------- 迷你走势 ---------------- */
+  function spark(values, color) {
+    var v = (values || []).filter(isNum).slice(-60).map(Number);
+    if (v.length < 2) return "";
+    var lo = Math.min.apply(null, v.concat([0])), hi = Math.max.apply(null, v.concat([0]));
+    var span = hi - lo || 1;
+    var pts = v.map(function (x, i) {
+      var px = i / (v.length - 1) * 100;
+      var py = 34 - (x - lo) / span * 30 - 2;
+      return px.toFixed(2) + "," + py.toFixed(2);
+    }).join(" ");
+    var area = "0,34 " + pts + " 100,34";
+    return '<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polygon points="' + area + '" fill="' + color + '" opacity=".08"></polygon>' +
+      '<polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.4" ' +
+      'stroke-linejoin="round" stroke-linecap="round"></polyline></svg>';
+  }
+
+  /* ---------------- 顶部总览 ---------------- */
+  function renderSummary() {
+    var A = activeData(), s = A.summary;
+    if (!s) return;
+    var pctv = isNum(s.net_pct) ? Math.max(0, Math.min(100, s.net_pct)) : 50;
+    var noteBits = [];
+    noteBits.push("前20合计" + stanceOf(s.total_net) + " " + num(Math.abs(s.total_net)) + " 手");
+    noteBits.push("较上一披露日" + chgWord(s.total_net, s.total_net_chg) + " " + num(Math.abs(s.total_net_chg)) + " 手");
+    if (s.citic_share != null) noteBits.push("中信占前20" + (s.total_net < 0 ? "净空" : "净多") +
+      "的 " + num(s.citic_share, 1) + "%" + (isNum(s.citic_net_pct) ? "（近" + num(activeN()) + "日 " +
+      num(s.citic_net_pct, 1) + "% 分位）" : ""));
+    noteBits.push("国泰君安" + stanceOf(s.gtja_net) + " " + num(Math.abs(s.gtja_net)) + " 手");
+    var ifp = (A.products && A.products.IF) ? A.products.IF.price_chg_pct : null;
+    var div = s.price_net_div && s.price_net_div !== "—" ? "；IF " + pct(ifp) +
+      "，呈「" + s.price_net_div + "」" : "";
+    $("heroNote").innerHTML = "<b>" + esc(A.date) + "</b> · " + esc(noteBits.join("，")) + esc(div) + "。";
+
+    $("summary").innerHTML =
+      '<div class="box">' +
+        '<div class="k">前20合计净持仓 ' + stanceTag(s.total_net, s.stance) + '</div>' +
+        '<div class="v ' + cls(s.total_net) + '">' + sgn(s.total_net) + '<small>手</small></div>' +
+        '<div class="s">净名义 ' + amt(s.total_amt) + ' · 净持仓占比 ' + pct(s.net_ratio) + '</div>' +
+        '<div class="pctbar"><i style="left:' + pctv + '%"></i></div>' +
+        '<div class="s">近' + num(activeN()) + '日分位 <b>' + num(s.net_pct, 1) + '%</b> · 历史位置 ' +
+          '<span class="tag ' + pctState(s.net_pct)[1] + '">' + pctState(s.net_pct)[0] + '</span>' +
+          '（0%=最空，100%=最多）</div>' +
+      '</div>' +
+      '<div class="box">' +
+        '<div class="k">当日净变化 ' + chgTag(s.total_net, s.total_net_chg) + '</div>' +
+        '<div class="v ' + cls(s.total_net_chg) + '">' + sgn(s.total_net_chg) + '<small>手</small></div>' +
+        '<div class="s">多单 ' + sgn(s.total_long_chg) + ' / 空单 ' + sgn(s.total_short_chg) +
+          '（四品种合计）</div>' +
+        '<div class="s">连续 <b>' + num(Math.abs(s.net_chg_streak || 0)) + '</b> 日' +
+          (s.net_chg_streak ? (s.total_net_chg < 0 ? "净增空" : "净增多") : "—") + '</div>' +
+        '<div class="s">' + divTag(s.price_net_div) + ' IF 主力 ' + pct(ifp) + '</div>' +
+      '</div>' +
+      '<div class="box">' +
+        '<div class="rows">' +
+          '<div class="row"><span class="nm">中信期货 ' + stanceSmall(s.citic_net) + '</span><span><span class="num ' +
+            cls(s.citic_net) + '">' + sgn(s.citic_net) + '</span><span class="chg ' + cls(s.citic_net_chg) + '">' +
+            sgn(s.citic_net_chg) + '</span></span></div>' +
+          '<div class="row"><span class="nm">国泰君安 ' + stanceSmall(s.gtja_net) + '</span><span><span class="num ' +
+            cls(s.gtja_net) + '">' + sgn(s.gtja_net) + '</span><span class="chg ' + cls(s.gtja_net_chg) + '">' +
+            sgn(s.gtja_net_chg) + '</span></span></div>' +
+          '<div class="row"><span class="nm">其他前20会员 ' + stanceSmall(s.other_net) + '</span><span><span class="num ' +
+            cls(s.other_net) + '">' + sgn(s.other_net) + '</span><span class="chg ' + cls(s.other_net_chg) + '">' +
+            sgn(s.other_net_chg) + '</span></span></div>' +
+        '</div>' +
+        '<div class="s">中信' + (s.citic_net < 0 ? "净空" : "净多") + '分位 ' + num(s.citic_net_pct, 1) +
+          '%' + (s.citic_share != null ? ' · 占前20 ' + num(s.citic_share, 1) + '%' : '') +
+          ' · 国君' + (s.gtja_net < 0 ? "净空" : "净多") + '分位 ' + num(s.gtja_net_pct, 1) + '%</div>' +
+      '</div>';
+  }
+
+  /* ---------------- 品种卡片 ---------------- */
+  function card(p) {
+    var x = activeData().products[p];
+    if (!x) return "";
+    var streak = Math.abs(x.net_chg_streak || 0);
+    var streakTxt = streak ? "连续" + streak + "日" + chgWord(x.net_oi, x.net_chg) : "";
+    return '<div class="prod-card" style="--pc:' + x.color + '">' +
+      '<div class="prod-head"><div><span class="prod-code">' + esc(p) + '</span>' +
+        '<span class="prod-name">' + esc(x.name) + '</span></div>' +
+        '<div class="prod-px">' + esc(x.price_contract || "主力") + '<br><b>' + num(x.price, 1) + '</b> ' +
+        '<span class="' + cls(x.price_chg_pct) + '">' + pct(x.price_chg_pct) + '</span></div></div>' +
+      '<div class="prod-net"><span class="n ' + cls(x.net_oi) + '">' + sgn(x.net_oi) + '</span>' +
+        stanceTag(x.net_oi) + '<span class="amt">' + amt(x.net_amt) + '</span></div>' +
+      '<div class="prod-chg">日变化 <b class="' + cls(x.net_chg) + '">' + sgn(x.net_chg) + '</b> ' +
+        chgTag(x.net_oi, x.net_chg) + ' · 多 <b class="up">' + sgn(x.long_chg) + '</b> / 空 <b class="down">' +
+        sgn(x.short_chg) + '</b></div>' +
+      '<div class="prod-mid">' +
+        '<div class="m"><div class="k">多单 / TOP5</div><div class="v up">' + num(x.long_oi) +
+          ' <span class="muted" style="font-size:10px">' + num(x.top5_long_share, 1) + '%</span></div></div>' +
+        '<div class="m"><div class="k">空单 / TOP5</div><div class="v down">' + num(x.short_oi) +
+          ' <span class="muted" style="font-size:10px">' + num(x.top5_short_share, 1) + '%</span></div></div>' +
+      '</div>' +
+      '<div class="prod-foot"><div style="font-size:10.5px;line-height:1.7;color:var(--text-3)">' +
+        '中信 ' + sgn(x.citic.net_oi) + ' <span class="' + cls(x.citic.net_chg) + '">' + sgn(x.citic.net_chg) + '</span><br>' +
+        '国君 ' + sgn(x.gtja.net_oi) + ' <span class="' + cls(x.gtja.net_chg) + '">' + sgn(x.gtja.net_chg) + '</span></div>' +
+        '<div class="tags">' + divTag(x.price_net_div) + (streakTxt ? '<span class="pill neutral">' + esc(streakTxt) + "</span>" : "") +
+        '</div></div>' +
+      spark(productSpark(p), x.color) +
+      '<div class="s" style="margin-top:2px">净持仓分位 ' + num(x.net_pct, 1) + '% · 历史位置 ' +
+        '<span class="tag ' + pctState(x.net_pct)[1] + '">' + pctState(x.net_pct)[0] + '</span>' +
+        ' · 净持仓占比 ' + pct(x.net_ratio) + '</div>' +
+      "</div>";
+  }
+
+  function renderProducts() {
+    $("productCards").innerHTML = PRODS.map(card).join("");
+  }
+
+  /* ---------------- 多空拆解 ---------------- */
+  function renderFlowTable() {
+    var rows = "", P = activeData().products;
+    PRODS.forEach(function (p) {
+      var x = P[p];
+      if (!x) return;
+      var items = [["前20合计", x], ["中信期货", x.citic], ["国泰君安", x.gtja], ["其他前20", x.other]];
+      items.forEach(function (it, i) {
+        var name = it[0], o = it[1];
+        var nr = isNum(o.net_ratio) ? o.net_ratio : (o.net_oi / ((o.long_oi + o.short_oi) || 1) * 100);
+        rows += '<tr class="' + (i === 0 ? "hl" : "") + '">' +
+          (i === 0 ? '<td rowspan="4"><b>' + p + '</b><span class="sub">' + esc(x.name) + "</span></td>" : "") +
+          '<td class="mem">' + esc(name) + "</td>" +
+          '<td class="up">' + sgn(o.long_chg) + "</td>" +
+          '<td class="down">' + sgn(o.short_chg) + "</td>" +
+          '<td class="' + cls(o.net_chg) + '"><b>' + sgn(o.net_chg) + "</b></td>" +
+          '<td class="' + cls(o.net_oi) + '">' + sgn(o.net_oi) + "</td>" +
+          '<td class="' + cls(nr) + '">' + pct(nr) + "</td>" +
+          "<td>" + actionTag(o.action || (o.long_chg >= 0 && o.short_chg >= 0 ? "双增" : "双减")) + "</td></tr>";
+      });
+    });
+    $("flowTable").innerHTML =
+      "<thead><tr><th>品种</th><th>席位</th><th>多单变化</th><th>空单变化</th><th>净变化</th>" +
+      "<th>净持仓</th><th>净持仓占比</th><th>动作</th></tr></thead><tbody>" + rows + "</tbody>";
+  }
+
+  function chartColors() {
+    var cs = getComputedStyle(document.documentElement);
+    return {
+      up: cs.getPropertyValue("--up").trim() || "#ff4713",
+      down: cs.getPropertyValue("--down").trim() || "#00875a",
+      ink: cs.getPropertyValue("--ink").trim() || "#111",
+      text: cs.getPropertyValue("--text-2").trim() || "#4d4d4d",
+      muted: cs.getPropertyValue("--text-3").trim() || "#8c8c8c",
+      line: cs.getPropertyValue("--line").trim() || "#e8e8e8",
+      soft: cs.getPropertyValue("--bg-soft").trim() || "#fafafa",
+      card: cs.getPropertyValue("--bg-card").trim() || "#fff",
+      amber: "#f59e0b", blue: "#3b82f6"
+    };
+  }
+  function init(id) {
+    var el = $(id);
+    if (!el) return null;
+    var old = echarts.getInstanceByDom(el);
+    if (old) old.dispose();
+    return echarts.init(el);
+  }
+
+  function renderFlowChart() {
+    var c = chartColors(), P = activeData().products;
+    var longData = PRODS.map(function (p) { return P[p].long_chg; });
+    var shortData = PRODS.map(function (p) { return P[p].short_chg; });
+    var netData = PRODS.map(function (p) { return P[p].net_chg; });
+    charts.flow = init("flowChart");
+    if (!charts.flow) return;
+    charts.flow.setOption({
+      animationDuration: 500,
+      color: [c.up, c.down, c.ink],
+      grid: { left: 58, right: 24, top: 42, bottom: 34 },
+      legend: { top: 8, right: 10, textStyle: { color: c.text, fontSize: 11 } },
+      tooltip: {
+        trigger: "axis", axisPointer: { type: "shadow" },
+        backgroundColor: c.card, borderColor: c.line, textStyle: { color: c.ink, fontSize: 12 },
+        formatter: function (ps) {
+          var i = ps[0].dataIndex, p = PRODS[i], x = P[p];
+          return "<b>" + p + " " + esc(x.name) + "</b><br>" +
+            "多单变化：<span style='color:" + c.up + "'>" + sgn(x.long_chg) + "</span><br>" +
+            "空单变化：<span style='color:" + c.down + "'>" + sgn(x.short_chg) + "</span><br>" +
+            "净变化：<b>" + sgn(x.net_chg) + "</b> 手<br>" +
+            "净持仓：" + sgn(x.net_oi) + " 手（" + stanceOf(x.net_oi) + "）";
+        }
+      },
+      xAxis: {
+        type: "category", data: PRODS.map(function (p) { return p + " " + D.products[p].name; }),
+        axisLine: { lineStyle: { color: c.line } }, axisTick: { show: false },
+        axisLabel: { color: c.text, fontSize: 11 }
+      },
+      yAxis: {
+        type: "value", name: "手", nameTextStyle: { color: c.muted, fontSize: 10 },
+        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(Math.abs(v)); } },
+        splitLine: { lineStyle: { color: c.line, type: "dashed" } }
+      },
+      series: [
+        {
+          name: "多单变化", type: "bar", data: longData, barMaxWidth: 34,
+          itemStyle: { color: c.up, borderRadius: [3, 3, 0, 0] },
+          labelLayout: { hideOverlap: true },
+          label: { show: true, position: "top", color: c.up, fontSize: 10, formatter: function (p) { return sgn(p.value); } }
+        },
+        {
+          name: "空单变化", type: "bar", data: shortData, barMaxWidth: 34,
+          itemStyle: { color: c.down, borderRadius: [0, 0, 3, 3] },
+          labelLayout: { hideOverlap: true },
+          label: { show: true, position: "bottom", color: c.down, fontSize: 10, formatter: function (p) { return sgn(p.value); } }
+        },
+        {
+          name: "净变化", type: "line", data: netData, symbol: "circle", symbolSize: 6,
+          lineStyle: { color: c.ink, width: 1.6, type: "dashed" }, itemStyle: { color: c.ink },
+          label: { show: true, position: "right", color: c.ink, fontSize: 10, formatter: function (p) { return sgn(p.value); } }
+        }
+      ]
+    });
+  }
+
+  /* ---------------- 趋势 ---------------- */
+  function trendSeries() {
+    var p = state.trend, h, net, citic, gtja, price, label;
+    if (p === "TOTAL") {
+      h = histSlice(D.history); net = h.total_net; citic = h.citic_net; gtja = h.gtja_net;
+      price = h.IF_price_norm; label = "前20合计";
+    } else {
+      h = histSlice(D.products[p].history); net = h.net; citic = h.citic_net; gtja = h.gtja_net;
+      price = h.price_norm; label = p + " 前20";
+    }
+    return { h: h, net: net, citic: citic, gtja: gtja, price: price, label: label };
+  }
+
+  function renderTrendTabs() {
+    var html = '<button data-t="TOTAL" class="' + (state.trend === "TOTAL" ? "active" : "") + '">合计</button>';
+    PRODS.forEach(function (p) {
+      html += '<button data-t="' + p + '" class="' + (state.trend === p ? "active" : "") + '">' + p +
+        '<span class="n">' + esc(D.products[p].name) + "</span></button>";
+    });
+    $("trendTabs").innerHTML = html;
+    $("trendTabs").querySelectorAll("button").forEach(function (b) {
+      b.onclick = function () { state.trend = b.getAttribute("data-t"); renderTrendTabs(); renderTrendChart(); };
+    });
+  }
+
+  function renderTrendChart() {
+    var c = chartColors(), t = trendSeries(), h = t.h;
+    var dates = h.date || [];
+    var n = dates.length;
+    var range = Number(REVIEW.range) || 0;
+    var start = (range > 0 && n > range) ? Math.max(0, 100 - range / n * 100) : 0;
+    charts.trend = init("trendChart");
+    if (!charts.trend) return;
+    var pColor = state.trend === "TOTAL" ? c.up : D.products[state.trend].color;
+    charts.trend.setOption({
+      animationDuration: 500,
+      color: [pColor, c.amber, c.blue, c.muted],
+      grid: { left: 58, right: 56, top: 44, bottom: 58 },
+      legend: { top: 8, left: 8, textStyle: { color: c.text, fontSize: 11 } },
+      tooltip: {
+        trigger: "axis", backgroundColor: c.card, borderColor: c.line,
+        textStyle: { color: c.ink, fontSize: 12 },
+        formatter: function (ps) {
+          var out = "<b>" + ps[0].axisValue + "</b>";
+          ps.forEach(function (x) {
+            if (x.seriesName === "主力价格") return;
+            out += "<br>" + x.marker + x.seriesName + "：" + sgn(x.value) + " 手";
+          });
+          var px = ps.filter(function (x) { return x.seriesName === "主力价格"; })[0];
+          if (px) out += "<br><span style='color:" + c.muted + "'>主力价格指数：" + num(px.value, 2) + "</span>";
+          return out;
+        }
+      },
+      xAxis: {
+        type: "category", data: dates, boundaryGap: false,
+        axisLine: { lineStyle: { color: c.line } }, axisTick: { show: false },
+        axisLabel: { color: c.muted, fontSize: 10, hideOverlap: true }
+      },
+      yAxis: [
+        {
+          type: "value", name: "净持仓（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
+          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v); } },
+          splitLine: { lineStyle: { color: c.line, type: "dashed" } }
+        },
+        {
+          type: "value", name: "价格指数", nameTextStyle: { color: c.muted, fontSize: 10 },
+          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v, 0); } },
+          splitLine: { show: false }
+        }
+      ],
+      dataZoom: [{ type: "inside", start: start, end: 100 },
+        { type: "slider", height: 16, bottom: 8, start: start, end: 100,
+          borderColor: c.line, fillerColor: "rgba(128,128,128,.12)",
+          handleStyle: { color: c.muted }, textStyle: { color: c.muted, fontSize: 9 } }],
+      series: [
+        {
+          name: t.label, type: "line", data: t.net, symbol: "none", smooth: false,
+          lineStyle: { width: 2.2, color: pColor },
+          areaStyle: { color: pColor, opacity: 0.08 },
+          markLine: { silent: true, symbol: "none", data: [{ yAxis: 0 }],
+            lineStyle: { color: c.line, type: "dashed" }, label: { show: false } }
+        },
+        { name: "中信期货", type: "line", data: t.citic, symbol: "none", lineStyle: { width: 1.5, color: c.amber } },
+        { name: "国泰君安", type: "line", data: t.gtja, symbol: "none", lineStyle: { width: 1.5, color: c.blue } },
+        {
+          name: "主力价格", type: "line", yAxisIndex: 1, data: t.price, symbol: "none",
+          lineStyle: { width: 1.1, color: c.muted, type: "dashed" }
+        }
+      ]
+    });
+    var last = n - 1;
+    var A = activeData();
+    var pname = state.trend === "TOTAL" ? "前20合计" : state.trend + " 前20";
+    var chg = state.trend === "TOTAL" ? A.summary.total_net_chg : A.products[state.trend].net_chg;
+    var label = REVIEW.idx != null ? "回看" : "最新";
+    var txt = label + " " + (dates[last] || "") + "：" + pname + " " + sgn(t.net[last]) + " 手（" +
+      stanceOf(t.net[last]) + "），日变化 " + sgn(chg) + " 手";
+    if (state.trend !== "TOTAL") txt += "；中信 " + sgn(t.citic[last]) + "，国君 " + sgn(t.gtja[last]);
+    if (REVIEW.idx != null) txt += "。已截断至回看日，不引入之后的数据";
+    $("trendNote").textContent = txt + "。拖动下方滑块可看更长历史；价格指数用主力合约日收益连乘，避免换月跳空。";
+  }
+
+  /* ---------------- 席位表 ---------------- */
+  function renderSeatTabs() {
+    var opts = [["ALL", "全部"]].concat(PRODS.map(function (p) { return [p, p]; }));
+    var html = opts.map(function (o) {
+      return '<button data-p="' + o[0] + '" class="' + (state.seatProduct === o[0] ? "active" : "") + '">' +
+        o[1] + "</button>";
+    }).join("");
+    $("seatTabs").innerHTML = html;
+    $("seatTabs").querySelectorAll("button").forEach(function (b) {
+      b.onclick = function () { state.seatProduct = b.getAttribute("data-p"); renderSeatTabs(); renderSeat(); };
+    });
+  }
+
+  function seatRows() {
+    var A = activeData(), rows;
+    if (state.seatProduct === "ALL") {
+      rows = (A.members || []).map(function (x) { return Object.assign({}, x); });
+    } else {
+      rows = ((A.products[state.seatProduct] || {}).members || []).map(function (x) {
+        return Object.assign({}, x, { by_product: (function () { var o = {}; o[state.seatProduct] = x.net_oi; return o; })() });
+      });
+    }
+    var q = (state.seatQuery || "").trim().toLowerCase();
+    if (q) rows = rows.filter(function (x) { return String(x.member).toLowerCase().indexOf(q) >= 0; });
+    var s = state.seatSort;
+    rows.sort(function (a, b) {
+      if (s === "net_desc") return b.net_oi - a.net_oi;
+      if (s === "chg_asc") return a.net_chg - b.net_chg;
+      if (s === "chg_desc") return b.net_chg - a.net_chg;
+      if (s === "long_chg") return b.long_chg - a.long_chg;
+      if (s === "short_chg") return b.short_chg - a.short_chg;
+      return a.net_oi - b.net_oi;
+    });
+    return rows;
+  }
+
+  function renderSeat() {
+    var all = state.seatProduct === "ALL";
+    var rows = seatRows();
+    var head = "<thead><tr><th>#</th><th>会员</th>" +
+      "<th>多单</th><th>空单</th><th>净持仓</th><th>净持仓占比</th>" +
+      "<th>多单变化</th><th>空单变化</th><th>净变化</th><th>动作</th></tr></thead>";
+    var body = rows.map(function (x, i) {
+      var hl = /^(中信期货|国泰君安)/.test(x.member);
+      var nr = x.net_ratio != null ? x.net_ratio : (x.net_oi / ((x.long_oi + x.short_oi) || 1) * 100);
+      var sub = all ? topProducts(x.by_product, 2) : "";
+      return '<tr class="' + (hl ? "hl" : "") + '">' +
+        "<td>" + (i + 1) + "</td>" +
+        '<td class="mem">' + esc(x.member) + (sub ? '<span class="sub">' + esc(sub) + "</span>" : "") + "</td>" +
+        '<td class="up">' + num(x.long_oi) + "</td>" +
+        '<td class="down">' + num(x.short_oi) + "</td>" +
+        '<td class="' + cls(x.net_oi) + '"><b>' + sgn(x.net_oi) + "</b></td>" +
+        '<td class="' + cls(nr) + '">' + pct(nr) + "</td>" +
+        '<td class="up">' + sgn(x.long_chg) + "</td>" +
+        '<td class="down">' + sgn(x.short_chg) + "</td>" +
+        '<td class="' + cls(x.net_chg) + '"><b>' + sgn(x.net_chg) + "</b></td>" +
+        "<td>" + actionTag(x.action) + "</td></tr>";
+    }).join("");
+    $("seatTable").innerHTML = head + "<tbody>" + body + "</tbody>";
+  }
+
+  /* ---------------- 榜单 ---------------- */
+  function moverList(items, dir) {
+    if (!items || !items.length) return '<div class="note">暂无数据</div>';
+    return items.map(function (x, i) {
+      var top = topProducts(x.by_product, 2);
+      return '<div class="mover"><div class="rk">' + (i + 1) + "</div>" +
+        '<div class="nm">' + esc(x.member) + (top ? "<small>" + esc(top) + "</small>" : "") + "</div>" +
+        '<div class="vv ' + (dir > 0 ? "up" : "down") + '">' + sgn(x.net_chg) +
+        "<small>净持仓 " + sgn(x.net_oi) + "</small></div></div>";
+    }).join("");
+  }
+
+  function renderMovers() {
+    var M = activeData().movers || {};
+    $("moversLong").innerHTML = moverList(M.long_add, 1);
+    $("moversShort").innerHTML = moverList(M.short_add, -1);
+  }
+
+  /* ---------------- 价仓四象限 ---------------- */
+  function renderQuadTabs() {
+    var opts = [["TOTAL", "合计"]].concat(PRODS.map(function (p) { return [p, p]; }));
+    $("quadTabs").innerHTML = opts.map(function (o) {
+      return '<button data-q="' + o[0] + '" class="' + (state.quad === o[0] ? "active" : "") + '">' + o[1] + "</button>";
+    }).join("");
+    $("quadTabs").querySelectorAll("button").forEach(function (b) {
+      b.onclick = function () { state.quad = b.getAttribute("data-q"); renderQuadTabs(); renderQuadChart(); };
+    });
+  }
+
+  function renderQuadChart() {
+    var c = chartColors(), p = state.quad;
+    var h, xs, ys;
+    if (p === "TOTAL") {
+      h = histSlice(D.history); xs = h.IF_price_chg; ys = h.total_net_chg;
+    } else {
+      h = histSlice(D.products[p].history); xs = h.price_chg; ys = h.net_chg;
+    }
+    var pts = [];
+    for (var i = 0; i < (h.date || []).length; i++) {
+      if (isNum(xs[i]) && isNum(ys[i])) pts.push([Number(xs[i]), Number(ys[i]), h.date[i]]);
+    }
+    pts = pts.slice(-120);
+    var cur = pts[pts.length - 1];
+    var body = pts.slice(0, -1).map(function (x) { return [x[0], x[1], x[2]]; });
+    var limX = Math.max(1, Math.max.apply(null, pts.map(function (x) { return Math.abs(x[0]); })) * 1.08);
+    var limY = Math.max(1, Math.max.apply(null, pts.map(function (x) { return Math.abs(x[1]); })) * 1.08);
+    charts.quad = init("quadChart");
+    if (!charts.quad) return;
+    charts.quad.setOption({
+      animationDuration: 400,
+      grid: { left: 52, right: 18, top: 28, bottom: 42 },
+      tooltip: {
+        backgroundColor: c.card, borderColor: c.line, textStyle: { color: c.ink, fontSize: 12 },
+        formatter: function (x) {
+          var d = x.data;
+          return "<b>" + esc(d[2] || "") + "</b><br>主力涨跌：" + pct(d[0]) + "<br>净变化：" + sgn(d[1]) + " 手";
+        }
+      },
+      xAxis: {
+        type: "value", name: (p === "TOTAL" ? "IF" : p) + " 主力涨跌 %",
+        nameTextStyle: { color: c.muted, fontSize: 10 }, nameLocation: "middle", nameGap: 26,
+        min: -limX, max: limX,
+        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return v + "%"; } },
+        splitLine: { lineStyle: { color: c.line, type: "dashed" } },
+        axisLine: { lineStyle: { color: c.line } }
+      },
+      yAxis: {
+        type: "value", name: "净变化（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
+        min: -limY, max: limY,
+        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v); } },
+        splitLine: { lineStyle: { color: c.line, type: "dashed" } }
+      },
+      series: [
+        {
+          type: "scatter", data: body, symbolSize: 5,
+          itemStyle: { color: c.muted, opacity: 0.45 },
+          markArea: {
+            silent: true,
+            data: [
+              [{ xAxis: 0, yAxis: 0, itemStyle: { color: "rgba(255,71,19,.055)" },
+                 label: { show: true, position: "insideTopRight", color: c.up, fontSize: 10, formatter: "价涨仓多" } },
+               { xAxis: limX, yAxis: limY }],
+              [{ xAxis: -limX, yAxis: 0, itemStyle: { color: "rgba(0,135,90,.045)" },
+                 label: { show: true, position: "insideTopLeft", color: c.down, fontSize: 10, formatter: "价跌仓多" } },
+               { xAxis: 0, yAxis: limY }],
+              [{ xAxis: 0, yAxis: -limY, itemStyle: { color: "rgba(0,135,90,.055)" },
+                 label: { show: true, position: "insideBottomRight", color: c.down, fontSize: 10, formatter: "价涨仓空" } },
+               { xAxis: limX, yAxis: 0 }],
+              [{ xAxis: -limX, yAxis: -limY, itemStyle: { color: "rgba(255,71,19,.045)" },
+                 label: { show: true, position: "insideBottomLeft", color: c.up, fontSize: 10, formatter: "价跌仓空" } },
+               { xAxis: 0, yAxis: 0 }]
+            ]
+          },
+          markLine: { silent: true, symbol: "none", lineStyle: { color: c.line, type: "dashed" },
+            data: [{ xAxis: 0 }, { yAxis: 0 }], label: { show: false } }
+        },
+        {
+          type: "scatter", data: cur ? [cur] : [], symbolSize: 11,
+          itemStyle: { color: c.up, borderColor: c.card, borderWidth: 2 },
+          label: { show: true, position: "top", color: c.up, fontSize: 10,
+                   formatter: REVIEW.idx != null ? "回看日" : "今日" }
+        }
+      ]
+    });
+  }
+
+  /* ---------------- 方法说明 / 主题 ---------------- */
+  function renderMethod() {
+    var m = D.meta, A = activeData();
+    $("methodNote").innerHTML = (m.caveats || []).map(function (x) { return "· " + esc(x); }).join("<br>") +
+      "<br>· 样本：" + esc(m.start) + " ~ " + esc(A.date) + "，共 " + num(activeN()) + " 个交易日（回看模式为 PIT 截断）；" +
+      "数据源：<a href='" + esc(m.source_url) + "' target='_blank' rel='noopener' style='color:var(--brand)'>中金所成交持仓排名</a>。" +
+      " 数据构建：" + esc(m.generated_at) + "。";
+  }
+
+  /* ---------------- 历史回看 ---------------- */
+  function updateCompare() {
+    var dates = histDates(), i = activeIdx(), el = $("rvCompareText");
+    if (!el) return;
+    var cmp = Math.max(1, Number(REVIEW.compare) || 5);
+    if (!dates.length || i <= 0) { el.textContent = "无更早数据"; return; }
+    var j = Math.max(0, i - cmp), actual = i - j;
+    var total = (D.history && D.history.total_net) || [];
+    var citic = (D.history && D.history.citic_net) || [];
+    var pn = (D.history && D.history.IF_price_norm) || [];
+    var dn = isNum(total[i]) && isNum(total[j]) ? Number(total[i]) - Number(total[j]) : null;
+    var dc = isNum(citic[i]) && isNum(citic[j]) ? Number(citic[i]) - Number(citic[j]) : null;
+    var dp = isNum(pn[i]) && isNum(pn[j]) && Number(pn[j]) !== 0
+      ? (Number(pn[i]) / Number(pn[j]) - 1) * 100 : null;
+    el.innerHTML = "较 <b>" + actual + "</b> 日前：前20净持仓 <b class='" + cls(dn) + "'>" + sgn(dn) +
+      "</b> 手 · 中信 <b class='" + cls(dc) + "'>" + sgn(dc) + "</b> 手 · IF <b class='" + cls(dp) + "'>" +
+      pct(dp) + "</b>";
+  }
+
+  function renderReviewUI() {
+    var dates = histDates(), n = dates.length;
+    if (!n) return;
+    var i = Math.max(0, Math.min(n - 1, activeIdx())), active = i < n - 1;
+    var d = activeData().date || dates[i];
+    var dateEl = $("rvDate"), sl = $("rvSlider");
+    if (dateEl) { dateEl.min = dates[0]; dateEl.max = dates[n - 1]; dateEl.value = d; }
+    if (sl) { sl.min = 0; sl.max = n - 1; sl.value = i; }
+    $("rvPrev").disabled = i <= 0;
+    $("rvNext").disabled = i >= n - 1;
+    $("rvLatest").disabled = !active;
+    $("reviewBadge").className = "pill " + (active ? "warn" : "neutral");
+    $("reviewBadge").textContent = active ? "回看 " + d : "最新";
+    $("reviewBar").classList.toggle("active", active);
+    $("rvStatus").className = "rv-status";
+    $("rvStatus").textContent = active
+      ? "第 " + (i + 1) + "/" + n + " 个交易日 · 卡片/表格/图表截止 " + d + "（PIT）"
+      : "最新交易日 " + d + " · 拖动滑块或选日期回看";
+    $("heroDate").textContent = d;
+    $("heroRange").textContent = dates[0] + " ~ " + d;
+    $("topDate").textContent = "数据 " + d;
+    updateCompare();
+  }
+
+  function updateURL(date) {
+    try {
+      var u = new URL(location.href);
+      if (date) u.searchParams.set("d", date); else u.searchParams.delete("d");
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
+
+  function loadReview(date) {
+    var dates = histDates(), i = dates.indexOf(date);
+    if (i < 0) {
+      $("rvStatus").className = "rv-status err";
+      $("rvStatus").textContent = "没有 " + date + " 的回看快照";
+      return;
+    }
+    var token = ++REVIEW.token;
+    if (i === dates.length - 1) {
+      REVIEW.snap = null; REVIEW.idx = null; REVIEW.loading = false;
+      renderAll(); updateURL(null);
+      return;
+    }
+    if (REVIEW.cache[date]) {
+      REVIEW.snap = REVIEW.cache[date]; REVIEW.idx = i; REVIEW.loading = false;
+      renderAll(); updateURL(date);
+      return;
+    }
+    REVIEW.loading = true;
+    $("rvStatus").className = "rv-status";
+    $("rvStatus").textContent = "加载 " + date + " 的回看快照…";
+    fetch("../data/futures_history/" + date + ".json", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (snap) {
+        if (token !== REVIEW.token) return;
+        REVIEW.cache[date] = snap; REVIEW.snap = snap; REVIEW.idx = i;
+        REVIEW.loading = false;
+        renderAll(); updateURL(date);
+      })
+      .catch(function (err) {
+        if (token !== REVIEW.token) return;
+        REVIEW.loading = false;
+        $("rvStatus").className = "rv-status err";
+        $("rvStatus").textContent = "回看 " + date + " 加载失败：" + err.message;
+      });
+  }
+
+  function initReview() {
+    var dates = histDates();
+    if (!dates.length) return;
+    $("rvRange").value = String(REVIEW.range);
+    $("rvCompare").value = String(REVIEW.compare);
+    $("rvDate").onchange = function () { if (this.value) loadReview(this.value); };
+    $("rvPrev").onclick = function () { loadReview(dates[Math.max(0, activeIdx() - 1)]); };
+    $("rvNext").onclick = function () { loadReview(dates[Math.min(dates.length - 1, activeIdx() + 1)]); };
+    $("rvLatest").onclick = function () { loadReview(dates[dates.length - 1]); };
+    $("rvRange").onchange = function () {
+      REVIEW.range = Number(this.value) || 0;
+      renderTrendChart();
+    };
+    $("rvCompare").onchange = function () {
+      REVIEW.compare = Number(this.value) || 5;
+      updateCompare();
+    };
+    $("rvSlider").oninput = function () {
+      $("rvStatus").className = "rv-status";
+      $("rvStatus").textContent = "松开后加载 " + dates[Number(this.value)] + " …";
+    };
+    $("rvSlider").onchange = function () {
+      clearTimeout(reviewTimer);
+      loadReview(dates[Number(this.value)]);
+    };
+    renderReviewUI();
+    var qd = null;
+    try { qd = new URLSearchParams(location.search).get("d"); } catch (e) {}
+    if (qd && dates.indexOf(qd) >= 0 && qd !== dates[dates.length - 1]) loadReview(qd);
+  }
+
+  function renderAll() {
+    renderSummary();
+    renderProducts();
+    renderFlowTable();
+    renderTrendTabs();
+    renderSeatTabs();
+    renderSeat();
+    renderMovers();
+    renderQuadTabs();
+    renderMethod();
+    renderCharts();
+    renderReviewUI();
+  }
+
+  function syncThemeButton() {
+    var t = document.documentElement.getAttribute("data-theme") || "light";
+    var b = $("themeToggle");
+    if (!b) return;
+    b.querySelector(".tt-ico").textContent = t === "dark" ? "☀" : "◐";
+    b.querySelector(".tt-label").textContent = t === "dark" ? "浅色" : "暗色";
+  }
+
+  function setTheme(t) {
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("fg_theme", t); } catch (e) {}
+    syncThemeButton();
+    renderFlowChart();
+    renderTrendChart();
+    renderQuadChart();
+  }
+
+  function renderCharts() {
+    renderFlowChart();
+    renderTrendChart();
+    renderQuadChart();
+  }
+
+  function bind() {
+    $("themeToggle").onclick = function () {
+      var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      setTheme(t);
+    };
+    $("seatSort").onchange = function () { state.seatSort = this.value; renderSeat(); };
+    var timer = null;
+    $("seatSearch").oninput = function () {
+      var v = this.value;
+      clearTimeout(timer);
+      timer = setTimeout(function () { state.seatQuery = v; renderSeat(); }, 120);
+    };
+    var rz = null;
+    window.addEventListener("resize", function () {
+      clearTimeout(rz);
+      rz = setTimeout(function () {
+        Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].resize(); });
+      }, 120);
+    });
+  }
+
+  function boot() {
+    if (!D || !D.meta || !D.products) {
+      $("summary").innerHTML = '<div class="note">没有读到 data/futures_data.js。请先运行 <b>python -m workbench.pipeline.build_futures</b> 生成数据。</div>';
+      return;
+    }
+    syncThemeButton();
+    bind();
+    renderAll();
+    initReview();
+  }
+
+  boot();
+})();

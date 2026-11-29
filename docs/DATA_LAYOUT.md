@@ -27,6 +27,10 @@ data/
 ├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl）
 ├─ daily_reports/            每日报告历史（YYYY-MM-DD.json + index.json），供页面日期切换
 ├─ own_iv/                   自建IV：own_iv.json/js、各标的 csv、cache/（SSE 日缓存 + CFFEX zip）
+├─ futures_holdings/         期指持仓：cache/YYYYMMDD/（rank_IF..IM.csv + quote.csv 逐日源缓存）、
+│                            index.csv（日期覆盖索引，verify L1/L2 用）
+├─ futures_history/          期指持仓回看：YYYY-MM-DD.json（逐日截面/会员明细，页面按需 fetch）、
+│                            index.csv（日期覆盖索引，verify L1/L2 用）
 ├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链）、
 │                            cache/sse/（SSE 原始风险指标）、cache/em/（盘中快照 jsonl，7 天清理）、live.json、
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存）、cache/dce/（sina 快照逐日积累，日增差分用）、
@@ -45,6 +49,7 @@ data/
 | 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 16–20 分钟（逐日节流） |
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
 | 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所**代表品种**历史用 `--backfill`（clone 首跑无窗口前历史时自动回填）；非代表品种仅最近 120 日窗口（分层历史，随窗口滚动清理）；cache/dce 删后日增从首日起重新积累 |
+| 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次补最近 500 个交易日约 15–25 分钟（逐日节流），回看快照约 50 秒（约 27MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
@@ -58,7 +63,7 @@ data/
 
 ## 命名约定
 
-- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期权）；
+- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期指、期权）；
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
 - **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl`，一行一次 5 秒快照；
@@ -68,7 +73,7 @@ data/
 
 - `workbench.paths.DATA` 指向本目录；构建脚本只通过它读写，不写死相对路径；
 - 页面通过 `<script src="data/xxx.js">` 读取 `.js` 产物（`web/` 页面对应 `../data/xxx.js`）；
-- `start_site.py` 的新鲜度判断按 `STEPS` 里每一步登记的 `probe` 读取自己的产物日期（`mood_data.json` 的 `data_date`、`cb_data.json` 的 `meta.date`、各 `mood_*.csv` 的末行日期等），与「最近已收盘交易日回退 lag 个交易日」比较后决定该步是否执行；`last_update.json` 与 `step_state.json` 只作汇总与失败节流，不参与「今天是否已更新」的判定；
+- `start_site.py` 的新鲜度判断按 `STEPS` 里每一步登记的 `probe` 读取自己的产物日期（`mood_data.json` 的 `data_date`、`cb_data.json` 的 `meta.date`、`futures_data.json` 的 `meta.data_date`、各 `mood_*.csv` 的末行日期等），与「最近已收盘交易日回退 lag 个交易日」比较后决定该步是否执行；`last_update.json` 与 `step_state.json` 只作汇总与失败节流，不参与「今天是否已更新」的判定；
 - `data/` 不入库，因此目录说明放在 `docs/`，不要试图在 `data/` 里放需要版本控制的文件。
 
 ## 备份建议

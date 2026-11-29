@@ -314,6 +314,12 @@ STEPS = [
          module="workbench.pipeline.build_option_chain",
          probe=_p_json("option_chain.json", "meta.data_date"), lag=0,
          audit="option_eod_audit.json"),
+
+    # ---- 期指持仓：独立链（收盘后披露，T日傍晚可用）----
+    dict(key="futures", group="futures", label="期指持仓(前20会员净多空)",
+         module="workbench.pipeline.build_futures",
+         probe=_p_json("futures_data.json", "meta.data_date"), lag=0,
+         audit="futures_audit.json"),
 ]
 
 BY_KEY = {s["key"]: s for s in STEPS}

@@ -225,6 +225,85 @@ def main() -> int:
                     setattr(ak, "index_option_" + n + "_qvix", f)
             cf.QVIX_CACHE, cf.throttle, core._MANIFEST = orig_misc
 
+    print("[6/6] 期指持仓：解析/聚合/缓存只增不减/节流")
+    from workbench.pipeline import build_futures as bf
+
+    text = ("交易日,合约,排名,成交量排名,,,持买单量排名,,,持卖单量排名,,\n"
+            ",,,会员简称,成交量,比上一交易日增减,会员简称,持买单量,比上一交易日增减,"
+            "会员简称,持卖单量,比上一交易日增减\n"
+            "20261127,IF2612,1,中信期货(代客),100,1,中信期货(代客),100,10,中信期货(代客),150,20\n"
+            "20261127,IF2612,2,国泰君安(代客),80,1,国泰君安(代客),80,5,国泰君安(代客),40,-2\n")
+    parsed = bf.parse_rank_csv(text.encode("gbk"), "IF", "20261127")
+    check("期指排名解析为多空长表", len(parsed) == 4 and
+          set(parsed["side"]) == {"long", "short"}, f"len={len(parsed)}")
+    check("期指排名数值解析", int(parsed[(parsed.side == "long") &
+          (parsed.member == "中信期货(代客)")]["oi"].iloc[0]) == 100)
+
+    rank = pd.DataFrame([
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="long", rank=1,
+             member="中信期货(代客)", oi=100, oi_chg=10),
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="long", rank=2,
+             member="国泰君安(代客)", oi=80, oi_chg=5),
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="long", rank=3,
+             member="永安期货(代客)", oi=50, oi_chg=-5),
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="short", rank=1,
+             member="中信期货(代客)", oi=150, oi_chg=20),
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="short", rank=2,
+             member="国泰君安(代客)", oi=40, oi_chg=-2),
+        dict(date="2026-11-27", product="IF", contract="IF2612", side="short", rank=3,
+             member="永安期货(代客)", oi=20, oi_chg=1),
+    ])
+    quote = pd.DataFrame([dict(date="2026-11-27", product="IF", contract="IF2612",
+                               settle=4000.0, pre_settle=3900.0, close=3990.0,
+                               oi=1000, oi_chg=12, volume=100, amount=1.0)])
+    a = bf.aggregate_product(rank, quote, "IF")
+    check("期指净持仓/变化聚合", a["net_oi"] == 20 and a["net_chg"] == -9,
+          f"net={a['net_oi']} chg={a['net_chg']}")
+    check("期指中信/国君/其他拆分", a["citic"]["net_oi"] == -50 and
+          a["gtja"]["net_oi"] == 40 and a["other"]["net_oi"] == 30,
+          str((a["citic"]["net_oi"], a["gtja"]["net_oi"], a["other"]["net_oi"])))
+    check("期指净名义金额", abs(a["net_amt"] - 0.24) < 1e-6, str(a["net_amt"]))
+    check("期指动作分类", a["citic"]["action"] == "双增" and
+          bf._action(-1, 1) == "多减空增" and bf._action(1, -1) == "多增空减")
+
+    # 网络/缓存：首次 5 个请求（4 品种 + 1 日行情），第二次命中缓存，force 才重抓。
+    rank_csv = text.encode("gbk")
+    quote_csv = ("合约代码,今开盘,最高价,最低价,成交量,成交金额,持仓量,持仓变化,今收盘,今结算,前结算,涨跌1,涨跌2,Delta\n"
+                 "IF2612,0,0,0,100,1,1000,12,3990,4000,3900,100,100,0\n"
+                 "IH2612,0,0,0,100,1,1000,12,2800,2820,2750,70,70,0\n"
+                 "IC2612,0,0,0,100,1,1000,12,6300,6320,6200,120,120,0\n"
+                 "IM2612,0,0,0,100,1,1000,12,5900,5920,5800,120,120,0\n").encode("gbk")
+    calls = {"http": 0, "thr": 0}
+
+    def fake_http(url, retries=3):
+        bf.throttle()
+        calls["http"] += 1
+        return quote_csv if "hqsj" in url else rank_csv
+
+    def fake_thr(min_interval=0.35):
+        calls["thr"] += 1
+
+    with tempfile.TemporaryDirectory() as tmp:
+        orig = (bf.CACHE, bf._http_get, bf.throttle, core._MANIFEST)
+        bf.CACHE = Path(tmp) / "cache"
+        bf._http_get = fake_http
+        bf.throttle = fake_thr
+        core._MANIFEST = Path(tmp) / "_manifest.json"
+        try:
+            got = bf.fetch_day("20261127")
+            check("期指单日抓取5个源", got is not None and calls["http"] == 5 and calls["thr"] == 5,
+                  f"got={got} http={calls['http']} thr={calls['thr']}")
+            n = calls["http"]
+            bf.fetch_day("20261127")
+            check("期指有效缓存不重抓", calls["http"] == n, f"http={calls['http']}")
+            bf.fetch_day("20261127", force=True)
+            check("期指force重抓", calls["http"] == n + 5, f"http={calls['http']}")
+            n = calls["http"]
+            rows = bf.day_rank_rows("20261127", force=True)
+            check("期指L3重抓行数", rows == 16 and calls["http"] == n + 4, f"rows={rows}")
+        finally:
+            bf.CACHE, bf._http_get, bf.throttle, core._MANIFEST = orig
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))
