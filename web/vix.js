@@ -6,7 +6,7 @@
   if(!D){ app.innerHTML='<div class="loading">未找到 data/vix_panel.js，请先运行 python -m workbench.pipeline.build_vix_panel</div>'; return; }
 
   var theme=(function(){try{return localStorage.getItem("fg_theme")||"light";}catch(e){return "light";}})();
-  var range="3y";
+  var range="all";
   var charts=[];
   var spy=null;
   var onScroll=null;
@@ -29,14 +29,14 @@
   function hero(){
     var m=D.meta;
     return '<div class="card"><div class="hero"><div><h1>自建 VIX · 30 日期权波动率</h1>'+
-      '<div class="sub">每个指数一张独立图，按最新值从高到低排列；右侧「快速切换」固定在视口内，点击即平滑跳到对应指数。'+
-      '<br>自建近似 VIX，不是交易所官方指数；创业板/中证2000 为 RV20 代理，虚线显示。</div></div>'+
+      '<div class="sub">每个指数一张独立图，默认展示全部可用历史；按最新值从高到低排列。右侧「快速切换」固定在视口内，点击即平滑跳到对应指数。'+
+      '<br>自建近似 VIX，不是交易所官方指数；上证50 2015 起、沪深300 2019 起，500/1000/科创50 受期权上市日限制；创业板/中证2000 为 RV20 代理（虚线）。</div></div>'+
       '<div class="stamp">数据至 <b>'+esc(m.data_date)+'</b><br>'+fmt(m.own_n,0)+' 条自建IV · '+fmt(m.rv_n,0)+' 条 RV 代理<br>'+esc(m.start)+' 起 '+fmt(m.n_dates,0)+' 个交易日</div></div></div>';
   }
 
   function rangeBar(){
-    return '<div class="rangebar"><div class="ranges" id="ranges"><button data-range="1y">1 年</button><button data-range="3y" class="active">3 年</button><button data-range="all">全部</button></div>'+
-      '<span class="note">统一控制下方 8 张图 · 纵轴为年化波动率 %</span></div>';
+    return '<div class="rangebar"><div class="ranges" id="ranges"><button data-range="1y">1 年</button><button data-range="3y">3 年</button><button data-range="all" class="active">全部</button></div>'+
+      '<span class="note">默认全部历史 · 统一控制下方 8 张图 · 50 从 2015 起、300 从 2019 起，其余受期权上市日限制</span></div>';
   }
 
   function idxCard(c){
