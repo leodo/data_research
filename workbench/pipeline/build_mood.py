@@ -692,6 +692,66 @@ METRIC_WEIGHTS = {
     "rp": 0.7, "magic": 0.7, "zzpgnh": 0.8,
 }
 
+# 研究结论回填到页面的「角色徽章」（2026-11-29 顶底状态标签审计）。
+# 只影响展示：不改综合分、不改共振板、不改任何 calc_* 口径。
+# level: A=跨周期/多指数较稳；B=候选或位置指标；C=状态依赖/机械/弱；D=观察项/未入审计。
+RESEARCH_ROLES = {
+    "below_net": {"role": "底部锚", "level": "A",
+                  "note": "跨 2005-2026 与沪深300/中证500/1000 同向；2016+ C 0.635/D 0.573，长历史 C 0.663/D 0.584"},
+    "margin_index": {"role": "底部候选", "level": "B",
+                     "note": "2016+ C 0.683/D 0.708，2022+ 测试 C 0.762/D 0.722；但口径在全样本四选一选出，待独立 OOS"},
+    "margin_growth": {"role": "观察项", "level": "D",
+                      "note": "全样本分层 AUC 0.681，但 2022+ 测试 D 0.502、事件 D 0/3，未通过 OOS"},
+    "rp": {"role": "慢变量锚·非触发器", "level": "C",
+           "note": "2016+ C 0.594/D 0.487；高十分位事件 33% vs 54%，低利率期高分位不可当底部"},
+    "erp_attrib": {"role": "慢变量锚·非触发器", "level": "C",
+                   "note": "与 rp 同源（r=1.0），不能当独立证据"},
+    "magic": {"role": "中段参考·极端尾失效", "level": "C",
+              "note": "2016+ C 0.352/D 0.416；长历史 AUC 0.66 但极端十分位事件 12.5% vs 29.2%"},
+    "hs300_rsi": {"role": "价格类·非独立", "level": "C",
+                  "note": "2016+ C 0.125/D 0.092（低分位偏底）；价格动量变换，不能当独立确认"},
+    "nhnl": {"role": "宽度类·状态依赖", "level": "C",
+             "note": "低分位偏底；牛熊方向会反转，仅状态内可用"},
+    "breadth_ma200": {"role": "宽度类·状态依赖", "level": "C",
+                      "note": "顶部 C 0.646/分层 0.562；底部 0.354/分层 0.502（底部信号主要是价格）"},
+    "adv_ratio": {"role": "宽度类·状态依赖", "level": "C",
+                  "note": "区间底弱有效；状态依赖"},
+    "breadth_score": {"role": "宽度类·状态依赖", "level": "C",
+                      "note": "顶部 C 0.734 接近价格基准 0.730；底部低分位有增量"},
+    "mcclellan": {"role": "宽度类·状态依赖", "level": "C",
+                  "note": "2016+ C 0.335/topC 0.603；宽度动能，状态依赖，不能给单一方向标签"},
+    "qschsl": {"role": "量价类·状态依赖", "level": "C",
+               "note": "顶部 C 0.647/分层 0.601；底部无稳定信号"},
+    "arms": {"role": "无稳定信号", "level": "D",
+             "note": "2016+ C 0.463/topC 0.497；事件与分层均弱"},
+    "etf300_ratio": {"role": "结构趋势·非增量", "level": "D",
+                     "note": "C 0.614 但分层 0.524；底部信号主要是价格/趋势代理"},
+    "pgjj_zsy": {"role": "无稳定信号", "level": "D",
+                 "note": "2016+ C 0.457/topC 0.503"},
+    "zzpgnh": {"role": "弱位置信号", "level": "C",
+               "note": "C 0.413/topC 0.570；长端弱"},
+    "dgz": {"role": "弱估值信号", "level": "C",
+            "note": "C 0.587/分层 0.554；弱正"},
+    "a_pb": {"role": "月频·未入日频审计", "level": "D",
+             "note": "月频，未进入 2016+ 日频矩阵；只作估值参考"},
+    "fund_position": {"role": "周频·未入日频审计", "level": "D",
+                      "note": "周频测算值，未进入日频矩阵"},
+    "m1m2": {"role": "月频·未入日频审计", "level": "D",
+             "note": "月频，未进入日频矩阵"},
+    "repurchase": {"role": "月频·未入日频审计", "level": "D",
+                   "note": "月频，未进入日频矩阵"},
+    "holder_change": {"role": "月频·未入日频审计", "level": "D",
+                      "note": "月频，未进入日频矩阵"},
+    "fx_fe": {"role": "短历史·未入审计", "level": "D",
+              "note": "2023 起，覆盖率不足，未进入 2016+ 矩阵"},
+    "pcr": {"role": "短历史·未入审计", "level": "D",
+            "note": "2021 起，覆盖率不足，未进入 2016+ 矩阵"},
+    "composite": {"role": "位置·非择时", "level": "B",
+                  "note": "长历史 C 0.66/D 0.69，但极端十分位事件提升有限；1-2 年尺度"},
+    "crowding": {"role": "拥挤度参考", "level": "D",
+                 "note": "当前在市股票池、轻微幸存者偏差；只作结构参考"},
+}
+
 
 
 # ---------------- 独立观察面板（均不计入综合分）----------------
@@ -1577,11 +1637,20 @@ def build_facts(panels, signal_panels):
 
 def write_output(panels, compare_panel, macro_panels, crowding_panel,
                  signal_panels, turning_panel, composite, comp_hist, comp_meta, t0):
+    # 研究角色徽章：只挂展示元数据，不改任何数值/口径
+    for coll in (panels, macro_panels, signal_panels):
+        for k, p in coll.items():
+            r = RESEARCH_ROLES.get(k)
+            if r:
+                p["research_role"] = r
+    if isinstance(crowding_panel, dict) and "crowding" in RESEARCH_ROLES:
+        crowding_panel["research_role"] = RESEARCH_ROLES["crowding"]
     out = {
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
         "data_date": TODAY.strftime("%Y-%m-%d"),
         "composite": {"score": composite, "state": state_of(composite)[0],
-                      "history": comp_hist, "meta": comp_meta},
+                      "history": comp_hist, "meta": comp_meta,
+                      "research_role": RESEARCH_ROLES.get("composite")},
         "panels": panels,
         "compare_panel": compare_panel,
         "macro_panels": macro_panels,
@@ -1615,7 +1684,8 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     log(f"顶底信号卡片 {len(signal_panels)}/{len(SIGNAL_BUILDERS)}: {', '.join(signal_panels.keys())}")
     if turning_panel:
         c = turning_panel["current"]
-        log(f"共振信号板: 底部{c['bottom_score']} 顶部{c['top_score']} 确认{c['confirm']}/3 -> {c['state']}")
+        log(f"共振信号板: 底部{c['bottom_score']} 顶部{c['top_score']} "
+            f"趋势确认{c['confirm']}/3 底部确认{c.get('bottom_confirm')}/3 -> {c['state']}")
     log(f"综合情绪分: {composite} ({state_of(composite)[0]})")
     log(f"输出: {jpath.name} ({jpath.stat().st_size/1024:.0f}KB) / {jspath.name}")
     log(f"附沪深300收盘价 {len(out['hs300_close'])} 个交易日（供前端同分位前瞻统计）")

@@ -9,7 +9,20 @@ fear 分位（0=极热/顶部，100=极冷/底部），构造：
   bottom_score = fear>=70 的维度数 ÷ 有效维度数 ×100   （底部共振度）
   top_score    = fear<=20 的维度数 ÷ 有效维度数 ×100   （顶部共振度）
   confirm      = 独立的「价格/宽度已转向」确认条件数(0~3)
+  bottom_confirm = 底部反转确认(0~3)：回撤>=8% + 昨日20日新低今收涨 + 缩量
   divergence   = 指数创60日新低但市场宽度未同步创新低（底部动能背离）
+
+**2026-11-29 确认层拆分（顶底状态标签审计的回填）**：
+原 confirm 的三条条件（价格高于20日前 / 宽度5日回升 / NH-NL5日回升）都是**顺势**条件。
+对 2016-2026 的 41 个精确底/顶实测：精确底的平均 confirm 仅 0.24（33/41 为 0），
+精确顶 2.44（24/41 为 3）；botD AUC 0.166、topD AUC 0.744。它实际是「趋势/顶部确认」，
+不是「底部拐点确认」。故保留 confirm 原义、在界面上改称「趋势确认」，另加：
+  bottom_confirm = ①收盘较60日高点回撤>=8% ②昨日创20日新低且今日收涨（止跌/反包）
+                   ③5日/20日成交额比<0.8（缩量）
+触发条件 `bc_core` = ①②同时成立（不要求缩量），再与 bottom_score>=60 组合做回测。
+底部反转组 2016-2026 共 24 次（20日去重）：后续20日出现精确底 45.8%（基准 31.3%），
+出现区间底 58.3%（基准 29.8%）；但「未来60日不破位且上涨」的 AUC 仅约 0.47-0.50，
+说明它改善的是「位置/时点候选」，不保证不再破位。仍属描述性标定，未经样本外验证。
 
 13 个维度：股债风险溢价、破净率、200日宽度、新高新低差、换手率、PCR、
 两融60日增速、全A PB(月频)、股基3年年化、沪深300 BIAS20、RSI14，
@@ -45,6 +58,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import (TURNING_ARMS_EUPHORIA_ADV, TURNING_ARMS_PANIC_ADV,
+                    TURNING_BC_DRAWDOWN, TURNING_BC_VOL_RATIO,
                     TURNING_FEAR_PCT, TURNING_FWD_WINS, TURNING_MIN_DIMS,
                     TURNING_MIN_HIST, TURNING_TOP_PCT, TURNING_TRIGGER,
                     TURNING_TRIGGER_GAP)
@@ -211,6 +225,24 @@ def build():
     c3 = (nhnl.diff(5) > 0).astype(int)
     confirm = c1 + c2 + c3
 
+    # ---------- 底部反转确认（2026-11-29 新增，与顺势 confirm 分开）----------
+    # 只在「回撤中」出现「止跌日/缩量」时才计分，避免把上涨趋势误读成底部确认。
+    dd60 = hh / hh.rolling(60, min_periods=60).max() - 1.0
+    bc_dd = (dd60 <= TURNING_BC_DRAWDOWN).astype(int)
+    low20 = hh.rolling(20, min_periods=20).min()
+    bc_reclaim = ((hh.shift(1) <= low20.shift(2)) & (hh > hh.shift(1))).astype(int)
+    amt = _opt_series("mood_crowding.csv", "total_amt_yi")
+    if amt is not None:
+        amt = amt.reindex(idx).ffill(limit=10)
+        vol_ratio = (amt.rolling(5, min_periods=3).mean()
+                     / amt.rolling(20, min_periods=10).mean())
+        bc_vol = (vol_ratio < TURNING_BC_VOL_RATIO).astype(int)
+    else:
+        bc_vol = pd.Series(0, index=idx)
+        log("    [turning] 缺少 mood_crowding.csv，底部确认的缩量条件置 0")
+    bottom_confirm = bc_dd + bc_reclaim + bc_vol
+    bc_core = (bc_dd + bc_reclaim == 2)
+
     # 背离：价格创60日新低（新高）而宽度未同步创新低（新高）
     price_low = hh < hh.shift(1).rolling(60, min_periods=60).min()
     price_high = hh > hh.shift(1).rolling(60, min_periods=60).max()
@@ -222,6 +254,8 @@ def build():
     out = pd.DataFrame({
         "bottom_score": bottom_score.round(2), "top_score": top_score.round(2),
         "confirm": confirm, "n_valid": n_valid,
+        "bottom_confirm": bottom_confirm, "bc_dd": bc_dd, "bc_reclaim": bc_reclaim,
+        "bc_vol": bc_vol, "bc_core": bc_core.astype(int),
         "divergence_bottom": div_b.astype(int), "divergence_top": div_t.astype(int),
         "hs300": hh,
     }, index=idx)
@@ -247,11 +281,13 @@ def build():
 
     groups = {
         "bottom_confirm": thin((out["bottom_score"] >= TURNING_TRIGGER) & (out["confirm"] >= 1)),
+        "bottom_reversal": thin((out["bottom_score"] >= TURNING_TRIGGER) & (out["bc_core"] == 1)),
         "bottom_extreme": thin((out["bottom_score"] >= TURNING_FEAR_PCT) & (out["confirm"] == 0)),
         "top_warning": thin(out["top_score"] >= TURNING_TRIGGER),
         "baseline": pd.DatetimeIndex(out.index[::TURNING_TRIGGER_GAP]),
     }
-    labels = {"bottom_confirm": "底部拐点触发", "bottom_extreme": "底部极值(未确认)",
+    labels = {"bottom_confirm": "底部趋势确认(旧)", "bottom_reversal": "底部反转确认",
+              "bottom_extreme": "底部极值(未确认)",
               "top_warning": "顶部警戒", "baseline": "全样本基准(每20日)"}
 
     def stats(dates):
@@ -266,16 +302,18 @@ def build():
 
     backtest = [dict(key=k, label=labels[k], **stats(v)) for k, v in groups.items()]
 
-    # 最近触发日（合并三类，按日期倒序）
+    # 最近触发日（合并四类，按日期倒序）
     trig = []
-    for k in ["bottom_confirm", "bottom_extreme", "top_warning"]:
+    for k in ["bottom_confirm", "bottom_reversal", "bottom_extreme", "top_warning"]:
         for dt in groups[k]:
             row = out.loc[dt]
+            cfv = int(row["bottom_confirm"]) if k == "bottom_reversal" else int(row["confirm"])
             trig.append({
                 "date": dt.strftime("%Y-%m-%d"), "kind": labels[k],
                 "bottom_score": round(float(row["bottom_score"]), 1),
                 "top_score": round(float(row["top_score"]), 1),
-                "confirm": int(row["confirm"]),
+                "confirm": cfv,
+                "confirm_type": "底部反转" if k == "bottom_reversal" else "趋势",
                 "ret20": round(float(fwd[20].get(dt)), 2) if pd.notna(fwd[20].get(dt)) else None,
                 "ret60": round(float(fwd[60].get(dt)), 2) if pd.notna(fwd[60].get(dt)) else None,
             })
@@ -284,10 +322,12 @@ def build():
     cur = out.iloc[-1]
     bs, ts = float(cur["bottom_score"]), float(cur["top_score"])
     cf = int(cur["confirm"])
-    if bs >= TURNING_TRIGGER and cf >= 1:
-        state, level = "底部拐点确认", "bottom"
+    bc = int(cur["bottom_confirm"])
+    bc_core_now = bool(cur["bc_core"])
+    if bs >= TURNING_TRIGGER and bc_core_now:
+        state, level = "底部反转确认(试探)", "bottom"
     elif bs >= TURNING_TRIGGER:
-        state, level = "底部共振 · 待拐点确认", "bottom"
+        state, level = "底部共振 · 待反转确认", "bottom"
     elif bs >= 40:
         state, level = "偏底部区域", "bottom"
     elif ts >= TURNING_TRIGGER:
@@ -301,7 +341,11 @@ def build():
         "data_date": out.index[-1].strftime("%Y-%m-%d"),
         "current": {
             "bottom_score": round(bs, 1), "top_score": round(ts, 1),
-            "confirm": cf, "n_valid": int(cur["n_valid"]), "n_dims": len(dims),
+            "confirm": cf, "trend_confirm": cf,
+            "bottom_confirm": bc, "bc_core": bc_core_now,
+            "bc_detail": {"drawdown": bool(cur["bc_dd"]), "reclaim": bool(cur["bc_reclaim"]),
+                          "volume": bool(cur["bc_vol"])},
+            "n_valid": int(cur["n_valid"]), "n_dims": len(dims),
             "state": state, "level": level,
             "divergence_bottom": bool(cur["divergence_bottom"]),
             "divergence_top": bool(cur["divergence_top"]),
@@ -319,6 +363,7 @@ def build():
             "trigger": TURNING_TRIGGER, "min_dims": TURNING_MIN_DIMS,
             "min_hist": TURNING_MIN_HIST, "gap": TURNING_TRIGGER_GAP,
             "fwd_wins": list(TURNING_FWD_WINS),
+            "bc_drawdown": TURNING_BC_DRAWDOWN, "bc_vol_ratio": TURNING_BC_VOL_RATIO,
         },
         "disclaimer": ("共振度是赔率统计而非择时信号。阈值为本脚本设定、未做样本外检验，"
                        "触发日按20交易日去重但收益窗口仍重叠，未计交易成本与滑点；"
@@ -327,13 +372,19 @@ def build():
                        "与单卡「自身全历史 + min_periods=20」的分位略有差异属口径不同、并非计算错误；"
                        "极端单边日（上涨家数占比<20% 或 >80%）TRIN 会因家数比失真而机械偏低或偏高，"
                        "该情形下的 TRIN 维度已按阿姆氏卡片的警示剔除。"
+                       "2026-11-29 起 confirm 改称「趋势确认」：它的三条条件都是顺势条件，"
+                       "对精确底的平均值仅 0.24、对精确顶 2.44，实际是趋势/顶部确认；"
+                       "新增 bottom_confirm（回撤>=8% + 昨日20日新低今收涨 + 缩量）作为底部反转候选，"
+                       "2016-2026 共 24 次触发，20 日内出现精确底 45.8%（基准 31.3%）、"
+                       "区间底 58.3%（基准 29.8%），但「未来60日不破位且上涨」的 AUC 仅约 0.47-0.50，"
+                       "不保证不再破位；仍是描述性标定，未经样本外验证。"
                        "极值可长期钝化，政策与盈利才决定反弹还是反转。仅供研究参考，不构成投资建议。"),
     }
     OUT_META.write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     log("-" * 60)
-    log(f"当前：底部共振度 {bs:.1f}  顶部共振度 {ts:.1f}  拐点确认 {cf}/3  "
-        f"有效维度 {int(cur['n_valid'])}/{len(dims)}  状态「{state}」")
+    log(f"当前：底部共振度 {bs:.1f}  顶部共振度 {ts:.1f}  趋势确认 {cf}/3  "
+        f"底部确认 {bc}/3（反转核心 {bc_core_now}）  有效维度 {int(cur['n_valid'])}/{len(dims)}  状态「{state}」")
     log(f"底部动能背离: {bool(cur['divergence_bottom'])}  顶部动能背离: {bool(cur['divergence_top'])}")
     for b in backtest:
         log(f"  {b['label']:18s} n={b['n']:>3d}  20日胜率={b['win20']}% 均值={b['avg20']}%  "
@@ -344,6 +395,8 @@ def build():
              "bottom": round(float(r["bottom_score"]), 1),
              "top": round(float(r["top_score"]), 1),
              "confirm": int(r["confirm"]),
+             "bottom_confirm": int(r["bottom_confirm"]),
+             "bc_core": bool(r["bc_core"]),
              "hs300": round(float(r["hs300"]), 1)}
             for dt, r in out.iterrows()]
     panel = dict(meta)

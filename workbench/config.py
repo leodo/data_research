@@ -51,6 +51,8 @@ TURNING_MIN_DIMS = 6            # 少于此数量的有效维度不出信号（�
 TURNING_FWD_WINS = (20, 60)     # 历史回测的前瞻收益窗口（交易日）
 TURNING_TRIGGER_GAP = 20        # 触发日去重的间隔（交易日），避免重叠样本夸大显著性
 TURNING_MIN_HIST = 250          # 单维度 expanding 分位的最小历史样本
+TURNING_BC_DRAWDOWN = -0.08     # 底部反转确认：收盘相对 60 日高点的回撤阈值（<= -8% 才算“回撤中”）
+TURNING_BC_VOL_RATIO = 0.8      # 底部反转确认：5 日/20 日成交额比低于此值视为“缩量”
 TURNING_ARMS_PANIC_ADV = 20.0   # 上涨家数占比低于此值(极端普跌日)时剔除 TRIN 维度：
                                 # 此时低 TRIN 是资金抱团+全面失血，不是买盘强劲
 TURNING_ARMS_EUPHORIA_ADV = 80.0  # 高于此值(极端普涨日)同样剔除：
