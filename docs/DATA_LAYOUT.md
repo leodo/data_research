@@ -1,8 +1,9 @@
 # data/ 目录说明
 
 `data/` 是**派生产物**，已被 `.gitignore` 排除，不入库；删掉后可由构建链重新生成，
-但部分逐股缓存重建很慢（全 A 成交额/收盘价各约 20 分钟、成分股强度约 13 分钟、ETF 份额约 8 分钟）。
+但部分逐股缓存重建很慢（全 A 成交额/收盘价各约 33 分钟起、成分股强度约 13 分钟、ETF 份额约 17 分钟，全局节流 0.35s/请求）。
 因此日常不要清空 `data/`，只清理明确可再生成的坏缓存。
+**补齐/修复操作（含 AI 辅助）遵循 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)。**
 
 现状（2026-11-22）：**11295 个文件，约 700.7 MB**。
 
@@ -30,9 +31,11 @@ data/
 |---|---|---|
 | 页面数据产物 | `mood_data.json/js`、`index_data.*`、`confirm_data.*`、`factor_matrix.*`、`daily_report.json/js` | 可重生成；删前确认构建链能跑 |
 | 每日报告历史 | `daily_reports/YYYY-MM-DD.json` + `index.json` | 可重生成；删掉会丢历史日期，页面只保留最新 |
-| 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 3 分钟 |
+| 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 16–20 分钟（逐日节流） |
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
-| 源端缓存（便宜） | `mood_*.csv` 里的日频汇总、`mood_qvix.csv` | 可删，重抓几分钟 |
+| 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
+| 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
+| 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要删**，重建约 20 分钟/类 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl） | 保留 7 天，脚本会自动清理 |

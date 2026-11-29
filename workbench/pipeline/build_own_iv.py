@@ -44,6 +44,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import akshare as ak
+from workbench.core import throttle
 import numpy as np
 import pandas as pd
 
@@ -240,6 +241,7 @@ def szse_day(date_s, px):
            f"&CATALOGID=option_hyfxzb&TABKEY=tab1&txtSearchDate={ds}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0",
                                                "Referer": "https://www.sse.org.cn/option/"})
+    throttle()
     raw = urllib.request.urlopen(req, timeout=30).read()
     d = pd.read_excel(io.BytesIO(raw))
     if len(d) == 0:
@@ -278,6 +280,7 @@ def _cffex_zip(ym):
     url = f"http://www.cffex.com.cn/sj/historysj/{ym}/zip/{ym}.zip"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
+        throttle()
         data = urllib.request.urlopen(req, timeout=60).read()
         path.write_bytes(data)
         return path
@@ -340,7 +343,9 @@ def _day_worker(ds, px):
     path = DAYS / f"{ds}.json"
     if path.exists():
         try:
-            return ds, json.loads(path.read_text(encoding="utf-8"))
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            if cached.get("sse"):
+                return ds, cached
         except Exception:
             pass
     out = {"sse": {}}
@@ -354,10 +359,11 @@ def _day_worker(ds, px):
                 log(f"{ds} SSE 失败：{type(e).__name__} {str(e)[:80]}")
             else:
                 time.sleep(0.5)
-    try:
-        path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    except Exception:
-        pass
+    if out["sse"]:   # 失败不落空缓存：否则缺口被永久冻结，下次运行永不重试
+        try:
+            path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        except Exception:
+            pass
     return ds, out
 
 

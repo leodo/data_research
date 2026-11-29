@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT, BREADTH_MIN_STOCKS)
-from workbench.core import DATA, TODAY_TAG, log, trade_dates
+from workbench.core import DATA, TODAY_TAG, log, throttle, trade_dates
 
 ADIR = DATA / "breadth_prices"          # 每只股票一个 CSV: date,close
 OUT = DATA / "mood_breadth.csv"
@@ -59,6 +59,7 @@ def fetch_one(code):
             start = START_BREADTH
             if last_date:
                 start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
+            throttle()
             d = ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
             if d is None or len(d) == 0:
                 return code, "empty"

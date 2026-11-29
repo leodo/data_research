@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 import time
 import warnings
 from datetime import date
@@ -30,6 +31,25 @@ FORCE_REFRESH = "--force" in sys.argv                # 强制刷新所有源缓�
 # ---------------- 日志 ----------------
 def log(msg):
     print(msg, flush=True)
+
+
+# ---------------- 全局请求节流 ----------------
+_throttle_lock = threading.Lock()
+_last_request = 0.0
+
+
+def throttle(min_interval: float = 0.35):
+    """跨线程全局限流：相邻网络请求间隔 ≥min_interval 秒（防 IP 封禁）。
+
+    并发池的每个 worker 在每次请求前调用；锁内等待保证聚合速率上限，
+    与逐日循环的 time.sleep 节流同纪律（见 docs/DATA_REPAIR_SPEC.md）。
+    """
+    global _last_request
+    with _throttle_lock:
+        wait = _last_request + min_interval - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.monotonic()
 
 
 # ---------------- 序列工具 ----------------
@@ -114,3 +134,53 @@ def trade_dates(start: str, end: str | None = None) -> list[str]:
     d = ak.calendar_trade_date_hist_sina()
     return [x.strftime("%Y%m%d") for x in pd.to_datetime(d["trade_date"])
             if start <= x.strftime("%Y%m%d") <= end]
+
+
+def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
+                           max_gap: int = 7, label: str = "",
+                           expected_start: str | None = None) -> tuple[pd.Series, dict]:
+    """对照官方交易日历审计日频序列，返回 (补齐序列, 审计报告)。
+
+    内部短缺口（≤max_gap 个交易日）线性插值并逐日登记；长缺口或边界缺口
+    抛 ValueError——绝不静默 interpolate/dropna 把缺失藏掉。
+    """
+    cal = pd.to_datetime(list(calendar), format="%Y%m%d")
+    s = series.copy()
+    s.index = pd.to_datetime(s.index)
+    start = pd.Timestamp(expected_start) if expected_start else s.index.min()
+    end = s.index.max()
+    window = cal[(cal >= start) & (cal <= end)]
+    v = s.reindex(window)
+    miss = v.isna().to_numpy()
+
+    runs, i = [], 0
+    while i < len(miss):
+        if miss[i]:
+            j = i
+            while j < len(miss) and miss[j]:
+                j += 1
+            runs.append((i, j))
+            i = j
+        else:
+            i += 1
+
+    hard, interp = [], []
+    for a, b in runs:
+        days = window[a:b]
+        if b - a > max_gap or a == 0 or b == len(miss):
+            hard.append({"start": str(days[0].date()), "end": str(days[-1].date()), "n": int(b - a)})
+        else:
+            interp.extend(str(d.date()) for d in days)
+    if hard:
+        detail = "; ".join(f'{g["start"]}~{g["end"]}({g["n"]}日)' for g in hard)
+        raise ValueError(f"[{label}] 交易日历缺口超阈值或位于边界，拒绝静默丢弃: {detail}")
+
+    filled = v.interpolate(method="linear", limit_area="inside")
+    if interp:
+        log(f"[{label}] 短缺口插值 {len(interp)} 日（已登记）: {interp[0]}~{interp[-1]}")
+    report = {
+        "label": label, "start": str(start.date()), "end": str(end.date()),
+        "n_calendar": int(len(window)), "n_present": int(v.notna().sum()),
+        "interpolated": interp, "hard_gaps": hard,
+    }
+    return filled.rename(series.name), report

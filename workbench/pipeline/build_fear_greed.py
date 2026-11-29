@@ -40,7 +40,7 @@ import akshare as ak
 
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
-from workbench.core import BASE, DATA, TODAY_TAG, pct_score
+from workbench.core import BASE, DATA, TODAY_TAG, pct_score, throttle
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
@@ -250,10 +250,19 @@ def _qvix_cache_path(kind: str) -> str:
 
 
 def _write_qvix_cache(kind: str, s: pd.Series):
+    # 缓存只增不减：源站若只回部分窗口，保留历史段；同日以新值覆盖（上游回填修正）。
     try:
-        s.to_csv(_qvix_cache_path(kind))
-    except Exception:
-        pass
+        new = s.copy()
+        new.index = pd.to_datetime(new.index).strftime("%Y-%m-%d")
+        old = _read_qvix_cache(kind)
+        if old is not None and len(old):
+            old.index = old.index.strftime("%Y-%m-%d")
+            merged = pd.concat([old[~old.index.isin(new.index)], new])
+        else:
+            merged = new
+        merged.sort_index().to_csv(_qvix_cache_path(kind))
+    except Exception as e:  # noqa: BLE001
+        print(f"  [警告] QVIX 缓存写入失败（{kind}）：{type(e).__name__}", flush=True)
 
 
 def _read_qvix_cache(kind: str):
@@ -440,6 +449,7 @@ def fetch_one_stock(args):
     code, start = args
     for attempt in range(3):  # 新浪偶发 ReadTimeout，重试
         try:
+            throttle()
             df = ak.stock_zh_a_hist_sina(symbol=code)
             df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
             df = df[df["date"] >= start]

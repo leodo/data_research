@@ -17,8 +17,10 @@
 
 输出：data/mood_etf_ratio.csv (date, ratio)
 """
+import json
 import time
 import warnings
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -27,7 +29,8 @@ warnings.filterwarnings("ignore")
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
-from workbench.core import DATA, TODAY_TAG as TODAY, log, trade_dates as cal_dates_base
+from workbench.core import (DATA, TODAY_TAG as TODAY, audit_daily_continuity, log,
+                  throttle, trade_dates as cal_dates_base)
 
 OUT = DATA / "mood_etf_ratio.csv"
 SHARES = DATA / "mood_etf_shares_raw.csv"
@@ -86,18 +89,26 @@ def main():
                     done.setdefault(ds, {})[code] = float(v)
         log(f"续抓：份额缓存 {len(done)} 日")
 
+    consec_fail = 0
     for i, ds in enumerate(cal):
         if ds in done and all(c in done[ds] for c in ETFS):
             continue
+        throttle()
+        ok = False
         for att in range(2):
             try:
                 r = fetch_share_once(ds)
                 if r:
                     done.setdefault(ds, {}).update(r)
+                    ok = True
                 break
             except Exception:
                 if att < 1:
                     time.sleep(0.5)
+        consec_fail = 0 if ok else consec_fail + 1
+        if consec_fail >= 30:
+            log(f"  份额连续失败{consec_fail}次，提前停止（已抓 {len(done)} 日，重跑续抓）")
+            break
         if i % 200 == 0 and i > 0:
             rows = []
             for d, m in done.items():
@@ -152,11 +163,16 @@ def main():
     # 分母: 流通市值代理(亿元) = 点位 × 系数
     mv_proxy = idx.reindex(sh.index).ffill() * coef
 
-    ratio = (numerator / mv_proxy * 100).dropna()
-    ratio = ratio[(ratio > 0) & (ratio < 20)]
+    raw = numerator / mv_proxy * 100
+    raw, report = audit_daily_continuity(raw, cal, max_gap=7, label="etf_ratio", expected_start=cal[0])
+    report["generated_at"] = datetime.now().isoformat(timespec="seconds")
+    (DATA / "mood_etf_ratio_audit.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    ratio = raw.where((raw > 0) & (raw < 20)).dropna()
     ratio.name = "ratio"
     ratio.to_csv(OUT)
-    log(f"完成 {len(ratio)} 日 {ratio.index.min().date()}~{ratio.index.max().date()}")
+    log(f"完成 {len(ratio)} 日 {ratio.index.min().date()}~{ratio.index.max().date()}，"
+        f"插值 {len(report['interpolated'])} 日，硬缺口 {len(report['hard_gaps'])} 个")
     log(f"  min/max = {ratio.min():.3f}% / {ratio.max():.3f}%  最新 {ratio.iloc[-1]:.3f}%")
     log(f"  近5 = {[round(x,3) for x in ratio.tail(5).tolist()]}")
     log(f"输出 {OUT}")

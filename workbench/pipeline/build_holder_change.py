@@ -38,7 +38,7 @@ import pandas as pd
 import requests
 
 from workbench.config import HOLDER_CHANGE_LOOKBACK, HOLDER_CHANGE_ROLL, HOLDER_CHANGE_START
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 RAW = DATA / "mood_holder_change_raw.csv"
@@ -77,6 +77,7 @@ def _fetch_range(since: str, until: str) -> pd.DataFrame:
         res = None
         for attempt in range(3):
             try:
+                throttle()
                 r = requests.get(URL, params=params, timeout=20)
                 r.raise_for_status()
                 res = (r.json().get("result") or {})

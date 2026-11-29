@@ -28,12 +28,12 @@ PIT 纪律：所有分位用 expanding(min_periods=CONFIRM_MIN_HIST)；回测触
   data/breadth_prices/*.csv    5579 只逐股收盘价
   data/crowding_amounts/*.csv  5579 只逐股成交额
   data/index_data.json         恐贪链已抓的 300ETF QVIX 因子序列（降级源）
-  data/mood_qvix.csv           可选长历史 QVIX 缓存（--qvix-full 一次性生成）
+  data/mood_qvix.csv           长历史 QVIX 缓存（缺失/滞后且源可达时主流程自动补抓）
 
 输出：data/confirm_data.json / .js  (前端独立渲染器 confirm_cards.js 消费)
       data/mood_confirm.csv      (日频序列，供复用与回放)
-用法：python build_confirm.py                # 默认零网络，纯本地计算
-      python build_confirm.py --qvix-full    # 一次性抓 2015 起 QVIX 全历史并落缓存
+用法：python build_confirm.py                # 本地计算；QVIX 缓存缺失/滞后时条件联网补抓
+      python build_confirm.py --qvix-full    # 强制抓 2015 起 QVIX 全历史并合并落缓存
       python build_confirm.py --force        # 强制重算逐股矩阵（约 30~60 秒）
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VOL_SHRINK_MAX, VRP_ANNUAL_DAYS, VRP_DOWNSIDE_WIN,
                     VRP_EXTREME_HIGH, VRP_EXTREME_LOW, VRP_PANIC_EASE_WIN,
                     VRP_RV_WIN)
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 OUT_JSON = DATA / "confirm_data.json"
 OUT_JS = DATA / "confirm_data.js"
@@ -382,11 +382,12 @@ def build_limit_card(hs: pd.Series, lim: pd.DataFrame):
 
 # ---------------------------------------------------------------- P0-3 VRP
 def fetch_qvix_full():
-    """可选：一次性抓 2015 起 QVIX 全历史并落缓存。默认 DAG 不调用。"""
+    """抓 2015 起 QVIX 全历史并合并落缓存。--qvix-full 强制抓；主流程经 auto_qvix_history 条件触发。"""
     import akshare as ak
     parts, names = [], []
     for n in ("50etf", "300etf", "500etf"):
         try:
+            throttle()
             d = getattr(ak, "index_option_" + n + "_qvix")()
             d["date"] = pd.to_datetime(d["date"], errors="coerce")
             d = d[d["close"].fillna(0) > 0].drop_duplicates("date", keep="last")
@@ -403,9 +404,48 @@ def fetch_qvix_full():
     if not parts:
         raise RuntimeError("三个 QVIX 接口均失败；保留原有缓存/降级源")
     q = pd.concat(parts, axis=1).sort_index()
+    # 缓存只增不减：源端若某天返回截短的历史，保留旧缓存中独有的日期
+    if QVIX_CACHE.exists():
+        try:
+            old = pd.read_csv(QVIX_CACHE, index_col=0, parse_dates=True)
+            keep = old[~old.index.isin(q.index)]
+            if len(keep):
+                log(f"    [QVIX] 保留旧缓存独有 {len(keep)} 行（新抓未覆盖）")
+            q = pd.concat([keep, q]).sort_index()
+        except Exception as e:
+            log(f"    [QVIX] 旧缓存读取失败({type(e).__name__})，仅写新抓部分")
     q.to_csv(QVIX_CACHE, index_label="date")
     log(f"  [P0-3] QVIX 全历史缓存已写入 {QVIX_CACHE.name}（{len(q)} 行）")
     return q
+
+
+def auto_qvix_history(cal):
+    """clone 首跑自动补 QVIX 长历史：缓存缺失/滞后且源可达才抓，否则登记降级。
+
+    不改变 25 步 DAG：本函数在 build_confirm 主流程内联执行，
+    失败只影响 VRP 历史长度（load_qvix 会降级到恐贪链因子序列）。
+    """
+    fresh = False
+    if QVIX_CACHE.exists():
+        try:
+            d = pd.read_csv(QVIX_CACHE, index_col=0, parse_dates=True)
+            col = "qvix_300etf" if "qvix_300etf" in d.columns else d.columns[0]
+            last = pd.to_numeric(d[col], errors="coerce").dropna().index.max()
+            fresh = int((cal > last).sum()) <= 5
+        except Exception:
+            pass
+    if fresh:
+        return
+    from workbench.pipeline.build_fear_greed import qvix_source_ok
+    if not qvix_source_ok():
+        log("  [P0-3] QVIX 缓存缺失/滞后且 optbbs 源不可达：登记降级，"
+            "VRP 用恐贪链因子序列（历史约 2022-10 起）；源恢复后重跑本步自动补全")
+        return
+    log("  [P0-3] QVIX 缓存缺失/滞后且源可达，自动抓全历史 ...")
+    try:
+        fetch_qvix_full()
+    except Exception as e:
+        log(f"  [P0-3] 自动抓取失败（登记降级，用本地因子序列）：{type(e).__name__} {str(e)[:100]}")
 
 
 def load_qvix():
@@ -582,6 +622,8 @@ def main():
             fetch_qvix_full()
         except Exception as e:
             log(f"  [可选] 失败（不影响主流程，将用本地因子序列降级）：{type(e).__name__} {str(e)[:100]}")
+    else:
+        auto_qvix_history(cal)
 
     div_card, comp_idx = build_divergence(hs)
     lim = build_limits(hs, cal)

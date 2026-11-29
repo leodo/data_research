@@ -31,6 +31,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from workbench.paths import ROOT as BASE, DATA
+from workbench.core import throttle
 CACHE = DATA / "cb_cache"
 CACHE.mkdir(parents=True, exist_ok=True)
 
@@ -113,6 +114,7 @@ def get(url, params=None, timeout=30, retries=3, referer=None):
         h["Referer"] = referer
     for i in range(retries):
         try:
+            throttle()
             r = SESSION.get(url, params=params, headers=h, timeout=timeout)
             if r.status_code >= 400:
                 raise RuntimeError(f"HTTP {r.status_code}")

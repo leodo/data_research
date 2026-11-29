@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import NPROC, START_CROWDING as START
-from workbench.core import DATA, TODAY_TAG as TODAY, log
+from workbench.core import DATA, TODAY_TAG as TODAY, log, throttle
 
 ADIR = DATA / "crowding_amounts"      # 每只股票一个CSV: date,amount
 OUT = DATA / "mood_crowding.csv"
@@ -60,6 +60,7 @@ def fetch_one(code):
             start = START
             if last_date:
                 start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
+            throttle()
             d = ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY)
             if d is None or len(d) == 0:
                 return code, "empty"

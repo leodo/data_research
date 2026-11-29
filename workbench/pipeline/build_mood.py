@@ -46,7 +46,7 @@ import pandas as pd
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
 from workbench.core import (BASE, DATA, TODAY, get_or_fetch, log, pct_rank,
-                  sjoin, window_pct)
+                  sjoin, throttle, window_pct)
 
 
 # 1) 全A平均市盈率（乐咕乐股，月频全历史）
@@ -188,6 +188,7 @@ def fetch_pcr():
                     consec_fail += 1
         except Exception:
             consec_fail += 1
+        time.sleep(0.35)   # 逐日节流，防 IP 限流（与换手率采集同纪律）
         if i % 250 == 0 and len(dates) > 300:
             log(f"    PCR抓取进度 {i}/{len(dates)} (已获取{len(rows)})")
         # 连续失败30次说明被限流或数据尚未发布，提前退出用已抓数据
@@ -261,6 +262,7 @@ def fetch_sw_industries():
             except Exception:
                 pass
         try:
+            throttle()
             d = ak.index_hist_sw(symbol=code, period="day")
             d["日期"] = pd.to_datetime(d["日期"])
             fresh = sjoin(d.set_index("日期")["收盘"], code)
