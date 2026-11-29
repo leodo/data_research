@@ -135,6 +135,38 @@ def fetch_etf(code: str) -> pd.DataFrame:
     return out.sort_index()
 
 
+def fetch_zz2000_index() -> pd.Series:
+    """中证2000 指数（932000）收盘；用于 RV20 代理。
+
+    512220 ETF 的 Sina 不复权序列在 2026-11-06 有约 +68% 的份额折算跳变，
+    直接算 RV 会得到 397% 的荒谬值；中证2000 指数本身可由东财日线接口取到，
+    优先用它，并把结果缓存到 data/zz2000_index_cache.csv。
+    """
+    cache = os.path.join(DATA, "zz2000_index_cache.csv")
+    if os.path.exists(cache):
+        try:
+            s = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+            s.index = s.index.strftime("%Y-%m-%d")
+            s.name = "close"
+            return s.sort_index()
+        except Exception:
+            pass
+    try:
+        d = ak.index_zh_hist_em(symbol="932000", period="daily",
+                                start_date="20220101", end_date=END)
+        d["日期"] = pd.to_datetime(d["日期"]).dt.strftime("%Y-%m-%d")
+        s = pd.to_numeric(d.set_index("日期")["收盘"], errors="coerce").dropna().sort_index()
+        s.name = "close"
+        try:
+            s.to_csv(cache)
+        except Exception:
+            pass
+        return s
+    except Exception as e:
+        print(f"  [警告] 中证2000指数获取失败（{type(e).__name__}: {str(e)[:60]}），回落 512220 ETF", flush=True)
+        return fetch_etf("sh512220")["close"]
+
+
 def fetch_futures(symbol: str) -> pd.Series:
     df = ak.futures_main_sina(symbol=symbol, start_date=START, end_date=END)
     df["日期"] = pd.to_datetime(df["日期"]).dt.strftime("%Y-%m-%d")
@@ -664,11 +696,15 @@ def rv20_proxy(kind: str, spot: dict):
     显式降级；build_index 会在因子名与 source_note 标注为 RV20 代理。
     """
     code = {"market": "sh000001", "300etf": "sh000300", "500etf": "sh000905",
-            "1000hybrid": "sh000852", "100etf": "sh512220",
+            "1000hybrid": "sh000852", "100etf": "sh932000",
             "cyb": "sz399006", "kcb": "sh000688"}.get(kind)
     if not code:
         return None
-    s = spot.get(code)
+    s = None
+    if kind == "100etf":
+        s = fetch_zz2000_index()
+    if s is None:
+        s = spot.get(code)
     if s is None:
         try:
             s = fetch_etf(code)["close"]
@@ -677,7 +713,9 @@ def rv20_proxy(kind: str, spot: dict):
     s = pd.to_numeric(s, errors="coerce").dropna()
     if len(s) < 25:
         return None
-    rv = np.log(s.astype(float)).diff().rolling(20, min_periods=20).std(ddof=0) * np.sqrt(244) * 100
+    # 指数单日涨幅上限约 10%；把个别数据跳变/份额折算裁掉，避免 RV 被单点炸飞
+    ret = np.log(s.astype(float)).diff().clip(-0.10, 0.10)
+    rv = ret.rolling(20, min_periods=20).std(ddof=0) * np.sqrt(244) * 100
     rv = rv.dropna()
     if rv.empty:
         return None
