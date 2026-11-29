@@ -1596,7 +1596,7 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
       var col = stateColor(p.state);
       var unit = p.unit || "";
       var mainName = (key==="breadth_ma200") ? "站上200日均线占比（主）" : "全市场口径";
-      var series = [{name:mainName,type:"line",data:vals,showSymbol:false,smooth:false,lineStyle:{width:2,color:col},areaStyle:{color:col+"20"}}];
+      var series = [{name:mainName,type:"line",data:vals,showSymbol:false,smooth:false,lineStyle:{width:2,color:col},itemStyle:{color:col},areaStyle:{color:col+"20"}}];
       var hasLegend=false;
       // 换手率：叠加"上交所官方口径"虚线（同一坐标系对比）
       if(key==="qschsl" && D.compare_panel && D.compare_panel.history){
