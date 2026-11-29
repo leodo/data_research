@@ -951,7 +951,7 @@ def calc_breadth_panel():
             if s30 is not None and len(s30):
                 p["aux_lines"].append({"field": "ma30", "name": "站上30日均线占比", "color": "#16a34a"})
             cur30 = float(s30.iloc[-1]) if s30 is not None and len(s30) else None
-            txt = (f"辅助指标：站上60日均线占比 {s60.iloc[-1]:.1f}%"
+            txt = (f"主曲线=站上200日均线占比；辅助指标：站上60日均线占比 {s60.iloc[-1]:.1f}%"
                    + (f"；站上30日均线占比 {cur30:.1f}%" if cur30 is not None else "")
                    + f"；当日有效股票 {int(d['n_stocks'].iloc[-1])} 只（需上市满200个交易日）。"
                    + "30日宽度参考阈值 10%：2025-01-13 8.1%、2025-04-07 6.7%、2026-03-23 9.7% 均曾触及；"

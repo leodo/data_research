@@ -91,6 +91,18 @@ python -m workbench.pipeline.build_vix_panel   # 只读本地数据，约 0.05 �
 
 DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.json/js`（约 287KB）。
 
+## 首次启动（新 clone）
+
+`data/` 是派生产物、被 `.gitignore` 排除，**新 clone 没有历史缓存**。第一次 `启动.cmd` / `python start_site.py` 会：
+
+- 因为没有探针产物，25 个步骤全部进入计划；
+- 先跑个股缓存类步骤：`build_crowding` 与 `build_breadth` 各约 20–30 分钟（5580 只逐股历史），其余步骤数分钟；
+- `build_own_iv` 首次会拉 CFFEX 月度 zip（2019-12 起）与上交所官方风险指标（2015 起），约 2–3 分钟；
+- 之后 `build_fear_greed`、`build_vix_panel`、`build_daily_report` 依次生成；
+- **不是每个指标都从 2002 年全量历史开始**：各构建器有自己的起点（如自建IV 50 2015-02、300 2019-12、500 2022-09、1000 2022-07、科创50 2023-06；恐贪指数历史从 2022-07 起）；没有缓存时 QVIX 不可用，会优先用自建IV/ RV20。
+
+首次全量耗时通常 **1–2 小时**，取决于网络与数据源；失败步骤可以再启动/定时重试。想跳过下载，可把已构建好的 `data/` 目录一并复制（体积约 700MB，不入 git）。
+
 ## 自动更新（定时增量）
 
 `start_site.py` 启动时仍会先做一次全量探针检查；如果进程不关闭，内置调度线程会在以下时点再检查增量：
