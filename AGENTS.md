@@ -1,0 +1,41 @@
+# AGENTS.md — 本仓库对所有 AI 协作者与开发者的硬约束
+
+本文件与 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md) 同为上位规范；冲突时以规范为准。
+任何新功能（含新栏目、新指标、新数据源）涉及数据采集/补充/修复时，必须遵守以下规则，**不得绕过**。
+
+## 数据硬规则
+
+1. **采集只走统一核心**：网络请求经 `workbench.core.throttle`（全局 ≥0.35s/请求）或逐日 `time.sleep(0.35)`；
+   源缓存读写优先 `core.get_or_fetch`；写缓存必须 `core.stamp_manifest` 登记出处
+   （派生序列由 `start_site.run_steps._stamp_step_outputs` 补章）。禁止自建第二套采集/节流代码。
+2. **新序列准入六步**（见规范「新序列准入清单」）：登记 `workbench.verify.REGISTRY` →
+   fetcher 走 core → 写缓存盖章 → DAG 步登记 probe（日频源加 audit）→ 补测试 → 更新 docs。
+   漏任何一步，`tests.governance_gate` 会红。
+3. **修数只准工具链**：`python -m workbench.verify` 校验、`python -m workbench.repair` 修复
+   （隔离不删除 + 走同一套采集函数重采 + 门禁 diff 验收）。**禁止手写/手改任何数据数值**，
+   禁止用 AI 生成数值填缓存；verify/repair 自身不写数值（门禁断言）。
+4. **死源缓存是孤本**：`mood_qvix.csv`、`fear_greed_qvix_*.csv`（optbbs 不可达）禁删、禁隔离、
+   禁整表覆盖削历史；合并只增不减。源不可达时 repair 绝不隔离（已内置守卫）。
+5. **data/ 不入库**：全部产物可由构建链重建；昂贵逐股缓存（breadth_prices/crowding_amounts）不要清。
+   目录与可删性见 [docs/DATA_LAYOUT.md](docs/DATA_LAYOUT.md)。
+6. **连续性门禁**：日频序列对照官方交易日历审计（`core.audit_daily_continuity`），
+   硬缺口判脏重采；插值必须登记审计 json，不得静默填值。
+
+## 提交前必跑（零网络）
+
+```
+python -m tests.governance_gate
+python -m tests.verify_repair
+python -m tests.turnover_gate
+python -m tests.data_governance
+python -m workbench.verify --no-network
+```
+
+GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑前四套；值级 L3 抽样
+（`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。
+
+## 协作纪律
+
+- 只提交自己授权范围内的改动；他人未提交 WIP 不碰、不顺手重构。
+- 结论必须附可证伪证据（命令+退出码/哈希/逐日 diff）；未验证项显式披露，不过度承诺。
+- 修复批次结束给逐条结论（代码锚点+证据）与未做清单。

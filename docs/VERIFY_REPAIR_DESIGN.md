@@ -61,7 +61,7 @@ repurchase、holder_change、fund_issue（非日频，只做 L1+覆盖检查，�
 
 采集函数写缓存时登记：`{source, collector(模块.函数), freq, start, written_at, commit, verified_at, verdict}`。
 写入点：`core.get_or_fetch`（成功抓取后）、rebuild_turnover、build_etf_ratio、build_own_iv、build_cb（history）、
-build_below_net；另有 `start_site.run_steps._stamp_step_outputs` 在步骤成功后为**未登记或 collector 未知**的
+build_below_net、build_margin、build_confirm（qvix 合并写）；另有 `start_site.run_steps._stamp_step_outputs` 在步骤成功后为**未登记或 collector 未知**的
 该步产物补章（派生序列 breadth/turning/tech 等由此获得出处），不覆盖已有精确登记。
 `core.stamp_manifest()` 统一写入；commit 取 `git rev-parse HEAD`（失败记 unknown）。
 校验通过后由 verify 盖 `verified_at/verdict` 章，**只给已有登记的数据盖章，不新建条目**——

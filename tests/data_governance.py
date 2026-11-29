@@ -204,10 +204,11 @@ def main() -> int:
 
     orig_ak = {n: getattr(ak, "index_option_" + n + "_qvix", None)
                for n in ("50etf", "300etf", "500etf")}
-    orig_misc = (cf.QVIX_CACHE, cf.throttle)
+    orig_misc = (cf.QVIX_CACHE, cf.throttle, core._MANIFEST)
     with tempfile.TemporaryDirectory() as tmp:
         cf.QVIX_CACHE = Path(tmp) / "mood_qvix.csv"
         cf.throttle = lambda *a, **k: None
+        core._MANIFEST = Path(tmp) / "_manifest.json"
         old.to_csv(cf.QVIX_CACHE, index_label="date")
         for n in orig_ak:
             setattr(ak, "index_option_" + n + "_qvix", fake_qvix)
@@ -222,7 +223,7 @@ def main() -> int:
             for n, f in orig_ak.items():
                 if f is not None:
                     setattr(ak, "index_option_" + n + "_qvix", f)
-            cf.QVIX_CACHE, cf.throttle = orig_misc
+            cf.QVIX_CACHE, cf.throttle, core._MANIFEST = orig_misc
 
     print()
     if failures:

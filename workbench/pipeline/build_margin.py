@@ -36,7 +36,7 @@
 import pandas as pd
 
 from workbench.config import MARGIN_GROWTH_WIN
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, stamp_manifest
 
 OUT = DATA / "mood_margin.csv"
 
@@ -122,6 +122,9 @@ def fetch():
 def main():
     df = fetch()
     df.to_csv(OUT, date_format="%Y-%m-%d")
+    stamp_manifest("margin", source="em stock_margin_account_info",
+                   collector="workbench.pipeline.build_margin.main",
+                   start=str(df.index.min().date()))
     log(f"输出 {OUT.name}：{len(df)} 行，{df.index.min().date()} ~ {df.index.max().date()}")
     log(f"融资余额 {df['margin_bal'].iloc[-1]:.2f} 亿；"
         f"{MARGIN_GROWTH_WIN}日增速 {df['growth_60d'].iloc[-1]:.2f}%；"

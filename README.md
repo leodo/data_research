@@ -138,6 +138,16 @@ python -m workbench.repair --deep           # 全量重采所有注册源缓存�
 
 保证边界：抽样 L3 抓不住「精心伪造的全套假数据」，`--deep` 全量重采才是强保证；optbbs 死源的历史无法对活源复核，只能登记降级。校验退出码 0 = 无 FAIL，报告在 `data/_verify_report.json`。
 
+### 开发防漂移（2026-11-30 新增）
+
+未来新功能的数据采集/补充必须走同一套规则，三层机器强制：
+
+- **[AGENTS.md](AGENTS.md)**：仓库根硬约束入口，AI 协作者自动读取；采集走 core、修数只准 verify/repair、死源孤本禁删等。
+- **`python -m tests.governance_gate`**：零网络静态门禁——REGISTRY 完整性、get_or_fetch 键已登记、DAG probe/depends 闭包、源写入盖章路径、daily 节流、verify/repair 不写数值、新增 `mood_*.csv` 必须登记或白名单。漏登记即红。
+- **GitHub Actions**（`.github/workflows/ci.yml`）：push/PR 自动跑 governance_gate / verify_repair / turnover_gate / data_governance 四套零网络测试。值级 L3 留本地手动，CI 不覆盖值级漂移。
+
+新序列准入六步清单见 [docs/DATA_REPAIR_SPEC.md §7](docs/DATA_REPAIR_SPEC.md)。
+
 ## 快速开始
 
 ```bat

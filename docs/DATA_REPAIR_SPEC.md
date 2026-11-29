@@ -81,3 +81,22 @@
 - 连续性审计 0 硬缺口；`python -m workbench.verify --sample --per-stock` 退出码 0；
 - 前后 diff 仅目标日期变更；专项测试与冒烟全绿；
 - 逐条结论可被独立评审复核；未核实项已披露。
+
+## 7. 新序列准入清单（未来开发强制，防漂移）
+
+任何新增指标/栏目/数据源，落数据前六步缺一不可；`tests.governance_gate` 与 CI 机器强制：
+
+1. **登记** `workbench.verify.REGISTRY`：key/file/value/freq/start(观测起点)/step/refetch/tol/range；
+   日频定 max_gap，稀疏/死源显式豁免字段，不得静默放宽。
+2. **fetcher 走 core**：逐日接口逐日节流（throttle 或 sleep 0.35s），full 型一次全历史；
+   优先 `core.get_or_fetch`（其键必须已登记，门禁断言）。
+3. **写缓存盖章** `core.stamp_manifest`（source/collector/freq/start）；
+   派生序列可不盖，由 `run_steps._stamp_step_outputs` 补章（前提：REGISTRY 有 step 归属）。
+4. **DAG 步登记** probe（产物日期判据）；日频源加 audit 文件进连续性门禁；depends 写全下游闭包。
+5. **补测试**：新 fetcher 的公式/节流/合并只增不减进 `tests.data_governance` 或专项测试；
+   新序列进 verify 注册表即自动获得 L1/L2（日频）与 L3（接 refetch 后）。
+6. **更新 docs**：DATA_LAYOUT（产物可删性）、本规范源保留期（若死源/稀疏）、README 栏目说明。
+
+中间/raw 缓存（非序列）不进 REGISTRY，但必须在 `tests.governance_gate.RAW_INTERMEDIATES`
+白名单登记理由；新增 `mood_*.csv` 未登记且未白名单 = 门禁红。
+规则入口见仓库根 [AGENTS.md](../AGENTS.md)（AI 协作者自动读取）；CI 见 `.github/workflows/ci.yml`。

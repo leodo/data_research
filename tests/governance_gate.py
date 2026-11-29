@@ -1,0 +1,227 @@
+# -*- coding: utf-8 -*-
+"""治理门禁（零网络、静态扫描）：把 DATA_REPAIR_SPEC 的规则变成提交前必过的断言。
+
+防漂移面：
+  R1 REGISTRY 完整性（键唯一/freq 合法/step 归属存在/refetch 函数可导入）
+  R2 get_or_fetch 的键必须已登记 REGISTRY
+  R3 STEPS 完整性（模块可导入/probe 可调用/depends 闭包）+ mood_*.csv 探针步必须有 REGISTRY 覆盖
+  R4 出处路径：源缓存写入模块必须 stamp_manifest/get_or_fetch；派生序列靠 run_steps 补章
+  R5 daily 型采集模块必须节流（throttle 或 sleep）
+  R6 verify/repair 自身不得写数值（无 to_csv）
+  R7 新增 mood_*.csv 必须登记 REGISTRY 或进显式中间产物白名单
+  R8 AGENTS.md 与 CI workflow 存在且引用规范/套件
+运行：python -m tests.governance_gate
+"""
+from __future__ import annotations
+
+import ast
+import importlib
+import sys
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[1]
+
+# 中间/raw 缓存：非注册序列、可由构建链重算，显式白名单（新增必须在此登记理由）
+RAW_INTERMEDIATES = {
+    "mood_etf_shares_raw.csv": "ETF 份额原始抓取自缓存，etf_ratio 步重算",
+    "mood_holder_change_raw.csv": "增减持逐年原始缓存，断点续传用",
+    "mood_turnover_raw.csv": "换手率官方分段原始缓存，rebuild_turnover 重算",
+    "mood_bond10_raw.csv": "bond10 原始抓取自缓存",
+    "mood_turnover_sse.csv": "上交所换手率原始段缓存",
+    "mood_erp_attrib.csv": "ERP 归因派生中间产物，mood 步重算",
+    "mood_turnover_done.csv": "换手率逐日续抓进度标记，非序列",
+}
+
+
+def scan_get_or_fetch_keys(src: str) -> set[str]:
+    keys = set()
+    for node in ast.walk(ast.parse(src)):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "get_or_fetch" and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)):
+            keys.add(node.args[0].value)
+    return keys
+
+
+def scan_csv_assigns(src: str) -> set[str]:
+    """任意层级的 NAME = DATA / "mood_*.csv" / "fear_greed_*.csv" 常量赋值。"""
+    out = set()
+    for node in ast.walk(ast.parse(src)):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        v = node.value
+        if (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Div)
+                and isinstance(v.left, ast.Name) and v.left.id == "DATA"
+                and isinstance(v.right, ast.Constant) and isinstance(v.right.value, str)):
+            name = v.right.value
+            if name.endswith(".csv") and (name.startswith("mood_") or name.startswith("fear_greed_")):
+                out.add(name)
+    return out
+
+
+def scan_probe_csv(steps_src: str) -> dict[str, str]:
+    """STEPS 里 probe=_p_csv("mood_*.csv") 的 key→文件名。"""
+    out = {}
+    for node in ast.walk(ast.parse(steps_src)):
+        if not (isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "STEPS" for t in node.targets)):
+            continue
+        for elt in getattr(node.value, "elts", []):
+            if not isinstance(elt, ast.Dict):
+                continue
+            fields = {}
+            for k, v in zip(elt.keys, elt.values):
+                if isinstance(k, ast.Constant):
+                    fields[k.value] = v
+            key = fields.get("key")
+            probe = fields.get("probe")
+            if (isinstance(key, ast.Constant) and isinstance(probe, ast.Call)
+                    and isinstance(probe.func, ast.Name) and probe.func.id == "_p_csv"
+                    and probe.args and isinstance(probe.args[0], ast.Constant)):
+                fn = probe.args[0].value
+                if isinstance(fn, str) and fn.startswith("mood_"):
+                    out[key.value] = fn
+    return out
+
+
+def main() -> int:
+    failures = []
+
+    def check(name, cond, detail=""):
+        if cond:
+            print(f"  PASS  {name}")
+        else:
+            failures.append(name)
+            print(f"  FAIL  {name}  {detail}")
+
+    from workbench import verify as V
+    from workbench.entry import start_site as ss
+
+    reg_files = {e["file"] for e in V.REGISTRY}
+    reg_keys = {e["key"] for e in V.REGISTRY}
+
+    print("[1/8] REGISTRY 完整性")
+    check("键唯一", len(reg_keys) == len(V.REGISTRY))
+    bad_freq = [e["key"] for e in V.REGISTRY if e["freq"] not in ("D", "W", "M", "E")]
+    check("freq 合法", not bad_freq, str(bad_freq))
+    bad_step = [e["key"] for e in V.REGISTRY if e.get("step") not in ss.BY_KEY]
+    check("step 归属存在", not bad_step, str(bad_step))
+    bad_ref = []
+    for e in V.REGISTRY:
+        rf = e.get("refetch")
+        if not rf:
+            continue
+        try:
+            m = importlib.import_module(rf[0])
+            if not callable(getattr(m, rf[1], None)):
+                bad_ref.append(e["key"])
+        except Exception:
+            bad_ref.append(e["key"])
+    check("refetch 函数可导入", not bad_ref, str(bad_ref))
+
+    print("[2/8] get_or_fetch 键已登记")
+    used = set()
+    for p in (BASE / "workbench").rglob("*.py"):
+        used |= scan_get_or_fetch_keys(p.read_text(encoding="utf-8"))
+    check("无未登记键", used <= reg_keys, str(used - reg_keys))
+
+    print("[3/8] STEPS 完整性与探针覆盖")
+    bad_mod, bad_probe, bad_dep = [], [], []
+    for s in ss.STEPS:
+        # 静态编译断言：部分模块 import 即执行（L0/L1），门禁与 CI 无数据环境不得触发副作用
+        p = BASE / (s["module"].replace(".", "/") + ".py")
+        try:
+            ast.parse(p.read_text(encoding="utf-8"))
+        except Exception:
+            bad_mod.append(s["key"])
+        if not callable(s.get("probe")):
+            bad_probe.append(s["key"])
+        if not set(s.get("depends", ())) <= set(ss.BY_KEY):
+            bad_dep.append(s["key"])
+    check("模块存在且可编译", not bad_mod, str(bad_mod))
+    check("probe 可调用", not bad_probe, str(bad_probe))
+    check("depends 闭包", not bad_dep, str(bad_dep))
+    probes = scan_probe_csv((BASE / "workbench/entry/start_site.py").read_text(encoding="utf-8"))
+    uncovered = [k for k, fn in probes.items()
+                 if not any(e["file"] == fn and e.get("step") == k for e in V.REGISTRY)]
+    check("mood_csv 探针步有 REGISTRY 覆盖", not uncovered, str(uncovered))
+
+    print("[4/8] 出处路径（源盖章 / 派生补章）")
+    src_of = {}
+    for p in (BASE / "workbench").rglob("*.py"):
+        src_of[str(p.relative_to(BASE)).replace("\\", "/")] = p.read_text(encoding="utf-8")
+    bad_stamp = []
+    for e in V.REGISTRY:
+        rf = e.get("refetch")
+        if not rf:
+            continue
+        src = src_of.get(rf[0].replace(".", "/") + ".py", "")
+        if "stamp_manifest" not in src and "get_or_fetch" not in src:
+            bad_stamp.append(e["key"])
+    check("源写入模块有盖章路径", not bad_stamp, str(bad_stamp))
+    run_src = src_of.get("workbench/entry/start_site.py", "")
+    check("run_steps 有派生补章", "_stamp_step_outputs" in run_src)
+
+    print("[5/8] daily 型采集节流")
+    bad_thr = []
+    for e in V.REGISTRY:
+        rf = e.get("refetch")
+        if not rf or rf[2] != "daily":
+            continue
+        src = src_of.get(rf[0].replace(".", "/") + ".py", "")
+        if "throttle" not in src and "sleep" not in src:
+            bad_thr.append(e["key"])
+    check("daily 模块有节流", not bad_thr, str(bad_thr))
+
+    print("[6/8] 校验/修复器不写数值")
+    for name in ("workbench/verify.py", "workbench/repair.py"):
+        check(f"{name} 无 to_csv", ".to_csv(" not in src_of.get(name, ""))
+
+    print("[7/8] 新增 mood_csv 必须登记或白名单")
+    unreg = {}
+    for rel, src in src_of.items():
+        if not rel.startswith("workbench/"):
+            continue
+        for fn in scan_csv_assigns(src):
+            if fn not in reg_files and fn not in RAW_INTERMEDIATES:
+                unreg.setdefault(fn, []).append(rel)
+    check("无未登记 mood_csv", not unreg, str(unreg))
+    bad_prov = []
+    for rel, src in src_of.items():
+        if not rel.startswith("workbench/"):
+            continue
+        for fn in scan_csv_assigns(src) & reg_files:
+            entries = [e for e in V.REGISTRY if e["file"] == fn]
+            direct = "stamp_manifest" in src or "get_or_fetch" in src
+            derived = all(e.get("step") in ss.BY_KEY for e in entries) and "_stamp_step_outputs" in run_src
+            if not direct and not derived:
+                bad_prov.append(f"{rel}:{fn}")
+    check("注册文件写入有出处路径", not bad_prov, str(bad_prov))
+
+    print("[8/8] 约束载体存在")
+    agents = BASE / "AGENTS.md"
+    ok_agents = agents.exists() and "DATA_REPAIR_SPEC" in agents.read_text(encoding="utf-8") \
+        and "REGISTRY" in agents.read_text(encoding="utf-8")
+    check("AGENTS.md 引用规范与注册表", ok_agents)
+    ci = BASE / ".github/workflows/ci.yml"
+    ci_src = ci.read_text(encoding="utf-8") if ci.exists() else ""
+    need = ("tests.verify_repair", "tests.turnover_gate", "tests.data_governance", "tests.governance_gate")
+    check("CI 跑零网络四套件", all(n in ci_src for n in need))
+
+    print("[9/9] 负面对照（门禁抓得住漂移）")
+    check("未登记 get_or_fetch 键被抓", scan_get_or_fetch_keys('get_or_fetch("ghost_key", f)') == {"ghost_key"})
+    check("未登记 mood_csv 赋值被抓", scan_csv_assigns('OUT = DATA / "mood_ghost.csv"') == {"mood_ghost.csv"})
+    check("非 mood 赋值不误报", scan_csv_assigns('OUT = DATA / "index_data.csv"') == set())
+    check("repair 写数值会被抓", ".to_csv(" in 'df.to_csv(OUT)')
+
+    print()
+    if failures:
+        print("FAILED:", ", ".join(failures))
+        return 1
+    print("ALL PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

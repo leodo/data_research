@@ -55,7 +55,7 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VOL_SHRINK_MAX, VRP_ANNUAL_DAYS, VRP_DOWNSIDE_WIN,
                     VRP_EXTREME_HIGH, VRP_EXTREME_LOW, VRP_PANIC_EASE_WIN,
                     VRP_RV_WIN)
-from workbench.core import DATA, TODAY, log, throttle
+from workbench.core import DATA, TODAY, log, stamp_manifest, throttle
 
 OUT_JSON = DATA / "confirm_data.json"
 OUT_JS = DATA / "confirm_data.js"
@@ -415,6 +415,9 @@ def fetch_qvix_full():
         except Exception as e:
             log(f"    [QVIX] 旧缓存读取失败({type(e).__name__})，仅写新抓部分")
     q.to_csv(QVIX_CACHE, index_label="date")
+    stamp_manifest("qvix", source="optbbs index_option_*_qvix（当前不可达，历史仅本地缓存）",
+                   collector="workbench.pipeline.build_confirm.fetch_qvix_full",
+                   start=str(q.index.min().date()))
     log(f"  [P0-3] QVIX 全历史缓存已写入 {QVIX_CACHE.name}（{len(q)} 行）")
     return q
 
