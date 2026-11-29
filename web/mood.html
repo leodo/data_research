@@ -1593,7 +1593,7 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
       for(var i=0;i<h.length;i+=step){ dates.push(h[i].date); vals.push(h[i].value); pcts.push(h[i].pct); }
       if(!dates.length) return;
       var ch2 = echarts.init(el);
-      var col = stateColor(p.state);
+      var col = (key==="breadth_ma200") ? "#4a90d9" : stateColor(p.state);
       var unit = p.unit || "";
       var mainName = (key==="breadth_ma200") ? "站上200日均线占比（主）" : "全市场口径";
       var series = [{name:mainName,type:"line",data:vals,showSymbol:false,smooth:false,lineStyle:{width:2,color:col},itemStyle:{color:col},areaStyle:{color:col+"20"}}];
