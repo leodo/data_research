@@ -255,7 +255,7 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 | W1a | 2026-11-30 | lead | 通过（本地） | `w1a-truth` | 14/14；verify 14 WARN 均分类入预算 |
 | W1b | 2026-11-30 | lead | 通过（本地） | `w1b-ux` | 4/4；smoke/frontend/node --check 绿；浏览器手工待验收 |
 | W2 | 2026-11-30 | lead | 通过（本地） | `w2-kernel` | 9/9；15 套件 + verify 全绿；F18 schema 试点 |
-| W3 |  |  |  |  |  |
+| W3 | 2026-11-30 | lead | 通过（代码/产物），磁盘待清理 | `w3-data` | option 0.46GB；总 1.61GB（legacy 0.45GB 保留 30 天），清理后约 1.16GB |
 | W4 |  |  |  |  |  |
 | W5 |  |  |  |  |  |
 | W6 |  |  |  |  |  |
