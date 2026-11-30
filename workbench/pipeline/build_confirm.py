@@ -25,8 +25,7 @@ PIT 纪律：所有分位用 expanding(min_periods=CONFIRM_MIN_HIST)；回测触
 数据源（全部本地，默认零网络请求）：
   data/mood_data.json          composite.history（周频综合分）
   data/mood_hs300.csv          沪深300 收盘（2002 起 6035 日）
-  data/breadth_prices/*.csv    5579 只逐股收盘价
-  data/crowding_amounts/*.csv  5579 只逐股成交额
+  data/stock_daily/*.csv       5579 只逐股收盘价+成交额（stockcache 统一读）
   data/index_data.json         恐贪链已抓的 300ETF QVIX 因子序列（降级源）
   data/mood_qvix.csv           长历史 QVIX 缓存（缺失/滞后且源可达时主流程自动补抓）
 
@@ -56,6 +55,7 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VRP_EXTREME_HIGH, VRP_EXTREME_LOW, VRP_PANIC_EASE_WIN,
                     VRP_RV_WIN)
 from workbench.core import DATA, TODAY, log, stamp_manifest, throttle
+from workbench import stockcache
 
 # Windows 默认 GBK 控制台遇到 U+2212 等符号会 UnicodeEncodeError；
 # DAG 子进程已注入 UTF-8，这里再兜底直接运行脚本的场景。
@@ -252,28 +252,23 @@ def build_limits(hs: pd.Series, cal: pd.DatetimeIndex):
         except Exception as e:
             log(f"  [P0-2] 缓存读取失败({type(e).__name__})，改为全量重算")
 
-    pdir, adir = DATA / "breadth_prices", DATA / "crowding_amounts"
-    files = sorted(pdir.glob("*.csv"))
-    if not files:
-        raise FileNotFoundError("缺少 data/breadth_prices/*.csv；请先跑 build_breadth.py")
-    log(f"  [P0-2] 读取 {len(files)} 只逐股 收盘价/成交额 缓存 ...")
+    stock_codes = stockcache.codes()
+    if not stock_codes:
+        raise FileNotFoundError("缺少逐股缓存；请先跑 build_breadth.py")
+    log(f"  [P0-2] 读取 {len(stock_codes)} 只逐股 收盘价/成交额 缓存 ...")
     t0 = time.time()
     prices, amounts, codes = [], [], []
-    for p in files:
-        code = p.stem
+    for code in stock_codes:
         try:
-            dp = pd.read_csv(p, usecols=["date", "close"])
+            raw = stockcache.read(code)
+            dp = raw[["date", "close"]]
             dp["date"] = pd.to_datetime(dp["date"], errors="coerce")
             sp = dp.dropna().set_index("date")["close"].astype("float32")
             sp = sp[~sp.index.duplicated(keep="last")]
-            ap = adir / p.name
-            if ap.exists():
-                da = pd.read_csv(ap, usecols=["date", "amount"])
-                da["date"] = pd.to_datetime(da["date"], errors="coerce")
-                sa = da.dropna().set_index("date")["amount"].astype("float32")
-                sa = sa[~sa.index.duplicated(keep="last")]
-            else:
-                sa = pd.Series(dtype="float32")
+            da = raw[["date", "amount"]]
+            da["date"] = pd.to_datetime(da["date"], errors="coerce")
+            sa = da.dropna().set_index("date")["amount"].astype("float32")
+            sa = sa[~sa.index.duplicated(keep="last")]
             prices.append(sp.reindex(cal).to_numpy(dtype="float32"))
             amounts.append(sa.reindex(cal).to_numpy(dtype="float32"))
             codes.append(code)
@@ -372,7 +367,7 @@ def build_limit_card(hs: pd.Series, lim: pd.DataFrame):
                        f"北交所 {LIMIT_BJ:g}%，容差 {LIMIT_TOL:g}pp）；缩量止跌 = "
                        f"20日量能比 ≤{VOL_SHRINK_MAX:.2f} + 指数未创20日新低 + "
                        f"跌停占比较5日前回落 ≥{LIMIT_DOWN_EASE:g}pp。"),
-        "source": "data/breadth_prices 5579 只逐股收盘价 + data/crowding_amounts 逐股成交额",
+        "source": "stockcache 统一逐股缓存（close/amount）",
         "caveat": ("收盘价为未复权口径，无法识别 ST 股 5% 限制与除权日；已剔除单日跌幅 <"
                    f"{LIMIT_EXFAT_MAX:g}% 的除权异常、价格 <{LIMIT_MIN_PRICE:g} 元的低价股、"
                    "停牌跨日样本，因此涨跌停家数是保守下界。量能来自逐股成交额汇总，"
@@ -680,7 +675,7 @@ def main():
             "hs300_last": _r(hs.iloc[-1]),
             "qvix_source": vrp_card["source"], "qvix_start": vrp_card["qvix_start"],
             "qvix_last": vrp_card["detail"]["qvix_last_date"],
-            "n_limit_files": len(list((DATA / "breadth_prices").glob("*.csv"))),
+            "n_limit_files": len(stockcache.codes()),
             "composite_score": json.loads((DATA / "mood_data.json").read_text(encoding="utf-8"))["composite"]["score"],
             "note": "本层为新增确认层；综合情绪分与 13 维共振板数值均未被本脚本改写。",
         },

@@ -5,7 +5,7 @@
 - 小盘：全市场个股 RSI14 的横截面中位数（等权，天然偏小盘）
 - 差值 = 大盘 − 小盘；再给差值的滚动 3 年分位（PIT）
 
-只读 data/breadth_prices/*.csv 与 data/mood_hs300.csv，
+只读 stockcache 逐股缓存与 data/mood_hs300.csv，
 只写 data/rsi_breadth.json / .js；不改综合分、共振板、任何现有卡片。
 """
 import glob, json, os, time
@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.paths import ROOT, DATA as _DATA_ROOT
+from workbench import stockcache
 BASE = str(ROOT)
 DATA = str(_DATA_ROOT)
 WIN = 750          # 分位窗口（约 3 年）
@@ -48,19 +49,20 @@ def main():
     n = len(cal)
     log(f"交易日历 {cal[0].date()} ~ {cal[-1].date()}（{n} 天）")
 
-    files = sorted(glob.glob(os.path.join(DATA, "breadth_prices", "*.csv")))
+    files = stockcache.codes()
     log(f"个股缓存 {len(files)} 个")
 
     mat = np.full((n, len(files)), np.nan, dtype=np.float32)
-    boards = [board_of(os.path.basename(f).split(".")[0]) for f in files]
+    boards = [board_of(code) for code in files]
     bad = 0
-    for j, f in enumerate(files):
+    for j, code in enumerate(files):
         try:
-            d = pd.read_csv(f, parse_dates=["date"])
+            d = stockcache.read(code, columns=("close",))
+            d["date"] = pd.to_datetime(d["date"], errors="coerce")
         except Exception:
             bad += 1
             continue
-        d = d.dropna(subset=["close"]).drop_duplicates("date").sort_values("date")
+        d = d.dropna(subset=["close", "date"]).drop_duplicates("date").sort_values("date")
         if len(d) < 60:
             continue
         idx = d["date"].map(pos)

@@ -63,7 +63,7 @@ workbench/stockcache.py     唯一逐股缓存读写入口
       stock_daily: 四列
       legacy:     按 columns 分别写回两个旧目录（仅迁移期）
   merge(code, fresh, columns)  只更新指定列
-  codes() / root()
+  codes()                      当前主源的代码列表
 
 读者（arms/confirm/breadth_extra/rsi_breadth/breadth/crowding）不得直接拼旧目录；
 白名单：stockcache 本身、verify.check_per_stock、迁移/兼容测试。
@@ -71,8 +71,8 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 
 迁移期开关：`STOCK_CACHE_SOURCE=legacy|stock_daily`、`STOCK_CACHE_DUAL=0|1`。**legacy 必须能读、能写、能回滚**，不能只是“读旧目录的 close”而丢掉 amount。
 
-- **阶段 1（迁移窗口）**：默认 `legacy` + `STOCK_CACHE_DUAL=1`；`build_breadth`/`build_crowding` 每次写入**同时写 legacy 和 stock_daily**，保证两边都跟到最新；读者统一走 `stockcache.read`。这样回滚到 legacy 不会读到冻结档，仓内也不会出现“一个源停止更新”。
-- **阶段 2（切换）**：等价验证通过后，默认切 `stock_daily`、关闭 dual；读者不变。legacy 不再写，作为只读备份。
+- **阶段 1（迁移窗口）**：**保持 `stock_daily` 为主源**，`STOCK_CACHE_DUAL=1` 时每次写入同时同步 legacy；`start_site` 在迁移窗口注入该环境变量。这样现有主路径不变，legacy 仍跟到最新，回滚到 legacy 不会读到冻结档。
+- **阶段 2（切换）**：`stockcache_audit` 通过后，`STOCK_CACHE_DUAL=0`；legacy 不再写，作为只读备份；主源仍是 `stock_daily`。
 - **阶段 3（清理）**：`verify.check_per_stock` 已切 `stockcache`；legacy 只读保留 30 天，出报告后清理。
 
 > 不接受“阶段 1 只写 legacy、stock_daily 停更”的迁移方式：那会让回滚读到旧档，也会让阶段 2 切换时丢新日期。
@@ -80,7 +80,7 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 ### 2.4 实施步骤
 
 1. 给 `stockcache` 增加 `source()/root()`、按 `columns` 读取、legacy 双目录适配器、按 `columns` 写回 legacy；`volume` 在 legacy 下是 NaN（reader 必须容忍）。
-2. 增加 `STOCK_CACHE_DUAL`：`write/append_snapshot` 在 dual=1 时同时写 stock_daily 与 legacy。**副源失败必须让该步失败**（返回非 0 / 抛错），并写 `dual_degraded=true`；不允许“只告警继续”，否则 stock_daily 会静默缺日。测量双写耗时（5580 只/日）。
+2. 增加 `STOCK_CACHE_DUAL`：`write/append_snapshot` 在 dual=1 时同时写主源与另一套。**副源失败必须让该步失败**（返回非 0 / 抛错），并写 `dual_degraded=true`；不允许“只告警继续”，否则另一套会静默缺日。`start_site.main` 在迁移窗口 `setdefault("STOCK_CACHE_DUAL","1")`；阶段 2 删除该默认。测量双写耗时（5580 只/日）。
 3. 改四个读者 + 两个写者：`build_arms`、`build_confirm`、`build_breadth_extra`、`build_rsi_breadth`、`build_breadth`、`build_crowding`；读者按需 `columns=("close",)`/`("amount",)`/两者。
 4. AST 门禁按**调用**判定：只扫四个读者模块，禁止 `pd.read_csv/glob` 直接指向 `breadth_prices`/`crowding_amounts`；写者/`verify.check_per_stock`/迁移工具显式白名单。不要用全 pipeline 字符串扫描（`build_mood` 的描述性文案会误报）。
 5. 契约测试：临时目录造 3 只股票、两条日期；分别以 legacy/stock_daily/dual 跑 `read/merge/write`，验证 legacy 缺 volume、两模式列/值正确、dual 两边一致。

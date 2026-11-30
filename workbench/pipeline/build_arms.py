@@ -3,8 +3,7 @@
 阿姆氏指标(TRIN) + 市场宽广度体系（纯本地派生，零个股抓取）
 ================================================================
 复用两份已落盘的逐股缓存，按同一交易日历对齐，不发起任何个股请求：
-  data/breadth_prices/*.csv    date,close     5547 只未复权收盘价
-  data/crowding_amounts/*.csv  date,amount    5579 只成交额(元)
+  stockcache 统一逐股缓存（date,close,amount,volume）
 
 一、阿姆氏指标 Arms Index / TRIN（Richard Arms, 1967）
   TRIN = (上涨家数 / 下跌家数) ÷ (上涨股成交量 / 下跌股成交量)
@@ -48,9 +47,7 @@ import pandas as pd
 from workbench.config import (ARMS_MIN_STOCKS, ARMS_TRIN_SMOOTH, BT_HIGH, BT_LOOKBACK,
                     BT_LOW, BT_SPAN, MCC_FAST, MCC_SLOW, START_BREADTH)
 from workbench.core import DATA, TODAY, TODAY_TAG, log, pct_rank, trade_dates
-
-PDIR = DATA / "breadth_prices"
-ADIR = DATA / "crowding_amounts"
+from workbench import stockcache
 OUT_ARMS = DATA / "mood_arms.csv"
 OUT_ADV = DATA / "mood_breadth_advance.csv"
 
@@ -72,15 +69,14 @@ def _scan_cross_section(cal_iso):
     z = lambda: np.zeros(n, dtype="float64")
     n_adv, n_dec, a_adv, a_dec, v_adv, v_dec, total = z(), z(), z(), z(), z(), z(), z()
 
-    pcodes = {f.stem for f in PDIR.glob("*.csv")}
-    acodes = {f.stem for f in ADIR.glob("*.csv")}
-    codes = sorted(pcodes & acodes)
-    log(f"价格缓存 {len(pcodes)} 只 / 成交额缓存 {len(acodes)} 只，交集 {len(codes)} 只；日期桶 {n} 个")
+    codes = stockcache.codes()
+    log(f"逐股缓存 {len(codes)} 只；日期桶 {n} 个")
     used, samples = 0, 0
     for code in codes:
         try:
-            p = pd.read_csv(PDIR / f"{code}.csv", usecols=["date", "close"])
-            a = pd.read_csv(ADIR / f"{code}.csv", usecols=["date", "amount"])
+            raw = stockcache.read(code)
+            p = raw[["date", "close"]]
+            a = raw[["date", "amount"]]
             d = p.merge(a, on="date", how="inner")
             if len(d) < 3:
                 continue

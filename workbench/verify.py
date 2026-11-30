@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.clock import Clock
+from workbench import stockcache
 from workbench.core import (DATA, TODAY_TAG, audit_daily_continuity, log,
                             stamp_verified, throttle, trade_dates)
 
@@ -429,6 +430,42 @@ def check_per_stock(n=20, no_network=False):
     逐股停牌缺口属正常，不做 L2。坏文件清单供 repair 隔离后续抓。
     """
     import akshare as ak
+    # 统一缓存：一次抽样同时校验 close/amount；repair 可按目录 stock_daily 隔离。
+    if stockcache.source() == "stock_daily":
+        codes = stockcache.codes()
+        picks = random.Random(42).sample(codes, min(n, len(codes))) if codes else []
+        bad = []
+        for code in picks:
+            try:
+                df = stockcache.read(code)
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                reasons = []
+                fresh = None
+                if not no_network:
+                    throttle()
+                    fresh = ak.stock_zh_a_hist_sina(symbol=code)
+                    fresh["date"] = pd.to_datetime(fresh["date"], errors="coerce")
+                for col, hi in (("close", 1e5), ("amount", 1e13)):
+                    s = df.dropna(subset=["date"]).set_index("date")[col]
+                    v1, r1, s = check_l1(dict(key=code, range=(0, hi)), s)
+                    reasons += list(r1)
+                    if v1 == "FAIL":
+                        continue
+                    if fresh is not None and col in fresh.columns:
+                        fs = fresh.dropna(subset=["date"]).set_index("date")[col]
+                        ov = s.index.intersection(fs.index)
+                        a = pd.to_numeric(s.loc[ov], errors="coerce")
+                        b = pd.to_numeric(fs.loc[ov], errors="coerce")
+                        mis = ((a - b).abs() > 1e-6 * b.abs().clip(lower=1.0)) & a.notna() & b.notna()
+                        if mis.any():
+                            reasons.append(f"{col} L3 不符 {int(mis.sum())}/{len(ov)} 日")
+                if reasons:
+                    bad.append({"code": code, "reasons": reasons[:6]})
+            except Exception as ex:  # noqa: BLE001
+                bad.append({"code": code, "reasons": [f"{type(ex).__name__}: {str(ex)[:60]}"]})
+        log(f"  [逐股] stock_daily: 抽样 {len(picks)}，坏 {len(bad)}")
+        return {"stock_daily": {"sampled": len(picks), "bad": bad}}
+
     out = {}
     for dirname, col, hi in (("breadth_prices", "close", 1e5),
                              ("crowding_amounts", "amount", 1e13)):

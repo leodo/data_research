@@ -545,6 +545,9 @@ class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 def main():
     global FEED, FEED_OPTION
+    # P2 R1-01 迁移窗口：默认双写 stock_daily + legacy，保证回滚不丢日期。
+    # 审计通过、切换 stock_daily 为主源后删除本行（或显式设 STOCK_CACHE_DUAL=0）。
+    os.environ.setdefault("STOCK_CACHE_DUAL", "1")
     print("=" * 54)
     print("  投研指标工作台 · 本地站点启动器")
     print("=" * 54)

@@ -2,7 +2,7 @@
 """
 市场宽度扩展包：新高新低差 / 腾落线 / 动量与均线广度（零网络请求）
 ==================================================================
-完全复用 build_breadth.py 已落盘的 data/breadth_prices/*.csv（5547 只个股
+完全复用 stockcache 已落盘的逐股收盘价（5547 只个股
 未复权收盘价），按同一交易日历做横截面 bincount 向量化统计，不发起任何抓取。
 
 输出指标（均为逐日横截面占比，%）：
@@ -31,8 +31,8 @@ import pandas as pd
 
 from workbench.config import BREADTH_MIN_STOCKS, START_BREADTH
 from workbench.core import DATA, TODAY_TAG, log, trade_dates
+from workbench import stockcache
 
-ADIR = DATA / "breadth_prices"
 OUT = DATA / "mood_breadth_extra.csv"
 NHNL_WIN = 60          # 新高新低回看窗口（交易日）
 MOM_WIN = 20           # 动量窗口
@@ -47,12 +47,12 @@ def compute():
     z = lambda: np.zeros(n_days, dtype="float64")
     total, adv, dec, nh, nl, mom, bull = z(), z(), z(), z(), z(), z(), z()
 
-    files = sorted(ADIR.glob("*.csv"))
+    files = stockcache.codes()
     log(f"读取 {len(files)} 只个股收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
     used = 0
-    for fp in files:
+    for code in files:
         try:
-            d = pd.read_csv(fp)
+            d = stockcache.read(code, columns=("close",))
             if "close" not in d.columns or len(d) < NHNL_WIN + 1:
                 continue
             s = pd.to_numeric(d["close"], errors="coerce")

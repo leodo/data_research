@@ -107,6 +107,9 @@ def fetch_one(code):
     new = (new.dropna(subset=["date", "close"])
               .drop_duplicates("date", keep="last").sort_values("date"))
     atomic_write_text(fp, new.to_csv(index=False))
+    if stockcache.dual():
+        stockcache.write(code, stockcache.merge(code, new, ["close"]),
+                         columns=("close",))
     return code, "ok" if old is None else "updated"
 
 
@@ -120,8 +123,10 @@ def fetch_all(codes):
     fast = set()
     try:
         from workbench.snapshot import fill_one_day
-        fast = fill_one_day(ADIR, "close")
+        fast = fill_one_day(stockcache.STOCK_DIR, "close")
     except Exception as e:  # noqa: BLE001
+        if stockcache.dual():
+            raise RuntimeError(f"dual 快照写入失败，拒绝降级：{type(e).__name__}: {e}") from e
         log(f"快照快路径不可用（{type(e).__name__}），回落逐只抓取")
     if fast:
         log(f"快照快路径：已用全市场快照补齐 {len(fast)} 只的最新交易日收盘价")
@@ -178,13 +183,13 @@ def compute(out_path=None):
     above_s = np.zeros(n_days, dtype="float64")
     above_m30 = np.zeros(n_days, dtype="float64")
 
-    files = sorted(ADIR.glob("*.csv"))
+    files = stockcache.codes()
     log(f"读取 {len(files)} 只股票的收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
     used = 0
     bad = 0
-    for fp in files:
+    for code in files:
         try:
-            d = pd.read_csv(fp)
+            d = stockcache.read(code, columns=("close",))
             if "close" not in d.columns or len(d) < MA_LONG + 1:
                 continue
             s = pd.to_numeric(d["close"], errors="coerce")
