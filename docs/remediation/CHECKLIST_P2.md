@@ -11,16 +11,16 @@
 |---|---:|---:|---|---|
 | R0 基线与护栏 | 2 | 2 | 基线快照/标签/分支/审查模板可用 | ☑ |
 | R1 数据一致性 | 5 | 5 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☑ |
-| R2 verify/repair | 4 | 0 | L3 不中断、逐股可回滚、manifest 全登记 | ☐ |
+| R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
 | R3 DAG/运维 | 5 | 0 | 串行失败阻塞、单实例、跨进程节流、告警 | ☐ |
 | R4 安全 | 3 | 0 | docroot 白名单、CORS 收敛、依赖审计 | ☐ |
 | R5 前端性能 | 4 | 0 | mood/option ≤3MB、state ≤300KB | ☐ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **7** | | |
+| **合计** | **38** | **11** | | |
 
-**当前批次**：R2（未开始；R1 全部完成）  
+**当前批次**：R3（未开始；R1/R2 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -119,18 +119,27 @@ R1-05: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R2-01 | P1 | L3 `fn()`/`_l3_daily` 包 try；报告原子写 | mock 抛错仍出完整报告；不中断其他序列 | D4 | ☐ |
-| ☐ | R2-02 | P1 | 逐股隔离→重采→逐只复检；失败回原位；`--deep` 透传；dry-run 文案；隔离名防同秒碰撞 | 隔离→失败→文件恢复；退出码非 0 | D4 | ☐ |
-| ☐ | R2-03 | P1 | manifest⊆REGISTRY；6 个数据键（不含 `_schema`）注册/豁免；`cb_history` 加 L1 | 集合门禁 0 数据键差异；cb_history 可校验 | D4 | ☐ |
-| ☐ | R2-04 | P1 | 新建 `tests/verify_repair_e2e.py` + `tests/cache_contract.py`，临时 `WORKBENCH_DATA`，覆盖 L1/L2/L3/隔离/回滚/deep | 新增测试进 CI；不污染生产 data | D4/D9 | ☐ |
+| ☑ | R2-01 | P1 | L3 `fn()`/`_l3_daily` 包 try；报告原子写 | mock 抛错仍出完整报告；不中断其他序列 | D4 | ☑ |
+| ☑ | R2-02 | P1 | 逐股隔离→重采→逐只复检；失败回原位；`--deep` 透传；dry-run 文案；隔离名防同秒碰撞 | 隔离→失败→文件恢复；退出码非 0 | D4 | ☑ |
+| ☑ | R2-03 | P1 | manifest⊆REGISTRY；6 个数据键（不含 `_schema`）注册/豁免；`cb_history` 加 L1 | 集合门禁 0 数据键差异；cb_history 可校验 | D4 | ☑ |
+| ☑ | R2-04 | P1 | 新建 `tests/verify_repair_e2e.py` + `tests/cache_contract.py`，临时 `WORKBENCH_DATA`，覆盖 L1/L2/L3/隔离/回滚/deep | 新增测试进 CI；不污染生产 data | D4/D9 | ☑ |
 
 **R2 证据区**
 
 ```text
-R2-01: <fault injection test> → exit 0; report has WARN, not traceback
-R2-02: <quarantine/replay test> → file restored; exit code
-R2-03: python -c "manifest keys - registry" → empty
-R2-04: WORKBENCH_DATA=<tmp> python -m tests.verify_repair_e2e → exit 0
+R2-01: ☑
+  test:   tests.verify_report_contract → 2 条序列、1 条 refetch 抛错；report 落盘、好 PASS/坏 WARN、2 条俱在，exit 0
+  code:   check_l3 死源/`_l3_daily`/`fn()` 三层 try；run_verify 外层兜底；REPORT atomic
+R2-02: ☑
+  test:   tests.verify_repair_e2e → 1 行半截被覆盖度判 FAIL、字节回滚、坏件另隔离、RESTORED exit_code=1；deep=True 透传
+  code:   逐股隔离→run_steps(deep)→check_stock→失败回滚；quarantine 微秒+pid；dry-run 文案修正
+R2-03: ☑
+  gate:   tests.manifest_contract → manifest 数据键 - REGISTRY - 豁免 = ∅；cb_history panel L1 PASS（2405 日）
+  code:   REGISTRY 50→51；清理 manifest 垃圾键 x；豁免=6 数据键+_trade_calendar
+R2-04: ☑
+  test:   verify_repair_e2e / verify_report_contract / manifest_contract / paths_check 均进 AGENTS/CI；临时 DATA/环境隔离
+  gates:  31 项零网络套件全 PASS；products/check_web/verify(51 序列 FAIL 0) 全 PASS；error_budget 76→75 内
+  review: r2-reviewer PASS（两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实；已闭合）
 ```
 
 ---
@@ -271,6 +280,7 @@ R8-04: tag list; PR template; branch prune report
 | R1-03 | r1-03-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：降级逐 loader、fetch_qvix_full 测试、CI 登记 |
 | R1-04 | r1-04-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：own_iv date 列、AST 门禁；已闭合 |
 | R1-05 | r1-05-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别；已闭合 |
+| R2-01~04 | r2-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -297,6 +307,16 @@ R8-04: tag list; PR template; branch prune report
 - 最没用: 只凭单测绿就认为迁移完成；真实产物 diff/audit 才能发现冻结
 - 残留风险: dual 默认仍 1（待下一交易日 audit 后切 0）；manifest 集合门禁留 R2-03；插值 audit 未全覆盖
 - 下一批调整: R2 先做 R2-01/R2-02（L3 不中断、逐股回滚），再做 R2-03 登记门禁；R2-04 补 e2e
+```
+
+```text
+批次: R2
+- 解决: L3 异常降级不中断+报告原子；逐股隔离/重采/复检/回滚；manifest 集合门禁+cb_history panel；e2e/报告契约进 CI
+- 被证伪的假设: “逐股复检只要文件存在就算治愈”——1 行半截会 PASS；legacy 单列目录被硬要求 close+amount；
+  “manifest 加豁免即可”——x 是垃圾键，必须清理；e2e 全 mock 不算 e2e
+- 最有价值: reviewer 用生产 legacy 文件实测 check_stock，直接抓出恒回滚；报告契约用真 run_verify 抓出外层兜底
+- 残留风险: 覆盖度 max(20,0.8×old) 对新股 <20 行会假阴性回滚（安全侧）；manifest 合成漂移用例仍是本地 helper
+- 下一批调整: R3 先做 R3-01 串行失败传播与 R3-02 非阻塞单实例，再做 R3-03 跨进程节流；R3-04/05 运维/清理
 ```
 
 ## 变更记录
