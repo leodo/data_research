@@ -7,6 +7,10 @@
 
   var theme = (function(){ try{ return localStorage.getItem("fg_theme")||localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
   var charts = [];
+  function disposeCharts(){
+    charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
+    charts = [];
+  }
   var LATEST = D;
   var HISTORY = (D.history_index || []).slice();
   var curDate = D.meta.data_date;
@@ -186,6 +190,7 @@
   }
 
   function render(){
+    disposeCharts();
     var h = dateBarHtml()+heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
     app.className="";
     app.innerHTML=h;
@@ -218,11 +223,10 @@
       if(idx>0) loadDate(HISTORY[idx-1].date);
     });
     var tt=document.getElementById("themeToggle");
-    if(tt) tt.addEventListener("click",function(){
+    if(tt) tt.onclick=function(){
       applyTheme(theme==="dark"?"light":"dark");
-      charts.forEach(function(c){try{c.dispose();}catch(e){}}); charts=[];
       render();
-    });
+    };
   }
 
   function bins(vals, lo, hi, step){
@@ -264,6 +268,8 @@
     var note=document.getElementById("chartNote");
     if(note) note.textContent="同状态样本 n="+a.length+"，中位 "+signed(h20.stats.median,2)+"%，10–90% ["+signed(h20.stats.q10,2)+"%, "+signed(h20.stats.q90,2)+"%]；灰色为全样本。柱高为组内占比（两组分别归一化到 100%）。";
   }
+
+  window.addEventListener("resize",function(){ charts.forEach(function(c){try{c.resize();}catch(e){}}); });
 
   applyTheme(theme);
   var initDate = null;

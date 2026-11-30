@@ -123,9 +123,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F27** vix/indicators 主题按钮监听器不再累积；indicators resize 只绑一次
   - 验收：切换 10 次监听器数量恒定；图表不叠加
   - 证据：两页主题按钮改 `onclick` 覆盖；indicators 的 resize/closeModal/mask 本就在模块顶层只绑一次；`tests.frontend_check` 源码断言。
-- [ ] **F28** indicators 图表 dispose；daily 补 resize；统一 `disposeAll`
+- [x] **F28** indicators 图表 dispose；daily 补 resize；统一 `disposeAll`
   - 验收：切 5 次指数无残留实例；窗口缩放画布跟随
-  - 证据：
+  - 证据：indicators 增加 `disposeCharts()` 并在 render 前调用；daily 增加 `disposeCharts()` + 顶层 resize；`tests.frontend_check` 断言。
 - [ ] **F29** option 轮询 AbortController + 超时 + 可见性；daily loading token
   - 验收：断网/隐藏 10s 不堆请求；日期切换不永久 loading
   - 证据：
