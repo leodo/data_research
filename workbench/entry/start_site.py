@@ -36,7 +36,6 @@ import datetime
 import json
 import os
 import socketserver
-import subprocess
 import sys
 import threading
 import time
@@ -397,75 +396,31 @@ def check_deps() -> tuple[bool, str]:
     return True, f"akshare {getattr(ak, '__version__', '?')}"
 
 
+
 def _audit_hard_gaps(s) -> int:
-    """步骤登记的连续性审计 json 若有硬缺口 → 判脏（探针升级，见 VERIFY_REPAIR_DESIGN §5）。"""
-    name = s.get("audit")
-    if not name:
-        return 0
-    try:
-        with open(os.path.join(DATA, name), encoding="utf-8") as f:
-            return len(json.load(f).get("hard_gaps") or [])
-    except Exception:
-        return 0
+    from workbench.entry import plan as _plan
+
+    return _plan.audit_hard_gaps(s, DATA)
 
 
 def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, list, str]:
-    """逐步骤判断。返回 (要跑的步骤列表, 明细行, 基准交易日)。"""
-    base = last_closed_trade_day()
-    state = _step_state()["steps"]
-    today = datetime.date.today().isoformat()
-    rows, plan, ran = [], [], set()
+    """兼容入口：构造 PlanContext 并调用纯计划器。"""
+    from workbench.entry import plan as _plan
 
-    for s in STEPS:
-        if only and s["group"] not in only and s["key"] not in only:
-            continue
-        exp = expected_date(int(s.get("lag", 0)))
-        own = s["probe"]()
-        rec = state.get(s["key"]) if isinstance(state.get(s["key"]), dict) else {}
-        if rec.get("date") != today:
-            rec = {}
-
-        stale = own is None or own < exp
-        n_hard = _audit_hard_gaps(s)
-        if n_hard:
-            stale = True
-        upstream = [k for k in s.get("depends", ()) if k in ran]
-        reasons = []
-        if own is None:
-            reasons.append("无产物")
-        elif stale:
-            reasons.append(f"止于 {own}")
-        if n_hard:
-            reasons.append(f"审计硬缺口 {n_hard} 个")
-        if upstream:
-            reasons.append("上游已更新")
-
-        run = force_all or stale or bool(upstream)
-        note = ""
-        if run and not force_all:
-            attempts = int(rec.get("attempts", 0))
-            if attempts >= MAX_ATTEMPTS and not rec.get("ok", True) and not ignore_attempts:
-                run = False
-                note = f"今日已试 {attempts} 次未成功，跳过（--force 可重试）"
-
-        if run:
-            plan.append(s)
-            ran.add(s["key"])
-        rows.append(dict(key=s["key"], label=s["label"], own=own, exp=exp,
-                         run=run, why="、".join(reasons) or "已最新", note=note))
-    return plan, rows, base
+    ctx = _plan.PlanContext(
+        steps=STEPS, data_dir=DATA, state=_step_state()["steps"],
+        today=datetime.date.today().isoformat(),
+        base=last_closed_trade_day(), expected_date=expected_date,
+        audit_hard_gaps=_audit_hard_gaps, max_attempts=MAX_ATTEMPTS,
+    )
+    return _plan.build_plan(ctx, force_all=force_all, only=only,
+                            ignore_attempts=ignore_attempts)
 
 
-def print_plan(rows, base, plan):
-    print(f"[检查] 基准交易日 {base}（最近已收盘交易日）；逐步骤核对产物日期", flush=True)
-    width = max(len(r["label"]) for r in rows) if rows else 10
-    for r in rows:
-        flag = "更新" if r["run"] else "最新"
-        detail = r["why"] if not r["run"] else (r["why"] or "已最新")
-        if r["note"]:
-            detail += f"；{r['note']}"
-        print(f"   [{flag}] {r['label']:<{width}}  产物 {r['own'] or '—':<10} 应到 {r['exp']}  {detail}", flush=True)
-    print(f"[计划] 需更新 {len(plan)} 步，跳过 {len(rows) - len(plan)} 步", flush=True)
+def print_plan(rows, base, plan) -> None:
+    from workbench.entry import plan as _plan
+
+    _plan.print_plan(rows, base, plan)
 
 
 # ---------------------------------------------------------------- 执行
@@ -491,156 +446,23 @@ def _stamp_step_outputs(s):
         print(f"[出处] {s['key']} 补章失败：{type(ex).__name__}: {ex}", flush=True)
 
 
-def _run_log_path() -> str:
-    os.makedirs(RUN_DIR, exist_ok=True)
-    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
-    return os.path.join(RUN_DIR, ts + ".jsonl")
 
+def _validate_step(key):
+    from workbench import products as P
 
-_LOG_LOCK = threading.Lock()
-
-
-def _append_jsonl(path: str, obj: dict) -> None:
-    with _LOG_LOCK:
-        try:
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(obj, ensure_ascii=False) + "\n")
-        except OSError as e:
-            print(f"[提示] run log 写入失败：{type(e).__name__}", flush=True)
-
-
-def _kill_tree(proc) -> None:
-    """超时后杀进程树：Windows 用 taskkill /T，POSIX 先 terminate。"""
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                           capture_output=True)
-        else:
-            proc.kill()
-    except Exception as e:  # noqa: BLE001
-        print(f"[提示] 终止进程失败：{type(e).__name__}", flush=True)
-
-
-def _levels(plan) -> list[list]:
-    """按 depends 分层；未在 plan 内的依赖视为已满足。"""
-    keys = {s["key"]: s for s in plan}
-    deps = {k: {d for d in s.get("depends", ()) if d in keys} for k, s in keys.items()}
-    levels, done = [], set()
-    while len(done) < len(keys):
-        lvl = [k for k in keys if k not in done and deps[k] <= done]
-        if not lvl:                       # 防御：循环依赖时退化为一层
-            lvl = [k for k in keys if k not in done]
-        levels.append([keys[k] for k in lvl])
-        done |= set(lvl)
-    return levels
-
-
-def _run_one(s, idx, total, deep, force, run_log) -> dict:
-    print(f"[更新 {idx}/{total}] {s['label']} ({s['module']})...", flush=True)
-    t0 = time.time()
-    started = datetime.datetime.now().isoformat(timespec="seconds")
-    probe_before = s["probe"]()
-    timed_out = False
-    rc = None
-    try:
-        env = dict(os.environ)
-        env["PYTHONPATH"] = BASE + os.pathsep + env.get("PYTHONPATH", "")
-        # Windows 默认 GBK 控制台遇到 U+2212/↑↓ 等符号会 UnicodeEncodeError；
-        # 统一让子进程用 UTF-8 输出，避免构建脚本因“打印”而失败。
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["PYTHONWARNINGS"] = "ignore"
-        cmd = [sys.executable, "-m", s["module"]]
-        if deep:
-            cmd.append("--force")
-        timeout = int(s.get("timeout", DEFAULT_TIMEOUT))
-        proc = subprocess.Popen(cmd, cwd=BASE, env=env)
-        try:
-            rc = proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            print(f"[超时] {s['label']} 超过 {timeout} 秒，终止进程树", flush=True)
-            _kill_tree(proc)
-            with contextlib.suppress(Exception):
-                proc.wait(timeout=10)
-            rc = -1
-        ok = rc == 0
-    except Exception as e:
-        print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
-        ok = False
-    if ok:
-        try:
-            from workbench import products as P
-
-            issues = P.validate_step(s["key"])
-        except Exception as e:  # noqa: BLE001
-            issues = [f"契约检查异常：{type(e).__name__}: {e}"]
-        if issues:
-            ok = False
-            print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
-    got = s["probe"]()
-    advanced = bool(got) and (not probe_before or str(got) > str(probe_before))
-    if ok and s.get("require_advance") and not (deep or force) and not advanced:
-        ok = False
-        print(f"[判据] {s['label']} 探针未前进（{probe_before or '—'} → {got or '—'}）", flush=True)
-    if ok:
-        _stamp_step_outputs(s)
-    duration = round(time.time() - t0, 1)
-    _record_state(s["key"], ok, f"产物 {got or '—'}")
-    rec = {
-        "step": s["key"], "label": s["label"], "module": s["module"],
-        "started": started, "duration_s": duration, "rc": rc,
-        "timeout": timed_out, "ok": ok, "advanced": advanced,
-        "probe_before": probe_before, "probe_after": got,
-    }
-    _append_jsonl(run_log, rec)
-    print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {duration:.1f} 秒；数据 {got or '—'}",
-          flush=True)
-    return rec
+    return P.validate_step(key)
 
 
 def run_steps(plan, deep=False, force=False, workers=1) -> bool:
-    total = len(plan)
-    t_all = time.time()
-    run_log = _run_log_path()
-    all_ok = True
+    """兼容入口：把 start_site 的路径/状态/校验回调注入 runner。"""
+    from workbench.entry import runner as _runner
 
-    if workers <= 1:
-        for i, s in enumerate(plan, 1):
-            rec = _run_one(s, i, total, deep, force, run_log)
-            all_ok = all_ok and rec["ok"]
-    else:
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-
-        failed = set()
-        done = 0
-        for level in _levels(plan):
-            ready = [s for s in level if not (set(s.get("depends", ())) & failed)]
-            for s in level:
-                if s in ready:
-                    continue
-                done += 1
-                failed.add(s["key"])
-                all_ok = False
-                _record_state(s["key"], False, "上游失败")
-                _append_jsonl(run_log, {"step": s["key"], "label": s["label"],
-                                        "ok": False, "blocked": True})
-                print(f"[跳过] {s['label']}：上游失败", flush=True)
-            if not ready:
-                continue
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                futs = {ex.submit(_run_one, s, done + j + 1, total,
-                                  deep, force, run_log): s
-                        for j, s in enumerate(ready)}
-                for fut in as_completed(futs):
-                    rec = fut.result()
-                    all_ok = all_ok and rec["ok"]
-                    if not rec["ok"]:
-                        failed.add(rec["step"])
-            done += len(ready)
-
-    print(f"[汇总] {total} 步，总耗时 {(time.time() - t_all) / 60:.1f} 分钟，"
-          f"并行 {max(1, int(workers))}，日志 {run_log}", flush=True)
-    return all_ok
+    ctx = _runner.RunnerContext(
+        base=BASE, step_state_path=STEP_STATE, run_dir=RUN_DIR,
+        stamp_outputs=_stamp_step_outputs, record_state=_record_state,
+        validate_step=_validate_step, default_timeout=DEFAULT_TIMEOUT,
+    )
+    return _runner.run_steps(plan, ctx, deep=deep, force=force, workers=workers)
 
 
 # ---------------------------------------------------------------- 定时增量

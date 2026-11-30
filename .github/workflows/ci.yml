@@ -53,6 +53,8 @@ jobs:
         run: python -m tests.runner_check
       - name: Scheduler check
         run: python -m tests.scheduler_check
+      - name: Plan shadow (20 scenarios)
+        run: python -m tests.plan_shadow
       - name: Warn budget (optional without data)
         run: python -m tests.warn_budget --optional
       - name: Governance gate (static drift traps)

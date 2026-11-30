@@ -15,7 +15,7 @@
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
 | W2 内核 | 9 | 9 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 3 | 产物一致；磁盘 ≤1.5GB |
-| W4 DAG | 3 | 1 | 计划等价；并行产物一致 |
+| W4 DAG | 3 | 2 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
 | W6 工程化 | 6 | 0 | 双 OS CI 绿；文档可生成 |
 
@@ -186,9 +186,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W4 — DAG（3–4 天）
 
-- [ ] **F25** `Step` dataclass + `plan/runner/scheduler`；超时杀进程树；run log；成功判据
+- [x] **F25** `Step` dataclass + `plan/runner/scheduler`；超时杀进程树；run log；成功判据
   - 验收：20 个计划场景 old/new 0 差异；超时 60s 内被杀；日志字段完整
-  - 证据：Step dataclass、超时杀进程树、JSONL run log、探针前进判据、`--workers=2` 分层并行、`scheduler.next_fire` 已完成；`tests.runner_check`/`tests.scheduler_check` 覆盖。剩余：plan/runner 物理拆分、20 场景 shadow 对比。
+  - 证据：`entry/{step,plan,runner,scheduler}.py` 拆分完成；超时/日志/前进判据/分层并行/next_fire 均落地；`tests.runner_check`、`tests.scheduler_check`、`tests.plan_shadow`（旧 7972265 实现 vs 新实现 20 场景）全绿。
 - [x] **F26** 跨进程节流（`mp.Lock + Value` 注入 Pool）
   - 验收：20 个请求总时长 ≥ 0.35×19s；并行运行产物一致
   - 证据：`tests.throttle_check` 两个场景：10 次 0.05s → span 0.45s；**20 次 0.35s → span 6.66s（≥6.65s）**；`build_breadth`/`build_crowding` 的 Pool 已接 `init_throttle`。

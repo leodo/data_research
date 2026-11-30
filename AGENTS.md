@@ -41,6 +41,7 @@ python -m tests.option_compress_check
 python -m tests.throttle_check
 python -m tests.runner_check
 python -m tests.scheduler_check
+python -m tests.plan_shadow
 python -m tests.warn_budget
 python -m workbench.verify --no-network
 ```
