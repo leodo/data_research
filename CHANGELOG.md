@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R3：DAG/运维
+
+- runner 串行模式维护 failed 集合，下游命中失败即 blocked，日志写 `blocked=True`；workers=1/2 一致。
+- `core.try_lock` 非阻塞单实例；`start_site`/`serve` 去 import 期 chdir、用 `paths.DATA`、第二个实例 exit 2；step_state/last_update 原子写。
+- `core.global_throttle` 锁文件+时间戳跨进程节流；`--workers>1` 需 `--unsafe-parallel`，child 自动开全局节流。
+- 失败写 `_alerts.log`；run log 30 天清理；`tools/backup_small_products.py`（keep=2）；serve/start option API 对齐；serve 锁后惰性初始化行情线程。
+- `tools/legacy_cleanup.py` 只报告；`--apply` 需 stock_daily≥1000/dual=0/--yes，只移入 `_legacy_archive`（可恢复）。
+- hygiene 扩展 log/err/png/tmp 与 snapshots/us_dark/own_iv/_backup 预算；data_stats 增分类。
+- 新增 `tests.runner_check`（blocked）、`tests.lock_check`、`tests.global_throttle_check`、`tests.ops_check` 进 CI；独立审查 `r3-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R2：verify/repair
 
 - `check_l3`/`_l3_daily`/死源探测全部 try 降级 WARN；`run_verify` 外层兜底；校验报告改原子写，L3 抛错不再中断整份报告。

@@ -12,15 +12,15 @@
 | R0 基线与护栏 | 2 | 2 | 基线快照/标签/分支/审查模板可用 | ☑ |
 | R1 数据一致性 | 5 | 5 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☑ |
 | R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
-| R3 DAG/运维 | 5 | 0 | 串行失败阻塞、单实例、跨进程节流、告警 | ☐ |
+| R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 0 | docroot 白名单、CORS 收敛、依赖审计 | ☐ |
 | R5 前端性能 | 4 | 0 | mood/option ≤3MB、state ≤300KB | ☐ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **11** | | |
+| **合计** | **38** | **16** | | |
 
-**当前批次**：R3（未开始；R1/R2 全部完成）  
+**当前批次**：R4（未开始；R1/R2/R3 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -148,20 +148,32 @@ R2-04: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R3-01 | P1 | 串行模式维护 failed 集合并跳过下游；补测试 | `slow+dep` 在 workers=1/2 都 blocked | D5 | ☐ |
-| ☐ | R3-02 | P1 | `try_lock` 非阻塞；start_site/serve.py 统一；去 import 期 `os.chdir`；用 `paths.DATA`；`step_state/last_update` 原子写 | 双开第二个退出 2；`WORKBENCH_DATA` 生效；状态文件不截断 | D5 | ☐ |
-| ☐ | R3-03 | P1 | 跨进程节流：锁文件+时间戳；`--workers>1` 受控/默认 1 | 两进程 10 请求 span≥19×0.35s | D5 | ☐ |
-| ☐ | R3-04 | P2 | 日志保留/切分、`_alerts.log`、`tools/backup_small_products.py`、优雅停止、serve/start 对齐（option API）、子进程输出、健康检查 | 失败有告警；日志不无限增长；serve/start 行为一致 | D5 | ☐ |
-| ☐ | R3-05 | P2 | legacy 30 天清理策略；stray `.log/.err/.png/.bak` 预算；`_snapshots/us_dark/own_iv` 预算；data_stats 分类 | hygiene 门禁扩展；体积报告可读 | D5 | ☐ |
+| ☑ | R3-01 | P1 | 串行模式维护 failed 集合并跳过下游；补测试 | `slow+dep` 在 workers=1/2 都 blocked | D5 | ☑ |
+| ☑ | R3-02 | P1 | `try_lock` 非阻塞；start_site/serve.py 统一；去 import 期 `os.chdir`；用 `paths.DATA`；`step_state/last_update` 原子写 | 双开第二个退出 2；`WORKBENCH_DATA` 生效；状态文件不截断 | D5 | ☑ |
+| ☑ | R3-03 | P1 | 跨进程节流：锁文件+时间戳；`--workers>1` 受控/默认 1 | 两进程 10 请求 span≥19×0.35s | D5 | ☑ |
+| ☑ | R3-04 | P2 | 日志保留/切分、`_alerts.log`、`tools/backup_small_products.py`、优雅停止、serve/start 对齐（option API）、子进程输出、健康检查 | 失败有告警；日志不无限增长；serve/start 行为一致 | D5 | ☑ |
+| ☑ | R3-05 | P2 | legacy 30 天清理策略；stray `.log/.err/.png/.bak` 预算；`_snapshots/us_dark/own_iv` 预算；data_stats 分类 | hygiene 门禁扩展；体积报告可读 | D5 | ☑ |
 
 **R3 证据区**
 
 ```text
-R3-01: <runner test workers=1/2> → blocked
-R3-02: <two launches> → second exit 2; WORKBENCH_DATA path used
-R3-03: <two-process throttle test> → span
-R3-04: <alert/log/backup drill>
-R3-05: <hygiene/data_stats output>
+R3-01: ☑
+  test: tests.runner_check → workers=1/2 的 dep 均 blocked，日志 blocked=True，下游无执行记录
+  code: runner serial failed 集合；all_ok=False
+R3-02: ☑
+  test: tests.lock_check → try_lock 非阻塞；start_site/serve -m 第二实例 rc=2；WORKBENCH_DATA 生效
+  code: core.try_lock；start_site/serve 去 import chdir、用 paths.DATA、_write_json 原子
+R3-03: ☑
+  test: tests.global_throttle_check → 两进程 10 次 span ≥ 19×0.35×0.9（实测 ~7.6s）
+  code: core.global_throttle；--workers>1 需 --unsafe-parallel；child env 开关
+R3-04: ☑
+  test: tests.ops_check → 失败写 _alerts.log；31 天 run log 清理；备份 keep=2 剪枝
+  code: _alert/_write_stamp；runner 30 天清理；tools/backup_small_products；serve option API/优雅停止
+R3-05: ☑
+  test: tests.hygiene_check → .log/.err/.png/.tmp + snapshots/us_dark/own_iv/_backup 预算全 PASS
+  tool: tools/legacy_cleanup.py 只报告；--apply 需 stock_daily≥1000/dual=0/--yes，只移入 _legacy_archive
+  data: tools/data_stats.py 增 legacy/logs/backup/quarantine/runs 分类
+  review: r3-reviewer PASS（三轮 BLOCKING：legacy 删除冲突、backup 预算、serve -m exit 2、legacy source 守卫；已闭合）
 ```
 
 ---
@@ -281,6 +293,7 @@ R8-04: tag list; PR template; branch prune report
 | R1-04 | r1-04-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：own_iv date 列、AST 门禁；已闭合 |
 | R1-05 | r1-05-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别；已闭合 |
 | R2-01~04 | r2-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实；已闭合 |
+| R3-01~05 | r3-reviewer | PASS | 2026-12-01 | 三轮 BLOCKING：legacy 删除冲突、backup 预算、serve -m exit 2、legacy source 守卫；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -317,6 +330,16 @@ R8-04: tag list; PR template; branch prune report
 - 最有价值: reviewer 用生产 legacy 文件实测 check_stock，直接抓出恒回滚；报告契约用真 run_verify 抓出外层兜底
 - 残留风险: 覆盖度 max(20,0.8×old) 对新股 <20 行会假阴性回滚（安全侧）；manifest 合成漂移用例仍是本地 helper
 - 下一批调整: R3 先做 R3-01 串行失败传播与 R3-02 非阻塞单实例，再做 R3-03 跨进程节流；R3-04/05 运维/清理
+```
+
+```text
+批次: R3
+- 解决: 串行失败阻塞；非阻塞单实例；跨进程节流；失败告警/日志保留/备份；hygiene 预算/legacy 可恢复归档
+- 被证伪的假设: “删除 legacy 就是清理”——与不删规范冲突，改为归档且强制 stock_daily≥1000；
+  “备份越多越好”——7 天×17.9MB 必破 50MB，改 keep=2；`-m serve` 丢返回值
+- 最有价值: reviewer 真实持锁测 start_site/serve，抓出 `-m` exit 0；临时目录实测 legacy 守卫
+- 残留风险: `_legacy_archive` 30 天回收尚未自动化；POSIX flock 分支仅 CI 运行；serve 的行情线程锁后惰性初始化
+- 下一批调整: R4 安全：docroot/`/data` 文件级白名单、Host/CORS、依赖审计；先 red 测试再白名单
 ```
 
 ## 变更记录
