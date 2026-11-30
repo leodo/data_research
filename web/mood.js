@@ -2,7 +2,7 @@
 (function(){
   "use strict";
   var app = document.getElementById("app");
-  if(!window.MOOD_DATA || !window.MOOD_DATA.data_date || !window.MOOD_DATA.composite || !window.MOOD_DATA.panels){
+  if(!assertShape(window.MOOD_DATA, ["data_date", "composite", "panels"])){
     app.innerHTML = '<div class="loading">数据不完整（缺少 data_date/composite/panels）；请先运行 python -m workbench.pipeline.build_mood。</div>';
     return;
   }

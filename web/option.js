@@ -4,7 +4,7 @@
   "use strict";
   var app=document.getElementById("app");
   var D=window.OPTION_CHAIN;
-  if(!D || !D.meta || !D.meta.data_date || !D.chains || !D.meta.targets){
+  if(!assertShape(D, ["meta", "chains"]) || !D.meta.data_date || !D.meta.targets){
     app.innerHTML='<div class="loading">数据不完整（缺少 meta/chains/targets）；请先运行 python -m workbench.pipeline.build_option_chain。</div>';
     return;
   }
@@ -289,7 +289,7 @@
       if(metaEl){
         // 商品无现货序列：只显示合成远期锚
         var spotSeg=S!=null?("标的价 <b>"+optionFmt(S,3)+"</b> · 昨日 "+optionFmt(Sp,3)+" · "):"";
-        metaEl.innerHTML=spotSeg+"合成远期 <b>"+optionFmt(F,2)+"</b> · 到期 "+exp+" · 合约 "+cR.length+(pR.length?"":" · <span class='warn'>昨日无此到期月</span>");
+        metaEl.innerHTML=spotSeg+"合成远期 <b>"+optionFmt(F,2)+"</b> · 到期 "+esc(exp)+" · 合约 "+cR.length+(pR.length?"":" · <span class='warn'>昨日无此到期月</span>");
       }
       var atmEl=document.getElementById("atm-"+code);
       if(atmEl)atmEl.textContent=optionFmt(atmT,2);

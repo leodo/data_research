@@ -46,8 +46,8 @@ def main() -> int:
     s.check("RSI 用 ChartRegistry", "ChartRegistry.add" in read("web/rsi_breadth_card.js")
             and "ChartRegistry.dispose" in read("web/rsi_breadth_card.js"))
     s.check("mood/option 缺字段守卫",
-            "缺少 data_date/composite/panels" in read("web/mood.js")
-            and "缺少 meta/chains/targets" in read("web/option.js"))
+            "assertShape(window.MOOD_DATA" in read("web/mood.js")
+            and "assertShape(D, [\"meta\", \"chains\"])" in read("web/option.js"))
 
     s.section("4/5 轮询超时与加载令牌")
     opt = read("web/option.js")
