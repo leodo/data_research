@@ -136,7 +136,9 @@ def main() -> int:
         check("/futures.html 302", status == 302 and loc.endswith("/web/futures.html"), f"{status} {loc}")
         status, _, body = get(port, "/web/futures.html")
         check("/web/futures.html 200", status == 200 and b"futures_data.js" in body, str(status))
-        check("futures 有历史回看条", b"rvSlider" in body and b"futures_history" in body)
+        check("futures 有历史回看条", b"rvSlider" in body and b"reviewBar" in body)
+        status_js, _, js_body = get(port, "/web/futures.js")
+        check("futures.js 有回看加载", status_js == 200 and b"futures_history" in js_body)
         status, _, body = get(port, "/data/futures_data.js")
         check("/data/futures_data.js 200", status == 200 and body.startswith(b"window.FUTURES_DATA"), str(status))
         try:

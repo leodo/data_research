@@ -261,8 +261,14 @@
 
   function renderFlowChart() {
     var c = chartColors(), P = activeData().products;
-    var longData = PRODS.map(function (p) { return P[p].long_chg; });
-    var shortData = PRODS.map(function (p) { return P[p].short_chg; });
+    var longData = PRODS.map(function (p) {
+      var v = P[p].long_chg;
+      return { value: v, label: { position: v >= 0 ? "top" : "bottom" } };
+    });
+    var shortData = PRODS.map(function (p) {
+      var v = P[p].short_chg;
+      return { value: v, label: { position: v >= 0 ? "top" : "bottom" } };
+    });
     var netData = PRODS.map(function (p) { return P[p].net_chg; });
     charts.flow = init("flowChart");
     if (!charts.flow) return;
@@ -709,7 +715,10 @@
     renderReviewUI();
     var qd = null;
     try { qd = new URLSearchParams(location.search).get("d"); } catch (e) {}
-    if (qd && dates.indexOf(qd) >= 0 && qd !== dates[dates.length - 1]) loadReview(qd);
+    if (qd && dates.indexOf(qd) >= 0) {
+      if (qd === dates[dates.length - 1]) updateURL(null);
+      else loadReview(qd);
+    }
   }
 
   function renderAll() {

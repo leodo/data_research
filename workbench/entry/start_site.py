@@ -201,6 +201,19 @@ def _p_file(name):
     return lambda: _file_day(os.path.join(DATA, name))
 
 
+def _p_futures():
+    """期指步：最新 payload、回看索引、最新回看快照三者日期必须一致。"""
+    d = _json_date(os.path.join(DATA, "futures_data.json"), "meta.data_date")
+    if not d:
+        return None
+    h = _csv_last(os.path.join(DATA, "futures_history", "index.csv"), "date")
+    if h != d:
+        return None
+    if not os.path.exists(os.path.join(DATA, "futures_history", f"{d}.json")):
+        return None
+    return d
+
+
 def _p_index_min():
     """恐贪指数的产物是多指数字典，取最早的日期作为「整包是否最新」的判据。"""
     try:
@@ -316,9 +329,9 @@ STEPS = [
          audit="option_eod_audit.json"),
 
     # ---- 期指持仓：独立链（收盘后披露，T日傍晚可用）----
-    dict(key="futures", group="futures", label="期指持仓(前20会员净多空)",
+    dict(key="futures", group="futures", label="期指持仓(前20会员净多空+回看)",
          module="workbench.pipeline.build_futures",
-         probe=_p_json("futures_data.json", "meta.data_date"), lag=0,
+         probe=_p_futures, lag=0,
          audit="futures_audit.json"),
 ]
 
