@@ -139,7 +139,7 @@ python -m tests.futures_history_gate                    # 回看快照/会员加
 - 之后 `build_fear_greed`、`build_vix_panel`、`build_daily_report` 依次生成；
 - **不是每个指标都从 2002 年全量历史开始**：各构建器有自己的起点（如自建IV 50 2015-02、300 2019-12、500 2022-09、1000 2022-07、科创50 2023-06；恐贪指数历史从 2022-07 起）；没有缓存时 QVIX 不可用，会优先用自建IV/ RV20。
 
-首次全量耗时通常 **2–3 小时**（全局节流 0.35s/请求是防封禁下限，不要为提速去掉），取决于网络与数据源；失败步骤可以再启动/定时重试。想跳过下载，可把已构建好的 `data/` 目录一并复制（体积约 700MB，不入 git）。**任何数据补齐与修复（含 AI 辅助）一律遵循 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)：标准编排优先、节流防封、缺口显式、缓存只增不减、补后门禁+diff 验收。**
+首次全量耗时通常 **2–3 小时**（全局节流 0.35s/请求是防封禁下限，不要为提速去掉），取决于网络与数据源；失败步骤可以再启动/定时重试。想跳过下载，可把已构建好的 `data/` 目录一并复制（体积约 1.2–1.6GB，不入 git）。**任何数据补齐与修复（含 AI 辅助）一律遵循 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)：标准编排优先、节流防封、缺口显式、缓存只增不减、补后门禁+diff 验收。**
 
 ## 自动更新（定时增量）
 
@@ -579,3 +579,4 @@ curl "http://127.0.0.1:8040/api/usdark/health"
 - 结构治理：`config.py` / `core.py` / `factor_utils.py` / `app.js` / `app.css`、`build_mood` 指标注册表、显式 DAG
 - 工程配套：git 版本控制、`.gitignore`、`.gitattributes`、`requirements.txt`、本文档
 - 数据更新：PCR 真增量、申万缓存与回退保护、成分股滞后容忍、启动器今日去重
+

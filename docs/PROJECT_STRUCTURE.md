@@ -55,7 +55,7 @@ python -m tests.option_governance               # 期权治理专项（零网络
 - 构建脚本在 `workbench/pipeline/`，运行时用 `python -m workbench.pipeline.<name>`；
   `start_site` 的 `PIPELINES` 存模块名，子进程以 `-m` + `cwd=ROOT` 启动。
 - `web/` 页面用相对路径：同级 `app.css`/`cb.js`，上级 `../data/...`、`../vendor/...`、`../reports/...`。
-- `data/` 不物理搬动（700MB、11295 个逐股缓存），只通过 `paths.DATA` 访问。
+- `data/` 不物理搬动（约 1.2–1.6GB、逐股缓存约 1.1 万），只通过 `paths.DATA` 访问；规模用 `tools/data_stats.py` 查看。
 
 ## 旧 URL 如何处理
 
@@ -104,3 +104,4 @@ python -m tests.option_governance               # 期权治理专项（零网络
 - 根目录 `start_site.py` / `serve.py` 改为薄包装，`启动.cmd` 不变；
 - 路径统一走 `workbench/paths.py`；新增 `tests/smoke.py`；
 - 报告与 README 的旧命令同步更新（`python -m workbench.pipeline.*`）。
+

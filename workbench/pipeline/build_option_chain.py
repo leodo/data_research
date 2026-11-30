@@ -139,11 +139,11 @@ def _prune(dates):
         return 0
     cutoff = dates[-OPTION_EOD_RETAIN]
     n = 0
-    for p in oc.EOD.glob("*.json"):
-        if p.stem >= cutoff:
+    for stem, p in oc.iter_day_files(oc.EOD):
+        if stem >= cutoff:
             continue
         try:
-            obj = json.loads(p.read_text(encoding="utf-8"))
+            obj = oc.read_json_any(p)
         except Exception:
             continue
         if any(r["src"] in keep_src and (r["src"] == "cffex" or r["underlying"] in oc.DEEP_HIST)
@@ -288,10 +288,10 @@ def _write_indexes():
     _write_index("index_eod.csv", "n_rows", eod)
     for ex in ("czce", "shfe", "gfex", "sse", "dce"):
         recs = []
-        for p in sorted((oc.CHAIN / "cache" / ex).glob("*.json")):
-            ds = f"{p.stem[:4]}-{p.stem[4:6]}-{p.stem[6:]}"
+        for stem, p in oc.iter_day_files(oc.CHAIN / "cache" / ex):
+            ds = f"{stem[:4]}-{stem[4:6]}-{stem[6:]}"
             try:
-                obj = json.loads(p.read_text(encoding="utf-8"))
+                obj = oc.read_json_any(p)
                 n = len(obj) if isinstance(obj, (list, dict)) else 0
             except Exception:
                 n = 0

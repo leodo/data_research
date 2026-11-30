@@ -5,7 +5,9 @@
 因此日常不要清空 `data/`，只清理明确可再生成的坏缓存。
 **补齐/修复操作（含 AI 辅助）遵循 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)。**
 
-现状（2026-11-22）：**11295 个文件，约 700.7 MB**。
+现状（2026-11-30）：约 **1.61 GB / 2.98 万文件**；实时数字运行 `python tools/data_stats.py`（文档不再写死）。
+其中 `option_chain` 已从 5.4GB 压到约 0.46GB；`stock_daily` 与两个 legacy 逐股目录并存是迁移期重复，
+legacy 保留 30 天后删除，届时约 1.16GB。
 
 ## 目录结构
 
@@ -32,10 +34,10 @@ data/
 │                            index.csv（日期覆盖索引，verify L1/L2 用）
 ├─ futures_history/          期指持仓回看：YYYY-MM-DD.json（逐日截面/会员明细，页面按需 fetch）、
 │                            index.csv（日期覆盖索引，verify L1/L2 用）
-├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链）、
+├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链，2026-11-30 起 gzip）、
 │                            cache/sse/（SSE 原始风险指标）、cache/em/（盘中快照 jsonl，7 天清理）、live.json、
-│                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存）、cache/dce/（sina 快照逐日积累，日增差分用）、
-│                            cache/oi_stats/（官方每日汇总持仓信任锚）、
+│                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
+│                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
 ├─ mood_turnover_audit.json   换手率连续性审计（插值日/硬缺口/抓取失败）
 ├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）

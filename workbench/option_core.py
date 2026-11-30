@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import json
+import gzip
 import math
 import re
 import statistics
@@ -549,9 +550,9 @@ def apply_forwards(rows, px_map, date_s):
 # ---------------------------------------------------------------- SSE 收盘
 def sse_raw(date_s, force=False):
     cache = SSE_CACHE / f"{date_s.replace('-', '')}.json"
-    if not force and cache.exists():
+    if not force and has_day(cache):
         try:
-            return json.loads(cache.read_text(encoding="utf-8"))
+            return read_json_any(cache)
         except Exception:
             pass
     import akshare as ak
@@ -573,7 +574,7 @@ def sse_raw(date_s, force=False):
             exp = fourth_wednesday(2000 + int(t.expiry[:2]), int(t.expiry[2:]))
             rows.append(_row(date_s, t.underlying, exp, t.cp, float(t.strike),
                              iv=float(t.iv), src="sse"))
-    cache.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json_day(cache, rows)
     stamp_once("option_src_sse", source="sse option_risk_indicator_sse（官方隐含波动率）",
                collector="workbench.option_core.sse_raw")
     return rows
@@ -691,13 +692,60 @@ def _comm_cache(ex, date_s):
     return p
 
 
+def _gz(p: Path) -> Path:
+    return p.with_name(p.name + ".gz")
+
+
+def has_day(p: Path) -> bool:
+    return p.exists() or _gz(p).exists()
+
+
+def read_json_any(path):
+    """读 .json 或 .json.gz（迁移期两种并存）。"""
+    p = Path(path)
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    gz = _gz(p)
+    if gz.exists():
+        with gzip.open(gz, "rt", encoding="utf-8") as f:
+            return json.load(f)
+    raise FileNotFoundError(str(p))
+
+
+def write_json_day(path, obj) -> None:
+    """写 .json，并删除同日旧 .json.gz，避免两代并存造成读取歧义。"""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")),
+                 encoding="utf-8")
+    gz = _gz(p)
+    if gz.exists():
+        try:
+            gz.unlink()
+        except OSError:
+            pass
+
+
+def iter_day_files(directory):
+    """返回 [(stem, path)]，同日 .json 优先于 .json.gz。"""
+    d = Path(directory)
+    out = {}
+    if not d.exists():
+        return []
+    for p in sorted(d.glob("*.json")):
+        out[p.stem] = p
+    for p in sorted(d.glob("*.json.gz")):
+        out.setdefault(p.name[:-8], p)
+    return [(k, out[k]) for k in sorted(out)]
+
+
 def _czce_daily(date_s, force=False):
     """郑商所官方日档整文件（ak option_hist_czce 同端点），按日缓存，全品种一次解析。
     force=True 跳过缓存读直接走网络（仍写缓存+盖章，节流不变），供 L3 真活源重抓。"""
     p = _comm_cache("czce", date_s)
-    if not force and p.exists():
+    if not force and has_day(p):
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            return read_json_any(p)
         except Exception:
             pass
     import requests
@@ -716,7 +764,7 @@ def _czce_daily(date_s, force=False):
                  "涨跌1", "涨跌2", "成交量(手)", "持仓量", "增减量", "成交额(万元)",
                  "DELTA", "隐含波动率", "行权量"]
     recs = d.iloc[:-1].where(pd.notna(d.iloc[:-1]), None).to_dict("records")
-    p.write_text(json.dumps(recs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json_day(p, recs)
     stamp_once("option_src_czce", source="czce OptionDataDaily.txt 官方日档",
                collector="workbench.option_core._czce_daily")
     return recs
@@ -726,9 +774,9 @@ def _shfe_daily(date_s, force=False):
     """上期所官方日档整文件（ak option_hist_shfe 同端点），按日缓存。
     force=True 跳过缓存读直接走网络（仍写缓存+盖章，节流不变）。"""
     p = _comm_cache("shfe", date_s)
-    if not force and p.exists():
+    if not force and has_day(p):
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            return read_json_any(p)
         except Exception:
             pass
     import requests
@@ -740,7 +788,7 @@ def _shfe_daily(date_s, force=False):
     r.raise_for_status()
     recs = [x for x in (r.json().get("o_curinstrument") or [])
             if str(x.get("INSTRUMENTID", "")).strip() not in ("", "小计", "合计")]
-    p.write_text(json.dumps(recs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json_day(p, recs)
     stamp_once("option_src_shfe", source="shfe dailydata/kx 官方日档",
                collector="workbench.option_core._shfe_daily")
     return recs
@@ -750,9 +798,9 @@ def _gfex_daily(date_s, force=False):
     """广期所官方日档整表（ak option_hist_gfex 同端点），按日缓存。
     force=True 跳过缓存读直接走网络（仍写缓存+盖章，节流不变）。"""
     p = _comm_cache("gfex", date_s)
-    if not force and p.exists():
+    if not force and has_day(p):
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            return read_json_any(p)
         except Exception:
             pass
     import requests
@@ -764,7 +812,7 @@ def _gfex_daily(date_s, force=False):
                                "X-Requested-With": "XMLHttpRequest"}, timeout=30)
     r.raise_for_status()
     recs = r.json().get("data") or []
-    p.write_text(json.dumps(recs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json_day(p, recs)
     stamp_once("option_src_gfex", source="gfex loadList 官方日档",
                collector="workbench.option_core._gfex_daily")
     return recs
@@ -1116,9 +1164,9 @@ def eod_chain(date_s, px):
 
 def read_eod(date_s):
     p = EOD / f"{date_s}.json"
-    if p.exists():
+    if has_day(p):
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            return read_json_any(p)
         except Exception:
             return None
     return None
@@ -1133,12 +1181,11 @@ def write_eod(date_s, rows, px, fwd=None):
             out[c] = v
     obj = {"date": date_s, "px": out, "fwd": fwd or {},
            "iv_basis": "forward" if fwd else "spot", "rows": rows}
-    (EOD / f"{date_s}.json").write_text(
-        json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json_day(EOD / f"{date_s}.json", obj)
     stamp_once("option_eod", source="四所官方日档+交易所官方IV 解析/远期rebase 派生",
                collector="workbench.option_core.write_eod")
     return obj
 
 
 def eod_dates():
-    return sorted(p.stem for p in EOD.glob("*.json"))
+    return [k for k, _ in iter_day_files(EOD)]

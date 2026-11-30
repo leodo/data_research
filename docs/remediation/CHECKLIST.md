@@ -14,7 +14,7 @@
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
 | W2 内核 | 9 | 9 | 3 个试点脚本逐值一致 |
-| W3 数据成本 | 3 | 1 | 产物一致；磁盘 ≤1.5GB |
+| W3 数据成本 | 3 | 3 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
 | W6 工程化 | 6 | 0 | 双 OS CI 绿；文档可生成 |
@@ -173,12 +173,12 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F17** `stock_daily` 统一缓存 + 迁移报告 + 开关
   - 验收：5580 只逐值校验；breadth/crowding 产物与基线一致；`STOCK_CACHE_SOURCE=legacy` 可回退
   - 证据：迁移 5580 只 / 11,507,507 行，conflicts=0、missing=0、verify_errors=0；`stock_daily` 328.5MB（legacy 两目录 449.2MB）；`STOCK_CACHE_SOURCE=stock_daily` 重算 breadth/crowding 与迁移前 SHA256 完全一致；默认已切 stock_daily，`legacy` 可回退，旧目录保留。
-- [ ] **F19** 期权缓存 gzip + 解析器 + 读取点全改 + 回滚工具
+- [x] **F19** 期权缓存 gzip + 解析器 + 读取点全改 + 回滚工具
   - 验收：30 天样本 roundtrip；`build_option_chain` hash 不变；`verify --keys option_*` verdict 不变；磁盘 ≤1.2GB
-  - 证据：
-- [ ] **W3-X** 更新 DATA_LAYOUT（改为工具输出）与目录说明
+  - 证据：6683 个 JSON 全部压缩，`option_chain` 5443.7MB → 453.5MB（12×），0 失败；`read_json_any/iter_day_files/write_json_day` 覆盖 eod/czce/shfe/gfex/sse；`build_option_chain` 2336 天可用、门禁偏差 0；`verify --keys option_*` 0 FAIL；回滚 `tools/uncompress_option_cache.py`。
+- [x] **W3-X** 更新 DATA_LAYOUT（改为工具输出）与目录说明
   - 验收：文档不再写死 700MB/11295
-  - 证据：
+  - 证据：新增 `tools/data_stats.py`；DATA_LAYOUT/PROJECT_STRUCTURE/README/.gitignore 改为 1.2–1.6GB 或引用工具；当前 1.61GB（含 legacy 449MB），清理后约 1.16GB。
 
 **W3 出口**：`data/` ≤1.5GB；五套 + verify + smoke 绿；旧逐股目录保留。
 

@@ -131,7 +131,13 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
         l3 = rep["entries"].get(e["key"], {}).get("l3") or {}
         for ds in l3.get("bad_days", []):
             rel = tmpl.format(ymd=ds.replace("-", ""))
-            if (DATA / rel).exists():
+            p = DATA / rel
+            if not p.exists():
+                gz = p.with_name(p.name + ".gz")
+                if gz.exists():
+                    p = gz
+                    rel = p.relative_to(DATA).as_posix()
+            if p.exists():
                 day_targets.append((e, rel))
     missing_steps = set()   # 文件缺失的 FAIL：标脏归属步骤直接重采（无需隔离）
     for k, rec in rep["entries"].items():

@@ -1,4 +1,4 @@
-# 派生产物：全部由构建脚本生成（data/ 约 700MB、11295 个逐股缓存，不入库）
+# 派生产物：全部由构建脚本生成（data/ 约 1.2–1.6GB，逐股缓存约 1.1 万，不入库）
 data/
 
 # Python
@@ -48,3 +48,4 @@ playwright-report/
 Thumbs.db
 .DS_Store
 desktop.ini
+

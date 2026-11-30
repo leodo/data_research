@@ -37,6 +37,7 @@ python -m tests.truth_check
 python -m tests.products_check --fixtures
 python -m tests.frontend_check
 python -m tests.stockcache_check
+python -m tests.option_compress_check
 python -m tests.warn_budget
 python -m workbench.verify --no-network
 ```
