@@ -46,15 +46,40 @@ def log(msg):
 # ---------------- 全局请求节流 ----------------
 _throttle_lock = threading.Lock()
 _last_request = 0.0
+_MP_LOCK = None
+_MP_LAST = None
+
+
+def make_throttle_state():
+    """父进程创建共享锁/时间戳，传给 Pool(initializer=...)。
+
+    注意：跨进程节流只在同一个 Pool 内共享；多个独立子进程之间仍各自限速。
+    """
+    import multiprocessing as mp
+
+    return mp.Lock(), mp.Value("d", 0.0)
+
+
+def init_throttle(lock, last) -> None:
+    """Pool worker 初始化：接管父进程的共享节流状态。"""
+    global _MP_LOCK, _MP_LAST
+    _MP_LOCK, _MP_LAST = lock, last
 
 
 def throttle(min_interval: float = 0.35):
-    """跨线程全局限流：相邻网络请求间隔 ≥min_interval 秒（防 IP 封禁）。
+    """兼容 API：Pool 内用共享锁，Pool 外退回线程锁。
 
-    并发池的每个 worker 在每次请求前调用；锁内等待保证聚合速率上限，
-    与逐日循环的 time.sleep 节流同纪律（见 docs/DATA_REPAIR_SPEC.md）。
+    全局限速的语义是“同一采集进程（或同一 Pool）内相邻请求 ≥min_interval”；
+    不同 DAG 步骤是串行子进程，不会并发发请求。
     """
     global _last_request
+    if _MP_LOCK is not None:
+        with _MP_LOCK:
+            wait = _MP_LAST.value + min_interval - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            _MP_LAST.value = time.monotonic()
+        return
     with _throttle_lock:
         wait = _last_request + min_interval - time.monotonic()
         if wait > 0:

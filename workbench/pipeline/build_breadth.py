@@ -29,7 +29,8 @@ import pandas as pd
 from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT,
                               BREADTH_MIN_STOCKS, STOCK_CACHE_SOURCE)
 from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_presence,
-                            log, retry, throttle, trade_dates)
+                            init_throttle, log, make_throttle_state, retry,
+                            throttle, trade_dates)
 from workbench import stockcache
 
 ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "breadth_prices"
@@ -133,7 +134,8 @@ def fetch_all(codes):
         log(f"剩余 {len(todo)} 只需逐只增量")
 
     t0, done, errs, n_upd = time.time(), 0, 0, 0
-    with Pool(NPROC) as p:
+    with Pool(NPROC, initializer=init_throttle,
+              initargs=make_throttle_state()) as p:
         for code, st in p.imap_unordered(fetch_one, todo, chunksize=8):
             done += 1
             if st == "err":

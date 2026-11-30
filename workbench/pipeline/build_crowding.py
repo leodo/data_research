@@ -28,7 +28,8 @@ import pandas as pd
 
 from workbench.config import NPROC, START_CROWDING as START, STOCK_CACHE_SOURCE
 from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
-                            audit_presence, log, retry, throttle, trade_dates)
+                            audit_presence, init_throttle, log,
+                            make_throttle_state, retry, throttle, trade_dates)
 from workbench import stockcache
 
 ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "crowding_amounts"
@@ -135,7 +136,8 @@ def fetch_all(codes):
     done = 0
     errs = 0
     n_upd = 0
-    with Pool(NPROC) as p:
+    with Pool(NPROC, initializer=init_throttle,
+              initargs=make_throttle_state()) as p:
         for code, st in p.imap_unordered(fetch_one, todo, chunksize=8):
             done += 1
             if st == "err":
