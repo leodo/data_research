@@ -13,14 +13,14 @@
 | R1 数据一致性 | 5 | 5 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☑ |
 | R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
-| R4 安全 | 3 | 0 | docroot 白名单、CORS 收敛、依赖审计 | ☐ |
+| R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 0 | mood/option ≤3MB、state ≤300KB | ☐ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **16** | | |
+| **合计** | **38** | **19** | | |
 
-**当前批次**：R4（未开始；R1/R2/R3 全部完成）  
+**当前批次**：R5（未开始；R1/R2/R3/R4 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -182,16 +182,23 @@ R3-05: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R4-01 | P1 | docroot + `/data` 文件级白名单：禁 `.git/.workbuddy/workbench/tests/archive`、点文件、目录列表、CSV/备份/报告；Host 校验；新建 `tests/security_http.py` | `.git`/`/data/mood_qvix.csv`/`/data/stock_daily/*`/Host 404/403；页面资源仍 200 | D6 | ☐ |
-| ☐ | R4-02 | P2 | CORS 同源白名单；500 不回异常文本；`hours` 边界/缓存键限制 | 跨源被拒；异常无堆栈 | D6 | ☐ |
-| ☐ | R4-03 | P2 | requests≥2.32.4；requirements 加 hash（可选）；ruff 锁定；Actions 固定 SHA/`permissions`；可选 pip-audit | 版本/权限检查通过；审计报告可看 | D6/D9 | ☐ |
+| ☑ | R4-01 | P1 | docroot + `/data` 文件级白名单：禁 `.git/.workbuddy/workbench/tests/archive`、点文件、目录列表、CSV/备份/报告；Host 校验；新建 `tests/security_http.py` | `.git`/`/data/mood_qvix.csv`/`/data/stock_daily/*`/Host 404/403；页面资源仍 200 | D6 | ☑ |
+| ☑ | R4-02 | P2 | CORS 同源白名单；500 不回异常文本；`hours` 边界/缓存键限制 | 跨源被拒；异常无堆栈 | D6 | ☑ |
+| ☑ | R4-03 | P2 | requests≥2.32.4；requirements 加 hash（可选）；ruff 锁定；Actions 固定 SHA/`permissions`；可选 pip-audit | 版本/权限检查通过；审计报告可看 | D6/D9 | ☑ |
 
 **R4 证据区**
 
 ```text
-R4-01: GET /.git/config → 404; /data/ → 404; /../ → 404; Host evil → 403
-R4-02: Origin cross-site → no ACAO; 500 → generic message
-R4-03: pip show requests; ruff pin; workflow permissions
+R4-01: ☑
+  test: tests.security_http → 20 项：`.git`/`workbench`/`/../`/编码穿越/反斜杠/Host evil 404/403；页面 data/vendor/reports 200
+  code: SiteHandler 仅 web/data/vendor/reports；/data 文件级白名单；Host localhost/127/::1；目录列表 404
+R4-02: ☑
+  test: tests.security_api → 同源回显、跨源/null/畸形 Origin 无 ACAO；500 仅 request_id，不泄露异常
+  code: us_dark/option_feed CORS 白名单；500 通用错误；start_site/serve 入口 Host 校验
+R4-03: ☑
+  test: tests.deps_check → requests 2.32.4（requirements+运行环境）、Actions SHA、contents:read、ruff pin
+  code: checkout@11bd719… / setup-python@a26af69…；ruff==0.17.6
+  review: r4-reviewer PASS（两轮 BLOCKING：畸形 Origin 抛错、CSV 白名单例外；已闭合）
 ```
 
 ---
@@ -294,6 +301,7 @@ R8-04: tag list; PR template; branch prune report
 | R1-05 | r1-05-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别；已闭合 |
 | R2-01~04 | r2-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实；已闭合 |
 | R3-01~05 | r3-reviewer | PASS | 2026-12-01 | 三轮 BLOCKING：legacy 删除冲突、backup 预算、serve -m exit 2、legacy source 守卫；已闭合 |
+| R4-01~03 | r4-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：畸形 Origin 抛错、CSV 白名单例外；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -340,6 +348,16 @@ R8-04: tag list; PR template; branch prune report
 - 最有价值: reviewer 真实持锁测 start_site/serve，抓出 `-m` exit 0；临时目录实测 legacy 守卫
 - 残留风险: `_legacy_archive` 30 天回收尚未自动化；POSIX flock 分支仅 CI 运行；serve 的行情线程锁后惰性初始化
 - 下一批调整: R4 安全：docroot/`/data` 文件级白名单、Host/CORS、依赖审计；先 red 测试再白名单
+```
+
+```text
+批次: R4
+- 解决: docroot/data 文件白名单、Host/DNS rebinding、CORS/500、依赖/CI 权限
+- 被证伪的假设: “CSV 一律拒绝”——futures 页面旧 smoke 依赖 index.csv，实际页面不 fetch，改为 404；
+  “Origin 只要同源判断”——畸形 IPv6 Origin 会让 _json 抛 ValueError 并逃出 API
+- 最有价值: reviewer 用真实 handle_api + 迷你服务器复现 RemoteDisconnected；提交前安全套件
+- 残留风险: us_dark 的 __main__ 调试服务仍用裸 SimpleHTTPRequestHandler（仅手动、loopback）；security_http 日期写死
+- 下一批调整: R5 前端性能：先量 decoded/transfer 基线，再做 summary/history 拆分与预算门禁
 ```
 
 ## 变更记录

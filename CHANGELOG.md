@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R4：安全
+
+- `SiteHandler` 只服务 `/web`、`/data`、`/vendor`、`/reports`；`/data` 文件级白名单（拒 CSV/点文件/_ 前缀/备份/报告），目录列表 404，URL 解码/穿越/反斜杠/符号链接均拦截。
+- Host 仅允许 `localhost`/`127.0.0.1`/`[::1]`（含端口），`start_site`/`serve` 入口同样校验；DNS rebinding 403。
+- API CORS 从 `*` 改为同源白名单；500 只回 `internal error` + `request_id`，异常只落服务端日志；畸形 Origin 不再抛出。
+- `requests==2.32.4`；Actions 固定 `checkout@v4.2.2`/`setup-python@v5.6.0` SHA、`permissions: contents: read`；ruff 固定 0.17.6。
+- 新增 `tests/security_http.py`、`tests/security_api.py`、`tests/deps_check.py` 进 CI/AGENTS；smoke/security 页面资源仍 200。
+- 独立审查 `r4-reviewer` PASS（两轮 BLOCKING：畸形 Origin、CSV 白名单例外已闭合）。
+
 ## 2026-12-01 — P2 整改 R3：DAG/运维
 
 - runner 串行模式维护 failed 集合，下游命中失败即 blocked，日志写 `blocked=True`；workers=1/2 一致。
