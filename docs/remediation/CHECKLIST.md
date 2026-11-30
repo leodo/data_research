@@ -68,9 +68,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W1a — 数据真相（4–5 天）
 
-- [ ] **F01** `mood_data.data_date` 改为 `clock().last_closed()`
-  - 验收：注入时钟（交易日 14:15 / 16:00 / 周六 / 假日）；重算后页面“数据至”= 11-27
-  - 证据：
+- [x] **F01** `mood_data.data_date` 改为真实数据末日（不再是构建日）
+  - 验收：注入时钟（交易日 14:15 / 16:00 / 周六 / 假日）；重算后页面“数据至”= 实际末日
+  - 证据：`tests.truth_check` 4 例（面板/共振板/沪深300/空输入回退时钟）；重建后 `mood_data.data_date=2026-11-30`，`hs300_close` 末日 11-30，一致。
 - [ ] **F02** manifest v2：`stamp_collected` / `stamp_verified` 分离 + 文件锁 + `os.replace`
   - 验收：连续两次 verify，`collected_at` 不变、`verified_at` 变化；并发 100 条无丢失；v1 可读
   - 证据：

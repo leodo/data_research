@@ -1554,6 +1554,34 @@ def hs300_close_series():
         return []
 
 
+def last_data_date(panels, macro_panels, signal_panels, turning_panel, hs300) -> str:
+    """产物真正的数据末日：取各面板 history、共振板、沪深300 的最大日期。
+
+    2026-11-30 修复：此前写 TODAY（构建日），周末/假日会把页面“数据截至”显示成
+    非交易日。这里不再依赖构建时间，只有全部来源都缺失时才回退到市场时钟。
+    """
+    dates: list[str] = []
+    for coll in (panels, macro_panels, signal_panels):
+        for p in (coll or {}).values():
+            if not isinstance(p, dict):
+                continue
+            h = p.get("history") or []
+            if h and isinstance(h[-1], dict) and h[-1].get("date"):
+                dates.append(str(h[-1]["date"]))
+    if isinstance(turning_panel, dict) and turning_panel.get("data_date"):
+        dates.append(str(turning_panel["data_date"]))
+    if hs300:
+        dates.append(str(hs300[-1][0]))
+    if not dates:
+        try:
+            from workbench.clock import clock
+
+            return clock().last_closed().isoformat()
+        except Exception:
+            return TODAY.strftime("%Y-%m-%d")
+    return max(dates)
+
+
 # ---------------- 动态历史结论 ----------------
 # 原先 desc / 页面说明里写死了「PCR 低15%分位未来60日 +2.6%」「破净率历次大底
 # 24.4%/14.1%/...」「TRIN>2 绝大多数是普涨日」等结论，它们会随数据累积失真
@@ -1669,9 +1697,20 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
                 p["research_role"] = r
     if isinstance(crowding_panel, dict) and "crowding" in RESEARCH_ROLES:
         crowding_panel["research_role"] = RESEARCH_ROLES["crowding"]
+    hs_close = hs300_close_series()
+    data_date = last_data_date(panels, macro_panels, signal_panels,
+                               turning_panel, hs_close)
+    try:
+        from workbench.clock import clock
+
+        expected = clock().last_closed().isoformat()
+        if data_date != expected:
+            log(f"[data_date] 实际数据末日 {data_date}，最近收盘交易日 {expected}（以实际为准）")
+    except Exception:
+        pass
     out = {
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "data_date": TODAY.strftime("%Y-%m-%d"),
+        "data_date": data_date,
         "composite": {"score": composite, "state": state_of(composite)[0],
                       "history": comp_hist, "meta": comp_meta,
                       "research_role": RESEARCH_ROLES.get("composite")},
@@ -1684,7 +1723,7 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
         "signal_order": [k for k, _ in SIGNAL_BUILDERS if k in signal_panels],
         "turning_panel": turning_panel,
         "order": METRIC_ORDER,
-        "hs300_close": hs300_close_series(),
+        "hs300_close": hs_close,
         "facts": build_facts(panels, signal_panels),
         "proxy_flags": {
             "rp": "精确", "dgz": "近似", "fx_fe": "精确", "pgjj_zsy": "代理",
