@@ -95,10 +95,16 @@ def _source_alive(e, memo):
 
 def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
     import workbench.entry.start_site as ss
-    pruned = prune_quarantine()
+    pruned = 0 if dry_run else prune_quarantine()
     log(f"[repair] 清理过期隔离件 {pruned} 个；模式 {'deep 全量' if deep else ' targeted 定向'}"
         f"{'（dry-run 零数据写入）' if dry_run else ''}")
-    rep = V.run_verify(sample=sample, per_stock=per_stock)
+    if dry_run:
+        # dry-run 不跑 L3（会重抓并可能刷新源缓存），也不写校验报告/manifest；
+        # 计划只基于 L1/L2 的 FAIL，保证“零数据写入”可验证。
+        rep = V.run_verify(sample=0, per_stock=0, write=False)
+        log("[repair] dry-run：跳过 L3 重抓与逐股抽样，校验报告/manifest 均不写")
+    else:
+        rep = V.run_verify(sample=sample, per_stock=per_stock)
 
     memo = {}
     targets = []          # (registry_entry, reason)

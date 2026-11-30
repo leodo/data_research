@@ -484,7 +484,7 @@ def check_per_stock(n=20, no_network=False):
     return out
 
 
-def run_verify(keys=None, sample=0, no_network=False, per_stock=0):
+def run_verify(keys=None, sample=0, no_network=False, per_stock=0, write=True):
     manifest = {}
     if MANIFEST.exists():
         try:
@@ -534,7 +534,7 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0):
             rec["l3"] = det
         entries[e["key"]] = rec
         n_fail += verdict == "FAIL"
-        if verdict != "FAIL" and e["key"] in manifest:
+        if write and verdict != "FAIL" and e["key"] in manifest:
             # 只给已有出处登记的数据盖校验章；不为「出处未知」的老数据新建条目，
             # 否则 WARN 会被自己掩盖。stamp_verified 只写 verified_*，不改 collected_*。
             stamp_verified(e["key"], verdict=verdict)
@@ -547,8 +547,11 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0):
               "sample": sample, "no_network": no_network,
               "n_entries": len(entries), "n_fail": n_fail, "entries": entries,
               "per_stock": ps}
-    REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-    log(f"[verify] {len(entries)} 序列，FAIL {n_fail}，报告 {REPORT}")
+    if write:
+        REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        log(f"[verify] {len(entries)} 序列，FAIL {n_fail}，报告 {REPORT}")
+    else:
+        log(f"[verify] {len(entries)} 序列，FAIL {n_fail}（write=False，未写报告/未盖章）")
     return report
 
 

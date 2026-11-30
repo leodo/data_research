@@ -151,17 +151,28 @@ def main() -> int:
             new.to_csv(tmp / "mood_turnover_rate.csv")
             return True
 
-        def fake_verify(keys=None, sample=0, no_network=False, per_stock=0):
+        def fake_verify(keys=None, sample=0, no_network=False, per_stock=0, **kw):
+            verify_calls.append(dict(kw, sample=sample, per_stock=per_stock))
             verdict = "PASS" if keys else "FAIL"   # 带 keys 的是修复后复检
             return {"entries": {"turnover_rate": {"verdict": verdict, "reasons": ["硬缺口"]}},
                     "per_stock": {}}
 
+        verify_calls, prune_calls = [], []
+        oprune = R.prune_quarantine
+        R.prune_quarantine = lambda: prune_calls.append(1) or 0
+        before_mtime = (tmp / "mood_turnover_rate.csv").stat().st_mtime_ns
         ov, orun = V.run_verify, ss.run_steps
         V.run_verify, ss.run_steps = fake_verify, fake_run
         try:
             out = R.run_repair(dry_run=True, sample=0, per_stock=0)
             check("dry-run 零写入", calls["n"] == 0 and not R.QUAR.exists()
                   and (tmp / "mood_turnover_rate.csv").exists(), str(out)[:100])
+            check("dry-run 不 prune", not prune_calls)
+            check("dry-run 不执行 L3/不写报告",
+                  verify_calls and verify_calls[0].get("sample") == 0
+                  and verify_calls[0].get("write") is False, str(verify_calls[:1]))
+            check("dry-run 产物 mtime 不变",
+                  (tmp / "mood_turnover_rate.csv").stat().st_mtime_ns == before_mtime)
             check("dry-run 闭包含下游", "mood" in out["plan"] and "daily_report" in out["plan"],
                   str(out["plan"]))
             out = R.run_repair(sample=0, per_stock=0)
@@ -175,6 +186,7 @@ def main() -> int:
             check("修复后 PASS", rec["rerun_verdict"] == "PASS" and R.REPAIR_LOG.exists())
         finally:
             V.run_verify, ss.run_steps = ov, orun
+            R.prune_quarantine = oprune
             R.DATA, R.QUAR, R.REPAIR_LOG = odata, oquar, olog
 
     print("[7/7] 探针升级：审计硬缺口判脏")
@@ -396,7 +408,7 @@ def main() -> int:
                 for p in R.QUAR.iterdir():
                     p.unlink()
 
-        def fake_verify(keys=None, sample=0, no_network=False, per_stock=0):
+        def fake_verify(keys=None, sample=0, no_network=False, per_stock=0, **kw):
             if keys:
                 return {"entries": {"option_src_czce": {"verdict": rerun[0], "reasons": []}},
                         "per_stock": {}}
