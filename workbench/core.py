@@ -151,15 +151,24 @@ def _read_series(path: Path) -> pd.Series:
     return read_series(path)
 
 
+class CacheCorrupt(RuntimeError):
+    """旧缓存存在但读不出来：禁止用 fresh 覆盖（历史可能是孤本）。"""
+
+
 def merge_series(path, fresh: pd.Series) -> pd.Series:
-    """只增不减合并：旧有新无的日期保留，同日新值覆盖，按日期排序去重。"""
+    """只增不减合并：旧有新无的日期保留，同日新值覆盖，按日期排序去重。
+
+    旧缓存存在但解析失败时抛 CacheCorrupt，调用方必须保留旧文件、不许覆盖。
+    """
     fresh = fresh.copy()
     fresh.index = pd.to_datetime(fresh.index)
     fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
-    try:
-        old = _read_series(path)
-    except Exception:
-        return fresh
+    old = None
+    if Path(path).exists():
+        try:
+            old = _read_series(path)
+        except Exception as e:
+            raise CacheCorrupt(f"旧缓存不可读，拒绝覆盖: {Path(path).name}") from e
     if old is None or not len(old):
         return fresh
     old = old[~old.index.duplicated(keep="last")].sort_index()
@@ -187,6 +196,13 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
                 return _read_series(p)
             except Exception:
                 pass
+    # 合并模式：旧缓存存在但不可读时，宁可本次不更新，也不能用 fresh 覆盖孤本。
+    if merge and p.exists():
+        try:
+            _read_series(p)
+        except Exception as e:
+            log(f"    [{key}] 旧缓存不可读（{type(e).__name__}），拒绝覆盖并跳过本次更新")
+            return None
     def _attempt():
         s = fetcher()
         if s is None or len(s) == 0:

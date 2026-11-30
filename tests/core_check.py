@@ -64,7 +64,7 @@ def main() -> int:
         s.check("写出 date 列", head == "date,turnover_rate", head)
         s.check("date 格式可读", list(core.read_series(out, "turnover_rate")) == [1.0, 2.0])
 
-    s.section("5/5 force_refresh 动态判断")
+    s.section("5/6 force_refresh 动态判断")
     import sys
 
     from tests._harness import patched
@@ -75,6 +75,32 @@ def main() -> int:
         s.check("无 --force 为假", core.force_refresh() is False)
     with patched(core, FORCE_REFRESH=True):
         s.check("测试覆盖优先", core.force_refresh() is True)
+
+    s.section("6/6 坏缓存：merge/get_or_fetch 不覆盖")
+    import pandas as pd
+
+    with temp_dir("wb_core_") as tmp:
+        p = tmp / "mood_bad.csv"
+        p.write_bytes(b"")
+        fresh = pd.Series([1.0], index=pd.to_datetime(["2026-11-30"]), name="bad")
+        raised = False
+        try:
+            core.merge_series(p, fresh)
+        except core.CacheCorrupt:
+            raised = True
+        s.check("merge_series 抛 CacheCorrupt", raised)
+        before = p.read_bytes()
+        calls = {"n": 0}
+
+        def fetcher():
+            calls["n"] += 1
+            return fresh
+
+        with patched(core, DATA=tmp):
+            out = core.get_or_fetch("bad", fetcher, merge=True)
+        s.check("get_or_fetch 返回 None", out is None, str(out))
+        s.check("坏缓存未被覆盖", p.read_bytes() == before)
+        s.check("坏缓存不触发 fetch", calls["n"] == 0, str(calls["n"]))
     return s.finish()
 
 

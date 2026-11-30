@@ -40,7 +40,7 @@ import akshare as ak
 
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
-from workbench.core import BASE, DATA, TODAY_TAG, pct_score, throttle
+from workbench.core import BASE, DATA, TODAY_TAG, atomic_write_text, pct_score, throttle
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
@@ -250,15 +250,26 @@ def load_own_iv():
     return out
 
 
+_QVIX_PROBE = {"at": 0.0, "ok": False}
+_QVIX_PROBE_TTL = 300.0
+
+
 def qvix_source_ok(timeout=5) -> bool:
-    """快速探测 optbbs k.csv；失败就跳过实时抓取，直接走缓存/RV20 降级。"""
+    """快速探测 optbbs k.csv；同一进程 5 分钟内复用结果，避免 verify/repair 重复打。"""
+    now = time.monotonic()
+    if _QVIX_PROBE["at"] and now - _QVIX_PROBE["at"] < _QVIX_PROBE_TTL:
+        return _QVIX_PROBE["ok"]
     url = "http://1.optbbs.com/d/csv/d/k.csv"
+    ok = False
     try:
+        throttle()
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return getattr(r, "status", 200) == 200
+            ok = getattr(r, "status", 200) == 200
     except Exception:
-        return False
+        ok = False
+    _QVIX_PROBE.update(at=now, ok=ok)
+    return ok
 
 
 def _qvix_cache_path(kind: str) -> str:
@@ -276,7 +287,7 @@ def _write_qvix_cache(kind: str, s: pd.Series):
             merged = pd.concat([old[~old.index.isin(new.index)], new])
         else:
             merged = new
-        merged.sort_index().to_csv(_qvix_cache_path(kind))
+        atomic_write_text(_qvix_cache_path(kind), merged.sort_index().to_csv())
     except Exception as e:  # noqa: BLE001
         print(f"  [警告] QVIX 缓存写入失败（{kind}）：{type(e).__name__}", flush=True)
 
@@ -290,8 +301,8 @@ def _read_qvix_cache(kind: str):
         s.index = pd.to_datetime(s.index)
         s.name = "qvix"
         return s.sort_index()
-    except Exception:
-        return None
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"QVIX 缓存不可读: {p}") from e
 
 
 def _qvix_from_mood(kind: str):
