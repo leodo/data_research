@@ -14,13 +14,13 @@
 | R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
-| R5 前端性能 | 4 | 0 | mood/option ≤3MB、state ≤300KB | ☐ |
+| R5 前端性能 | 4 | 1 | mood/option ≤3MB、state ≤300KB | ◐ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **19** | | |
+| **合计** | **38** | **20** | | |
 
-**当前批次**：R5（未开始；R1/R2/R3/R4 全部完成）  
+**当前批次**：R5（R5-02 完成；下一项 R5-01）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -208,7 +208,7 @@ R4-03: ☑
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
 | ☐ | R5-01 | P1 | mood/option 新增 summary/history/index，旧完整产物保留；`WEB_SPLIT_PAYLOAD` 开关；gzip/br；decoded+transfer 双预算 | decoded ≤3MB、transfer ≤1.2MB；回滚开关可用 | D7 | ☐ |
-| ☐ | R5-02 | P1 | `/api/option/state` 过滤/增量/ETag；≤300KB | 单次 ≤300KB；轮询不重绘 | D7 | ☐ |
+| ☑ | R5-02 | P1 | `/api/option/state` 过滤/增量/ETag；≤300KB | 单次 ≤300KB；轮询不重绘 | D7 | ☑ |
 | ☐ | R5-03 | P2 | 统一 chartRegistry；RSI dispose/resize/主题；option resize 单次；轮询 setOption | 主题切换不花；无重复监听/实例 | D7 | ☐ |
 | ☐ | R5-04 | P2 | `schema_version` + assertShape + 15s AbortSignal + 每卡错误边界；`indicators` 等 innerHTML 的 esc 覆盖 | 缺字段只坏一张卡；超时不永久 loading；无未转义插值 | D7 | ☐ |
 
@@ -216,7 +216,10 @@ R4-03: ☑
 
 ```text
 R5-01: Playwright transferSize mood/option → <MB; screenshot
-R5-02: /api/option/state size → KB
+R5-02: ☑
+  test: tests.option_state_check → gzip 245.2KB（18,650 行，decoded 3,103KB）；ETag 304；codes 18,650→264；expiry→198
+  code: option_feed gzip/ETag/codes/expiry；option.js If-None-Match、304 跳过重绘、ensureDay 15s Abort
+  review: r5-api-reviewer PASS（非阻塞：304 未回 CORS、测试可再覆盖 handle_api/无 data CI SKIP）
 R5-03: theme toggle screenshots; chart instance count
 R5-04: corrupt payload test → one card error, rest render
 ```
@@ -302,6 +305,7 @@ R8-04: tag list; PR template; branch prune report
 | R2-01~04 | r2-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实；已闭合 |
 | R3-01~05 | r3-reviewer | PASS | 2026-12-01 | 三轮 BLOCKING：legacy 删除冲突、backup 预算、serve -m exit 2、legacy source 守卫；已闭合 |
 | R4-01~03 | r4-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：畸形 Origin 抛错、CSV 白名单例外；已闭合 |
+| R5-02 | r5-api-reviewer | PASS | 2026-12-01 | 非阻塞：304 未回 CORS、测试可再覆盖 handle_api；无阻塞 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。

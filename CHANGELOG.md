@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R5-02：option state 瘦身
+
+- `/api/option/state` 支持 `codes`/`expiry` 过滤；gzip 后 18,650 行降至 245.2KB（<300KB），ETag 支持 304。
+- `option.js` 轮询带 `If-None-Match`，304 跳过重绘；`ensureDay` 15s AbortController。
+- 新增 `tests/option_state_check.py`（gzip/ETag/过滤）进 AGENTS/CI。
+- 独立审查 `r5-api-reviewer` PASS；R5-01/R5-03/R5-04 待续。
+
 ## 2026-12-01 — P2 整改 R4：安全
 
 - `SiteHandler` 只服务 `/web`、`/data`、`/vendor`、`/reports`；`/data` 文件级白名单（拒 CSV/点文件/_ 前缀/备份/报告），目录列表 404，URL 解码/穿越/反斜杠/符号链接均拦截。
