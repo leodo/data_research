@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R6-02/05：可访问性与陈旧展示
+
+- 9 页加 skip-link/`role=main`/`tabindex=-1`；浅色三级文字与图表轴改 `#5f6672`（对比度 5.78）。
+- app.js 在 DOMContentLoaded 后启动 MutationObserver：动态图表补 `role=img/aria-label`，`th[data-k]` 可 Tab/Enter/Space 排序并写 `aria-sort`；`#mask` 补 dialog/aria-modal。
+- US 页由 us.js 渲染“UTC · 美东 ET”可见时区；daily 标题改“当日/历史回看”；mood 27 个详读默认折叠并加页间互链。
+- `composite_v2` max_lag 60→10，mood 显示 as-of；新增 `tests/a11y_check.py` 进 CI；`r6-a11y-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R6-01/04：导航与文档单一来源
 
 - 新增 `web/nav.js` 唯一 NAV：9 页侧栏/顶栏同表，option 在列，futures/cb 顺序统一；390px 当前项滚入。
