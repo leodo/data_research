@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import json
 import gzip
+import contextlib
 import math
 import re
 import statistics
@@ -720,10 +721,8 @@ def write_json_day(path, obj) -> None:
                  encoding="utf-8")
     gz = _gz(p)
     if gz.exists():
-        try:
+        with contextlib.suppress(OSError):
             gz.unlink()
-        except OSError:
-            pass
 
 
 def iter_day_files(directory):
