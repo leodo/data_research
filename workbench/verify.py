@@ -22,11 +22,16 @@ import pandas as pd
 
 from workbench.clock import Clock
 from workbench import stockcache
-from workbench.core import (DATA, TODAY_TAG, audit_daily_continuity, log,
-                            stamp_verified, throttle, trade_dates)
+from workbench.core import (DATA, audit_daily_continuity, log,
+                            stamp_verified, throttle, today_tag, trade_dates)
 
 REPORT = DATA / "_verify_report.json"
 MANIFEST = DATA / "_manifest.json"
+# R2-03 将把 manifest⊆REGISTRY 做成硬门禁；以下为显式豁免（源/采集器非 REGISTRY 序列）。
+MANIFEST_EXEMPT = {
+    "cb_history", "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
+    "option_live", "own_iv", "x", "_trade_calendar",
+}
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。
 # full = 一次返回全历史（比对全部重叠日）；daily = 逐日接口（只抓样本日，P3 接入）。
@@ -514,7 +519,7 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0, write=True):
             pass
     cal = None
     try:
-        cal = trade_dates("19900101", TODAY_TAG)
+        cal = trade_dates("19900101", today_tag())
     except Exception as e:
         if not no_network:
             raise

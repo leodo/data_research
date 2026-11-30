@@ -125,6 +125,7 @@ def _file_day(path) -> str | None:
 
 
 _CAL: list | None = None
+_CAL_DAY: str | None = None
 
 
 def _calendar() -> list[str] | None:
@@ -132,8 +133,9 @@ def _calendar() -> list[str] | None:
 
     60 天窗口只够 ~42 个交易日，lag=45 会被钳到窗口首日，月频探针因此失真。
     """
-    global _CAL
-    if _CAL is not None:
+    global _CAL, _CAL_DAY
+    today = datetime.date.today().isoformat()
+    if _CAL is not None and _CAL_DAY == today:
         return _CAL or None
     box: dict = {}
 
@@ -149,6 +151,7 @@ def _calendar() -> list[str] | None:
     t.start()
     t.join(8)
     _CAL = sorted(box.get("v") or [])
+    _CAL_DAY = today
     return _CAL or None
 
 
@@ -480,6 +483,11 @@ def scheduled_refresh(only=()):
     """到点检查一次新鲜度；只重算落后/上游已更新的步骤。"""
     now = datetime.datetime.now()
     print(f"\n[定时 {now:%Y-%m-%d %H:%M}] 检查增量数据…", flush=True)
+    try:
+        from workbench.clock import reset_clock
+        reset_clock()          # 长驻进程跨日后丢弃旧交易日历
+    except Exception:
+        pass
     try:
         plan, rows, base = build_plan(only=only, ignore_attempts=True)
         print_plan(rows, base, plan)

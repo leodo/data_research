@@ -5,45 +5,100 @@
 """
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import akshare as ak
 
 from tests._harness import Suite, patched, temp_dir
-from workbench import core
+from workbench import core, verify
 from workbench.entry import start_site
+
+
+def _fake_cal():
+    return pd.DataFrame({"trade_date": pd.to_datetime(
+        ["2024-01-02", "2024-01-03", "2024-01-04"])})
 
 
 def main() -> int:
     s = Suite("dag contract")
 
-    s.section("1/2 option_chain 依赖 mood/own_iv")
+    s.section("1/4 option_chain 依赖 mood/own_iv")
     steps = {x.key: x for x in start_site.STEPS}
     dep = tuple(getattr(steps["option_chain"], "depends", ()))
     s.check("option_chain 依赖 mood", "mood" in dep, str(dep))
     s.check("option_chain 依赖 own_iv", "own_iv" in dep, str(dep))
     s.check("依赖键都存在", all(k in steps for k in dep), str(dep))
 
-    s.section("2/2 trade_dates 节流/原子/调用时日期")
+    s.section("2/4 trade_dates 节流/真实 stamp/调用时日期")
     with temp_dir("wb_dag_") as tmp:
         cal = tmp / "_trade_calendar.csv"
         man = tmp / "_manifest.json"
-        calls = {"throttle": 0, "stamp": 0}
-
-        def fake_cal():
-            return pd.DataFrame({"trade_date": pd.to_datetime(
-                ["2024-01-02", "2024-01-03", "2024-01-04"])})
+        calls = {"throttle": 0}
 
         with patched(core, _CAL_CACHE=cal, _MANIFEST=man, FORCE_REFRESH=False,
                      throttle=lambda: calls.__setitem__("throttle", calls["throttle"] + 1),
-                     stamp_manifest=lambda *a, **k: calls.__setitem__("stamp", calls["stamp"] + 1),
                      today_tag=lambda: "20240103"):
-            with patched(ak, calendar_trade_date_hist_sina=fake_cal):
+            with patched(ak, calendar_trade_date_hist_sina=_fake_cal):
                 out = core.trade_dates("20240101")
+        recorded = json.loads(man.read_text(encoding="utf-8")) if man.exists() else {}
         s.check("节流一次", calls["throttle"] == 1, str(calls))
-        s.check("登记一次", calls["stamp"] == 1, str(calls))
         s.check("默认 end 用调用时日期", out == ["20240102", "20240103"], str(out))
         s.check("缓存原子落盘", cal.exists() and not list(tmp.glob("*.tmp.*")))
+        s.check("真实 stamp 写入 _trade_calendar", "_trade_calendar" in recorded,
+                str(list(recorded)[-3:]))
+        s.check("_trade_calendar 在显式豁免", "_trade_calendar" in verify.MANIFEST_EXEMPT)
+        if "_trade_calendar" in recorded:
+            rec = recorded["_trade_calendar"]
+            s.check("stamp 字段完整",
+                    rec.get("source") and rec.get("collector") and rec.get("start") == "20240102",
+                    str(rec))
+
+        s.section("3/4 写失败/抓取失败不破坏旧缓存")
+        old = cal.read_bytes()
+
+        def boom(path, text):
+            raise OSError("replace down")
+        with patched(core, _CAL_CACHE=cal, _MANIFEST=man, FORCE_REFRESH=True,
+                     atomic_write_text=boom, today_tag=lambda: "20240103"):
+            with patched(ak, calendar_trade_date_hist_sina=_fake_cal):
+                out2 = core.trade_dates("20240101")
+        s.check("写失败仍用旧缓存", out2 == ["20240102", "20240103"], str(out2))
+        s.check("写失败旧字节不变", cal.read_bytes() == old)
+
+        with patched(core, _CAL_CACHE=cal, _MANIFEST=man, FORCE_REFRESH=True,
+                     today_tag=lambda: "20240103"):
+            with patched(ak, calendar_trade_date_hist_sina=_raise):
+                out3 = core.trade_dates("20240101")
+        s.check("抓取失败降级旧缓存", out3 == ["20240102", "20240103"], str(out3))
+
+        with temp_dir("wb_dag_empty_") as tmp2:
+            with patched(core, _CAL_CACHE=tmp2 / "none.csv", _MANIFEST=tmp2 / "m.json",
+                         FORCE_REFRESH=True, today_tag=lambda: "20240103"):
+                with patched(ak, calendar_trade_date_hist_sina=_raise):
+                    raised = False
+                    try:
+                        core.trade_dates("20240101")
+                    except Exception:
+                        raised = True
+            s.check("无缓存且抓取失败抛出", raised)
+
+    s.section("4/4 start_site._calendar 跨日刷新")
+    import datetime as _dt
+    with patched(start_site, _CAL=["20240102"], _CAL_DAY=_dt.date.today().isoformat()):
+        with patched(core, trade_dates=_raise):
+            s.check("同日复用缓存", start_site._calendar() == ["20240102"])
+    with patched(start_site, _CAL=["20240102"], _CAL_DAY="2000-01-01"):
+        with patched(core, trade_dates=lambda start: ["20240103"]):
+            got = start_site._calendar()
+        s.check("跨日刷新", got == ["20240103"], str(got))
+        s.check("刷新后记录新日期", start_site._CAL_DAY == _dt.date.today().isoformat(),
+                str(start_site._CAL_DAY))
     return s.finish()
+
+
+def _raise():
+    raise RuntimeError("calendar source dead")
 
 
 if __name__ == "__main__":
