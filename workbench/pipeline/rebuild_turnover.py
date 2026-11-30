@@ -40,7 +40,7 @@ import pandas as pd
 import akshare as ak
 
 from workbench.config import (START_TURNOVER as START, K_SZ_TO_ALL, K_SH_TO_ALL)
-from workbench.core import (DATA, TODAY_TAG as TODAY, log, trade_dates,
+from workbench.core import (DATA, TODAY_TAG as TODAY, log, retry, trade_dates,
                             write_series,
                             audit_daily_continuity, stamp_manifest)
 
@@ -79,14 +79,14 @@ def fetch_sh_rate(ds):
 
 
 def _with_backoff(fn, ds):
-    for att in range(ATTEMPTS):
-        try:
-            return fn(ds)
-        except Exception as e:
-            if att == ATTEMPTS - 1:
-                log(f"{ds} 抓取失败（{ATTEMPTS} 次）：{type(e).__name__} {str(e)[:120]}")
-                return None
-            time.sleep(0.5 * (2 ** att))
+    try:
+        return retry(lambda: fn(ds), attempts=ATTEMPTS, base=0.5, factor=2.0,
+                     max_sleep=2.0, sleep=time.sleep,
+                     on_retry=lambda i, e: log(
+                         f"{ds} 第{i+1}/{ATTEMPTS} 次失败：{type(e).__name__}"))
+    except Exception as e:
+        log(f"{ds} 抓取失败（{ATTEMPTS} 次）：{type(e).__name__} {str(e)[:120]}")
+        return None
 
 
 def _flush(done, raw):

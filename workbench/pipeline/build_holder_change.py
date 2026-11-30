@@ -38,7 +38,7 @@ import pandas as pd
 import requests
 
 from workbench.config import HOLDER_CHANGE_LOOKBACK, HOLDER_CHANGE_ROLL, HOLDER_CHANGE_START
-from workbench.core import DATA, TODAY, log, throttle
+from workbench.core import DATA, TODAY, log, retry, throttle
 
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 RAW = DATA / "mood_holder_change_raw.csv"
@@ -74,18 +74,14 @@ def _fetch_range(since: str, until: str) -> pd.DataFrame:
     rows, pages, page = [], 0, 1
     while page <= 500:
         params["pageNumber"] = str(page)
-        res = None
-        for attempt in range(3):
-            try:
-                throttle()
-                r = requests.get(URL, params=params, timeout=20)
-                r.raise_for_status()
-                res = (r.json().get("result") or {})
-                break
-            except Exception as e:
-                if attempt == 2:
-                    raise RuntimeError(f"第 {page} 页重试 3 次仍失败：{e}")
-                time.sleep(0.8 * (attempt + 1))
+        def pull_page():
+            throttle()
+            r = requests.get(URL, params=params, timeout=20)
+            r.raise_for_status()
+            return (r.json().get("result") or {})
+        res = retry(pull_page, attempts=3, base=0.8, factor=1.0, max_sleep=0.8,
+                    on_retry=lambda i, e: log(
+                        f"    [holder] 第{page}页第{i+1}次失败 {type(e).__name__}"))
         data = res.get("data") or []
         rows.extend(data)
         pages = int(res.get("pages") or 0)

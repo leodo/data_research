@@ -41,7 +41,7 @@ import akshare as ak
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
 from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, pct_score,
-                            throttle, write_json_js)
+                            retry, throttle, write_json_js)
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
@@ -368,18 +368,13 @@ def _qvix_live(n: str) -> pd.Series:
     """取单一 QVIX 序列并做中值滤波清洗；3 次重试应对源站偶发 502。"""
     if not QVIX_LIVE:
         raise RuntimeError("QVIX 源快速探测不可达")
-    last = None
-    for attempt in range(3):
-        try:
-            d = getattr(ak, "index_option_" + n + "_qvix")()
-            d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-            d = d[d["close"].fillna(0) > 0].drop_duplicates("date", keep="last")
-            return clean_qvix(d.set_index("date")["close"].sort_index())
-        except Exception as e:  # noqa: BLE001 - 源站异常种类不固定
-            last = e
-            if attempt < 2:
-                time.sleep(1.2 * (attempt + 1))
-    raise RuntimeError(f"{type(last).__name__}: {last}")
+    def pull():
+        d = getattr(ak, "index_option_" + n + "_qvix")()
+        d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        d = d[d["close"].fillna(0) > 0].drop_duplicates("date", keep="last")
+        return clean_qvix(d.set_index("date")["close"].sort_index())
+    return retry(pull, attempts=3, base=1.2, factor=1.0, max_sleep=1.2,
+                 on_retry=lambda i, e: log(f"    [QVIX] {n} 第{i+1}次失败 {type(e).__name__}"))
 
 
 def fetch_qvix_1000hybrid() -> pd.Series:

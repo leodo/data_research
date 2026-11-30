@@ -91,7 +91,8 @@ def throttle(min_interval: float = 0.35):
 
 
 # ---------------- 重试 ----------------
-def retry(fn, *, attempts=3, base=0.5, factor=2.0, max_sleep=8.0, on_retry=None):
+def retry(fn, *, attempts=3, base=0.5, factor=2.0, max_sleep=8.0, on_retry=None,
+          sleep=None):
     """同步重试：失败后按 base*factor^i 退避；最后一次失败原样抛出。
 
     on_retry(i, exc) 可选，用于调用方记录“第 i 次失败”。attempts < 1 按 1 次处理。
@@ -105,7 +106,7 @@ def retry(fn, *, attempts=3, base=0.5, factor=2.0, max_sleep=8.0, on_retry=None)
                 raise
             if on_retry is not None:
                 on_retry(i, e)
-            time.sleep(min(max_sleep, base * (factor ** i)))
+            (sleep or time.sleep)(min(max_sleep, base * (factor ** i)))
     raise RuntimeError("retry: unreachable")
 
 
