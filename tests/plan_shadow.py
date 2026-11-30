@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,7 +20,7 @@ from workbench.entry import start_site as ss
 from workbench.entry.step import Step
 
 ROOT = Path(__file__).resolve().parents[1]
-OLD_COMMIT = "7972265"
+OLD_COMMIT = os.environ.get("PLAN_SHADOW_COMMIT", "7972265")
 
 
 def load_old():

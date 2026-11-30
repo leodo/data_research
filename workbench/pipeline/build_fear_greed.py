@@ -40,7 +40,7 @@ import akshare as ak
 
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
-from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, pct_score,
+from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, log, pct_score,
                             retry, throttle, write_json_js)
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据

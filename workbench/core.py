@@ -34,8 +34,13 @@ FORCE_REFRESH = None
 
 
 def force_refresh() -> bool:
-    """是否 --force：优先测试覆盖值，否则读当前 sys.argv。"""
-    return FORCE_REFRESH if FORCE_REFRESH is not None else ("--force" in sys.argv)
+    """是否强制刷新：测试覆盖值 > 环境变量 > CLI 兼容 argv。"""
+    if FORCE_REFRESH is not None:
+        return FORCE_REFRESH
+    env = os.environ.get("WORKBENCH_FORCE_REFRESH")
+    if env is not None:
+        return env.strip().lower() not in ("", "0", "false", "no")
+    return "--force" in sys.argv
 
 
 # ---------------- 日志 ----------------
