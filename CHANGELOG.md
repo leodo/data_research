@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R1-02：综合分 as-of
+
+- 修复 `composite.history` 末点被标到未来周五（11-30 的周被标成 12-04）：已完结周保留周五周期标签，仅最后一周用真实交易日，并用官方日历标记 `partial`。
+- `composite.score` 改为取 `comp.loc[data_date]`，新增 `composite.date` / `composite_date`；`facts.as_of` 改用 `data_date`。
+- `daily_report` 的 snapshot/正文/overview 锚定 `composite_date`；无综合分点时不再把旧值标成当天；mood/daily hero 在日期不同时显示“综合分截至 / 面板数据至”。
+- 重建后：mood 36.04 / daily 36.04 / 11-30；history 仅末点 12-04→11-30，1193 个共享日期分数不变；confirm 8 处字段随 current 更新。
+- 新增 `tests/composite_contract.py`；`composite/governance/truth/frontend/runner/plan_shadow/futures/smoke/products/check_web/verify` 全通过；独立审查 `r1-02-reviewer` PASS。
+
 ## 2026-11-30 — VIX 现货缓存修复
 
 - `build_own_iv.load_px` 改为每次抓取并与旧缓存合并，修复“缓存存在就永远用旧价”：11-30 中证1000 MO 曾用 11-27 的 5982 现货反推，IV 虚高到 48.42；用 11-30 收盘 6265 重算为 **33.91**（日变化 -10.52）。
