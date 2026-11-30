@@ -46,7 +46,7 @@ import pandas as pd
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
 from workbench.core import (BASE, DATA, TODAY, get_or_fetch, log, pct_rank,
-                  sjoin, throttle, window_pct)
+                  sjoin, throttle, trade_dates, window_pct)
 
 
 # 1) 全A平均市盈率（乐咕乐股，月频全历史）
@@ -1489,8 +1489,57 @@ def _weighted_mean(values, keys, weights):
     return float(np.average(v, weights=w)) if denom > 0 else 50.0
 
 
-def build_composite(panels):
-    """当前值 = 各面板 score 加权平均；历史 = 当日可用面板加权平均后周频采样。
+def _iso_week(d) -> tuple[int, int]:
+    """ISO (year, week)；Windows/POSIX 的 date/Timestamp 都兼容。"""
+    iso = pd.Timestamp(d).isocalendar()
+    return int(iso[0]), int(iso[1])
+
+
+def weekly_view(daily_comp: pd.Series, as_of, calendar=None) -> list[dict]:
+    """把日频综合分压成周频视图：已完结周保留周五周期标签，最后一周用真实末日。
+
+    与旧 `resample("W-FRI")` 的区别只在最后一周：
+      - 旧实现把当前周（如 11-30 所在周）标到未来周五 12-04；
+      - 新实现最后一周用实际最后交易日，并用官方日历判断 partial；
+      - 已完结周保留周五标签，避免 364 个历史周标签/下游统计被改写；
+      - 最后一周若周五休市（如 2026-06-18 后的 06-19），用 06-18 且 partial=false。
+    """
+    if daily_comp is None or not len(daily_comp):
+        return []
+    s = daily_comp.copy()
+    s.index = pd.to_datetime(s.index)
+    s = s[~s.index.duplicated(keep="last")].sort_index().dropna()
+    as_of_ts = pd.Timestamp(as_of)
+    s = s[s.index <= as_of_ts]
+    if not len(s):
+        return []
+
+    cal = pd.to_datetime(list(calendar)) if calendar is not None else pd.DatetimeIndex([])
+    cal = cal[~cal.duplicated()].sort_values()
+    week_keys = [_iso_week(d) for d in s.index]
+    last_key = week_keys[-1]
+    out: list[dict] = []
+    for key in sorted(set(week_keys)):
+        sub = s[[k == key for k in week_keys]]
+        dt = sub.index.max()
+        if key == last_key:
+            date_txt = dt.strftime("%Y-%m-%d")
+            week_days = [x for x in cal if _iso_week(x) == key]
+            expected = max(week_days) if week_days else dt
+            partial = bool(expected > as_of_ts)
+        else:
+            # 已完结周用 ISO 周五作为周期标签（可能是节假日）；历史口径不变。
+            date_txt = pd.Timestamp.fromisocalendar(
+                int(key[0]), int(key[1]), 5).strftime("%Y-%m-%d")
+            partial = False
+        out.append({"date": date_txt,
+                    "score": round(float(sub.loc[dt]), 2),
+                    "partial": partial})
+    return out
+
+
+def build_composite(panels, as_of=None, calendar=None):
+    """当前值 = data_date 当日综合分；历史 = 每日可用面板加权平均后的周频视图。
 
     2026-11-24 复核修复：
       - magic（股/债比价）方向由「反向」纠正为「正向」。它与 rp 原始值相关 -0.90，
@@ -1501,12 +1550,15 @@ def build_composite(panels):
     而「新基金发行」的数据源只回溯到 2023-01，把整条综合分历史截到 2023-02，
     白白丢掉其余 7 个指标二十多年的历史。现改为「当日至少 4 个指标有效即出分」，
     早期为少指标口径，并用 composite.meta 明确标注口径变化点，不伪装成 8 指标全程可比。
+    2026-12 P2：当前值取 comp.loc[data_date]（不是 panels 当前值另算），
+    历史用 weekly_view 的真实末日；计算失败直接抛错，不发布半成品。
     """
     composite_parts = {k: p["score"] for k, p in panels.items()}
     composite = round(_weighted_mean(composite_parts, list(composite_parts), METRIC_WEIGHTS), 2) if composite_parts else 50.0
     comp_hist = []
     meta = {"n_metrics": len(panels), "history_start": None, "full_start": None,
             "min_metrics": 4, "weights": {k: METRIC_WEIGHTS.get(k, 1.0) for k in panels},
+            "label": "week_last_trade_day",
             "note": "综合分为加权平均：rp/magic/zzpgnh 因同属股债性价比因子各降权至 0.7/0.7/0.8，"
                     "其余指标权重 1.0（2026-11-24 起）。magic 方向由反向纠正为正向。"
                     "历史按「当日已有数据的指标加权」计算：早期部分指标尚未发布，参与指标少于 8 个，"
@@ -1530,19 +1582,28 @@ def build_composite(panels):
         avail_w = filled.notna().mul(w).sum(axis=1)
         num = (filled * w).sum(axis=1, min_count=1)
         comp = (num / avail_w.where(avail_w > 0)).where(n_avail >= meta["min_metrics"]).dropna()
+        if as_of is not None:
+            comp = comp[comp.index <= pd.Timestamp(as_of)]
+        if not len(comp):
+            raise ValueError("综合分历史为空")
         full = n_avail[n_avail >= len(panels)]
         meta["full_start"] = full.index.min().strftime("%Y-%m-%d") if len(full) else None
         meta["history_start"] = comp.index.min().strftime("%Y-%m-%d") if len(comp) else None
-        comp_w = comp.resample("W-FRI").last().dropna()
-        comp_hist = [
-            {"date": dt.strftime("%Y-%m-%d"), "score": round(float(v), 2)}
-            for dt, v in comp_w.items()
-        ]
-        log(f"    综合分历史: {comp.index.min().date()} ~ {comp.index.max().date()}, {len(comp_hist)}周点；"
-            f"全{len(panels)}指标齐备自 {meta['full_start']}；"
-            f"权重={ {k: METRIC_WEIGHTS.get(k, 1.0) for k in keys} }")
+        score_date = comp.index.max()
+        if as_of is not None:
+            ts = pd.Timestamp(as_of)
+            score_date = ts if ts in comp.index else comp.index[comp.index <= ts].max()
+        composite = round(float(comp.loc[score_date]), 2)
+        comp_hist = weekly_view(comp, as_of if as_of is not None else score_date, calendar)
+        meta["score_date"] = score_date.strftime("%Y-%m-%d")
+        meta["history_end"] = comp_hist[-1]["date"] if comp_hist else None
+        meta["partial"] = comp_hist[-1]["partial"] if comp_hist else None
+        log(f"    综合分历史: {comp.index.min().date()} ~ {score_date.date()}, {len(comp_hist)}周点；"
+            f"当前分 {composite} @ {meta['score_date']}；"
+            f"全{len(panels)}指标齐备自 {meta['full_start']}")
     except Exception as e:
         log(f"    综合分历史计算失败: {e}")
+        raise RuntimeError(f"综合分历史计算失败，拒绝发布半成品: {e}") from e
     return composite, comp_hist, meta
 
 
@@ -1708,7 +1769,8 @@ def build_facts(panels, signal_panels):
 
 
 def write_output(panels, compare_panel, macro_panels, crowding_panel,
-                 signal_panels, turning_panel, composite, comp_hist, comp_meta, t0):
+                 signal_panels, turning_panel, composite, comp_hist, comp_meta, t0,
+                 data_date=None, hs_close=None):
     # 研究角色徽章：只挂展示元数据，不改任何数值/口径
     for coll in (panels, macro_panels, signal_panels):
         for k, p in coll.items():
@@ -1717,9 +1779,10 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
                 p["research_role"] = r
     if isinstance(crowding_panel, dict) and "crowding" in RESEARCH_ROLES:
         crowding_panel["research_role"] = RESEARCH_ROLES["crowding"]
-    hs_close = hs300_close_series()
-    data_date = last_data_date(panels, macro_panels, signal_panels,
-                               turning_panel, hs_close)
+    hs_close = hs_close if hs_close is not None else hs300_close_series()
+    if data_date is None:
+        data_date = last_data_date(panels, macro_panels, signal_panels,
+                                   turning_panel, hs_close)
     try:
         from workbench.clock import clock
 
@@ -1732,7 +1795,9 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
         "schema_version": 1,
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
         "data_date": data_date,
+        "composite_date": comp_meta.get("score_date", data_date),
         "composite": {"score": composite, "state": state_of(composite)[0],
+                      "date": comp_meta.get("score_date", data_date),
                       "history": comp_hist, "meta": comp_meta,
                       "research_role": RESEARCH_ROLES.get("composite")},
         "panels": panels,
@@ -1810,9 +1875,21 @@ def main():
         turning_panel = None
     signal_panels = build_signal_panels()
 
-    composite, comp_hist, comp_meta = build_composite(panels)
+    hs_close = hs300_close_series()
+    data_date = last_data_date(panels, macro_panels, signal_panels,
+                               turning_panel, hs_close)
+    try:
+        # 日历需覆盖本周剩余交易日，才能判断最后一周是否完结；缓存含未来排期。
+        cal_end = (TODAY + pd.Timedelta(days=14)).strftime("%Y%m%d")
+        calendar = trade_dates("19900101", cal_end)
+    except Exception as e:  # noqa: BLE001
+        log(f"    [calendar] 交易日历不可用（{type(e).__name__}），partial 退回观测日判断: {e}")
+        calendar = []
+    composite, comp_hist, comp_meta = build_composite(
+        panels, as_of=data_date, calendar=calendar)
     write_output(panels, compare_panel, macro_panels, crowding_panel,
-                 signal_panels, turning_panel, composite, comp_hist, comp_meta, t0)
+                 signal_panels, turning_panel, composite, comp_hist, comp_meta, t0,
+                 data_date=data_date, hs_close=hs_close)
 
 
 if __name__ == "__main__":

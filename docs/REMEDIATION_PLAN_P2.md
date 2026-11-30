@@ -93,7 +93,7 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
 | R1-01 | **P0** | 逐股缓存单轨：`STOCK_CACHE_DUAL=1` 严格双写（副源失败即步骤失败）、读者改 `stockcache.read`、legacy 适配 close+amount、`verify.check_per_stock` 迁移、AST 只扫读者；`stockcache_audit` 通过后切 stock_daily | A1 | dual 两边同日一致；四产物 hash 一致；回滚不丢日期 | D1 |
-| R1-02 | **P0** | 综合分 as-of：所有周用真实最后交易日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | A2 | `max(history.date)<=data_date`；mood=daily=history[-1]；短周 diff 逐条审查 | D2 |
+| R1-02 | **P0** | 综合分 as-of：已完结周保留周五周期标签、仅最后一周用真实末日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | A2 | `max(history.date)<=data_date`；mood=daily=history[-1]；除末点外历史点不变 | D2 |
 | R1-03 | P1 | 死源保护：QVIX/`merge_series` 读失败不写；原子替换；源不可达不隔离；L3 死源探测缓存 | A3 | 故障注入：旧文件完整；坏缓存不被新数据覆盖 | D3 |
 | R1-04 | P1 | 原子发布清单扩全：mood/cb/fear_greed/confirm/confidence/rsi_breadth/turning_meta/futures history/option audit/daily archive/etf audit；序列化一次 | A4 | 注入 `os.replace` 失败，旧版本可服务；AST 门禁 | D3 |
 | R1-05 | P2 | 日历/审计/依赖：`trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；`option_chain depends=mood`；去 import-time TODAY | A8/A9 | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 |

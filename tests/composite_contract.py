@@ -48,10 +48,11 @@ def main() -> int:
         ("2026-06-15", 1.0), ("2026-06-16", 2.0), ("2026-06-17", 3.0),
         ("2026-06-18", 4.0), ("2026-06-22", 5.0),
     ])
-    three = weekly_view(cur2, date(2026, 6, 22), cal + pd.to_datetime(["2026-06-23"]))
+    three = weekly_view(cur2, date(2026, 6, 22),
+                        list(cal) + [pd.Timestamp("2026-06-23")])
     s.check("06-22 保留上一周完整点", len(three) == 2, str(three))
-    s.check("上一周 06-18 partial=false",
-            len(three) == 2 and three[0]["date"] == "2026-06-18"
+    s.check("上一周用周五周期标签 06-19",
+            len(three) == 2 and three[0]["date"] == "2026-06-19"
             and three[0]["partial"] is False, str(three))
     s.check("当前周 06-22 partial=true",
             len(three) == 2 and three[1]["date"] == "2026-06-22"
@@ -67,9 +68,15 @@ def main() -> int:
         "2024-02-19", "2024-02-20",
     ])
     pts = weekly_view(hist, date(2024, 2, 8), cal2)
-    s.check("历史短周用 02-08 而非 02-09", pts and pts[-1]["date"] == "2024-02-08", str(pts))
+    s.check("当前短周用真实末日 02-08", pts and pts[-1]["date"] == "2024-02-08", str(pts))
     s.check("全部点 <= as_of",
             all(p["date"] <= "2024-02-08" for p in pts), str(pts))
+
+    # 下一周再看：上一短周回填为周五周期标签，保持历史口径
+    pts2 = weekly_view(hist[hist.index <= pd.Timestamp("2024-02-19")],
+                       date(2024, 2, 19), cal2)
+    s.check("历史短周回填周五 02-09",
+            len(pts2) >= 1 and pts2[0]["date"] == "2024-02-09", str(pts2))
 
     s.section("3/3 真实产物同日同值（无产物时跳过）")
     mp = DATA / "mood_data.json"

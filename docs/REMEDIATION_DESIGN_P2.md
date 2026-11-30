@@ -107,10 +107,11 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 ### 3.2 目标语义
 
 ```text
-composite.history 是“周频视图”，每个点代表该周最后一个交易日：
-  - date = 该周最后一个真实交易日（不是合成周五）
-  - 已完结周：partial=false
-  - 最后一周：若本周还有未到的交易日，partial=true；否则 false
+composite.history 是“周频视图”：
+  - 已完结周：date = ISO 周五（周期标签，可能是节假日），partial=false
+  - 最后一周：date = 该周实际最后交易日，partial 由官方日历判断
+      · 本周还有晚于 as_of 的交易日 → partial=true
+      · 周五休市且周四已是本周最后交易日 → partial=false
   - 任何 date <= as_of（= data_date）
 composite.score            = comp.loc[as_of]（与 history 末点同源）
 daily_report.snapshot.date = data_date
@@ -118,37 +119,39 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 daily_report.meta.data_date == mood_data.data_date
 ```
 
-**历史兼容性决策**：P2 选择“**真实最后交易日**”，不再为已完结周合成周五标签。代价是 34 个节假日短周（2024-02-08、2024-09-30、2026-06-18 等）的 `history.date` 从周五变为该周最后交易日，`daily_report`/`confirm` 的历史映射会随之改变。这是**有意的、需审查的差异**，不是副作用：
+**历史兼容性决策（实测后回退）**：先试过“全部周用真实最后交易日”，实测 `mood_data` 有 **364 个周标签**从周五变为实际末日（远多于预估的 34 个短周），`daily_report` 有 52 处字段变化。这个改动会重写近 30% 的周标签和下游 hub/analog 统计，超出 P2 的“修当前周未来日期”目标。因此最终选择：
 
-- 实现前先在分支上跑改造前后 `daily_report`/`confirm` 的 canonical diff；
-- 差异必须限定在“这些短周及其影响日”，逐条列出；若出现其他日期/统计口径变化，停止并回退；
-- 审查通过后更新基线；若差异影响过大（例如 hub/analog 结论翻转），再切换为“历史周五标签 + 当前周真实日期”的兼容方案，单独立项。
+- **已完结周保留 ISO 周五周期标签**，历史点/分数与旧产物逐字节一致；
+- **只有最后一周用真实末日**，从而 `max(history.date) <= data_date`，不再出现 12-04；
+- 当前短周（如 06-18 周五休市）用 06-18、`partial=false`；下一周再看时它成为历史周，回填为周五 06-19。这是一次性单点 relabel，`daily_report` 最多影响 1 天，必须在 diff 中单独列出；
+- `confirm` 只在 rerun 时验证；若其触发日变化，同样限定在该单点并审查。
 
 ### 3.3 方案
 
 - 抽出纯函数 `weekly_view(daily_comp: pd.Series, as_of: date, calendar: Sequence[date])`：
-  - 按 ISO 周分组；每组取组内最后一个**真实交易日**的日期与分数；
-  - 最后一周：`partial = 本周存在晚于 as_of 的交易日`（用官方日历判断；周五休市且已是周四时 `partial=false`，不是 `true`）；
-  - 输出按日期升序，且 `date <= as_of`；不再产生节假日周五标签。
-- `build_mood` 只调用该函数；`composite.score = float(comp.loc[as_of])`，不再用 panels 当前值另算一个“当前分”；若 `as_of` 无点，取 `comp[comp.index <= as_of].iloc[-1]` 并写 `composite_date`，UI 必须显示该日期，不得伪装成 `as_of`；若 `comp` 为空或计算失败，**抛错/不发布**，而不是写半成品。
+  - 已完结周：取组内最后一个真实交易日分数，`date = Timestamp.fromisocalendar(year, week, 5)`（周五周期标签），`partial=false`；
+  - 最后一周：`date = 实际最后交易日`；`partial = 本周存在晚于 as_of 的交易日`（官方日历；周五休市且周四已是最后交易日 → false）；
+  - 输出按日期升序，且 `date <= as_of`。
+- `build_mood` 只调用该函数；`composite.score = float(comp.loc[as_of])`，不再用 panels 当前值另算一个“当前分”；若 `as_of` 无点，取 `comp[comp.index <= as_of].iloc[-1]`，写 `composite.meta.score_date`，UI 必须显示该日期，不得伪装成 `as_of`；若 `comp` 为空或计算失败，**抛错/不发布**，而不是写半成品。
 - `daily_report` 的 `cur` 取 `data_date` 当日综合分；若当天无点，取 `<= data_date` 最后一点并写 `composite_date`，但 `snapshot.date` 只能是 `composite_date`，不得把旧值标成当天。
 - `mood.js` hero 使用 `composite.score` + `data_date`；图表 x 轴不再出现未来点；`history[-1].date == data_date` 时，`history[-1].score == composite.score` 必须成立。
 - 过渡开关：`MOOD_COMPOSITE_LABEL=legacy|actual`，默认 `actual`；legacy 仅用于对比，稳定后删除。
-- 影响面清单：`build_daily_report`（hub/analog/overview）、`build_confirm`（背离触发日）、`mood.js`（hero/图表）、`daily.js`；改造前后 diff 作为 R1-02 的硬证据。
+- 影响面清单：`build_daily_report`（hub/analog/overview）、`build_confirm`（背离触发日）、`mood.js`（hero/图表）、`daily.js`；diff 只允许“最后周点 + 其单日影响”，任何历史点变化都停止。
 
 ### 3.4 测试
 
 1. `as_of` 为周一/周三/周五/节假日，断言最后点日期 ≤ as_of、`partial` 正确；
-2. 周五休市：`as_of=2026-06-18`（06-19 休市，下一交易日 06-22）→ 最后点 06-18、`partial=false`；`as_of=2026-06-17` → `partial=true`；`as_of=2026-06-22` → 上一周 06-18 `partial=false`、当前周 06-22 `partial=true`；
-3. 历史短周变化清单：2024-02-08、2024-09-30、2026-06-18 等日期/分数与旧产物的差异逐条列出，且无其他变化；
-4. `daily_report.snapshot.composite == mood_data.composite.score`；
-5. `daily_report.overview` 综合分行的 `data_date == data_date`；`daily_report.meta.data_date == mood_data.data_date`；
-6. `history[-1].date == data_date` 时 `history[-1].score == composite.score`；
-7. 数据级断言通过后，页面 Playwright 检查 x 轴末日 ≤ data_date、daily hero 与 overview 一致；Playwright 不是 W1 的阻塞项，可在 R8-02 统一跑。
+2. 周五休市：`as_of=2026-06-18`（06-19 休市，下一交易日 06-22）→ 最后点 06-18、`partial=false`；`as_of=2026-06-17` → `partial=true`；`as_of=2026-06-22` → 上一周 06-19（周五周期标签，`partial=false`）、当前周 06-22（`partial=true`）；
+3. 当前短周 `as_of=2024-02-08` → 02-08；下一周 `as_of=2024-02-19` → 上一周回填 02-09（周五）；
+4. 真实产物：除最后一点外，`history` 的日期/分数与 `P2_BASE_FINAL` 完全一致；最后一点 12-04→11-30、分数不变；
+5. `daily_report.snapshot.composite == mood_data.composite.score`；
+6. `daily_report.overview` 综合分行的 `data_date == data_date`；`daily_report.meta.data_date == mood_data.data_date`；
+7. `history[-1].date == data_date` 时 `history[-1].score == composite.score`；
+8. 数据级断言通过后，页面 Playwright 检查 x 轴末日 ≤ data_date、daily hero 与 overview 一致；Playwright 不是 W1 的阻塞项，可在 R8-02 统一跑。
 
 ### 3.5 验收与回滚
 
-- 重建 `mood_data`/`daily_report` 后 1–6 全过；`daily_report`/`confirm` 的 diff 已逐条审查，限定在短周范围；
+- 重建 `mood_data`/`daily_report` 后 1–7 全过；diff 只允许最后周点/单日影响，历史点不得变化；
 - 回滚：恢复旧产物（`data/_snapshots/P2_BASE_FINAL`）+ `MOOD_COMPOSITE_LABEL=legacy`；数据不入库，可随时重算。
 
 ## 4. D3 原子发布与死源保护（P1）
