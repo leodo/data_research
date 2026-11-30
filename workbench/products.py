@@ -47,6 +47,7 @@ class Product:
     date_of: Callable[[dict], object] | None = None
     max_lag_days: int = 7
     min_bytes: int = 16
+    schema: int = 1
 
 
 PRODUCTS: tuple[Product, ...] = (
@@ -108,6 +109,13 @@ def validate(key: str, data_dir=None, clk=None, now: datetime | None = None) -> 
     if not isinstance(obj, dict):
         return ["顶层不是对象"]
     issues = [f"缺必需键：{k}" for k in spec.required if k not in obj]
+    sv = obj.get("schema_version")
+    if sv is not None:
+        try:
+            if int(sv) != spec.schema:
+                issues.append(f"schema_version {sv} != {spec.schema}")
+        except (TypeError, ValueError):
+            issues.append(f"schema_version 非法：{sv!r}")
     if spec.date_of is not None:
         try:
             raw_date = spec.date_of(obj)

@@ -871,6 +871,7 @@ def main():
                    for k, c in INDEX_CFG.items() if k not in indices]
 
     out = {
+        "schema_version": 1,
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "indices": indices,
         "meta": {k: {"name": c["name"], "code": c["code"], "note": c["note"]} for k, c in INDEX_CFG.items()},

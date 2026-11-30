@@ -651,6 +651,7 @@ def main():
     }
 
     out = {
+        "schema_version": 1,
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
         "data_date": cal[-1].strftime("%Y-%m-%d"),
         "cards": cards,

@@ -132,7 +132,9 @@ def fetch_etf_ratio():
     p = DATA / "mood_etf_ratio.csv"
     if not p.exists():
         return None
-    d = pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0]
+    from workbench.core import read_series
+
+    d = read_series(p, "ratio")
     return sjoin(d, "etf_ratio")
 
 
@@ -376,8 +378,8 @@ def load_sources():
     """取全部原始序列。任一源失败置 None，由对应指标自行跳过，不拖垮全局。"""
     src = {}
     log("[src 1/7] 全A PE(月频) / 10年国债 ...")
-    src["pe"] = get_or_fetch("all_pe_lg", fetch_all_pe)
-    src["bond10"] = get_or_fetch("bond10", fetch_bond10)
+    src["pe"] = get_or_fetch("all_pe_lg", fetch_all_pe, value_col="all_pe_lg")
+    src["bond10"] = get_or_fetch("bond10", fetch_bond10, value_col="bond10")
 
     log("[src 2/7] 全市场换手率(交易所权威口径) ...")
     try:
@@ -390,29 +392,29 @@ def load_sources():
 
     log("[src 3/7] PCR(上交所ETF期权持仓比，真增量) ...")
     try:
-        src["pcr"] = get_or_fetch("pcr", fetch_pcr, max_age_hours=12)
+        src["pcr"] = get_or_fetch("pcr", fetch_pcr, max_age_hours=12, value_col="pcr")
     except Exception as e:
         log(f"    PCR抓取失败: {e}")
         src["pcr"] = None
 
     log("[src 4/7] 新基金发行 ...")
     try:
-        src["fi"] = get_or_fetch("fund_issue", fetch_fund_issue)
+        src["fi"] = get_or_fetch("fund_issue", fetch_fund_issue, value_col="fund_issue")
     except Exception as e:
         log(f"    新基金发行失败: {e}")
         src["fi"] = None
 
     log("[src 5/7] 基金指数(股基年化/正收益占比代理) ...")
     try:
-        src["fi_idx"] = get_or_fetch("fund_index", fetch_fund_index)
+        src["fi_idx"] = get_or_fetch("fund_index", fetch_fund_index, value_col="fund_index")
     except Exception as e:
         log(f"    基金指数失败: {e}")
         src["fi_idx"] = None
 
     log("[src 6/7] 沪深300 + 中债综合指数(神奇指标) ...")
     try:
-        src["hs300"] = get_or_fetch("hs300", fetch_hs300)
-        src["bidx"] = get_or_fetch("bond_idx", fetch_bond_idx)
+        src["hs300"] = get_or_fetch("hs300", fetch_hs300, value_col="hs300")
+        src["bidx"] = get_or_fetch("bond_idx", fetch_bond_idx, value_col="bond_idx")
     except Exception as e:
         log(f"    神奇指标数据失败: {e}")
         src["hs300"] = src["bidx"] = None
@@ -1727,6 +1729,7 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     except Exception:
         pass
     out = {
+        "schema_version": 1,
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
         "data_date": data_date,
         "composite": {"score": composite, "state": state_of(composite)[0],

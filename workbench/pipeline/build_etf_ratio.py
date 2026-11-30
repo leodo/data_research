@@ -27,9 +27,9 @@ import pandas as pd
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
-from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
-                  audit_daily_continuity, log, retry, stamp_manifest, throttle,
-                  trade_dates as cal_dates_base)
+from workbench.core import (DATA, TODAY_TAG as TODAY, audit_daily_continuity,
+                  log, retry, stamp_manifest, throttle,
+                  trade_dates as cal_dates_base, write_series)
 
 OUT = DATA / "mood_etf_ratio.csv"
 SHARES = DATA / "mood_etf_shares_raw.csv"
@@ -188,7 +188,7 @@ def main():
         json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     ratio = raw.where((raw > 0) & (raw < 20)).dropna()
     ratio.name = "ratio"
-    atomic_write_text(OUT, ratio.to_csv())
+    write_series(OUT, ratio, value_col="ratio")
     stamp_manifest("etf_ratio", source="sse fund_etf_scale_sse × em 净值 / sina sh000300",
                    collector="workbench.pipeline.build_etf_ratio.main",
                    start=cal[0], audit="mood_etf_ratio_audit.json")

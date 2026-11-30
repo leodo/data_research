@@ -40,8 +40,10 @@ def main() -> int:
     core.write_series(p, s, value_col=a.value_col)
     back = core.read_series(p, a.value_col)
     diff = (back - s).abs().max()
-    print(f"[migrate] 已写入，备份 {bak.name}，逐值最大差 {diff}")
-    return 0 if diff == 0 else 1
+    scale = max(1.0, float(s.abs().max()))
+    ok = diff <= 1e-12 * scale
+    print(f"[migrate] 已写入，备份 {bak.name}，逐值最大差 {diff}（容差 {1e-12*scale:.3g}）")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

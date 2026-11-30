@@ -148,10 +148,11 @@ def merge_series(path, fresh: pd.Series) -> pd.Series:
 
 
 def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
-                 merge=True):
+                 merge=True, value_col=None):
     """读缓存；无缓存则带重试抓取。任何失败返回 None，绝不让单源拖垮全局。
 
     merge=True（默认）：源只回部分窗口时与旧缓存合并，不削历史；同日新值覆盖。
+    value_col：给定时按 date 列格式写盘（新序列约定）；否则沿用旧索引格式。
     """
     p = cache_path(key)
     if p.exists() and not force_refresh():
@@ -166,7 +167,10 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
         if s is None or len(s) == 0:
             raise ValueError("empty fetch")
         merged = merge_series(p, s) if (merge and p.exists()) else s
-        atomic_write_text(p, merged.to_csv())
+        if value_col:
+            write_series(p, merged, value_col=value_col)
+        else:
+            atomic_write_text(p, merged.to_csv())
         stamp_manifest(key, source=source or "akshare",
                        collector=f"{getattr(fetcher, '__module__', '?')}."
                                  f"{getattr(fetcher, '__qualname__', '?')}",
