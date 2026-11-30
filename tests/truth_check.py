@@ -129,6 +129,21 @@ def main() -> int:
         s.check("旧历史不丢", len(out) == 100 and out.iloc[0] == 0, f"{len(out)}")
         s.check("同日新值覆盖", out.iloc[-1] == -1.0, str(out.iloc[-1]))
         s.check("缓存落盘 100 行", len(pd.read_csv(p)) == 100)
+    s.section("8/8 F03 派生序列补章")
+    from workbench import core as core2
+    from workbench.entry import start_site as ss
+
+    with temp_dir("wb_stamp_") as tmp:
+        (tmp / "mood_breadth.csv").write_text("date,x\n2026-11-27,1\n", encoding="utf-8")
+        with patched(ss, DATA=str(tmp)), \
+                patched(core2, _MANIFEST=tmp / "_manifest.json", _commit_cache="x"):
+            ss._stamp_step_outputs({"key": "breadth",
+                                    "module": "workbench.pipeline.build_breadth"})
+        m = json.loads((tmp / "_manifest.json").read_text(encoding="utf-8"))
+        s.check("派生序列补章成功", "breadth" in m, str(list(m))[:120])
+        s.check("collector 指向步骤",
+                m.get("breadth", {}).get("collector", "").startswith("workbench.pipeline"),
+                str(m.get("breadth", {}).get("collector")))
     return s.finish()
 
 

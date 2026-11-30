@@ -453,19 +453,22 @@ def _stamp_step_outputs(s):
     """步骤成功后给其产物补出处章；只补未登记/collector unknown 的键，
     不覆盖 get_or_fetch 等采集函数的精确登记。派生序列由此获得出处。"""
     try:
+        from pathlib import Path
+
         from workbench import verify as V
         from workbench.core import stamp_manifest
-        mp = DATA / "_manifest.json"
+        data_dir = Path(DATA)          # start_site.DATA 是 str，不能直接 / 拼接
+        mp = data_dir / "_manifest.json"
         m = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
         for e in V.REGISTRY:
-            if e.get("step") != s["key"] or not (DATA / e["file"]).exists():
+            if e.get("step") != s["key"] or not (data_dir / e["file"]).exists():
                 continue
             if (m.get(e["key"]) or {}).get("collector") not in (None, "unknown"):
                 continue
             stamp_manifest(e["key"], source=e.get("source", "unknown"),
                            collector=s["module"] + ".main", freq=e["freq"])
     except Exception as ex:
-        print(f"[出处] {s['key']} 补章失败：{type(ex).__name__}", flush=True)
+        print(f"[出处] {s['key']} 补章失败：{type(ex).__name__}: {ex}", flush=True)
 
 
 def run_steps(plan, deep=False) -> bool:
@@ -478,6 +481,9 @@ def run_steps(plan, deep=False) -> bool:
         try:
             env = dict(os.environ)
             env["PYTHONPATH"] = BASE + os.pathsep + env.get("PYTHONPATH", "")
+            # Windows 默认 GBK 控制台遇到 U+2212/↑↓ 等符号会 UnicodeEncodeError；
+            # 统一让子进程用 UTF-8 输出，避免构建脚本因“打印”而失败。
+            env["PYTHONIOENCODING"] = "utf-8"
             cmd = [sys.executable, "-m", s["module"]]
             if deep:
                 cmd.append("--force")
