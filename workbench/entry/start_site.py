@@ -233,7 +233,8 @@ STEPS = [
          module="workbench.pipeline.rebuild_turnover", probe=_p_csv("mood_turnover_rate.csv"), lag=0,
          audit="mood_turnover_audit.json"),
     dict(key="crowding", group="mood", label="交易拥挤度",
-         module="workbench.pipeline.build_crowding", probe=_p_csv("mood_crowding.csv", "date"), lag=0),
+         module="workbench.pipeline.build_crowding", probe=_p_csv("mood_crowding.csv", "date"), lag=0,
+         audit="mood_crowding_audit.json"),
     dict(key="etf_ratio", group="mood", label="300ETF占比",
          module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
          audit="mood_etf_ratio_audit.json"),
@@ -242,7 +243,8 @@ STEPS = [
     dict(key="pb", group="mood", label="全A PB(月频)",
          module="workbench.pipeline.build_pb", probe=_p_csv("mood_a_pb.csv", "date"), lag=0),
     dict(key="breadth", group="mood", label="全A市场宽度",
-         module="workbench.pipeline.build_breadth", probe=_p_csv("mood_breadth.csv", "date"), lag=0),
+         module="workbench.pipeline.build_breadth", probe=_p_csv("mood_breadth.csv", "date"), lag=0,
+         audit="mood_breadth_audit.json"),
     dict(key="below_net", group="mood", label="破净率",
          module="workbench.pipeline.build_below_net", probe=_p_csv("mood_below_net.csv", "date"), lag=1),
     dict(key="breadth_extra", group="mood", label="宽度扩展包",
@@ -484,6 +486,16 @@ def run_steps(plan, deep=False) -> bool:
         except Exception as e:
             print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
             ok = False
+        if ok:
+            try:
+                from workbench import products as P
+
+                issues = P.validate_step(s["key"])
+            except Exception as e:  # noqa: BLE001
+                issues = [f"契约检查异常：{type(e).__name__}: {e}"]
+            if issues:
+                ok = False
+                print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
         if ok:
             _stamp_step_outputs(s)
         all_ok = all_ok and ok

@@ -29,6 +29,14 @@ jobs:
         run: python -m tests.fixtures_check
       - name: Paths check (WORKBENCH_DATA)
         run: python -m tests.paths_check
+      - name: Clock check
+        run: python -m tests.clock_check
+      - name: Manifest check
+        run: python -m tests.manifest_check
+      - name: Truth check
+        run: python -m tests.truth_check
+      - name: Product contract (fixtures)
+        run: python -m tests.products_check --fixtures
       - name: Governance gate (static drift traps)
         run: python -m tests.governance_gate
       - name: Verify/repair suite
