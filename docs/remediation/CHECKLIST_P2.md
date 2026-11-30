@@ -67,7 +67,7 @@ R0 review:
 | ☑ | R1-01 | **P0** | `STOCK_CACHE_DUAL=1` 严格双写（副源失败即失败）；四个读者改 `stockcache.read`；legacy 适配 close+amount；`verify.check_per_stock` 迁移；AST 只扫读者；audit 通过 | dual 两边同日一致；四产物 hash 一致；回滚不丢日期 | D1 | ☑ |
 | ☑ | R1-02 | **P0** | 已完结周保留周五周期标签、仅最后一周用真实末日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | `max(history.date)<=data_date`；mood=daily=history[-1]；除末点外历史点不变 | D2 | ☑ |
 | ☑ | R1-03 | P1 | QVIX/`merge_series` 读失败不写；原子替换；死源不隔离；L3 死源探测缓存 | 故障注入旧文件完整；坏缓存不被覆盖 | D3 | ☑ |
-| ☐ | R1-04 | P1 | mood/cb/fear_greed/confirm/confidence/rsi_breadth/turning_meta/futures history/option audit/daily archive/etf audit 改原子发布；序列化一次 | 注入 replace 失败旧版本可服务 | D3 | ☐ |
+| ☐ | R1-04 | P1 | mood/cb/fear_greed/confirm/confidence/rsi_breadth/horizon_profile/turning_meta/futures history/option audit/daily archive/etf audit/own_iv 改原子发布；序列化一次 | 注入 replace 失败旧版本可服务 | D3 | ☐ |
 | ☐ | R1-05 | P2 | `trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；option_chain depends=mood；去 import-time TODAY | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 | ☐ |
 
 **R1 证据区**

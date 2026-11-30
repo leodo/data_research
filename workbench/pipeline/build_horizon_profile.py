@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.paths import ROOT, DATA as _DATA_ROOT
+from workbench.core import atomic_write_text
 BASE = str(ROOT)
 DATA = str(_DATA_ROOT)
 
@@ -323,28 +324,28 @@ def main():
     ss = state_strat(px, series)
     log("R3 状态分层完成")
 
-    json.dump(dict(meta=dict(n=len(px), horizons=SPEC["horizons"], n_shift=SPEC["n_shift"],
-                             weight_note=SPEC["score"], gate=SPEC["band_gate"],
-                             spec_version=SPEC["version"]),
-                   factors=profile_res),
-              open(os.path.join(DATA, "horizon_profile.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    json.dump(dict(meta=dict(horizons=SPEC["horizons"], oos_window=SPEC["oos_window"],
-                             origins="2019-01~2023-07 半年",
-                             criteria="历史段|IC|>=0.15 定带；样本外 4 年均值同号且|IC|>=0.10 记为通过"),
-                   factors=ro),
-              open(os.path.join(DATA, "rolling_origin.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    json.dump(dict(meta=dict(note="四状态 IC；状态判定 PIT；h 取该因子有效带中点，无带者取 250",
-                             share=dict(hi_vol=round(float(np.nanmean(
-                                 pd.Series(np.diff(np.log(px), prepend=np.nan)).rolling(60).std().values >
-                                 pd.Series(np.diff(np.log(px), prepend=np.nan)).rolling(60).std()
-                                 .expanding(min_periods=250).median().values)), 2),
-                                 up=round(float(np.nanmean(px > pd.Series(px).rolling(200).mean().values)), 2)),
-                             criteria="四格同号且 min|IC|>=0.10 记全状态一致；出现反号记状态依赖"),
-                   factors=ss),
-              open(os.path.join(DATA, "state_strat.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
+    hp = dict(meta=dict(n=len(px), horizons=SPEC["horizons"], n_shift=SPEC["n_shift"],
+                        weight_note=SPEC["score"], gate=SPEC["band_gate"],
+                        spec_version=SPEC["version"]),
+              factors=profile_res)
+    atomic_write_text(os.path.join(DATA, "horizon_profile.json"),
+                      json.dumps(hp, ensure_ascii=False, indent=1))
+    ro_obj = dict(meta=dict(horizons=SPEC["horizons"], oos_window=SPEC["oos_window"],
+                            origins="2019-01~2023-07 半年",
+                            criteria="历史段|IC|>=0.15 定带；样本外 4 年均值同号且|IC|>=0.10 记为通过"),
+                  factors=ro)
+    atomic_write_text(os.path.join(DATA, "rolling_origin.json"),
+                      json.dumps(ro_obj, ensure_ascii=False, indent=1))
+    ss_obj = dict(meta=dict(note="四状态 IC；状态判定 PIT；h 取该因子有效带中点，无带者取 250",
+                            share=dict(hi_vol=round(float(np.nanmean(
+                                pd.Series(np.diff(np.log(px), prepend=np.nan)).rolling(60).std().values >
+                                pd.Series(np.diff(np.log(px), prepend=np.nan)).rolling(60).std()
+                                .expanding(min_periods=250).median().values)), 2),
+                                up=round(float(np.nanmean(px > pd.Series(px).rolling(200).mean().values)), 2)),
+                            criteria="四格同号且 min|IC|>=0.10 记全状态一致；出现反号记状态依赖"),
+                  factors=ss)
+    atomic_write_text(os.path.join(DATA, "state_strat.json"),
+                      json.dumps(ss_obj, ensure_ascii=False, indent=1))
 
     # 给前端用的精简包
     brief = {}
@@ -354,7 +355,7 @@ def main():
                         regime=ss[k]["verdict"], chg=f["chg_rate"],
                         s_micro=f["score_micro"], s_mid=f["score_mid"], s_long=f["score_long"])
     js = "window.HORIZON_PROFILE=" + json.dumps(brief, ensure_ascii=False) + ";\n"
-    open(os.path.join(DATA, "horizon_profile.js"), "w", encoding="utf-8").write(js)
+    atomic_write_text(os.path.join(DATA, "horizon_profile.js"), js)
     log("已写 horizon_profile.js")
 
     # run log：口径指纹未变则只追加一行；变了要提示登记 trial log
