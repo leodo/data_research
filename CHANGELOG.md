@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R1-03：坏缓存/死源不可覆盖
+
+- `core.merge_series` 旧缓存不可读时抛 `CacheCorrupt`；`get_or_fetch` 预检并返回 None，不 fetch、不覆盖；旧文件字节不变。
+- `build_confirm` 的 QVIX 旧缓存读失败拒绝写入并抛错；QVIX 写改为 `atomic_write_text`。
+- `build_fear_greed` 的 QVIX 写原子化；坏缓存读失败不写；`fetch_qvix` 降级逐 loader 兜底，坏本地缓存不再阻断 `mood_qvix.csv`/上一版 index_data。
+- `qvix_source_ok` 加 300s 缓存 + 节流，避免 verify/repair 重复探测死源。
+- 新增 `tests/qivix_guard.py`（真实 `os.replace` 注入、坏缓存+有效降级、fetch_qvix_full 不写/不盖章）；`core_check` 增坏缓存用例；三个契约测试进 AGENTS/CI。
+- 独立审查 `r1-03-reviewer` PASS（两轮 BLOCKING 已闭合）。
+
 ## 2026-12-01 — P2 整改 R1-01：逐股缓存统一
 
 - `stockcache` 成为唯一逐股缓存入口：stock_daily / legacy（breadth close + crowding amount）/ dual 三模式；legacy 缺 volume、双目录合并；dual 副源失败抛错，先副源后主源保证可重试。
