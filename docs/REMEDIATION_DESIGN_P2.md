@@ -53,35 +53,50 @@ P2 的完成标准不是“问题清单勾完”，而是：
 
 ```text
 workbench/stockcache.py     唯一逐股缓存读写入口
-  read(code) -> DataFrame[date, close, amount, volume]
-  write(code, df)           原子写
-  merge(code, fresh, cols)  只更新指定列
-  codes() / path(code)
-所有 pipeline 不得再出现 DATA / "breadth_prices"、DATA / "crowding_amounts"
-（迁移工具/兼容测试除外，列入显式白名单）
+  source() -> "legacy" | "stock_daily"
+  read(code, columns=("close","amount","volume")) -> DataFrame[date, ...]
+      stock_daily: 读 data/stock_daily/<code>.csv 四列
+      legacy:      breadth_prices/<code>.csv(date,close)
+                 + crowding_amounts/<code>.csv(date,amount)
+                 按 date outer merge；volume 缺失为 NaN（只读兼容）
+  write(code, df, columns=("close","amount","volume"))  原子写
+      stock_daily: 四列
+      legacy:     按 columns 分别写回两个旧目录（仅迁移期）
+  merge(code, fresh, columns)  只更新指定列
+  codes() / root()
+
+读者（arms/confirm/breadth_extra/rsi_breadth/breadth/crowding）不得直接拼旧目录；
+白名单：stockcache 本身、verify.check_per_stock、迁移/兼容测试。
 ```
 
-迁移期开关保留：`STOCK_CACHE_SOURCE=legacy|stock_daily`。
+迁移期开关：`STOCK_CACHE_SOURCE=legacy|stock_daily`、`STOCK_CACHE_DUAL=0|1`。**legacy 必须能读、能写、能回滚**，不能只是“读旧目录的 close”而丢掉 amount。
 
-- 第一阶段：读者统一走 `stockcache.read`；默认仍 `legacy`，保证行为不变。
-- 第二阶段：在临时 `WORKBENCH_DATA` 上做等价验证；默认切 `stock_daily`。
-- 第三阶段：旧目录只读保留 30 天，清理前出报告。
+- **阶段 1（迁移窗口）**：默认 `legacy` + `STOCK_CACHE_DUAL=1`；`build_breadth`/`build_crowding` 每次写入**同时写 legacy 和 stock_daily**，保证两边都跟到最新；读者统一走 `stockcache.read`。这样回滚到 legacy 不会读到冻结档，仓内也不会出现“一个源停止更新”。
+- **阶段 2（切换）**：等价验证通过后，默认切 `stock_daily`、关闭 dual；读者不变。legacy 不再写，作为只读备份。
+- **阶段 3（清理）**：`verify.check_per_stock` 已切 `stockcache`；legacy 只读保留 30 天，出报告后清理。
+
+> 不接受“阶段 1 只写 legacy、stock_daily 停更”的迁移方式：那会让回滚读到旧档，也会让阶段 2 切换时丢新日期。
 
 ### 2.4 实施步骤
 
-1. 给 `stockcache` 增加 `source()`/`root()`，由 `STOCK_CACHE_SOURCE` 决定；旧目录仅作为 legacy 读取源。
-2. 改四个读者：`build_arms`、`build_confirm`、`build_breadth_extra`、`build_rsi_breadth`；禁止直接拼目录。
-3. 加 AST 门禁：`workbench/pipeline` 中除 `stockcache.py` 外出现 `breadth_prices`/`crowding_amounts` 字面量即失败；迁移工具白名单。
-4. 加契约测试：临时目录造 3 只股票、两条日期，验证 `read/merge/append`；再验证四个读者输出只依赖 `stockcache`。
-5. 等价验证：同一输入下，分别以 legacy/stock_daily 运行四个步骤，比较产物 canonical hash；若不一致，定位到具体列/日期，不通过不切换。
-6. 加“最后日期一致性”检查：四个派生产物的 `data_date` 必须不早于 `mood_breadth.csv`/`mood_crowding.csv` 的末日；不一致 FAIL（放在 `tests/data_governance.py` 或新的 `tests/cache_contract.py`）。
+1. 给 `stockcache` 增加 `source()/root()`、按 `columns` 读取、legacy 双目录适配器、按 `columns` 写回 legacy；`volume` 在 legacy 下是 NaN（reader 必须容忍）。
+2. 增加 `STOCK_CACHE_DUAL`：`write/append_snapshot` 在 dual=1 时同时写 stock_daily 与 legacy。**副源失败必须让该步失败**（返回非 0 / 抛错），并写 `dual_degraded=true`；不允许“只告警继续”，否则 stock_daily 会静默缺日。测量双写耗时（5580 只/日）。
+3. 改四个读者 + 两个写者：`build_arms`、`build_confirm`、`build_breadth_extra`、`build_rsi_breadth`、`build_breadth`、`build_crowding`；读者按需 `columns=("close",)`/`("amount",)`/两者。
+4. AST 门禁按**调用**判定：只扫四个读者模块，禁止 `pd.read_csv/glob` 直接指向 `breadth_prices`/`crowding_amounts`；写者/`verify.check_per_stock`/迁移工具显式白名单。不要用全 pipeline 字符串扫描（`build_mood` 的描述性文案会误报）。
+5. 契约测试：临时目录造 3 只股票、两条日期；分别以 legacy/stock_daily/dual 跑 `read/merge/write`，验证 legacy 缺 volume、两模式列/值正确、dual 两边一致。
+6. 等价验证：同一输入下，分别以 legacy/stock_daily 运行四个步骤，比较产物 canonical hash；若不一致，定位到具体列/日期，不通过不切换。legacy 模式必须能通过，否则回滚契约不成立。
+7. 加“最后日期一致性”检查：四个派生产物的 `data_date` 必须不早于 `mood_breadth.csv`/`mood_crowding.csv` 的末日；不一致 FAIL（`tests/cache_contract.py`）。
+8. 加 `stockcache_audit`：dual 模式下抽样 100 只，检查 `stock_daily` 与 legacy 的 close/amount 同日逐值一致、两边最后日期一致；**任何一项不通过禁止阶段 2 切换**。
+9. 在 legacy 清理前，把 `verify.check_per_stock` 改为 `stockcache.read`（或保留只读 legacy 适配器），否则清理后逐股校验空转。
 
 ### 2.5 验收
 
-- `rg 'breadth_prices|crowding_amounts' workbench/pipeline` 仅剩白名单；
-- 在样本/临时数据上，legacy 与 stock_daily 两路四个产物 canonical hash 完全一致；
+- 四个读者不再直接读旧目录；写者/校验器的旧目录访问在显式白名单；
+- dual 模式下 legacy 与 stock_daily 的 close/amount 同日逐值一致（抽样 100 只 + 末日）；
+- 在样本/临时数据上，legacy 与 stock_daily 两路四个产物 canonical hash 完全一致；legacy 模式可读 close+amount；
 - 下一次真实增量后，`mood_arms.csv`、`mood_confirm_limits.csv`、`mood_breadth_extra.csv`、`rsi_breadth.json` 的末日 = `data_date`；
-- 回滚：`STOCK_CACHE_SOURCE=legacy`，无需改代码。
+- `verify.check_per_stock` 在 legacy 清理后仍能工作（或明确保留只读 legacy 路径）；
+- 回滚：`STOCK_CACHE_SOURCE=legacy` + `STOCK_CACHE_DUAL=1`，两边均未停更；回滚后重新切回 stock_daily 不丢日期。
 
 ## 3. D2 综合分 as-of 与周频标签（P0）
 
@@ -92,36 +107,49 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 ### 3.2 目标语义
 
 ```text
-composite.history[*].date  = 该周内最后一个真实观测日（不是合成周五）
-composite.history[*].partial = 该周是否未完结
-composite.score            = data_date 当日综合分
+composite.history 是“周频视图”，每个点代表该周最后一个交易日：
+  - date = 该周最后一个真实交易日（不是合成周五）
+  - 已完结周：partial=false
+  - 最后一周：若本周还有未到的交易日，partial=true；否则 false
+  - 任何 date <= as_of（= data_date）
+composite.score            = comp.loc[as_of]（与 history 末点同源）
 daily_report.snapshot.date = data_date
 daily_report.snapshot.composite = 同一 data_date 的综合分
-所有 history.date <= data_date
+daily_report.meta.data_date == mood_data.data_date
 ```
+
+**历史兼容性决策**：P2 选择“**真实最后交易日**”，不再为已完结周合成周五标签。代价是 34 个节假日短周（2024-02-08、2024-09-30、2026-06-18 等）的 `history.date` 从周五变为该周最后交易日，`daily_report`/`confirm` 的历史映射会随之改变。这是**有意的、需审查的差异**，不是副作用：
+
+- 实现前先在分支上跑改造前后 `daily_report`/`confirm` 的 canonical diff；
+- 差异必须限定在“这些短周及其影响日”，逐条列出；若出现其他日期/统计口径变化，停止并回退；
+- 审查通过后更新基线；若差异影响过大（例如 hub/analog 结论翻转），再切换为“历史周五标签 + 当前周真实日期”的兼容方案，单独立项。
 
 ### 3.3 方案
 
-- 抽出纯函数 `weekly_view(daily_comp: pd.Series, as_of: date)`：
-  - 按 ISO 周分组，取组内最后一个真实日期与分数；
-  - 若该周最后日期 < 周五，`partial=true`；
-  - 输出按日期升序，且 `date <= as_of`。
-- `build_mood` 只调用该函数，不再直接 `resample`。
-- `daily_report` 的 `cur` 改为“取 `data_date` 当日综合分”；若当天无点，取 `<= data_date` 最后一点并在 `snapshot` 标 `composite_date`，不得把旧值伪装成当天。
-- `mood.js` 的 hero 使用 `composite.score` + `data_date`；图表 x 轴不再出现未来点。
+- 抽出纯函数 `weekly_view(daily_comp: pd.Series, as_of: date, calendar: Sequence[date])`：
+  - 按 ISO 周分组；每组取组内最后一个**真实交易日**的日期与分数；
+  - 最后一周：`partial = 本周存在晚于 as_of 的交易日`（用官方日历判断；周五休市且已是周四时 `partial=false`，不是 `true`）；
+  - 输出按日期升序，且 `date <= as_of`；不再产生节假日周五标签。
+- `build_mood` 只调用该函数；`composite.score = float(comp.loc[as_of])`，不再用 panels 当前值另算一个“当前分”；若 `as_of` 无点，取 `comp[comp.index <= as_of].iloc[-1]` 并写 `composite_date`，UI 必须显示该日期，不得伪装成 `as_of`；若 `comp` 为空或计算失败，**抛错/不发布**，而不是写半成品。
+- `daily_report` 的 `cur` 取 `data_date` 当日综合分；若当天无点，取 `<= data_date` 最后一点并写 `composite_date`，但 `snapshot.date` 只能是 `composite_date`，不得把旧值标成当天。
+- `mood.js` hero 使用 `composite.score` + `data_date`；图表 x 轴不再出现未来点；`history[-1].date == data_date` 时，`history[-1].score == composite.score` 必须成立。
 - 过渡开关：`MOOD_COMPOSITE_LABEL=legacy|actual`，默认 `actual`；legacy 仅用于对比，稳定后删除。
+- 影响面清单：`build_daily_report`（hub/analog/overview）、`build_confirm`（背离触发日）、`mood.js`（hero/图表）、`daily.js`；改造前后 diff 作为 R1-02 的硬证据。
 
 ### 3.4 测试
 
-1. 周一/周三/周五/节假日四种 as_of，断言最后点日期 ≤ as_of、`partial` 正确；
-2. `daily_report.snapshot.composite == mood_data.composite.score`；
-3. `daily_report.overview` 综合分行的 `data_date == data_date`；
-4. 页面 Playwright：mood 图 x 轴最后一个标签 ≤ data_date；daily hero 与 overview 数值一致。
+1. `as_of` 为周一/周三/周五/节假日，断言最后点日期 ≤ as_of、`partial` 正确；
+2. 周五休市：`as_of=2026-06-18`（06-19 休市，下一交易日 06-22）→ 最后点 06-18、`partial=false`；`as_of=2026-06-17` → `partial=true`；`as_of=2026-06-22` → 上一周 06-18 `partial=false`、当前周 06-22 `partial=true`；
+3. 历史短周变化清单：2024-02-08、2024-09-30、2026-06-18 等日期/分数与旧产物的差异逐条列出，且无其他变化；
+4. `daily_report.snapshot.composite == mood_data.composite.score`；
+5. `daily_report.overview` 综合分行的 `data_date == data_date`；`daily_report.meta.data_date == mood_data.data_date`；
+6. `history[-1].date == data_date` 时 `history[-1].score == composite.score`；
+7. 数据级断言通过后，页面 Playwright 检查 x 轴末日 ≤ data_date、daily hero 与 overview 一致；Playwright 不是 W1 的阻塞项，可在 R8-02 统一跑。
 
 ### 3.5 验收与回滚
 
-- 重建 `mood_data`/`daily_report` 后三条断言全过；
-- 回滚：恢复旧产物（`data/_snapshots/P2_BASE`）+ `MOOD_COMPOSITE_LABEL=legacy`；数据不入库，可随时重算。
+- 重建 `mood_data`/`daily_report` 后 1–6 全过；`daily_report`/`confirm` 的 diff 已逐条审查，限定在短周范围；
+- 回滚：恢复旧产物（`data/_snapshots/P2_BASE_FINAL`）+ `MOOD_COMPOSITE_LABEL=legacy`；数据不入库，可随时重算。
 
 ## 4. D3 原子发布与死源保护（P1）
 
@@ -132,16 +160,20 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 - 写入顺序：完整序列化 → 临时文件 → `flush/fsync` → `os.replace`；JSON 与 JS 各自原子，页面只读 JS；
 - 大产物（mood/cb/option）序列化一次，json/js 共用同一字符串，避免 5.7MB 算两遍。
 
-### 4.2 死源缓存
+### 4.2 死源/坏缓存保护
 
 - `build_confirm` 的 QVIX：旧缓存读取失败时 **不得写**；抛错/告警并退出该步，保留旧文件；
 - `build_fear_greed._write_qvix_cache`：保留“读失败不写”的现有行为，改为原子写；
-- 所有死源缓存写入前检查 `dead_source` 守卫；源不可达不隔离。
+- `core.merge_series`：旧缓存读失败不得 `return fresh` 后让 `get_or_fetch` 覆盖；抛 `CacheCorrupt`（或返回 `None` 并让 `get_or_fetch` 跳过写入），保留旧文件并告警；
+- `get_or_fetch`：只有“旧缓存可读或不存在”时才允许写；写前再确认目标仍是同一路径；
+- 所有死源缓存写入前检查 `dead_source` 守卫；源不可达不隔离；
+- `verify.check_l3` 的死源探测加节流/缓存（同一轮只探一次）。
 
 ### 4.3 门禁与测试
 
 - AST 门禁：`pipeline` 中页面产物不得直接 `write_text`；白名单只允许 raw/中间产物。
 - 故障注入测试：mock `os.replace` 抛错，验证旧文件仍完整、临时文件清理。
+- 坏缓存测试：旧缓存写坏 + fetcher 成功，断言 `get_or_fetch`/`merge_series` **不覆盖**旧文件（sha256 不变），并给出可读告警。
 - 目录 fsync（POSIX）可选；Windows 至少 `flush+fsync` 文件。
 
 ### 4.4 验收
@@ -170,7 +202,7 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 ### 5.3 审计与清单
 
 - `audit_daily_continuity` 插值必须落 `*_audit.json`；verify 路径也写（或显式标 `mode=presence-only` 并有文件）；
-- manifest ⊆ REGISTRY：`cb_history`、`futures_rank_src`、`option_cffex_zip`、`option_czce_first_seen`、`option_live`、`own_iv` 六键注册或显式豁免；
+- manifest ⊆ REGISTRY：`cb_history`、`futures_rank_src`、`option_cffex_zip`、`option_czce_first_seen`、`option_live`、`own_iv` 六个**数据键**（不含 `_schema`）注册或显式豁免；
 - `cb_history`（48MB）登记 L1（行数/起止日）+ 出处；必要时 L2 只查尾部。
 
 ### 5.4 测试
@@ -191,10 +223,12 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 
 ### 6.2 单实例
 
-- `start_site.main` 第一步取 `data/_run.lock`（`_file_lock` 跨进程），拿不到立即退出 2；
+- 新增 `core.try_lock(path)`：Windows `msvcrt.LK_NBLCK`、POSIX `LOCK_NB`，非阻塞；拿不到立即返回失败（不能复用现有阻塞式 `_file_lock`，否则第二个实例会挂起）。
+- `start_site.main` 第一步取 `data/_run.lock`，拿不到打印“已有实例”并退出 2；
+- `serve.py` 同样取锁（或明确“静态服务可多开但更新器单实例”，二选一写进文档）；两个入口共用同一锁语义。
 - 写 PID/启动时间到锁文件旁；退出/异常释放；
 - 先锁后 `build_plan`/更新，最后 bind 端口；端口被占也干净退出；
-- 不在 import 期 `os.chdir`，只在 `main()` 设置 cwd；`DATA` 用 `paths.DATA`。
+- 不在 import 期 `os.chdir`，只在 `main()` 设置 cwd；`DATA` 用 `paths.DATA`；`serve.py` 同样处理。
 
 ### 6.3 跨进程节流
 
@@ -216,6 +250,10 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 
 - 只服务白名单目录：`/web`、`/data`、`/vendor`、`/reports`；
 - 禁止 `.git`、`.workbuddy`、`workbench`、`tests`、`archive`、点文件、目录列表；
+- **`/data` 做文件级白名单，不只挡目录列表**（按页面实际 fetch 清单生成，避免新增页面 404）：
+  - 允许：顶层 `*.js`、`*.json`；`daily_reports/*.json`（`daily.js:69`）；`futures_history/*.json`；`option_chain/cache/eod/*.json`；`mood_history/*.json`（R5 新增）；`option_chain/history/<target>/*.json`（R5 新增）；
+  - 拒绝：`*.csv` 源缓存（`mood_qvix.csv`、`stock_daily/*.csv`、`futures_holdings/cache/*`、`cb_cache/history.csv` 等）、`*_before_*.json`、`_manifest.json`、`_verify_report.json`、日志/隔离目录；
+  - `/data/` 目录本身 404；白名单用“页面 URL 清单”驱动，新增 fetch 必须同步测试；
 - `/data` 只读 GET；不提供写方法；
 - Host 仅允许 `localhost`/`127.0.0.1`（防 DNS rebinding）；
 - API CORS 从 `*` 改为同源白名单；500 不回传异常文本，只回 request id。
@@ -223,9 +261,10 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 ### 7.2 实现
 
 - 自定义 `SafeHTTPRequestHandler`：`translate_path` 先 URL-decode、`resolve()`，再检查是否在 `ALLOWED_ROOTS` 下；拒绝符号链接逃逸；
+- `/data` 在目录白名单之外再做 **glob/后缀白名单**（见 7.1），命中才返回；
 - `list_directory` 覆盖为 404；
 - `PAGE_MAP` 保持 302；静态资源走白名单；
-- 测试：`/.git/config`、`/data/`、`/../`、编码穿越、Host 伪造、`/workbench/core.py` 全部 404/403。
+- 测试：`/.git/config`、`/data/`、`/data/mood_qvix.csv`、`/data/stock_daily/000001.csv`、`/data/_manifest.json`、`/../`、编码穿越、Host 伪造、`/workbench/core.py` 全部 404/403；页面实际引用的 `data/*.js`、`data/daily_reports/2026-11-30.json`、`futures_history/2026-11-30.json`、`option_chain/cache/eod/2026-11-30.json`、R5 新增的 `mood_history/*.json`、`option_chain/history/<target>/<date>.json` 仍 200。
 
 ### 7.3 回滚
 
@@ -235,21 +274,26 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 
 ### 8.1 首屏预算
 
-目标（本地无压缩基线，压缩后按 1/3 估）：
+**预算口径必须写清**（否则“压缩后达标”会掩盖解析量）：
 
-| 页面 | 当前 | 目标 |
-|---|---:|---:|
-| mood | 7.6MB / 22 资源 | ≤3.0MB 首屏；其余按需 |
-| option | 10.5MB（含 state 3.1MB） | ≤3.0MB；state ≤300KB |
-| futures | 1.3MB | ≤1.5MB（保持） |
-| daily | 1.05MB | ≤1.5MB |
+| 页面 | 当前 decoded | 目标 decoded | 目标 transfer（gzip/br 后） |
+|---|---:|---:|---:|
+| mood | 7.6MB / 22 资源 | ≤3.0MB | ≤1.2MB |
+| option | 10.5MB（含 state 3.1MB） | ≤3.0MB | ≤1.2MB |
+| futures | 1.3MB | ≤1.5MB | ≤0.6MB |
+| daily | 1.05MB | ≤1.5MB | ≤0.6MB |
 
-手段：
+CI/Playwright 同时记录 `decodedBodySize` 与 `transferSize`；只改压缩不改拆分不算达标。
 
-1. `mood_data.js` 拆 `mood_summary.js`（综合分/当前面板/顺序）+ `mood_history/<panel>.json`（区间按需）；首屏只画综合分与当前值，卡片进入视口再加载历史。
-2. `option_chain.js` 拆 `option_index.js`（meta/targets/当日摘要）+ `option_chain/<target>/<date>.json`；按标的/到期月懒加载。
-3. `/api/option/state` 支持 `codes`/`expiry` 过滤，只回当前视图；轮询用 `since` 增量或 ETag。
-4. 开发服务器支持 gzip/br（`Accept-Encoding`），构建时预压缩；CI 加预算断言（Playwright `transferSize`）。
+**兼容边界**：`mood_data.json/js`、`option_chain.json/js` 是 `workbench/products.py` 登记产物，**不重命名**。拆分采用“新增汇总入口 + 旧完整产物保留”：
+
+1. 新增 `mood_summary.js`（综合分/当前面板/顺序）作为页面首屏入口；`mood_data.js` 继续生成，供旧页面/对比使用，逐字节一致（除 generated_at）。
+2. 新增 `mood_history/<panel>.json`（区间按需）；页面按卡片懒加载。
+3. 新增 `option_index.js`（meta/targets/当日摘要）+ `option_chain/history/<target>/<date>.json`；`option_chain.js` 保留兼容。
+4. `products.py`、`tests/products_check`、`frontend_check`、页面 `<script src>` 同步登记新入口；旧产物契约不变。
+5. 过渡开关：`WEB_SPLIT_PAYLOAD=0|1`（服务端注入或页面读 query），默认 0 直到 R5 验收通过；回滚只需关开关。
+6. `/api/option/state` 支持 `codes`/`expiry` 过滤，只回当前视图；轮询用 `since`/ETag；目标 ≤300KB。
+7. 开发服务器支持 gzip/br（`Accept-Encoding`），构建时预压缩；CI 预算断言同时看 decoded/transfer。
 
 ### 8.2 导航单一来源
 
@@ -312,7 +356,7 @@ daily_report.snapshot.composite = 同一 data_date 的综合分
 - CHANGELOG 按 Unreleased → 版本；每次合并前更新；
 - 清理/归档落后分支；`plan_shadow` 用 `git merge-base` 动态找旧提交，找不到则 skip 并说明。
 
-## 11. 设计与实现的分界（D11）
+## 11. 设计与实现的分界（D10）
 
 本文通过评审后，**每项实现前**还要在 `CHECKLIST_P2` 写：
 

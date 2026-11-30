@@ -34,7 +34,7 @@
 |---|---|
 | 代码 | Python 119 文件约 23k 行；JS 19 文件约 6.4k 行 |
 | DAG / 契约 | `STEPS=28`、`REGISTRY=50`、`PRODUCTS=16` |
-| 数据 | `data/` 1.57GB / 29,729 文件；option_chain 456MB、stock_daily 328MB、legacy 逐股 449MB |
+| 数据 | 快照前 `data/` 约 1.57GB / 29,729 文件；P2 快照后约 1.62GB / 29.9k（`tools/data_stats.py` 实测）；option_chain 456MB、stock_daily 328MB、legacy 逐股 449MB |
 | 首屏 | mood 7.6MB / 22 资源；option 10.5MB（含 API state 3.1MB） |
 | 本地门禁 | 零网络套件 + `verify --no-network`（50 序列 0 FAIL）全绿 |
 | CI | 最新 run #4 成功；此前 #2/#3 失败；CI 未跑 verify/smoke/futures gate |
@@ -78,23 +78,24 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 ## 4. 完整 backlog（38 项）
 
 > “来源”列对应复审条目：P0/P1/P2 = 本次复审优先级；A=数据、B=DAG/运维、C=前端、D=测试/文档、E=架构/代码。
+> 注意：来源标签（A/B/C/D/E）是复审分类，**设计编号（D0–D10）是方案编号**，两者不是一回事；不要把“来源 D1=CI”与“设计 D1=逐股缓存”混读。
 > 每项在 `CHECKLIST_P2.md` 有独立验收与证据栏；本表只给范围与验收摘要。
 
 ### R0 基线与护栏（2）
 
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
-| R0-01 | P0前置 | 建基线：分支 `remediation/2026-12-p2`、tag `p2-baseline-2026-11-30`、canonical 快照、当前门禁全绿 | 复审“基线” | `tools/snapshot_products.py` 两次一致；tag 指向 a058f1e | D0 |
-| R0-02 | P1 | 审查模板/证据包/回滚清单落地；无设计不得开工 | 复审“流程” | `CHECKLIST_P2` 可用；审查表可填 | D0/D11 |
+| R0-01 | P0前置 | 建基线：分支 `remediation/2026-12-p2`、tag `p2-baseline-2026-11-30`、canonical 快照覆盖 16 产物（含 home_summary）、当前门禁全绿 | 复审“基线” | 两次 snapshot 一致；16/57；tag 指向 a058f1e | D0 |
+| R0-02 | P1 | 审查模板/证据包/回滚清单落地；无设计不得开工 | 复审“流程” | `CHECKLIST_P2` 可用；审查表可填 | D0/D10 |
 
 ### R1 数据一致性（5）
 
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
-| R1-01 | **P0** | 逐股缓存单轨：四个读者改 `stockcache.read`；默认先 legacy，等价后切 stock_daily；AST 门禁 | A1 | 四产物 legacy/stock_daily canonical hash 一致；下次增量不冻结 | D1 |
-| R1-02 | **P0** | 综合分 as-of：`weekly_view` 用真实末日、partial 标记；daily 用当日值；禁止未来日期；计算失败不发布半成品 | A2 | `max(history.date)<=data_date`；mood 36.04 = daily 36.04；失败不落盘 | D2 |
-| R1-03 | P1 | 死源保护：QVIX 旧缓存读失败不写；`merge_series` 读失败不得覆盖；原子替换；源不可达不隔离 | A3 | 故障注入：旧文件完整；坏缓存不被新数据覆盖 | D3 |
-| R1-04 | P1 | 主产物原子发布：mood/cb/fear_greed/confirm/futures history/option audit/daily archive 改 `write_json_js`/atomic；序列化一次 | A4 | 注入 `os.replace` 失败，旧版本可服务；AST 门禁 | D3 |
+| R1-01 | **P0** | 逐股缓存单轨：`STOCK_CACHE_DUAL=1` 严格双写（副源失败即步骤失败）、读者改 `stockcache.read`、legacy 适配 close+amount、`verify.check_per_stock` 迁移、AST 只扫读者；`stockcache_audit` 通过后切 stock_daily | A1 | dual 两边同日一致；四产物 hash 一致；回滚不丢日期 | D1 |
+| R1-02 | **P0** | 综合分 as-of：所有周用真实最后交易日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | A2 | `max(history.date)<=data_date`；mood=daily=history[-1]；短周 diff 逐条审查 | D2 |
+| R1-03 | P1 | 死源保护：QVIX/`merge_series` 读失败不写；原子替换；源不可达不隔离；L3 死源探测缓存 | A3 | 故障注入：旧文件完整；坏缓存不被新数据覆盖 | D3 |
+| R1-04 | P1 | 原子发布清单扩全：mood/cb/fear_greed/confirm/confidence/rsi_breadth/turning_meta/futures history/option audit/daily archive/etf audit；序列化一次 | A4 | 注入 `os.replace` 失败，旧版本可服务；AST 门禁 | D3 |
 | R1-05 | P2 | 日历/审计/依赖：`trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；`option_chain depends=mood`；去 import-time TODAY | A8/A9 | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 |
 
 ### R2 verify/repair 恢复力（4）
@@ -103,24 +104,24 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 |---|---|---|---|---|---|
 | R2-01 | P1 | L3 异常包裹：`fn()`/`_l3_daily` 异常记 WARN；verify 报告原子写 | A5 | mock 抛错仍出完整报告；不中断其他序列 | D4 |
 | R2-02 | P1 | repair 逐股闭环：重采后逐只复检，失败回原位；`--deep` 透传；dry-run 文案一致；隔离名防同秒碰撞 | A6 | 隔离→重采失败→文件恢复；退出码非 0 | D4 |
-| R2-03 | P1 | manifest⊆REGISTRY：6 个漂移键注册/豁免；`cb_history` 加 L1 | A7 | 集合门禁 0 差异；cb_history 可校验 | D4 |
-| R2-04 | P1 | verify/repair E2E：临时 `WORKBENCH_DATA`，覆盖 L1/L2/L3/隔离/回滚/deep | D2 | 新增测试进 CI；不污染生产 data | D4/D9 |
+| R2-03 | P1 | manifest⊆REGISTRY：6 个数据键（不含 `_schema`）注册/豁免；`cb_history` 加 L1 | A7 | 集合门禁 0 数据键差异；cb_history 可校验 | D4 |
+| R2-04 | P1 | verify/repair E2E：新建 `tests/verify_repair_e2e.py` + `tests/cache_contract.py`，临时 `WORKBENCH_DATA`，覆盖 L1/L2/L3/隔离/回滚/deep | D2 | 新增测试进 CI；不污染生产 data | D4/D9 |
 
 ### R3 DAG/运维（5）
 
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
 | R3-01 | P1 | 串行失败传播：顺序模式也维护 failed 集合并跳过下游；补测试 | B1 | `slow+dep` 在 workers=1/2 都 blocked | D5 |
-| R3-02 | P1 | 单实例与路径：启动先取 `_run.lock`；去 import 期 `os.chdir`；用 `paths.DATA`；`step_state/last_update` 原子写 | B2 | 双开第二个退出 2；`WORKBENCH_DATA` 生效；状态文件不截断 | D5 |
+| R3-02 | P1 | 单实例与路径：`try_lock` 非阻塞；start_site/serve.py 统一；去 import 期 `os.chdir`；用 `paths.DATA`；`step_state/last_update` 原子写 | B2 | 双开第二个退出 2；`WORKBENCH_DATA` 生效；状态文件不截断 | D5 |
 | R3-03 | P1 | 跨进程节流：锁文件+时间戳令牌桶；`--workers>1` 受控/默认 1 | B3 | 两进程 10 请求 span≥19×0.35s | D5 |
-| R3-04 | P2 | 可观测性：日志保留/切分、`_alerts.log`、小产物备份、优雅停止、serve/start 功能对齐（option API）、子进程输出落日志、健康检查 | B5 | 失败有告警；日志不无限增长；serve/start 行为一致 | D5 |
+| R3-04 | P2 | 可观测性：日志保留/切分、`_alerts.log`、`tools/backup_small_products.py`、优雅停止、serve/start 对齐（option API）、子进程输出落日志、健康检查 | B5 | 失败有告警；日志不无限增长；serve/start 行为一致 | D5 |
 | R3-05 | P2 | 数据卫生：legacy 30 天清理策略、stray `.log/.err/.png/.bak` 预算、`_snapshots/us_dark/own_iv` 大目录预算、`data_stats` 分类 | B5 | hygiene 门禁扩展；体积报告可读 | D5 |
 
 ### R4 安全（3）
 
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
-| R4-01 | P1 | 静态 docroot 白名单：`/web,/data,/vendor,/reports`；禁 `.git/.workbuddy/workbench/tests/archive`、点文件、目录列表；Host 校验 | B4 | 6 个穿越/点文件/Host 用例全 404/403 | D6 |
+| R4-01 | P1 | 静态 docroot + `/data` 文件级白名单：禁 `.git/.workbuddy/workbench/tests/archive`、点文件、目录列表、CSV/备份/报告；Host 校验；新建 `tests/security_http.py` | B4 | `.git`/`/data/mood_qvix.csv`/`/data/stock_daily/*`/Host 用例 404/403；页面资源仍 200 | D6 |
 | R4-02 | P2 | API 收紧：CORS 同源白名单；500 不回异常文本；`hours` 参数边界/缓存键限制 | B4 | 跨源请求被拒；异常无堆栈 | D6 |
 | R4-03 | P2 | 依赖安全：requests≥2.32.4；requirements 加 hash（可选）；ruff 锁定；Actions 固定 SHA/`permissions`；可选 pip-audit | B6 | 版本/权限检查通过；审计报告可看 | D6/D9 |
 
@@ -128,7 +129,7 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 
 | ID | 级别 | 问题/动作 | 来源 | 验收摘要 | 设计 |
 |---|---|---|---|---|---|
-| R5-01 | P1 | mood/option 首屏拆分：summary + 按需 history/chain；gzip/br；预算测试 | C1 | mood/option ≤3MB；预算 CI 失败可复现 | D7 |
+| R5-01 | P1 | mood/option 首屏拆分：新增 summary/history/index，旧完整产物保留不重命名；`WEB_SPLIT_PAYLOAD` 开关；gzip/br；decoded+transfer 双预算 | C1 | decoded ≤3MB、transfer ≤1.2MB；回滚开关可用 | D7 |
 | R5-02 | P1 | option state 瘦身：`codes/expiry` 过滤、增量/ETag；≤300KB | C1 | 单次响应 ≤300KB；轮询不重绘 | D7 |
 | R5-03 | P2 | 图表生命周期：统一 registry；RSI dispose/resize/主题；option resize 单次；轮询 setOption | C5 | 主题切换不花；无重复监听/实例 | D7 |
 | R5-04 | P2 | 字段健壮性：schema_version + assertShape + 15s AbortSignal + 每卡错误边界；`indicators` 等 innerHTML 的 esc 覆盖 | C6 | 缺字段只坏一张卡；超时不永久 loading；无未转义插值 | D7 |
@@ -140,8 +141,8 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 | R6-01 | P1 | 导航单一来源：9 页侧栏/顶栏同表；首页补 option；futures/cb 顺序统一；移动端当前项滚入 | C2 | 9 页顺序一致；390px 当前项可见 | D7 |
 | R6-02 | P2 | A11y：`main`/skip link、图表 aria/摘要、表头键盘排序、modal dialog/focus、浅色对比 ≥4.5、窄屏表格滚动提示 | C4 | axe/人工清单通过；对比度达标 | D7 |
 | R6-03 | P2 | CSS/布局抽取：公共 layout/nav 单份；内联样式预算；`app.css` 注释修正 | C3 | 9 页公共样式只有一份；无重复 | D7 |
-| R6-04 | P1 | 文档单一事实源：Python 3.12、9 页、28 步、50 序列、1.57GB；README 拆分/修正“无后端”；旧命令/构建戳 | D4/D5 | 数字由 `tools/doc_stats.py` 生成；CI 校验 | D9 |
-| R6-05 | P2 | 陈旧展示/信息密度：`composite_v2` 11-20 标 as-of/或移除；US 标时区；日报告标题与内容一致；mood 详读默认折叠/页间互链 | C7/C8/C9 | 页面无未标日期的旧值；时区明确；默认首屏不过密 | D7 |
+| R6-04 | P1 | 文档单一事实源：新建 `tools/doc_stats.py`；Python 3.12、9 页、28 步、50 序列、数据体积由脚本实测；README 拆分/修正“无后端”；旧命令/构建戳 | D4/D5 | 数字由脚本生成；CI 校验；README 不再混发布日志 | D9 |
+| R6-05 | P2 | 陈旧展示/信息密度：`composite_v2` 三选一（重算/移除/标注 as-of 并收紧 `products.max_lag`）；US 标时区；日报告标题与内容一致；mood 详读默认折叠/页间互链 | C7/C8/C9 | 页面无未标日期的旧值；时区明确；默认首屏不过密 | D7 |
 
 ### R7 架构/代码质量/性能（6）
 

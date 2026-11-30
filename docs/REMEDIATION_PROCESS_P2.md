@@ -35,6 +35,13 @@ DRAFT → DESIGN → REPRO → FIX → VERIFY → REVIEW → DONE
 - `REVIEW` 只能给 `PASS` 或 `BLOCKED`，`BLOCKED` 必须写具体整改项与复验命令；
 - `DONE` 必须同时满足 DoD 清单，缺一项都退回 `VERIFY`。
 
+**“先红”证据（P0/P1 强制）**：二选一，不接受口头声明。
+
+1. 批次分支上先提交一个只加测试/探针的 `test(repro): <ID>` 提交（该提交允许 CI 红），再提交修复；审查时 `git show <red>` 并运行测试得到 exit 1。
+2. 若不想保留红提交：Reviewer 在 base/父提交上检出后运行同一测试，记录 `exit 1` 与输出；证据包写明命令和提交号。
+
+最终合并到 main 时必须 squash/重排为“测试+修复”一组提交，保证 main 的历史不红；红提交只留在批次分支/证据包中。
+
 ## 3. 每项开工前必须回答的 6 个问题
 
 1. **事实**：问题的最小复现命令是什么？现在输出什么？期望什么？
@@ -71,15 +78,22 @@ Reviewer 只读以下材料，不读 Implementer 的口头解释：
 - 回滚命令实测记录；
 - CHECKLIST 勾选与证据。
 
+**Reviewer 必须自己跑**（不能只看 Implementer 的截图/日志）：
+
+1. 在 red commit/base 上运行复现测试，记录 `exit 1`；
+2. 在当前 head 上运行同一测试 + 至少一条关键门禁（`governance_gate` 或 `verify --no-network`），记录 `exit 0`；
+3. P0/P1 抽查回滚命令（至少执行一次，允许在临时目录/`WORKBENCH_DATA`）；
+4. 把实际命令与退出码写进审查结论，不能只写“已验证”。
+
 ### 5.2 审查清单（10 问）
 
-1. 复现是否真实？失败测试是否在修复前确实红？
+1. 复现是否真实？失败测试是否在修复前确实红？（Reviewer 亲自跑过）
 2. 修复是否只改必要范围？有没有夹带重构/格式/无关文件？
 3. 是否引入第二套事实源（路径/日历/缓存/写入）？
 4. 数据写入是否原子？读失败是否会覆盖旧文件？
 5. 历史缓存是否只增不减？死源是否绝不隔离/覆盖？
 6. 失败是否显性（日志/报告/退出码）？下游是否会吃旧数据？
-7. 回滚命令是否实测？回滚后是否回到基线（hash/diff）？
+7. 回滚命令是否实测？回滚后是否回到基线（hash/diff）？（Reviewer 亲自跑过）
 8. 测试是否覆盖边界（空/缺字段/节假日/首日/末日/并发）？
 9. 文档/CHANGELOG/清单是否同步？数字是否可复核？
 10. 是否有未披露的残留风险/未测项？
@@ -114,7 +128,7 @@ NOTES:
 ```text
 ITEM: R1-01
 BASE: <commit/tag>
-CHANGE: <files/functions>
+RED COMMIT: <commit or "reviewer ran at BASE">
 REPRO (before): <command> → exit 1 / wrong output
 FIX: <one-line summary>
 VERIFY (after):

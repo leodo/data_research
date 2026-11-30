@@ -9,8 +9,8 @@
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |
 | [DATA_REPAIR_SPEC](DATA_REPAIR_SPEC.md) | 数据采集/修复硬规范 |
 | [VERIFY_REPAIR_DESIGN](VERIFY_REPAIR_DESIGN.md) | verify/repair 设计与 L1/L2/L3 |
-| [REMEDIATION_PLAN](REMEDIATION_PLAN.md) | 2026-12 整改计划（37 项/8 批） |
-| [remediation/CHECKLIST](remediation/CHECKLIST.md) | 执行清单、逐项证据、批次验收 |
+| [REMEDIATION_PLAN](REMEDIATION_PLAN.md) | 历史：2026-11-30 W0–W6 整改（已完成，37 项/8 批） |
+| [remediation/CHECKLIST](remediation/CHECKLIST.md) | 历史：W0–W6 执行清单与证据 |
 | [REMEDIATION_PLAN_P2](REMEDIATION_PLAN_P2.md) | 2026-11-30 复审整改：38 项/9 批、批次门禁 |
 | [REMEDIATION_DESIGN_P2](REMEDIATION_DESIGN_P2.md) | P2 设计：缓存统一/as-of/原子发布/verify-repair/DAG/安全/前端 |
 | [REMEDIATION_PROCESS_P2](REMEDIATION_PROCESS_P2.md) | P2 执行流程、独立审查清单、证据包、回滚与停止条件 |
