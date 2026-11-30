@@ -74,6 +74,7 @@ jobs:
           python -m tests.a11y_check
           python -m tests.css_contract
           python -m tests.r7_contract
+          python -m tests.ci_contract
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene
@@ -94,6 +95,14 @@ jobs:
         run: python -m tests.plan_shadow
       - name: Warn budget (optional without data)
         run: python -m tests.warn_budget --optional
+      - name: Futures history gate
+        run: python -m tests.futures_history_gate
+      - name: Smoke (local data only)
+        if: hashFiles('data/mood_data.json') != ''
+        run: python -m tests.smoke
+      - name: Verify no-network (local data only)
+        if: hashFiles('data/_manifest.json') != ''
+        run: python -m workbench.verify --no-network
       - name: Governance gate (static drift traps)
         run: python -m tests.governance_gate
       - name: Verify/repair suite
