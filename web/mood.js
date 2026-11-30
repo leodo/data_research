@@ -1422,7 +1422,7 @@
     var tip = "现行 8 指标有效维度仅约 2.2：magic 与 rp 情绪分相关 -0.92、zzpgnh 与 rp -0.81，"
       + "三者基本是同一维度。去重口径去掉 magic 与 zzpgnh，6 指标与现行序列相关 0.995、走势几乎重合；"
       + "因 500 日尺度上独立样本仅 4-5 个，证据不足以判定谁更优，故先作为参考线，未替换官方综合分。";
-    el.innerHTML = '<b>去重口径 v2：' + V.today.v2.toFixed(1) + '</b>（6 指标等权，去掉「神奇指标」「股基年化收益」）'
+    el.innerHTML = '<b>去重口径 v2：' + V.today.v2.toFixed(1) + '</b>（as-of ' + esc(V.today.date || "—") + '；6 指标等权，去掉「神奇指标」「股基年化收益」）'
       + ' · 与现行序列相关 ' + V.meta.corr + ' · 8 指标有效维度约 2.2'
       + ' <span style="cursor:help" title="' + tip + '">ⓘ</span>';
   })();

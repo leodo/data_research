@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <script>(function(){try{var t=localStorage.getItem('fg_theme')||localStorage.getItem('mood_theme')||localStorage.getItem('us_theme')||localStorage.getItem('cb_theme')||localStorage.getItem('daily_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
-<title>每日报告 · 当日全景 · 投研工作台</title>
+<title>每日报告 · 当日/历史回看 · 投研工作台</title>
 <script src="../vendor/echarts.min.js"></script>
 <script src="lib/format.js"></script>
 <script src="lib/date.js"></script>
@@ -109,6 +109,7 @@ a{text-decoration:none;color:inherit}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#app">跳到主内容</a>
 <div class="layout">
   <aside class="sidebar">
     <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
@@ -135,7 +136,7 @@ a{text-decoration:none;color:inherit}
     </div>
   </aside>
 
-  <div class="main">
+  <div class="main" id="main" role="main">
     <div class="topbar">
       <div class="crumb">工具指标 / <b>每日报告</b></div>
       <div class="right"><span id="topDate">数据加载中</span><span>历史条件分布 · 非点位预测</span><button class="theme-toggle" id="themeToggle" title="切换主题"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>

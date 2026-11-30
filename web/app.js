@@ -335,3 +335,45 @@ function mountToc(opts){
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountTopnav);
   else mountTopnav();
 })();
+
+/* A11y：图表 aria、表头键盘排序、modal dialog 语义。 */
+(function(){
+  function labelFor(el){
+    var card = el.closest("[data-toc]") || el.closest(".card") || el.parentNode;
+    var h = card && card.querySelector(".sec-title,.opt-title,.rb-title,h2,h3");
+    return (h && h.textContent.trim()) || el.id || "图表";
+  }
+  function mountA11y(){
+    Array.prototype.forEach.call(document.querySelectorAll("[id^='chart-'], [id$='Chart'], .chart"), function(el){
+      if(!el.getAttribute("role")) el.setAttribute("role", "img");
+      if(!el.getAttribute("aria-label")) el.setAttribute("aria-label", "图表：" + labelFor(el));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("th[data-k]"), function(th){
+      if(!th.getAttribute("tabindex")) th.setAttribute("tabindex", "0");
+      if(!th.getAttribute("role")) th.setAttribute("role", "button");
+      var dir = th.getAttribute("data-dir");
+      th.setAttribute("aria-sort", dir === "1" ? "ascending" : (dir === "-1" ? "descending" : "none"));
+      if(!th.__kb){
+        th.__kb = true;
+        th.addEventListener("keydown", function(e){
+          if(e.key === "Enter" || e.key === " "){ e.preventDefault(); th.click(); }
+        });
+      }
+    });
+    var mask = document.getElementById("mask");
+    if(mask){
+      mask.setAttribute("role", "dialog");
+      mask.setAttribute("aria-modal", "true");
+      mask.setAttribute("aria-label", "指标详读");
+    }
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountA11y);
+  else mountA11y();
+  try{
+    var pending = null;
+    new MutationObserver(function(){
+      if(pending) return;
+      pending = setTimeout(function(){ pending = null; mountA11y(); }, 120);
+    }).observe(document.body, {childList:true, subtree:true});
+  }catch(e){}
+})();

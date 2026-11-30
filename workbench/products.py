@@ -77,7 +77,7 @@ PRODUCTS: tuple[Product, ...] = (
     Product("efficacy_audit", "efficacy_audit.json", "audit_efficacy",
             ("meta", "single"), _meta("base_date")),
     Product("composite_v2", "composite_v2.json", None, ("meta", "today", "history"),
-            _today_date, max_lag_days=60),
+            _today_date, max_lag_days=10),
     Product("home_summary", "home_summary.json", "home_summary",
             ("as_of", "fg", "mood", "futures", "cb"), _top("as_of")),
 )

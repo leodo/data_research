@@ -56,6 +56,7 @@ python -m tests.frontend_budget
 python -m tests.frontend_contract
 python -m tests.nav_contract
 python -m tests.doc_stats_check
+python -m tests.a11y_check
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check
