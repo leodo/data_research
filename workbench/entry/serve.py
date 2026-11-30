@@ -29,7 +29,9 @@ class Handler(SiteHandler):
 
 class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True      # 挂起的客户端连接不阻塞其他请求
-    allow_reuse_address = True  # 端口可快速复用
+    # Windows 的 SO_REUSEADDR 语义与 POSIX 相反：允许第二个进程绑定已监听端口。
+    # 与 start_site 保持一致，仅在非 Windows 上启用端口复用。
+    allow_reuse_address = (os.name != "nt")
 
 
 def main():

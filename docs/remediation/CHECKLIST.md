@@ -117,9 +117,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W1b — 用户可见缺陷（2 天）
 
-- [ ] **F24** `serve.py` 的 `allow_reuse_address` 与 `start_site` 对齐
+- [x] **F24** `serve.py` 的 `allow_reuse_address` 与 `start_site` 对齐
   - 验收：Windows 两个实例，第二个报端口占用
-  - 证据：
+  - 证据：改为 `(os.name != "nt")`，与 start_site 注释/语义一致；`tests.frontend_check` 源码断言。
 - [ ] **F27** vix/indicators 主题按钮监听器不再累积；indicators resize 只绑一次
   - 验收：切换 10 次监听器数量恒定；图表不叠加
   - 证据：
