@@ -15,12 +15,12 @@
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
-| R6 导航/A11y/文档 | 5 | 4 | 导航单源、AA 关键项、数字可生成 | ◐ |
+| R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **27** | | |
+| **合计** | **38** | **28** | | |
 
-**当前批次**：R6（R6-01/02/04/05 完成；下一项 R6-03）  
+**当前批次**：R7（未开始；R1~R6 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -241,7 +241,7 @@ R5-04: ☑
 |---|---|---|---|---|---|---|
 | ☑ | R6-01 | P1 | 导航单一来源；首页补 option；futures/cb 顺序统一；移动端当前项滚入 | 9 页顺序一致；390px 当前项可见 | D7 | ☑ |
 | ☑ | R6-02 | P2 | `main`/skip link、图表 aria/摘要、表头键盘排序、modal dialog/focus、浅色对比 ≥4.5、窄屏表格滚动提示 | axe/人工清单通过；对比度达标 | D7 | ☑ |
-| ☐ | R6-03 | P2 | 公共 layout/nav 单份；内联样式预算；`app.css` 注释修正 | 9 页公共样式只有一份；无重复 | D7 | ☐ |
+| ☑ | R6-03 | P2 | 公共 layout/nav 单份；内联样式预算；`app.css` 注释修正 | 9 页公共样式只有一份；无重复 | D7 | ☑ |
 | ☑ | R6-04 | P1 | 新建 `tools/doc_stats.py`；Python 3.12、9 页、28 步、51 序列、数据体积脚本实测；README 拆分；旧命令/构建戳 | 数字由脚本生成；CI 校验；README 不再混发布日志 | D9 | ☑ |
 | ☑ | R6-05 | P2 | `composite_v2` 三选一（重算/移除/标 as-of 并收紧 max_lag）；US 标时区；日报告标题与内容一致；mood 详读默认折叠/页间互链 | 页面无未标日期的旧值；时区明确；首屏不过密 | D7 | ☑ |
 
@@ -258,7 +258,10 @@ R6-04: ☑
 R6-02: ☑
   test: tests.a11y_check → 9 页 skip/main；运行时 cb 表头 role/tabindex/aria-sort、图表 aria、modal；对比度 #5f6672=5.78
   code: app.js DOMContentLoaded 后 MutationObserver；skip #main；表格 Enter/Space；modal dialog
-R6-03: css line/size diff; no duplicate selectors
+R6-03: ☑
+  test: tests.css_contract → app.css 含 body/.layout/.sidebar/.main/.topbar/nav；9 页无重复；内联 81KB ≤90KB
+  code: 公共 nav/layout/重置收敛 app.css；us/cb crumb-flex 变体专用类
+  review: r6-reviewer PASS（两轮 BLOCKING：layout 未收敛、crumb 变体被误删；已闭合）
 R6-04: tools/doc_stats.py output; README diff
 R6-05: ☑
   code: composite_v2 max_lag 10 + mood as-of；US us.js 渲染 UTC/ET；daily 标题改“当日/历史回看”；mood 27/27 详读默认折叠 + 页间互链
@@ -329,6 +332,7 @@ R8-04: tag list; PR template; branch prune report
 | R5-03/04 | r5-frontend-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：charts[i] 回归、监听重复/registry 覆盖；已闭合 |
 | R6-01/04 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：顶栏第二表/390/TOC/README 漂移；已闭合 |
 | R6-02/05 | r6-a11y-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：观察器 body/skip 目标/US 时区/综合分折叠；已闭合 |
+| R6-03 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：layout 未收敛、crumb 变体误删；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -395,6 +399,16 @@ R8-04: tag list; PR template; branch prune report
 - 最有价值: 真实 HTTP 探针抓 MIME/304/.json.gz；reviewer 用 node 验证 registry 行为
 - 残留风险: mood HTML 卡片循环未包 try；RSI 主题只改轴色；无 headless 浏览器行为测试
 - 下一批调整: R6 导航/可访问性/文档：nav 单一来源、首页入口、键盘/对比度、文档数字
+```
+
+```text
+批次: R6
+- 解决: nav 单一来源；doc_stats；skip/main/aria/键盘/对比度；composite_v2 as-of；US 时区；详读折叠；公共 CSS
+- 被证伪的假设: “源码 grep 等于运行时”——observer 在 head 时 body 为空；skip 指向 #app 在 index/futures 不存在；
+  “删重复 CSS 不会丢变体”——us/cb crumb-flex 被误删
+- 最有价值: Playwright 实测 390/1440、body 后 observer、crumb 计算样式
+- 残留风险: R6 无真实 axe 全量报告；部分页面仍存业务内联样式（预算内）
+- 下一批调整: R7 架构/质量：先做 R7-03 clock/retry 依赖，再做 R7-04 import 副作用/ruff；R7-01/02 拆分放后
 ```
 
 ## 变更记录

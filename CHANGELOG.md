@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R6 完成：导航/A11y/文档/CSS
+
+- 导航单一来源 `nav.js`；`doc_stats` 单一事实源；9 页 skip/main/图表 aria/表头键盘/对比度；US 时区、mood 详读折叠、composite_v2 as-of；公共 layout/nav CSS 收敛 app.css。
+- 新增 `nav_contract`、`doc_stats_check`、`a11y_check`、`css_contract` 进 CI。
+- 独立审查：`r6-reviewer`（R6-01/03/04）、`r6-a11y-reviewer`（R6-02/05）均 PASS；R6 5/5。
+
 ## 2026-12-01 — P2 整改 R6-02/05：可访问性与陈旧展示
 
 - 9 页加 skip-link/`role=main`/`tabindex=-1`；浅色三级文字与图表轴改 `#5f6672`（对比度 5.78）。
