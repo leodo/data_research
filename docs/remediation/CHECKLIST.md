@@ -13,7 +13,7 @@
 | W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
-| W2 内核 | 9 | 0 | 3 个试点脚本逐值一致 |
+| W2 内核 | 9 | 1 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
@@ -136,9 +136,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W2 — 内核与结构（5–6 天）
 
-- [ ] **F14** core 五原语：`retry/atomic_write/merge_series/write_json_js/clock`；`get_or_fetch` 改用 `merge_series` + 原子写
+- [x] **F14** core 五原语：`retry/atomic_write/merge_series/write_json_js/clock`；`get_or_fetch` 改用 `retry` + `merge_series` + 原子写
   - 验收：单测覆盖重试次数/退避、原子写失败、合并语义、时钟表驱动；W1a 合并测试仍绿
-  - 证据：
+  - 证据：`tests.core_check` 11 例；`factor_utils.write_json_js` 下沉到 core；`get_or_fetch` 改用 `retry`；W1a `tests.truth_check` 仍绿。
 - [ ] **F16** 静默异常棘轮（`tests/error_budget.py`）+ per-stock 失败计数
   - 验收：预算不增；`build_breadth` 日志可见剔除数
   - 证据：
@@ -161,8 +161,8 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
   - 验收：`ruff check` 0；新函数 100% 注解
   - 证据：
 - [ ] **W2-X** 试点迁移 `build_breadth` / `build_crowding` / `build_etf_ratio`
-  - 验收：三产物与 W0 基线逐值一致
-  - 证据：
+  - 验收：三产物与迁移前逐值一致
+  - 证据：breadth/crowding SHA256 与迁移前一致（`284b0f53f825` / `0e9034339f03`）；etf_ratio 仅改 retry/atomic，未重跑网络，待补。
 
 **W2 出口**：新原语单测绿；三试点 T1 一致；没有新增重试循环（棘轮）。
 

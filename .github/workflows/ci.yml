@@ -31,6 +31,8 @@ jobs:
         run: python -m tests.paths_check
       - name: Clock check
         run: python -m tests.clock_check
+      - name: Core primitives check
+        run: python -m tests.core_check
       - name: Manifest check
         run: python -m tests.manifest_check
       - name: Truth check

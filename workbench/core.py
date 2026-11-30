@@ -55,6 +55,25 @@ def throttle(min_interval: float = 0.35):
         _last_request = time.monotonic()
 
 
+# ---------------- 重试 ----------------
+def retry(fn, *, attempts=3, base=0.5, factor=2.0, max_sleep=8.0, on_retry=None):
+    """同步重试：失败后按 base*factor^i 退避；最后一次失败原样抛出。
+
+    on_retry(i, exc) 可选，用于调用方记录“第 i 次失败”。attempts < 1 按 1 次处理。
+    """
+    attempts = max(1, int(attempts))
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as e:
+            if i >= attempts - 1:
+                raise
+            if on_retry is not None:
+                on_retry(i, e)
+            time.sleep(min(max_sleep, base * (factor ** i)))
+    raise RuntimeError("retry: unreachable")
+
+
 # ---------------- 序列工具 ----------------
 def sjoin(s: pd.Series, name: str) -> pd.Series:
     """标准化单列序列：去空、转日期索引、去重取名。"""
@@ -111,21 +130,25 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
                 return _read_series(p)
             except Exception:
                 pass
-    for i in range(retries):
-        try:
-            s = fetcher()
-            if s is not None and len(s) > 0:
-                merged = merge_series(p, s) if (merge and p.exists()) else s
-                atomic_write_text(p, merged.to_csv())
-                stamp_manifest(key, source=source or "akshare",
-                               collector=f"{getattr(fetcher, '__module__', '?')}."
-                                         f"{getattr(fetcher, '__qualname__', '?')}",
-                               start=pd.Timestamp(merged.index.min()).strftime("%Y-%m-%d"))
-                return merged
-        except Exception as e:
-            log(f"    [{key}] 第{i+1}/{retries}次失败: {type(e).__name__}")
-            if i < retries - 1:
-                time.sleep(2 * (i + 1))
+    def _attempt():
+        s = fetcher()
+        if s is None or len(s) == 0:
+            raise ValueError("empty fetch")
+        merged = merge_series(p, s) if (merge and p.exists()) else s
+        atomic_write_text(p, merged.to_csv())
+        stamp_manifest(key, source=source or "akshare",
+                       collector=f"{getattr(fetcher, '__module__', '?')}."
+                                 f"{getattr(fetcher, '__qualname__', '?')}",
+                       start=pd.Timestamp(merged.index.min()).strftime("%Y-%m-%d"))
+        return merged
+
+    try:
+        return retry(_attempt, attempts=retries, base=2.0, factor=2.0,
+                     max_sleep=8.0,
+                     on_retry=lambda i, e: log(
+                         f"    [{key}] 第{i+1}/{max(1, int(retries))}次失败: {type(e).__name__}"))
+    except Exception as e:
+        log(f"    [{key}] 重试耗尽: {type(e).__name__}: {e}")
     # 重试全失败：即使缓存过期也勉强用旧缓存
     if p.exists():
         try:
@@ -215,6 +238,20 @@ def atomic_write_text(path, text: str) -> None:
                 tmp.unlink()
             except OSError:
                 pass
+
+
+def write_json_js(name: str, obj: dict, var: str, *, data_dir=None) -> tuple[int, int]:
+    """写 data/<name>.json 与 .js（window.<var>=...），两者逐字节一致、原子替换。
+
+    allow_nan=False 强制合法 JSON；返回 (json 字符数, js 字符数)。
+    """
+    root = Path(data_dir or DATA)
+    txt = json.dumps(obj, ensure_ascii=False, allow_nan=False,
+                     separators=(",", ":"))
+    atomic_write_text(root / f"{name}.json", txt)
+    js = f"window.{var}={txt};"
+    atomic_write_text(root / f"{name}.js", js)
+    return len(txt), len(js)
 
 
 @contextmanager

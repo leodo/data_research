@@ -30,6 +30,7 @@ python -m tests.turnover_gate
 python -m tests.data_governance
 python -m tests.option_governance
 python -m tests.clock_check
+python -m tests.core_check
 python -m tests.manifest_check
 python -m tests.truth_check
 python -m tests.products_check --fixtures

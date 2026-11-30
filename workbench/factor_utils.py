@@ -180,12 +180,11 @@ def detect_freq(index) -> str:
 def write_json_js(name: str, obj: dict, var: str) -> tuple[int, int]:
     """写 data/<name>.json 与 data/<name>.js（window.<var>=...），保证精确字符串同步。
 
-    allow_nan=False 强制合法 JSON；js 与 json 内容逐字节一致，便于用 == 精确校验。
+    实现已下沉到 core.write_json_js（原子写、allow_nan=False）；本函数保留为兼容入口。
     """
-    txt = json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    (DATA / f"{name}.json").write_text(txt, encoding="utf-8")
-    (DATA / f"{name}.js").write_text(f"window.{var}={txt};", encoding="utf-8")
-    return len(txt), len(txt) + len(var) + len("window.=;")
+    from workbench.core import write_json_js as _write
+
+    return _write(name, obj, var)
 
 
 def load_mood() -> dict:

@@ -29,8 +29,9 @@ warnings.filterwarnings("ignore")
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
-from workbench.core import (DATA, TODAY_TAG as TODAY, audit_daily_continuity, log,
-                  stamp_manifest, throttle, trade_dates as cal_dates_base)
+from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
+                  audit_daily_continuity, log, retry, stamp_manifest, throttle,
+                  trade_dates as cal_dates_base)
 
 OUT = DATA / "mood_etf_ratio.csv"
 SHARES = DATA / "mood_etf_shares_raw.csv"
@@ -108,17 +109,13 @@ def main():
         if ds in done and all(c in done[ds] for c in ETFS):
             continue
         throttle()
-        ok = False
-        for att in range(2):
-            try:
-                r = fetch_share_once(ds)
-                if r:
-                    done.setdefault(ds, {}).update(r)
-                    ok = True
-                break
-            except Exception:
-                if att < 1:
-                    time.sleep(0.5)
+        try:
+            r = retry(lambda: fetch_share_once(ds), attempts=2, base=0.5, factor=1.0)
+            if r:
+                done.setdefault(ds, {}).update(r)
+            ok = bool(r)
+        except Exception:
+            ok = False
         consec_fail = 0 if ok else consec_fail + 1
         if consec_fail >= 30:
             log(f"  份额连续失败{consec_fail}次，提前停止（已抓 {len(done)} 日，重跑续抓）")
@@ -172,7 +169,7 @@ def main():
         json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     ratio = raw.where((raw > 0) & (raw < 20)).dropna()
     ratio.name = "ratio"
-    ratio.to_csv(OUT)
+    atomic_write_text(OUT, ratio.to_csv())
     stamp_manifest("etf_ratio", source="sse fund_etf_scale_sse × em 净值 / sina sh000300",
                    collector="workbench.pipeline.build_etf_ratio.main",
                    start=cal[0], audit="mood_etf_ratio_audit.json")

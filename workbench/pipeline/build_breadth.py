@@ -27,8 +27,8 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT, BREADTH_MIN_STOCKS)
-from workbench.core import (DATA, TODAY_TAG, audit_presence, atomic_write_text,
-                            log, throttle, trade_dates)
+from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_presence,
+                            log, retry, throttle, trade_dates)
 
 ADIR = DATA / "breadth_prices"          # 每只股票一个 CSV: date,close
 OUT = DATA / "mood_breadth.csv"
@@ -56,28 +56,28 @@ def fetch_one(code):
                         return code, "cached"
         except Exception:
             old = None
-    for att in range(3):
-        try:
-            start = START_BREADTH
-            if last_date:
-                start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
-            throttle()
-            d = ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
-            if d is None or len(d) == 0:
-                return code, "empty"
-            dt = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-            cl = pd.to_numeric(d["close"], errors="coerce").values.astype("float64")
-            new = pd.DataFrame({"date": dt.values, "close": cl})
-            if old is not None and len(old):
-                new = pd.concat([old, new], ignore_index=True)
-            new = (new.dropna(subset=["date", "close"])
-                      .drop_duplicates("date", keep="last").sort_values("date"))
-            new.to_csv(fp, index=False)
-            return code, "ok" if old is None else "updated"
-        except Exception:
-            if att < 2:
-                time.sleep(0.5 * (att + 1))
-    return code, "err"
+    def pull():
+        start = START_BREADTH
+        if last_date:
+            start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
+        throttle()
+        return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
+
+    try:
+        d = retry(pull, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
+    except Exception:
+        return code, "err"
+    if d is None or len(d) == 0:
+        return code, "empty"
+    dt = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+    cl = pd.to_numeric(d["close"], errors="coerce").values.astype("float64")
+    new = pd.DataFrame({"date": dt.values, "close": cl})
+    if old is not None and len(old):
+        new = pd.concat([old, new], ignore_index=True)
+    new = (new.dropna(subset=["date", "close"])
+              .drop_duplicates("date", keep="last").sort_values("date"))
+    atomic_write_text(fp, new.to_csv(index=False))
+    return code, "ok" if old is None else "updated"
 
 
 def fetch_all(codes):
@@ -192,7 +192,7 @@ def compute(out_path=None):
     out = pd.DataFrame(rows, columns=["date", "pct_above_ma200", "pct_above_ma60",
                                       "pct_above_ma30", "n_stocks", "n_above"])
     _write_audit(out, cal)
-    out.to_csv(out_path, index=False)
+    atomic_write_text(out_path, out.to_csv(index=False))
     log(f"有效股票 {used} 只，输出 {len(out)} 行：{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
     v = out["pct_above_ma200"].values
     log(f"200日宽度 min={v.min():.2f}% max={v.max():.2f}% 当前={v[-1]:.2f}%")
