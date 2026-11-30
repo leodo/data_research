@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R1-05：日历/DAG 跨日
+
+- `trade_dates` 走 `throttle`、`atomic_write_text`、`stamp_manifest`；默认 end 用 `today_tag()` 调用时取；抓取失败降级旧缓存。
+- `option_chain` 增加 `depends=("mood","own_iv")`；`verify` 改用 `today_tag()`；`start_site._calendar` 按日刷新，`scheduled_refresh` 重建 `clock`。
+- `_trade_calendar` 进入 `verify.MANIFEST_EXEMPT`（含既有 7 键），避免 R2-03 集合门禁漂移。
+- 新增 `tests/dag_contract.py`：真实 stamp、写失败旧字节不变、抓取失败降级、无缓存抛出、`_calendar` 跨日刷新。
+- 独立审查 `r1-05-reviewer` PASS（两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别已闭合）。
+
 ## 2026-12-01 — P2 整改 R1-04：原子发布
 
 - mood/cb/fear_greed/confirm/confidence/rsi_breadth/horizon_profile 改用 `write_json_js`（一次序列化、JSON/JS 原子替换）；turning meta、futures history+audit、option audit、daily idx+archive、etf audit、own_iv 改 `atomic_write_text`。

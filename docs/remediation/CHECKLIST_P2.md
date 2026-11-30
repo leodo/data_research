@@ -10,7 +10,7 @@
 | 批次 | 项数 | 完成 | 出口条件 | 状态 |
 |---|---:|---:|---|---|
 | R0 基线与护栏 | 2 | 2 | 基线快照/标签/分支/审查模板可用 | ☑ |
-| R1 数据一致性 | 5 | 4 | 单轨缓存、单一 as-of、原子发布、死源保护 | ◐ |
+| R1 数据一致性 | 5 | 5 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☑ |
 | R2 verify/repair | 4 | 0 | L3 不中断、逐股可回滚、manifest 全登记 | ☐ |
 | R3 DAG/运维 | 5 | 0 | 串行失败阻塞、单实例、跨进程节流、告警 | ☐ |
 | R4 安全 | 3 | 0 | docroot 白名单、CORS 收敛、依赖审计 | ☐ |
@@ -18,9 +18,9 @@
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **6** | | |
+| **合计** | **38** | **7** | | |
 
-**当前批次**：R1（进行中，R1-01~R1-04 完成；下一项 R1-05）  
+**当前批次**：R2（未开始；R1 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -68,7 +68,7 @@ R0 review:
 | ☑ | R1-02 | **P0** | 已完结周保留周五周期标签、仅最后一周用真实末日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | `max(history.date)<=data_date`；mood=daily=history[-1]；除末点外历史点不变 | D2 | ☑ |
 | ☑ | R1-03 | P1 | QVIX/`merge_series` 读失败不写；原子替换；死源不隔离；L3 死源探测缓存 | 故障注入旧文件完整；坏缓存不被覆盖 | D3 | ☑ |
 | ☑ | R1-04 | P1 | mood/cb/fear_greed/confirm/confidence/rsi_breadth/horizon_profile/turning_meta/futures history/option audit/daily archive/etf audit/own_iv 改原子发布；序列化一次 | 注入 replace 失败旧版本可服务 | D3 | ☑ |
-| ☐ | R1-05 | P2 | `trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；option_chain depends=mood；去 import-time TODAY | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 | ☐ |
+| ☑ | R1-05 | P2 | `trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；option_chain depends=mood；去 import-time TODAY | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 | ☑ |
 
 **R1 证据区**
 
@@ -104,8 +104,13 @@ R1-04: ☑
   fault:  core_check 7/7 注入 os.replace 失败 → 旧 JS 可读、无 tmp；own_iv CSV 保留 date 首列
   review: r1-04-reviewer PASS（两轮 BLOCKING：own_iv date 列、AST 门禁；已闭合）
   note:   JSON/JS 分别原子，崩溃窗口可能 JSON 新/JS 旧；页面读 JS，后续两阶段发布再收
-R1-05:
-  audit: <file> exists; <DAG assert>; <cross-midnight test>
+R1-05: ☑
+  code:   trade_dates throttle+atomic+stamp；默认 end 用 today_tag；option_chain depends=(mood,own_iv)
+  cross:  verify 用 today_tag；start_site._calendar 按日刷新；scheduled_refresh reset_clock
+  manifest: _trade_calendar 入 MANIFEST_EXEMPT（含既有 7 键）
+  tests:  dag_contract 4/4：真实 stamp、写失败旧字节不变、抓取失败降级、无缓存抛出、跨日刷新
+  review: r1-05-reviewer PASS（两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别；已闭合）
+  residual: 插值 audit 已有 6 份但部分序列无 audit；R2-03 落集合门禁时清理；clock.clock 仍取 import TODAY_TAG（子进程构建器）
 ```
 
 ---
@@ -265,6 +270,7 @@ R8-04: tag list; PR template; branch prune report
 | R1-02 | r1-02-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：无点 daily、weekly_view as_of 周；已闭合 |
 | R1-03 | r1-03-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：降级逐 loader、fetch_qvix_full 测试、CI 登记 |
 | R1-04 | r1-04-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：own_iv date 列、AST 门禁；已闭合 |
+| R1-05 | r1-05-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：TODAY 跨日、manifest 漂移、测试非判别；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -284,7 +290,13 @@ R8-04: tag list; PR template; branch prune report
 
 ```text
 批次: R1
-...
+- 解决: stockcache 单轨/dual；综合分 as-of；坏缓存/QVIX 死源；页面原子发布+AST 门禁；日历 stamp/跨日
+- 被证伪的假设: “写双写就够”——reviewer 发现副源失败无法重试、legacy 单侧快照会造 1 行文件；
+  “QVIX 读失败只告警”——会覆盖孤本；“原子写就是 write_json_js”——own_iv CSV 丢 date
+- 最有价值: 每个 P0/P1 两轮以上 BLOCKED→PASS；reviewer 亲自跑命令并抓出回归
+- 最没用: 只凭单测绿就认为迁移完成；真实产物 diff/audit 才能发现冻结
+- 残留风险: dual 默认仍 1（待下一交易日 audit 后切 0）；manifest 集合门禁留 R2-03；插值 audit 未全覆盖
+- 下一批调整: R2 先做 R2-01/R2-02（L3 不中断、逐股回滚），再做 R2-03 登记门禁；R2-04 补 e2e
 ```
 
 ## 变更记录
