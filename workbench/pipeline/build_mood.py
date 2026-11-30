@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import time
@@ -1827,6 +1828,29 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     jspath = DATA / "mood_data.js"
     # 一次序列化 + 原子替换；失败保留上一版，不留下半截 5.7MB 页面产物。
     write_json_js("mood_data", out, "MOOD_DATA")
+
+    # 首屏 summary：只压缩历史点（当前值/口径/综合分不变），完整产物保留给回滚。
+    def _downsample(hist, limit=1200):
+        if not isinstance(hist, list) or len(hist) <= limit:
+            return hist
+        step = (len(hist) + limit - 1) // limit
+        out_h = hist[::step]
+        if out_h[-1] is not hist[-1]:
+            out_h.append(hist[-1])
+        return out_h
+
+    summary = copy.deepcopy(out)
+    for group in ("panels", "macro_panels", "signal_panels"):
+        for p in summary.get(group, {}).values():
+            if isinstance(p, dict) and "history" in p:
+                p["history"] = _downsample(p["history"])
+    for key in ("crowding_panel", "turning_panel", "compare_panel"):
+        p = summary.get(key)
+        if isinstance(p, dict) and "history" in p:
+            p["history"] = _downsample(p["history"])
+    summary["payload"] = "summary"
+    summary["summary"] = {"history_limit": 1200, "full_file": "mood_data.js"}
+    write_json_js("mood_summary", summary, "MOOD_DATA")
 
     log("=" * 60)
     log(f"完成，用时 {time.time() - t0:.1f} 秒")

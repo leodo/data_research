@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import sys
@@ -491,6 +492,20 @@ def main():
         "chains": {d: oc.read_eod(d) for d in all_dates[-2:]},
     }
     n1, n2 = write_json_js("option_chain", out, "OPTION_CHAIN")
+
+    # 首屏 summary：只保留最新一天，逐行去掉重复 date/src 之外可推导的字段；
+    # 选历史日时 option.js 会按需 fetch cache/eod/<date>.json（完整件）。
+    summary = copy.deepcopy(out)
+    last = out["meta"]["data_date"]
+    summary["chains"] = {last: out["chains"][last]}
+    for r in summary["chains"][last].get("rows", []):
+        for k in ("date", "mode", "volume"):
+            r.pop(k, None)
+    summary["payload"] = "summary"
+    summary["summary"] = {"rows": len(summary["chains"][last].get("rows", [])),
+                          "full_file": "option_chain.js"}
+    n3, n4 = write_json_js("option_summary", summary, "OPTION_CHAIN")
+    oc.log(f"[summary] option_summary.js {n3}B / {n4}B")
     oc.log(f"完成 {out['meta']['data_date']}：{len(all_dates)} 天可用，"
            f"json {n1}B / js {n2}B，门禁偏差 {len(warnings)} 项，用时 {time.time()-t0:.0f}s")
 

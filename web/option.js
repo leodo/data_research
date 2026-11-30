@@ -190,7 +190,9 @@
       '<br><b>来源：</b>SSE 官方隐含波动率 / SZSE Delta 反推 / CFFEX 收盘价 BS 反推 / 郑商所官方隐含波动率 / 上期所·广期所收盘价 BS 反推 / 大商所 sina 快照；盘中为东财最新价 BS 反推（商品无盘中源，盘中模式商品卡回退收盘对并在卡脚注明）。r=2%，q=0。</div>';
     document.getElementById("topDate").textContent="数据至 "+D.meta.data_date;
     optionBind();
-    optionRenderCharts();
+    Promise.all([ensureDay(selDate),ensureDay(prevOf(selDate))]).then(function(){
+      optionRenderCharts();updateMode();
+    });
   }
 
   function optionBind(){

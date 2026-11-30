@@ -4,6 +4,8 @@
 302 而不是内部改写，是为了让浏览器基地址变成 /web/，
 页面里的 app.css / cb.js / ../data / ../vendor 等相对路径才会正确解析。
 """
+import gzip
+import io
 import posixpath
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -113,7 +115,33 @@ class SiteHandler(SimpleHTTPRequestHandler):
         if not self._host_ok() or not self._path_allowed(self.path):
             self.send_error(404)
             return None
-        return super().send_head()
+        path = self.translate_path(self.path)
+        if not Path(path).is_file():
+            self.send_error(404)
+            return None
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            st = Path(path).stat()
+        except OSError:
+            self.send_error(404)
+            return None
+        encoded = b""
+        if (Path(path).suffix.lower() in (".js", ".json", ".css", ".html", ".svg", ".txt")
+                and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+                and len(data) > 1024):
+            encoded = gzip.compress(data, 6)
+        body = encoded or data
+        ctype = self.guess_type(path)[0] or "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Last-Modified", self.date_time_string(st.st_mtime))
+        if encoded:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.end_headers()
+        return io.BytesIO(body)
 
     def list_directory(self, path):
         self.send_error(404)

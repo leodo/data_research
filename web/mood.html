@@ -287,7 +287,9 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
   </div>
 </div>
 
-<script src="../data/mood_data.js"></script>
+<script>
+(function(){var legacy=/[?&](legacy=1|split=0)/.test(location.search);var p=legacy?'mood_data.js':'mood_summary.js';document.write('<script src="../data/'+p+'"><\/script>');})();
+</script>
 <script src="../data/confirm_data.js"></script>
 <script src="../data/factor_matrix.js"></script>
 <script src="../data/horizon_profile.js"></script>
