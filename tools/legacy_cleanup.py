@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import shutil
 import sys
 import time
@@ -54,16 +53,17 @@ def main() -> int:
     if not a.apply:
         print("[legacy] 只报告；真正移入 _legacy_archive 需 --apply --yes（且 dual=0/source=stock_daily）")
         return 0
-    src = os.environ.get("STOCK_CACHE_SOURCE", "stock_daily")
-    dual = os.environ.get("STOCK_CACHE_DUAL", "1")
-    if src != "stock_daily" or dual not in ("0", "false", "no"):
-        print(f"[legacy] 拒绝删除：source={src} dual={dual}（必须 stock_daily + dual=0）")
+    from workbench import stockcache
+    src = stockcache.source()
+    dual = stockcache.dual()
+    if src != "stock_daily" or dual:
+        print(f"[legacy] 拒绝移动：source={src} dual={dual}（必须 stock_daily + dual=0）")
         return 1
     if not a.yes:
         print("[legacy] 拒绝删除：缺少 --yes")
         return 1
-    from workbench import stockcache
-    n = len(stockcache.codes())
+    # 固定统计主源目录，不能跟着 source=legacy 去数被清理的旧目录。
+    n = len(list(stockcache.STOCK_DIR.glob("*.csv"))) if stockcache.STOCK_DIR.exists() else 0
     if n < 1000:
         print(f"[legacy] 拒绝移动：stock_daily 仅 {n} 只，覆盖度不足")
         return 1
