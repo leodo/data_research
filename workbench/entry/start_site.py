@@ -215,24 +215,6 @@ def _p_index_min():
         return None
 
 
-def _guard_qvix() -> tuple[bool, str]:
-    """隐波源 k.csv 是 4 个 QVIX 因子的唯一来源，也是整条恐贪链的单点故障。
-
-    源不可达时 build_fear_greed 会对每个 kind 各重试 3 次、累计数分钟才降级，
-    而下游日期判据取 7 个指数的 min，源没恢复时这一天怎么跑都不会前进。
-    因此先花最多 6 秒探一次，不可达就直接跳过，源恢复后重启即自动补上。
-    """
-    import urllib.request
-    url = "http://1.optbbs.com/d/csv/d/k.csv"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=6) as r:
-            code = getattr(r, "status", 200)
-            return (True, "") if code == 200 else (False, f"隐波源 HTTP {code}")
-    except Exception as e:  # noqa: BLE001
-        return False, f"隐波源不可达（{type(e).__name__}）"
-
-
 # lag = 允许落后的交易日数：0 日频当日可获取，1 为 T+1 发布，5 周频，45 月频。
 # depends = 该步读了哪些步骤的产物；上游本次跑了，本步也必须重算，避免吃旧缓存。
 STEPS = [
@@ -443,11 +425,6 @@ def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, l
             if attempts >= MAX_ATTEMPTS and not rec.get("ok", True) and not ignore_attempts:
                 run = False
                 note = f"今日已试 {attempts} 次未成功，跳过（--force 可重试）"
-        if run and not force_all and s.get("guard"):
-            src_ok, src_why = s["guard"]()
-            if not src_ok:
-                run = False
-                note = f"{src_why}；本次跳过，源恢复后重启即补"
 
         if run:
             plan.append(s)

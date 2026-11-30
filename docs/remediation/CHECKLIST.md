@@ -83,9 +83,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F05** `repair --dry-run` 在 prune/verify 之前短路
   - 验收：dry-run 前后 `data/`（临时目录）所有文件 mtime 不变
   - 证据：dry-run 不调 `prune_quarantine`；`run_verify(sample=0, write=False)` 不盖 manifest 章、不写 `_verify_report.json`；临时产物 mtime 不变（tests.verify_repair）。
-- [ ] **F06** `fg` 步登记 `guard=_guard_qvix`（或删死代码并改文档）
-  - 验收：guard 失败时计划跳过且原因可见
-  - 证据：
+- [x] **F06** 删除 `_guard_qvix` 死代码与 guard 分支，更新 README
+  - 验收：`build_plan` 不再有不可达的 guard 分支；文档不再声称“先探隐波源”
+  - 证据：`start_site.py` 删除函数与分支；README 改为“恐贪链优先自建 IV，QVIX 仅降级”；`--dry-run` 正常。
 - [ ] **F07** breadth/crowding 补 `audit_daily_continuity` + STEPS `audit=`
   - 验收：人为删 3 天 → 审计 json 记录；硬缺口 → 探针判脏
   - 证据：
