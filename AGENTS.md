@@ -41,6 +41,8 @@ python -m tests.cache_contract
 python -m tests.qivix_guard
 python -m tests.page_publish_gate
 python -m tests.dag_contract
+python -m tests.manifest_contract
+python -m tests.verify_repair_e2e
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

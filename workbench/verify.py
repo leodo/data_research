@@ -22,14 +22,14 @@ import pandas as pd
 
 from workbench.clock import Clock
 from workbench import stockcache
-from workbench.core import (DATA, audit_daily_continuity, log,
+from workbench.core import (DATA, atomic_write_text, audit_daily_continuity, log,
                             stamp_verified, throttle, today_tag, trade_dates)
 
 REPORT = DATA / "_verify_report.json"
 MANIFEST = DATA / "_manifest.json"
 # R2-03 将把 manifest⊆REGISTRY 做成硬门禁；以下为显式豁免（源/采集器非 REGISTRY 序列）。
 MANIFEST_EXEMPT = {
-    "cb_history", "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
+    "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
     "option_live", "own_iv", "x", "_trade_calendar",
 }
 
@@ -78,6 +78,9 @@ REGISTRY = [
          start="2015-04-07", step="breadth_extra", refetch=None, source="逐股派生"),
     dict(key="arms", file="mood_arms.csv", value="trin", freq="D", start="2015-01-06",
          step="arms", refetch=None, source="逐股派生"),
+    dict(key="cb_history", file="cb_cache/history.csv", value="price", freq="D",
+         start="2017-01-03", step="cb", panel=True,
+         source="em RPTA_WEB_KZZ_LS 逐券（含退市券）"),
     dict(key="etf_ratio", file="mood_etf_ratio.csv", value="ratio", freq="D", start="2018-01-02",
          step="etf_ratio", refetch=("workbench.pipeline.build_etf_ratio", "l3_fetch_day", "daily"),
          l3=("workbench.pipeline.build_etf_ratio", "l3_fetch_day"),
@@ -212,8 +215,17 @@ BY_KEY = {e["key"]: e for e in REGISTRY}
 
 
 def load_entry(entry):
-    """读产物为主列序列；返回 (series, frame)。文件缺失抛 FileNotFoundError。"""
+    """读产物为主列序列；返回 (series, frame)。文件缺失抛 FileNotFoundError。
+
+    panel=True：逐券明细（cb_history）按“日期覆盖”校验，不假定一行一日。
+    """
     df = pd.read_csv(DATA / entry["file"])
+    if entry.get("panel"):
+        if "date" not in df.columns:
+            raise ValueError("panel 缺 date 列")
+        dates = pd.to_datetime(df["date"], errors="coerce").dropna().drop_duplicates()
+        s = pd.Series(1.0, index=dates.sort_values(), name=entry["key"])
+        return s, df
     dcol = "date" if "date" in df.columns else df.columns[0]
     df[dcol] = pd.to_datetime(df[dcol], errors="coerce")
     vcol = entry.get("value")
@@ -395,15 +407,24 @@ def check_l3(entry, s, n, no_network):
     if not spec or no_network:
         return "PASS", [], None
     if entry.get("dead_source"):
-        fg = importlib.import_module("workbench.pipeline.build_fear_greed")
-        if not fg.qvix_source_ok():
-            return "WARN", ["死源不可达，L3 跳过（历史无法对活源复核）"], None
+        try:
+            fg = importlib.import_module("workbench.pipeline.build_fear_greed")
+            if not fg.qvix_source_ok():
+                return "WARN", ["死源不可达，L3 跳过（历史无法对活源复核）"], None
+        except Exception as ex:  # noqa: BLE001
+            return "WARN", [f"死源探测失败 {type(ex).__name__}: {str(ex)[:80]}"], None
     mod_name, fn_name, kind = spec
     if kind == "daily":
-        return _l3_daily(entry, s, n)
-    fn = getattr(importlib.import_module(mod_name), fn_name)
-    throttle()
-    fresh = fn()
+        try:
+            return _l3_daily(entry, s, n)
+        except Exception as ex:  # noqa: BLE001
+            return "WARN", [f"L3 逐日校验异常 {type(ex).__name__}: {str(ex)[:100]}"], None
+    try:
+        fn = getattr(importlib.import_module(mod_name), fn_name)
+        throttle()
+        fresh = fn()
+    except Exception as ex:  # noqa: BLE001
+        return "WARN", [f"L3 重抓异常 {type(ex).__name__}: {str(ex)[:100]}"], None
     if fresh is None or len(fresh) == 0:
         return "WARN", ["L3 重抓返回空，跳过"], None
     if isinstance(fresh, pd.DataFrame):
@@ -427,6 +448,52 @@ def check_l3(entry, s, n, no_network):
         ex = [f"{d.date()}:{a.loc[d]:.6g}≠{b.loc[d]:.6g}" for d in a.index[bad][:10]]
         return "FAIL", [f"L3 与官方源不符 {int(bad.sum())}/{len(overlap)} 日：{'; '.join(ex)}"], detail
     return "PASS", [f"L3 全重叠 {len(overlap)} 日逐值相符"], detail
+
+
+def check_stock(code, dirname="stock_daily", no_network=False):
+    """单只逐股缓存复检：L1 close/amount + 可选 L3 新浪逐值。"""
+    import akshare as ak
+    try:
+        if dirname == "stock_daily":
+            df = stockcache.read(code)
+        else:
+            df = pd.read_csv(DATA / dirname / f"{code}.csv")
+            if "date" not in df.columns:
+                raise ValueError("缺 date 列")
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    except Exception as ex:  # noqa: BLE001
+        return "FAIL", [f"读取失败 {type(ex).__name__}: {str(ex)[:60]}"]
+    reasons, verdict = [], "PASS"
+    fresh = None
+    if not no_network:
+        try:
+            throttle()
+            fresh = ak.stock_zh_a_hist_sina(symbol=code)
+            fresh["date"] = pd.to_datetime(fresh["date"], errors="coerce")
+        except Exception as ex:  # noqa: BLE001
+            reasons.append(f"L3 重抓失败 {type(ex).__name__}")
+            verdict = "WARN"
+    for col, hi in (("close", 1e5), ("amount", 1e13)):
+        if col not in df.columns:
+            verdict = "FAIL"
+            reasons.append(f"缺列 {col}")
+            continue
+        s = df.dropna(subset=["date"]).set_index("date")[col]
+        v1, r1, s = check_l1(dict(key=code, range=(0, hi)), s)
+        if v1 == "FAIL":
+            verdict = "FAIL"
+            reasons += list(r1)
+            continue
+        if fresh is not None and col in fresh.columns:
+            fs = fresh.dropna(subset=["date"]).set_index("date")[col]
+            ov = s.index.intersection(fs.index)
+            a = pd.to_numeric(s.loc[ov], errors="coerce")
+            b = pd.to_numeric(fs.loc[ov], errors="coerce")
+            mis = ((a - b).abs() > 1e-6 * b.abs().clip(lower=1.0)) & a.notna() & b.notna()
+            if mis.any():
+                verdict = "FAIL"
+                reasons.append(f"{col} L3 不符 {int(mis.sum())}/{len(ov)} 日")
+    return verdict, reasons
 
 
 def check_per_stock(n=20, no_network=False):
@@ -545,7 +612,10 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0, write=True):
         v2, r2, rep = check_l2(e, s, cal, no_network)
         v3, r3, det = ("PASS", [], None)
         if sample and v1 != "FAIL":
-            v3, r3, det = check_l3(e, s, sample, no_network)
+            try:
+                v3, r3, det = check_l3(e, s, sample, no_network)
+            except Exception as ex:  # noqa: BLE001
+                v3, r3, det = "WARN", [f"L3 未捕获异常 {type(ex).__name__}: {str(ex)[:100]}"], None
         verdict = "FAIL" if "FAIL" in (v1, v2, v3) else "WARN" if "WARN" in (v1, v2, v3) else "PASS"
         reasons = r1 + r2 + r3
         if e["key"] not in manifest:
@@ -574,7 +644,7 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0, write=True):
               "n_entries": len(entries), "n_fail": n_fail, "entries": entries,
               "per_stock": ps}
     if write:
-        REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        atomic_write_text(REPORT, json.dumps(report, ensure_ascii=False, indent=1))
         log(f"[verify] {len(entries)} 序列，FAIL {n_fail}，报告 {REPORT}")
     else:
         log(f"[verify] {len(entries)} 序列，FAIL {n_fail}（write=False，未写报告/未盖章）")

@@ -93,6 +93,12 @@ def main() -> int:
         bm.fetch_hs300 = lambda: bad
         v, r, d = V.check_l3(eh, local, 10, False)
         check("不符 FAIL", v == "FAIL" and d["mismatch"] == 1, f"{v} {r} {d}")
+        def explode():
+            raise RuntimeError("source exploded")
+        bm.fetch_hs300 = explode
+        v, r, d = V.check_l3(eh, local, 10, False)
+        check("L3 重抓抛错降级 WARN", v == "WARN" and any("异常" in x for x in r),
+              f"{v} {r}")
     finally:
         bm.fetch_hs300 = orig
 
@@ -112,6 +118,13 @@ def main() -> int:
         rt.fetch_sz_raw = lambda ds: {"amt": 999.0, "tot": 1000.0, "flow": 800.0}
         v, r, d = V.check_l3(etf, loc, 10, False)
         check("深市段不符 FAIL", v == "FAIL" and d["mismatch"] == 1, f"{v} {r} {d}")
+        def explode_day(ds):
+            raise RuntimeError("daily source exploded")
+        rt.fetch_sz_raw = explode_day
+        rt.fetch_sh_rate = explode_day
+        v, r, d = V.check_l3(etf, loc, 10, False)
+        check("L3 daily 抛错降级 WARN",
+              v == "WARN" and any(("异常" in x or "全失败" in x) for x in r), f"{v} {r}")
     finally:
         rt.fetch_sz_raw, rt.fetch_sh_rate = osz, osh
 

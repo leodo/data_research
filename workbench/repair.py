@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 
@@ -45,8 +46,11 @@ def downstream_closure(keys):
 
 def quarantine(path, alias=None):
     QUAR.mkdir(exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    # 微秒 + pid：同秒批量隔离/重采不会互相覆盖。
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     dst = QUAR / f"{alias or path.name}.{ts}"
+    if dst.exists():
+        dst = QUAR / f"{alias or path.name}.{ts}.{os.getpid()}"
     shutil.move(str(path), str(dst))
     return dst
 
@@ -173,6 +177,7 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
                 "plan": [s["key"] for s in plan]}
 
     records = []
+    stock_records = []
     for e, why in targets:
         src = DATA / e["file"]
         dst = quarantine(src)
@@ -192,11 +197,12 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
         src = DATA / dirname / f"{code}.csv"
         if src.exists():
             dst = quarantine(src)
-            records.append({"key": f"{dirname}/{code}", "file": str(src.relative_to(DATA)),
-                            "reason": "逐股抽样校验 FAIL", "quarantine": dst.name})
+            stock_records.append({"key": f"{dirname}/{code}", "dirname": dirname,
+                                  "code": code, "file": str(src.relative_to(DATA)),
+                                  "reason": "逐股抽样校验 FAIL", "quarantine": dst.name})
             log(f"  [隔离] {dirname}/{code}.csv → _quarantine/{dst.name}")
 
-    ok = ss.run_steps(plan) if plan else True
+    ok = ss.run_steps(plan, deep=deep) if plan else True
 
     rep2 = V.run_verify(keys=[e["key"] for e, _ in targets] or None,
                         sample=sample) if records else {"entries": {}}
@@ -239,14 +245,46 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             continue
         r["diff"] = diff_series(QUAR / r["quarantine"], new, e.get("value"))
         log(f"  [修复结论] {r['key']}: {r['rerun_verdict']}  diff={r['diff']}")
+
+    # 逐股：重采后逐只复检；未治愈则回滚原文件，绝不留半截/空窗。
+    for r in stock_records:
+        new = DATA / r["file"]
+        verdict, reasons = V.check_stock(r["code"], r["dirname"], no_network=False)
+        r["rerun_verdict"] = verdict
+        r["reasons"] = reasons[:5]
+        if new.exists() and verdict == "PASS":
+            log(f"  [修复结论] {r['key']}: PASS")
+            continue
+        if new.exists():
+            rebuilt = quarantine(new, alias=f"{r['code']}.rebuilt")
+            r["rebuilt_quarantine"] = rebuilt.name
+        q = QUAR / r["quarantine"]
+        if q.exists():
+            shutil.move(str(q), str(new))
+            r["rerun_verdict"] = "RESTORED"
+            r["diff"] = {"error": "逐股复检未通过，已回滚隔离件"}
+            log(f"  [回滚] {r['key']}：复检未通过，隔离件已移回原位")
+        else:
+            r["rerun_verdict"] = "MISSING"
+            log(f"  [缺失] {r['key']}：重采未产出且无隔离件")
     out = {"generated_at": datetime.now().isoformat(timespec="seconds"),
            "deep": deep, "steps_ok": ok, "plan": [s["key"] for s in plan],
-           "skipped_dead": skipped_dead, "records": records, "bad_stocks": bad_stocks}
+           "skipped_dead": skipped_dead, "records": records,
+           "stock_records": stock_records, "bad_stocks": bad_stocks}
     REPAIR_LOG.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     n_bad = sum(r.get("rerun_verdict") not in ("PASS", "WARN")
                 for r in records if "rerun_verdict" in r)
+    n_bad += sum(r.get("rerun_verdict") != "PASS" for r in stock_records)
     log(f"[repair] 完成：{len(records)} 个产物，重采后未恢复 {n_bad}；日志 {REPAIR_LOG}")
     return out
+
+
+def exit_code(out) -> int:
+    """0 仅当步骤成功且产物/逐股复检全部 PASS/WARN；回滚异常必须非 0。"""
+    return 0 if out.get("steps_ok") and all(
+        r.get("rerun_verdict") in ("PASS", "WARN")
+        for r in out["records"] if "rerun_verdict" in r) and all(
+        r.get("rerun_verdict") == "PASS" for r in out.get("stock_records", [])) else 1
 
 
 def main() -> int:
@@ -259,9 +297,7 @@ def main() -> int:
     out = run_repair(deep=a.deep, dry_run=a.dry_run, sample=a.sample, per_stock=a.per_stock)
     if a.dry_run:
         return 0
-    return 0 if out.get("steps_ok") and all(
-        r.get("rerun_verdict") in ("PASS", "WARN")
-        for r in out["records"] if "rerun_verdict" in r) else 1
+    return exit_code(out)
 
 
 if __name__ == "__main__":

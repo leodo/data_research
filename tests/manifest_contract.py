@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+"""R2-03 manifest⊆REGISTRY 集合门禁 + cb_history 面板 L1。
+
+运行：python -m tests.manifest_contract
+"""
+from __future__ import annotations
+
+import json
+
+from tests._harness import Suite
+from workbench import verify as V
+from workbench.core import DATA
+
+
+def main() -> int:
+    s = Suite("manifest contract")
+    reg = {e["key"] for e in V.REGISTRY}
+    man = DATA / "_manifest.json"
+    keys = set()
+    if man.exists():
+        raw = json.loads(man.read_text(encoding="utf-8"))
+        keys = {k for k in raw if k != "_schema"}
+    extra = sorted(keys - reg - V.MANIFEST_EXEMPT)
+    s.check("manifest 数据键 ⊆ REGISTRY ∪ 豁免", not extra, ", ".join(extra))
+    s.check("cb_history 已登记", "cb_history" in reg)
+    e = next((x for x in V.REGISTRY if x["key"] == "cb_history"), None)
+    s.check("cb_history 标记 panel", bool(e and e.get("panel")), str(e))
+    f = DATA / "cb_cache/history.csv"
+    if f.exists() and e:
+        ser, df = V.load_entry(e)
+        v, r, _ = V.check_l1(e, ser)
+        s.check("cb_history L1 PASS", v == "PASS", f"{v} {r}")
+        s.check("cb_history 日期无重复", not ser.index.duplicated().any())
+        s.check("cb_history 行数 > 日期数", len(df) > len(ser), f"{len(df)}/{len(ser)}")
+    else:
+        print("  SKIP  生产 cb_history 不存在")
+    return s.finish()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
