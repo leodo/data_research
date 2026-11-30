@@ -29,8 +29,10 @@ def main() -> int:
     s.check("modal dialog", "aria-modal" in js and "role\", \"dialog" in js)
     s.check("动态观察器在 body 后启动", "document.addEventListener(\"DOMContentLoaded\"" in js
             and "function watch()" in js)
-    s.check("US 可见时区", "美东 ET" in (ROOT / "web/us.html").read_text(encoding="utf-8"))
-    s.check("mood 详读默认折叠", 'detail-box collapsed' in (ROOT / "web/mood.js").read_text(encoding="utf-8"))
+    s.check("US 可见时区", "美东 ET" in (ROOT / "web/us.js").read_text(encoding="utf-8"))
+    mood = (ROOT / "web/mood.js").read_text(encoding="utf-8")
+    s.check("mood 详读默认折叠", mood.count('detail-box collapsed') >= 2,
+            str(mood.count('detail-box collapsed')))
     return s.finish()
 
 

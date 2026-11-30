@@ -363,7 +363,7 @@
     var html = '';
     html += '<div class="page-head"><div><h1>暗盘行情 <span>美股 · 商品 · 24 小时连续报价</span></h1>' +
       '<div class="page-sub" style="text-align:left">Hyperliquid 的 24 小时暗盘：美股永续 + 黄金 / 白银 / 布伦特油 / WTI 油 + 主交易所比特币 / 以太坊，含最新成交、24h 迷你走势与选中标的 K 线；无成交时保留真实成交时间。</div></div>' +
-      '<div class="page-sub">数据源 Hyperliquid · 公开读取无需账户<br>页面可见时 5 秒刷新，切走即停</div></div>';
+      '<div class="page-sub">数据源 Hyperliquid · 公开读取无需账户<br>时间：UTC · 美东 ET（UTC-5 / UTC-4）<br>页面可见时 5 秒刷新，切走即停</div></div>';
 
     html += '<div class="kpi-grid" id="kpiGrid"></div>';
     html += '<div class="insight" id="insight"><b>当前</b><span>正在汇总行情…</span></div>';

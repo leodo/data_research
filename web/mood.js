@@ -480,7 +480,7 @@
     return out;
   }
   function compDetailHtml(ctx){
-    return '<div class="detail-box" data-detail="__composite__">'+
+    return '<div class="detail-box collapsed" data-detail="__composite__">'+
       '<div class="detail-hd" data-detail-toggle="1"><span class="dt">详细解读 · 综合情绪分</span><span class="dhint">点击标题可收起 / 展开</span></div>'+
       '<div class="detail-body">'+compSections(ctx).join("")+'</div></div>';
   }
