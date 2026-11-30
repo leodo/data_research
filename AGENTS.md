@@ -40,6 +40,7 @@ python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check
 python -m tests.option_compress_check
+python -m tests.own_iv_cache_check
 python -m tests.throttle_check
 python -m tests.runner_check
 python -m tests.scheduler_check

@@ -53,6 +53,8 @@ jobs:
         run: python -m tests.stockcache_check
       - name: Option cache compression checks
         run: python -m tests.option_compress_check
+      - name: Own IV spot cache check
+        run: python -m tests.own_iv_cache_check
       - name: Cross-process throttle check
         run: python -m tests.throttle_check
       - name: DAG runner check

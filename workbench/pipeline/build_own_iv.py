@@ -143,22 +143,41 @@ def trade_days():
 
 
 def load_px(code):
+    """标的收盘价缓存：每次重抓并与旧缓存合并，避免“缓存存在就永远用旧价”。
+
+    2026-11-30 修复：原先只在缓存缺失时抓取，导致 11-30 的 MO 仍用 11-27
+    的 000852 收盘价 5982 反推 IV（48.4%），而正确收盘 6265 对应约 33.9%。
+    """
     path = CACHE / f"px_{code}.csv"
+    old = None
     if path.exists():
-        s = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+        try:
+            old = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+            old = old.sort_index()
+        except Exception:
+            old = None
+    try:
+        if code in ETF:
+            prefix = "sh" if code.startswith(("510", "588")) else "sz"
+            throttle()
+            d = ak.fund_etf_hist_sina(symbol=prefix + code)
+        else:
+            throttle()
+            d = ak.index_zh_daily_sina(symbol=INDEX[code])
+        d["date"] = pd.to_datetime(d["date"])
+        s = pd.to_numeric(d.set_index("date")["close"], errors="coerce").dropna()
+        s.name = "close"
+        if old is not None and len(old):
+            s = pd.concat([old, s])
+            s = s[~s.index.duplicated(keep="last")].sort_index()
+            s.name = "close"
+        s.to_csv(path)
         return s.sort_index()
-    if code in ETF:
-        prefix = "sh" if code.startswith(("510", "588")) else "sz"
-        d = ak.fund_etf_hist_sina(symbol=prefix + code)
-        d["date"] = pd.to_datetime(d["date"])
-        s = pd.to_numeric(d.set_index("date")["close"], errors="coerce").dropna()
-    else:
-        d = ak.index_zh_daily_sina(symbol=INDEX[code])
-        d["date"] = pd.to_datetime(d["date"])
-        s = pd.to_numeric(d.set_index("date")["close"], errors="coerce").dropna()
-    s.name = "close"
-    s.to_csv(path)
-    return s.sort_index()
+    except Exception as e:
+        if old is not None and len(old):
+            log(f"标的 {code} 刷新失败（{type(e).__name__}），沿用缓存至 {old.index[-1].date()}")
+            return old
+        raise
 
 
 def px_at(s, date_s):
