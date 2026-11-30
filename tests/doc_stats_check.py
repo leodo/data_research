@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from tests._harness import Suite
@@ -27,6 +28,9 @@ def main() -> int:
     s.check("README DAG 28 步", "DAG 28 步" in readme)
     s.check("README 不再混发布日志", "## 已完成\n" not in readme)
     s.check("README 链接 CHANGELOG", "CHANGELOG.md" in readme)
+    rows = re.findall(r"^\|\s*[^|]+\|\s*`http://localhost:8040/", readme, re.M)
+    s.check("README 页面表 9 行", len(rows) == 9, str(len(rows)))
+    s.check("README 无六页残留", "六页" not in readme and "6 个页面" not in readme)
     return s.finish()
 
 

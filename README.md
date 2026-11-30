@@ -10,6 +10,7 @@
 | 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
 | 期指持仓 | `http://localhost:8040/futures.html` | 中金所前20会员的净多空：净持仓/净变化分离、历史回看（PIT）、多空拆解、席位明细、价仓四象限、中信/国君单列 |
 | VIX 面板 | `http://localhost:8040/vix.html` | 8 个指数的 30 日年化波动率历史、分位/变化、来源与 QVIX 对照 |
+| 波动率曲面 | `http://localhost:8040/option.html` | 期权链微笑/持仓、历史回看、盘中快照；51 条 REGISTRY 中的期权源 |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
 | 暗盘行情 | `http://localhost:8040/us.html` | Hyperliquid 的美股 + 黄金/白银/布伦特油/WTI 油 + 比特币/以太坊 24 小时报价、迷你走势、选中标的 K 线与盘口 |
 
@@ -129,9 +130,9 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          六页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          9 页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
-展示层   index.html / indicators.html / mood.html / daily.html / cb.html / us.html / vendor/
+展示层   index.html / indicators.html / mood.html / daily.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
          daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）
          us.js                            暗盘行情渲染器（5 秒轮询 + 可见性门控 + 迷你走势/盘口/K 线）

@@ -140,3 +140,9 @@
   .topnav .tn-logo{font-size:13px;padding-right:8px}
   .topnav a.tn-item{padding:11px 10px;font-size:12.5px}
 }
+
+/* 导航单一来源的公共兜底（防止单页内联 CSS 漏写 active/组间距） */
+.nav-group{margin-bottom:16px}
+.nav-item:hover{background:var(--nav-hover)}
+.nav-item.active{background:var(--brand-soft);color:var(--brand-deep);font-weight:600}
+

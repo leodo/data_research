@@ -20,6 +20,7 @@
     var f = (location.pathname.split("/").pop() || "index.html").toLowerCase();
     return f || "index.html";
   }
+  window.NAV = NAV;
   function render() {
     var side = document.querySelector("aside.sidebar");
     if (!side) return;
@@ -49,11 +50,11 @@
       side.appendChild(group);
       last = group;
     });
-    if (toc) {
-      if (last) last.appendChild(toc);
-      else side.appendChild(toc);
-    }
     var active = side.querySelector(".nav-item.active");
+    if (toc) {
+      var host = active && active.parentNode ? active.parentNode : (last || side);
+      host.appendChild(toc);
+    }
     if (active && window.innerWidth <= 700) {
       try { active.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
     }

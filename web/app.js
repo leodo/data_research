@@ -307,11 +307,15 @@ function mountToc(opts){
  * 栏目顺序与侧栏一致；当前页按 pathname 高亮。非 sticky，避免改动各页 sticky 偏移。
  */
 (function(){
-  var ITEMS = [
-    ["index.html", "首页"], ["indicators.html", "恐贪指数"], ["mood.html", "情绪面板"],
-    ["daily.html", "每日报告"], ["futures.html", "期指持仓"], ["vix.html", "VIX 面板"],
-    ["option.html", "波动率曲面"], ["us.html", "暗盘行情"], ["cb.html", "可转债"]
-  ];
+  var ITEMS = [];
+  (window.NAV || []).forEach(function(g){
+    (g.items || []).forEach(function(it){ ITEMS.push([it[0], it[2]]); });
+  });
+  if(!ITEMS.length){
+    ITEMS = [["index.html", "首页"], ["indicators.html", "恐贪指数"], ["mood.html", "情绪面板"],
+      ["daily.html", "每日报告"], ["vix.html", "VIX 面板"], ["option.html", "波动率曲面"],
+      ["futures.html", "期指持仓"], ["us.html", "暗盘行情"], ["cb.html", "可转债"]];
+  }
   function mountTopnav(){
     if(document.querySelector(".topnav")) return;
     var cur = location.pathname.split("/").pop() || "index.html";
@@ -323,6 +327,10 @@ function mountToc(opts){
     });
     nav.innerHTML = h;
     document.body.insertBefore(nav, document.body.firstChild);
+    var active = nav.querySelector(".tn-item.active");
+    if(active && window.innerWidth <= 820){
+      try{ active.scrollIntoView({block:"nearest", inline:"center"}); }catch(e){}
+    }
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountTopnav);
   else mountTopnav();
