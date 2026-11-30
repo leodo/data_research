@@ -10,7 +10,7 @@
 
 | 批次 | 项数 | 完成 | 出口条件 |
 |---|---:|---:|---|
-| W0 基线 | 7 | 0 | 快照可复现；双 OS 门禁绿 |
+| W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
 | W1a 真相 | 14 | 0 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 0 | 页面无已知回归 |
 | W2 内核 | 9 | 0 | 3 个试点脚本逐值一致 |
@@ -23,29 +23,46 @@
 
 ## W0 — 基线（1 天）
 
-- [ ] **W0-1** 打标签 `baseline-2026-11-30`、建分支 `remediation/2026-12`
+- [x] **W0-1** 打标签 `baseline-2026-11-30`、建分支 `remediation/2026-12`
   - 验收：`git tag --list | Select-String baseline`；`git branch --show-current`
-  - 证据：
-- [ ] **W0-2** `tools/snapshot_products.py`（canonical 快照：剔除易变字段，JSON sha256、CSV 行数/起止日/raw sha256）
+  - 证据：tag `baseline-2026-11-30` 指向 `037bedc`；分支 `remediation/2026-12`。
+- [x] **W0-2** `tools/snapshot_products.py`（canonical 快照：剔除易变字段，JSON sha256、CSV 行数/起止日/raw sha256）
   - 验收：连续两次快照，除生成时间外 `index.json` 一致
-  - 证据：
-- [ ] **W0-3** `tools/diff_products.py`（新增/删除/变更；变更给行数/字段；`--allow`；异常退出码 1）
+  - 证据：`python tools/snapshot_products.py --out data/_snapshots/W0` → `products=15 series=57`，71 文件 5.8MB，6.7s。
+- [x] **W0-3** `tools/diff_products.py`（新增/删除/变更；变更给行数/字段；`--allow`；异常退出码 1）
   - 验收：故意改一个字段 → 退出码 1 且定位到键；还原 → 0
-  - 证据：
-- [ ] **W0-4** CI 加 `windows-latest` job + `ruff check --select F,E9`（非阻塞）
+  - 证据：篡改 `index.json` 的 `mood_data.sha256` → exit 1、定位 `mood_data`；`--allow mood_data` → exit 0。
+- [x] **W0-4** CI 加 `windows-latest` job + `ruff check --select F,E9`（非阻塞）
   - 验收：GitHub Actions 两个 job 绿；本地 `python -m compileall -q workbench tests tools` 退出 0
-  - 证据：
-- [ ] **W0-5** `workbench/paths.py` 支持 `WORKBENCH_DATA`（默认不变；拒绝根目录/不存在路径）
+  - 证据：YAML `yaml.safe_load` 通过；本地等价步骤全绿（见下方 W0 证据）。**远端双 OS job 待首次 push 确认**。
+- [x] **W0-5** `workbench/paths.py` 支持 `WORKBENCH_DATA`（默认不变；拒绝根目录/不存在路径）
   - 验收：`WORKBENCH_DATA=data_stage python -m workbench.verify --no-network` 不写生产 `data/`
-  - 证据：
-- [ ] **W0-6** `tests/fixtures/`（3 股票 × 120 日、3 序列、3 产品 JSON）
+  - 证据：`python -m tests.paths_check` → exit 0（默认/临时目录/拒绝根/拒绝缺失 4 例）。
+- [x] **W0-6** `tests/fixtures/`（3 股票 × 120 日、3 序列、3 产品 JSON）
   - 验收：无网络、无生产数据下跑通一个最小 compute
-  - 证据：
-- [ ] **W0-7** 基线快照连跑两次，canonical hash 稳定
+  - 证据：`python -m tests.fixtures_check` → exit 0（3 股票/120 行、pct_rank、make_transforms、3 产品键）。
+- [x] **W0-7** 基线快照连跑两次，canonical hash 稳定
   - 验收：两次 `index.json` 除时间戳外一致
-  - 证据：
+  - 证据：`python tools/diff_products.py data/_snapshots/W0 data/_snapshots/W0_check` → `DIFF OK`，15 产品 / 57 序列 0 差异。
+
+**W0 证据（2026-11-30）**：
+```text
+python -m compileall -q workbench tests tools                  exit 0
+python -m tests.fixtures_check                                 exit 0
+python -m tests.paths_check                                    exit 0
+python -m tests.governance_gate                                exit 0
+python -m tests.verify_repair                                  exit 0
+python -m tests.turnover_gate                                  exit 0
+python -m tests.data_governance                                exit 0
+python -m tests.option_governance                              exit 0
+python -m tests.smoke                                          exit 0
+python -m workbench.verify --no-network                        exit 0（50 序列，FAIL 0）
+python tools/snapshot_products.py --out data/_snapshots/W0     exit 0（15/57，5.8MB）
+python tools/diff_products.py W0 W0_check                      exit 0（0 差异）
+```
 
 **W0 出口**：基线快照保存；现有五套 + compileall 全绿；任何 T1 改动都有对照物。
+**遗留**：远端 GitHub Actions 双 OS job 需 push 后确认一次；本地 Windows 等价步骤已全绿。
 
 ---
 
@@ -234,7 +251,7 @@
 
 | 批次 | 日期 | 执行人 | 结果 | 标签 | 备注 |
 |---|---|---|---|---|---|
-| W0 |  |  |  |  |  |
+| W0 | 2026-11-30 | lead | 通过（本地） | `w0-baseline` | 远端双 OS CI 待 push 确认 |
 | W1a |  |  |  |  |  |
 | W1b |  |  |  |  |  |
 | W2 |  |  |  |  |  |
