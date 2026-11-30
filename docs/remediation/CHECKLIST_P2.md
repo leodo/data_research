@@ -9,7 +9,7 @@
 
 | 批次 | 项数 | 完成 | 出口条件 | 状态 |
 |---|---:|---:|---|---|
-| R0 基线与护栏 | 2 | 0 | 基线快照/标签/分支/审查模板可用 | ☐ |
+| R0 基线与护栏 | 2 | 1 | 基线快照/标签/分支/审查模板可用 | ◐ |
 | R1 数据一致性 | 5 | 0 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☐ |
 | R2 verify/repair | 4 | 0 | L3 不中断、逐股可回滚、manifest 全登记 | ☐ |
 | R3 DAG/运维 | 5 | 0 | 串行失败阻塞、单实例、跨进程节流、告警 | ☐ |
@@ -30,19 +30,25 @@
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R0-01 | P0前置 | 建 `remediation/2026-12-p2` 分支、`p2-baseline-2026-11-30` tag、canonical 快照 | 两次 snapshot 除时间外一致；tag 指向 a058f1e | D0 | ☐ |
-| ☐ | R0-02 | P1 | 审查模板/证据包/回滚清单落地；无设计不开工 | CHECKLIST/PROCESS 可执行；reviewer 模板可用 | D0/D11 | ☐ |
+| ☑ | R0-01 | P0前置 | 建 `remediation/2026-12-p2` 分支、`p2-baseline-2026-11-30` tag、canonical 快照 | 两次 snapshot 除时间外一致；tag 指向 a058f1e | D0 | ☑ |
+| ◐ | R0-02 | P1 | 审查模板/证据包/回滚清单落地；无设计不开工 | CHECKLIST/PROCESS 可执行；reviewer 模板可用 | D0/D11 | ◐ |
 
 **R0 证据区**
 
 ```text
 R0-01:
-  before snapshot: <command> → <path/count/hash>
-  after snapshot:  <command> → 一致
-  tag:             <git show-ref --tags p2-baseline...>
+  branch: git branch --show-current → remediation/2026-12-p2
+  tag:    git cat-file -p p2-baseline-2026-11-30 → object a058f1e
+          git show-ref --tags p2-baseline-2026-11-30 → 2dd4880...
+  snapshot:
+    python tools/snapshot_products.py --out data/_snapshots/P2_BASE       → exit 0, products=15 series=57
+    python tools/snapshot_products.py --out data/_snapshots/P2_BASE_check → exit 0
+    python tools/diff_products.py P2_BASE P2_BASE_check                   → exit 0, DIFF OK
+  gates:
+    22 个零网络测试 + products_check --fixtures + check_web + verify --no-network → 全 PASS，50 序列 FAIL 0
 R0-02:
-  审查模板: <path>
-  首个 reviewer: <name/date>
+  审查模板: docs/REMEDIATION_PROCESS_P2.md §5
+  首个 reviewer: plan-reviewer（进行中，PASS 后勾选）
 ```
 
 ---
