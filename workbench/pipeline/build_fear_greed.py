@@ -441,7 +441,12 @@ def fetch_qvix(kind: str) -> pd.Series:
         for label, loader in (("本地缓存", _read_qvix_cache),
                               ("mood_qvix.csv", _qvix_from_mood),
                               ("上一版 index_data.json", _qvix_from_prev_index)):
-            s = loader(kind)
+            try:
+                s = loader(kind)
+            except Exception as le:  # noqa: BLE001
+                print(f"  [警告] 降级源 {label} 不可用：{type(le).__name__} {str(le)[:60]}",
+                      flush=True)
+                continue
             if s is not None and len(s):
                 s = _norm_qvix(s)
                 candidates.append((str(s.index.max()), label, s))
