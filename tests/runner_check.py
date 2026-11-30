@@ -25,8 +25,18 @@ def main() -> int:
             same = {"key": "same", "label": "same", "module": "tests._ok_step",
                     "probe": lambda: "2026-11-30", "require_advance": True}
             s.check("探针未前进判失败", ss.run_steps([same]) is False)
+            p1 = {"key": "p1", "label": "p1", "module": "tests._ok_step",
+                  "probe": lambda: "2026-11-30"}
+            p2 = {"key": "p2", "label": "p2", "module": "tests._ok_step",
+                  "probe": lambda: "2026-11-30"}
+            s.check("--workers=2 并行成功",
+                    ss.run_steps([p1, p2], workers=2) is True)
+            dep = {"key": "dep", "label": "dep", "module": "tests._ok_step",
+                   "depends": ("slow",), "probe": lambda: "2026-11-30"}
+            s.check("上游失败下游阻塞",
+                    ss.run_steps([slow, dep], workers=2) is False)
         logs = list((tmp / "runs").glob("*.jsonl"))
-        s.check("生成 run log", len(logs) == 3, str([p.name for p in logs]))
+        s.check("生成 run log", len(logs) == 5, str([p.name for p in logs]))
         recs = [json.loads(x) for p in logs for x in p.read_text(encoding="utf-8").splitlines()]
         by = {r["step"]: r for r in recs}
         s.check("log 字段完整", {"step", "rc", "duration_s", "ok", "probe_before",

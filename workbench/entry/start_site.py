@@ -25,6 +25,7 @@
     python start_site.py --force     # 忽略新鲜度，全部步骤按增量口径重跑
     python start_site.py --deep      # 与 --force 同时用：向子脚本传 --force 做全历史重算（很慢）
     python start_site.py --only=cb,mood   # 只允许指定分组（或步骤名）参与更新
+    python start_site.py --workers=2      # 按 depends 分层并行（默认 1；需已修跨进程节流）
     python start_site.py --no-schedule    # 关闭每日 16:10/18:10/21:10 + 周六 10:10 的定时增量
 """
 from __future__ import annotations
@@ -42,6 +43,7 @@ import time
 import webbrowser
 
 from workbench.config import PORT
+from workbench.entry.scheduler import next_fire, slot_tag
 from workbench.entry.step import Step
 from workbench.paths import ROOT
 from workbench.services import us_dark
@@ -350,20 +352,24 @@ def _step_state() -> dict:
     return st
 
 
+_STATE_LOCK = threading.Lock()
+
+
 def _record_state(key, ok, note=""):
-    st = _step_state()
-    today = datetime.date.today().isoformat()
-    recs = st["steps"]
-    rec = recs.get(key) if isinstance(recs.get(key), dict) else {}
-    if rec.get("date") != today:
-        rec = {"date": today, "attempts": 0}
-    rec["attempts"] = int(rec.get("attempts", 0)) + 1
-    rec["ok"] = bool(ok)
-    rec["at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    if note:
-        rec["note"] = note
-    recs[key] = rec
-    _write_json(STEP_STATE, st)
+    with _STATE_LOCK:
+        st = _step_state()
+        today = datetime.date.today().isoformat()
+        recs = st["steps"]
+        rec = recs.get(key) if isinstance(recs.get(key), dict) else {}
+        if rec.get("date") != today:
+            rec = {"date": today, "attempts": 0}
+        rec["attempts"] = int(rec.get("attempts", 0)) + 1
+        rec["ok"] = bool(ok)
+        rec["at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if note:
+            rec["note"] = note
+        recs[key] = rec
+        _write_json(STEP_STATE, st)
 
 
 def _write_stamp(ok: bool, notes: str):
@@ -491,12 +497,16 @@ def _run_log_path() -> str:
     return os.path.join(RUN_DIR, ts + ".jsonl")
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def _append_jsonl(path: str, obj: dict) -> None:
-    try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(obj, ensure_ascii=False) + "\n")
-    except OSError as e:
-        print(f"[提示] run log 写入失败：{type(e).__name__}", flush=True)
+    with _LOG_LOCK:
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        except OSError as e:
+            print(f"[提示] run log 写入失败：{type(e).__name__}", flush=True)
 
 
 def _kill_tree(proc) -> None:
@@ -511,93 +521,131 @@ def _kill_tree(proc) -> None:
         print(f"[提示] 终止进程失败：{type(e).__name__}", flush=True)
 
 
-def run_steps(plan, deep=False, force=False) -> bool:
+def _levels(plan) -> list[list]:
+    """按 depends 分层；未在 plan 内的依赖视为已满足。"""
+    keys = {s["key"]: s for s in plan}
+    deps = {k: {d for d in s.get("depends", ()) if d in keys} for k, s in keys.items()}
+    levels, done = [], set()
+    while len(done) < len(keys):
+        lvl = [k for k in keys if k not in done and deps[k] <= done]
+        if not lvl:                       # 防御：循环依赖时退化为一层
+            lvl = [k for k in keys if k not in done]
+        levels.append([keys[k] for k in lvl])
+        done |= set(lvl)
+    return levels
+
+
+def _run_one(s, idx, total, deep, force, run_log) -> dict:
+    print(f"[更新 {idx}/{total}] {s['label']} ({s['module']})...", flush=True)
+    t0 = time.time()
+    started = datetime.datetime.now().isoformat(timespec="seconds")
+    probe_before = s["probe"]()
+    timed_out = False
+    rc = None
+    try:
+        env = dict(os.environ)
+        env["PYTHONPATH"] = BASE + os.pathsep + env.get("PYTHONPATH", "")
+        # Windows 默认 GBK 控制台遇到 U+2212/↑↓ 等符号会 UnicodeEncodeError；
+        # 统一让子进程用 UTF-8 输出，避免构建脚本因“打印”而失败。
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONWARNINGS"] = "ignore"
+        cmd = [sys.executable, "-m", s["module"]]
+        if deep:
+            cmd.append("--force")
+        timeout = int(s.get("timeout", DEFAULT_TIMEOUT))
+        proc = subprocess.Popen(cmd, cwd=BASE, env=env)
+        try:
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            print(f"[超时] {s['label']} 超过 {timeout} 秒，终止进程树", flush=True)
+            _kill_tree(proc)
+            with contextlib.suppress(Exception):
+                proc.wait(timeout=10)
+            rc = -1
+        ok = rc == 0
+    except Exception as e:
+        print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
+        ok = False
+    if ok:
+        try:
+            from workbench import products as P
+
+            issues = P.validate_step(s["key"])
+        except Exception as e:  # noqa: BLE001
+            issues = [f"契约检查异常：{type(e).__name__}: {e}"]
+        if issues:
+            ok = False
+            print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
+    got = s["probe"]()
+    advanced = bool(got) and (not probe_before or str(got) > str(probe_before))
+    if ok and s.get("require_advance") and not (deep or force) and not advanced:
+        ok = False
+        print(f"[判据] {s['label']} 探针未前进（{probe_before or '—'} → {got or '—'}）", flush=True)
+    if ok:
+        _stamp_step_outputs(s)
+    duration = round(time.time() - t0, 1)
+    _record_state(s["key"], ok, f"产物 {got or '—'}")
+    rec = {
+        "step": s["key"], "label": s["label"], "module": s["module"],
+        "started": started, "duration_s": duration, "rc": rc,
+        "timeout": timed_out, "ok": ok, "advanced": advanced,
+        "probe_before": probe_before, "probe_after": got,
+    }
+    _append_jsonl(run_log, rec)
+    print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {duration:.1f} 秒；数据 {got or '—'}",
+          flush=True)
+    return rec
+
+
+def run_steps(plan, deep=False, force=False, workers=1) -> bool:
     total = len(plan)
-    all_ok = True
     t_all = time.time()
     run_log = _run_log_path()
-    for i, s in enumerate(plan, 1):
-        print(f"[更新 {i}/{total}] {s['label']} ({s['module']})...", flush=True)
-        t0 = time.time()
-        started = datetime.datetime.now().isoformat(timespec="seconds")
-        probe_before = s["probe"]()
-        timed_out = False
-        rc = None
-        try:
-            env = dict(os.environ)
-            env["PYTHONPATH"] = BASE + os.pathsep + env.get("PYTHONPATH", "")
-            # Windows 默认 GBK 控制台遇到 U+2212/↑↓ 等符号会 UnicodeEncodeError；
-            # 统一让子进程用 UTF-8 输出，避免构建脚本因“打印”而失败。
-            env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONWARNINGS"] = "ignore"
-            cmd = [sys.executable, "-m", s["module"]]
-            if deep:
-                cmd.append("--force")
-            timeout = int(s.get("timeout", DEFAULT_TIMEOUT))
-            proc = subprocess.Popen(cmd, cwd=BASE, env=env)
-            try:
-                rc = proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                print(f"[超时] {s['label']} 超过 {timeout} 秒，终止进程树", flush=True)
-                _kill_tree(proc)
-                with contextlib.suppress(Exception):
-                    proc.wait(timeout=10)
-                rc = -1
-            ok = rc == 0
-        except Exception as e:
-            print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
-            ok = False
-        if ok:
-            try:
-                from workbench import products as P
+    all_ok = True
 
-                issues = P.validate_step(s["key"])
-            except Exception as e:  # noqa: BLE001
-                issues = [f"契约检查异常：{type(e).__name__}: {e}"]
-            if issues:
-                ok = False
-                print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
-        got = s["probe"]()
-        advanced = bool(got) and (not probe_before or str(got) > str(probe_before))
-        if ok and s.get("require_advance") and not (deep or force) and not advanced:
-            ok = False
-            print(f"[判据] {s['label']} 探针未前进（{probe_before or '—'} → {got or '—'}）", flush=True)
-        if ok:
-            _stamp_step_outputs(s)
-        all_ok = all_ok and ok
-        duration = round(time.time() - t0, 1)
-        _record_state(s["key"], ok, f"产物 {got or '—'}")
-        _append_jsonl(run_log, {
-            "step": s["key"], "label": s["label"], "module": s["module"],
-            "started": started, "duration_s": duration, "rc": rc,
-            "timeout": timed_out, "ok": ok, "advanced": advanced,
-            "probe_before": probe_before, "probe_after": got,
-        })
-        print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {duration:.1f} 秒；数据 {got or '—'}",
-              flush=True)
-    print(f"[汇总] {total} 步，总耗时 {(time.time() - t_all) / 60:.1f} 分钟，日志 {run_log}", flush=True)
+    if workers <= 1:
+        for i, s in enumerate(plan, 1):
+            rec = _run_one(s, i, total, deep, force, run_log)
+            all_ok = all_ok and rec["ok"]
+    else:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        failed = set()
+        done = 0
+        for level in _levels(plan):
+            ready = [s for s in level if not (set(s.get("depends", ())) & failed)]
+            for s in level:
+                if s in ready:
+                    continue
+                done += 1
+                failed.add(s["key"])
+                all_ok = False
+                _record_state(s["key"], False, "上游失败")
+                _append_jsonl(run_log, {"step": s["key"], "label": s["label"],
+                                        "ok": False, "blocked": True})
+                print(f"[跳过] {s['label']}：上游失败", flush=True)
+            if not ready:
+                continue
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {ex.submit(_run_one, s, done + j + 1, total,
+                                  deep, force, run_log): s
+                        for j, s in enumerate(ready)}
+                for fut in as_completed(futs):
+                    rec = fut.result()
+                    all_ok = all_ok and rec["ok"]
+                    if not rec["ok"]:
+                        failed.add(rec["step"])
+            done += len(ready)
+
+    print(f"[汇总] {total} 步，总耗时 {(time.time() - t_all) / 60:.1f} 分钟，"
+          f"并行 {max(1, int(workers))}，日志 {run_log}", flush=True)
     return all_ok
 
 
 # ---------------------------------------------------------------- 定时增量
 # 数据不是同一时点就绪：16:10 多数日频/期权；18:10 两融、ETF 份额等 T+1；
 # 21:10 晚到数据；周六 10:10 周频/月频。每次只跑探针落后的步骤。
-SCHEDULE_WEEKDAY = ((16, 10), (18, 10), (21, 10))
-SCHEDULE_SATURDAY = ((10, 10),)
-
-
-def _current_slot(now: datetime.datetime) -> str | None:
-    if now.weekday() < 5:
-        slots = SCHEDULE_WEEKDAY
-    elif now.weekday() == 5:
-        slots = SCHEDULE_SATURDAY
-    else:
-        return None
-    for h, m in slots:
-        if now.hour == h and m <= now.minute < m + 10:
-            return f"{now.date().isoformat()}-{h:02d}:{m:02d}"
-    return None
 
 
 def scheduled_refresh(only=()):
@@ -622,17 +670,22 @@ def scheduled_refresh(only=()):
 
 
 def start_scheduler(only=()):
-    """守护线程：交易日 16:10/18:10/21:10，周六 10:10 检查一次。"""
+    """守护线程：按 next_fire 计算下一次 16:10/18:10/21:10 或周六 10:10。"""
     done = set()
 
     def loop():
         while True:
             now = datetime.datetime.now()
-            slot = _current_slot(now)
-            if slot and slot not in done:
-                done.add(slot)
-                scheduled_refresh(only=only)
-            time.sleep(20)
+            nxt = next_fire(now)
+            wait = max(1.0, (nxt - now).total_seconds())
+            time.sleep(min(wait, 60))          # 分段睡，休眠唤醒后能补触发
+            now2 = datetime.datetime.now()
+            if now2 >= nxt:
+                tag = slot_tag(nxt)
+                if tag not in done:
+                    done.add(tag)
+                    scheduled_refresh(only=only)
+                time.sleep(1)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
     print("[定时] 已启用：交易日 16:10 / 18:10 / 21:10，周六 10:10 检查增量；--no-schedule 可关闭",
@@ -674,9 +727,13 @@ def main():
     dry = "--dry-run" in argv
     schedule = "--no-schedule" not in argv
     only = ()
+    workers = 1
     for a in argv:
         if a.startswith("--only="):
             only = tuple(x.strip() for x in a.split("=", 1)[1].split(",") if x.strip())
+        elif a.startswith("--workers="):
+            with contextlib.suppress(ValueError):
+                workers = max(1, int(a.split("=", 1)[1]))
 
     plan, rows, base = build_plan(force_all=force, only=only)
     print_plan(rows, base, plan)
@@ -696,7 +753,7 @@ def main():
             print("[提示] --deep：将向子脚本传 --force 做全历史重算，耗时很长", flush=True)
 
     if plan:
-        ok = run_steps(plan, deep=deep, force=force)
+        ok = run_steps(plan, deep=deep, force=force, workers=workers)
         _write_stamp(ok, f"逐步骤增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
         if not ok:
             print("[提示] 部分步骤失败，将使用现有数据启动（相关卡片可能显示旧数据）。", flush=True)
