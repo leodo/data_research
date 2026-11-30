@@ -13,7 +13,7 @@
 
 ## 1. 标准编排（clone 用户首选路径）
 
-- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 27 步按探针自检、增量补齐；
+- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 28 步按探针自检、增量补齐；
   不要手动跳步、改探针或改 `step_state.json`。
 - 单步手动：`python -m workbench.pipeline.<module>`；失败步骤当日节流，`--force` 手动重试。
 - 中断直接重跑即续抓：DONE/RAW、逐股缓存、期权日缓存均断点续抓。

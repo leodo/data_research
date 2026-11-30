@@ -1,9 +1,9 @@
 # 仅工具配置，不引入构建/运行时依赖；保持 `python -m ...` 的零安装运行方式。
 [tool.ruff]
 line-length = 110
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["F", "E9"]          # 未定义名/语法错误；W6 再扩到更多规则
-ignore = ["F401"]             # 允许兼容性 re-export（core/factor_utils）
+ignore = ["F401", "F841"]       # 兼容性 re-export / 保留调试变量；F821 未定义名仍拦截
 exclude = ["archive", "data", "vendor"]

@@ -36,6 +36,8 @@ python -m tests.manifest_check
 python -m tests.truth_check
 python -m tests.products_check --fixtures
 python -m tests.frontend_check
+python tools/check_web.py
+python -m tests.hygiene_check
 python -m tests.stockcache_check
 python -m tests.option_compress_check
 python -m tests.throttle_check

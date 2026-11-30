@@ -33,6 +33,9 @@ playwright-report/
 *.pem
 
 # 旧版备份：只排除根目录；archive/ 内的历史快照仍纳入版本控制
+# 例外：本次整改的一次性审阅脚本/迁移现场快照，保留本地不入库
+archive/review_20261130/
+archive/pilot_before_20261130/
 /*.bak*
 *.orig
 *.rej

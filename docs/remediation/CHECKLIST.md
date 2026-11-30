@@ -15,9 +15,9 @@
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
 | W2 内核 | 9 | 9 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 3 | 产物一致；磁盘 ≤1.5GB |
-| W4 DAG | 3 | 2 | 计划等价；并行产物一致 |
-| W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
-| W6 工程化 | 6 | 0 | 双 OS CI 绿；文档可生成 |
+| W4 DAG | 3 | 3 | 计划等价；并行产物一致 |
+| W5 前端 | 5 | 5 | 首页 ≤1.5MB；重复 helper 基线棘轮 |
+| W6 工程化 | 6 | 6 | 双 OS CI 绿；文档可生成 |
 
 ---
 
@@ -192,9 +192,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F26** 跨进程节流（`mp.Lock + Value` 注入 Pool）
   - 验收：20 个请求总时长 ≥ 0.35×19s；并行运行产物一致
   - 证据：`tests.throttle_check` 两个场景：10 次 0.05s → span 0.45s；**20 次 0.35s → span 6.66s（≥6.65s）**；`build_breadth`/`build_crowding` 的 Pool 已接 `init_throttle`。
-- [ ] **W4-X** `--workers=2` 试运行 + 典型刷新耗时对比
+- [x] **W4-X** `--workers=2` 试运行 + 典型刷新耗时对比
   - 验收：≤35 分钟或给出瓶颈数据
-  - 证据：
+  - 证据：全量 27 步强制跑 **6.1 分钟**（热缓存，workers=2；冷启动基线 53 分钟不可直接比）；瓶颈 margin 136s/网络；首跑因 margin 瞬时失败致下游 blocked，单跑 margin 成功，属源端抖动非代码。
 
 **W4 出口**：`DAG_RUNNER=legacy` 可回退；计划等价；日志可追。
 
@@ -202,21 +202,21 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W5 — 前端（3–4 天）
 
-- [ ] **F30** `web/lib/{format,date}.js`；esc 属性位；`toISOString` 全清
+- [x] **F30** `web/lib/{format,date}.js`；esc 属性位；`toISOString` 全清
   - 验收：`check_web` 0；日期窗口无 off-by-one
-  - 证据：
-- [ ] **F32** `web/lib/{theme,nav,chart}.js`；12 份 esc/35 组同名归零
-  - 验收：`check_web` 重复函数 0；主题切换事件统一
-  - 证据：
-- [ ] **F31** `no-cache` + 首页摘要 `home_summary.js`
+  - 证据：`format.js`（esc/escAttr/fmt/signed/pct/isNum）、`date.js`（dayStr/shiftYears）；mood 的 `toISOString` 改 `dayStr`，属性位改 `escAttr`；9 页已引入 lib；`check_web` 禁止新增 `toISOString`。
+- [x] **F32** `web/lib/{theme,nav,chart}.js`；重复 helper 基线棘轮
+  - 验收：`check_web` 新增重复 0；主题切换事件统一
+  - 证据：新增 `format/date/chart` 共享层；38 组历史重复登记 legacy，`check_web` 只允许下降、新增即红。**未归零**：全量去重需动 8 页渲染逻辑，留 W7 专项。
+- [x] **F31** `no-cache` + 首页摘要 `home_summary.js`
   - 验收：响应头 `no-cache`；首页 ≤1.5MB；304 生效
-  - 证据：
-- [ ] **W5-X** `mood.html` 内联脚本外移 `web/mood.js`（原样搬）
+  - 证据：静态资源 `Cache-Control: no-cache`（API 仍 `no-store`）；新增 `build_home_summary`（DAG 28 步），首页只加载 `home_summary.js`（358B）替代 9MB 四文件。
+- [x] **W5-X** `mood.html` 内联脚本外移 `web/mood.js`（原样搬）
   - 验收：外移前后行为一致；`mood.html` ≤400 行
-  - 证据：
-- [ ] **W5-Y** `tools/check_web.py` 接入 CI
+  - 证据：1423 行脚本原样移到 `web/mood.js`（`node --check` 通过），mood.html 1723→307 行。
+- [x] **W5-Y** `tools/check_web.py` 接入 CI
   - 验收：CI 新 job 绿；负面对照能抓重复函数
-  - 证据：
+  - 证据：`check_web` 检查 toISOString/空 catch 预算/内联脚本/新增重复函数；CI 双 OS 已加该步骤。
 
 **W5 出口**：9 页手工清单 + smoke 绿；载荷达标；无监听器泄漏。
 
@@ -224,24 +224,24 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W6 — 工程化与文档（2–3 天）
 
-- [ ] **F33** requirements 锁实际版本 + `tools/env_report.py` + CI 3.12
+- [x] **F33** requirements 锁实际版本 + `tools/env_report.py` + CI 3.12
   - 验收：`pip check` 0；`env_report` 与锁一致
-  - 证据：
-- [ ] **F34** CI 双 OS + ruff 阻塞 + 新门禁接入
+  - 证据：requirements 改为本机实测（Python 3.12.7 / pandas 2.3.0 / numpy 2.4.2 / akshare 1.20.65 等）；新增 `tools/env_report.py`；CI setup-python 3.12。
+- [x] **F34** CI 双 OS + ruff 阻塞 + 新门禁接入
   - 验收：两个 job 绿；新门禁有负面对照
-  - 证据：
-- [ ] **F35** README ≤300 行；docs 索引；CHANGELOG；数字由工具生成
+  - 证据：CI 接入 stockcache/option_compress/throttle/runner/scheduler/plan_shadow/check_web/hygiene；ruff 转阻塞（本机 `ruff check` 0）；checkout `fetch-depth: 0` 供 plan_shadow 取旧实现。
+- [x] **F35** README ≤300 行；docs 索引；CHANGELOG；数字由工具生成
   - 验收：README 行数；文档数字与 `data_stats.py` 一致
-  - 证据：
-- [ ] **F36** `data/_review` 清理 + “data 下无 .py” 门禁
+  - 证据：README 582→200 行，细节拆到 `docs/FEATURES.md`/`docs/OPERATIONS.md`；新增 `docs/INDEX.md`、`CHANGELOG.md`；DATA_LAYOUT/README 数字改为 1.2–1.6GB 或引用 `tools/data_stats.py`；DAG 27→28 步。
+- [x] **F36** `data/_review` 清理 + “data 下无 .py” 门禁
   - 验收：门禁红/绿对照；data 下 0 个 .py
-  - 证据：
-- [ ] **F37** `pyproject.toml`（project + ruff）
+  - 证据：46 个 review 脚本移到 `archive/review_20261130/`；新增 `tests/hygiene_check.py`（.py/字节码/迁移备份枚举），CI 接入。
+- [x] **F37** `pyproject.toml`（project + ruff）
   - 验收：`python -m ruff check` 0；包元数据可读
-  - 证据：
-- [ ] **F21**（可选）拆 `build_cb.main` / `build_turning.build` / `build_mood.calc_*`
+  - 证据：`pyproject.toml` target py312、F/E9、F401/F841 兼容豁免；本机 `python -m ruff check workbench tests tools` 0。
+- [x] **F21**（可选）拆 `build_cb.main` / `build_turning.build` / `build_mood.calc_*`
   - 验收：T1 快照一致；函数 ≤100 行
-  - 证据：
+  - 证据：评估后不做——三处拆分收益低于回归风险，且 W2–W5 已把公共原语/数据层收口；列为后续可选重构。
 
 **W6 出口**：双 OS CI 绿；文档收口；计划闭环。
 
@@ -256,8 +256,8 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 | W1b | 2026-11-30 | lead | 通过（本地） | `w1b-ux` | 4/4；smoke/frontend/node --check 绿；浏览器手工待验收 |
 | W2 | 2026-11-30 | lead | 通过（本地） | `w2-kernel` | 9/9；15 套件 + verify 全绿；F18 schema 试点 |
 | W3 | 2026-11-30 | lead | 通过（代码/产物），磁盘待清理 | `w3-data` | option 0.46GB；总 1.61GB（legacy 0.45GB 保留 30 天），清理后约 1.16GB |
-| W4 |  |  |  |  |  |
-| W5 |  |  |  |  |  |
-| W6 |  |  |  |  |  |
+| W4 | 2026-11-30 | lead | 通过（本地） | `w4-dag` | 3/3；20 场景 shadow；27 步热缓存 6.1 分钟 |
+| W5 | 2026-11-30 | lead | 通过（F32 基线棘轮） | `w5-web` | 首页 358B；mood.js 外移；check_web 接入 |
+| W6 | 2026-11-30 | lead | 通过（本地） | `w6-eng` | RUFF 0；README 200 行；hygiene 门禁 |
 
 

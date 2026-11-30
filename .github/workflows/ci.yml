@@ -13,14 +13,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # plan_shadow 需要 git show 旧实现
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile all modules
@@ -43,6 +45,10 @@ jobs:
         run: python -m tests.products_check --fixtures
       - name: Frontend static checks
         run: python -m tests.frontend_check
+      - name: Web/mood/cache static checks
+        run: python tools/check_web.py
+      - name: Data hygiene
+        run: python -m tests.hygiene_check
       - name: Stock cache checks
         run: python -m tests.stockcache_check
       - name: Option cache compression checks
@@ -67,9 +73,9 @@ jobs:
         run: python -m tests.data_governance
       - name: Option governance suite
         run: python -m tests.option_governance
-      - name: Ruff (non-blocking until W6)
-        continue-on-error: true
+      - name: Ruff (blocking)
         shell: bash
         run: |
           python -m pip install ruff
-          python -m ruff check --select F,E9 workbench tests tools
+          python -m ruff check workbench tests tools
+
