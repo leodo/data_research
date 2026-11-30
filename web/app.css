@@ -1,5 +1,5 @@
-/* 公共主题变量：index / indicators / mood / cb 四页共用。
- * 以 mood.html 的全量变量表为准（45 个），其余页面是其子集。
+/* 公共主题/布局/导航变量：9 页共用（index/indicators/mood/daily/vix/option/futures/us/cb）。
+ * 以 mood.html 的全量变量表为准，其余页面是其子集；页面只保留业务卡片样式。
  * 改配色只需改本文件；主题由 <html data-theme="dark"> 切换。
  * 必须在各页面内联 <style> 之前加载。 */
 :root{
@@ -141,11 +141,17 @@
   .topnav a.tn-item{padding:11px 10px;font-size:12.5px}
 }
 
-/* 导航单一来源的公共兜底（防止单页内联 CSS 漏写 active/组间距） */
+.skip-link{position:absolute;left:8px;top:-40px;z-index:99;background:var(--bg-card);color:var(--ink);padding:8px 12px;border:1px solid var(--line);border-radius:8px}.skip-link:focus{top:8px}
+
+
+/* 公共 layout/nav（9 页共用；页面只保留各自业务样式） */
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:17px;padding:2px 8px 20px}
+.logo .mark{width:26px;height:26px;border-radius:8px;background:var(--mark-grad);display:grid;place-items:center;color:#fff;font-size:13px}
+.logo img.mark{background:none;display:block;object-fit:cover;border-radius:6px}
 .nav-group{margin-bottom:16px}
+.nav-title{font-size:11px;color:var(--text-3);padding:6px 10px;letter-spacing:.5px;margin-bottom:8px}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;color:var(--text-2);font-size:13px}
 .nav-item:hover{background:var(--nav-hover)}
 .nav-item.active{background:var(--brand-soft);color:var(--brand-deep);font-weight:600}
-
-
-.skip-link{position:absolute;left:8px;top:-40px;z-index:99;background:var(--bg-card);color:var(--ink);padding:8px 12px;border:1px solid var(--line);border-radius:8px}.skip-link:focus{top:8px}
+.nav-item .ico{width:16px;text-align:center;font-size:14px}
 
