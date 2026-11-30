@@ -1,0 +1,246 @@
+# 修复执行清单（2026-11-30 起）
+
+> 配套计划：[../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)
+> 用法：每完成一项，勾选并把“证据”写成可复制的命令 + 退出码 + 差异摘要。
+> 状态：☐ 未开始 / ◐ 进行中 / ☑ 完成 / ⊘ 取消（需写明理由）
+> 规则：一项一个提交（或一组紧密相关的小提交）；不允许跨 F 夹带；完成前必须过该批次的门禁。
+> 中断恢复：新会话先读本文件 + `git tag --list | Select-String '^w'`，从未勾选项继续；继续前先跑该批门禁确认基线未漂移。
+
+## 总进度
+
+| 批次 | 项数 | 完成 | 出口条件 |
+|---|---:|---:|---|
+| W0 基线 | 7 | 0 | 快照可复现；双 OS 门禁绿 |
+| W1a 真相 | 14 | 0 | verify 告警入预算；15 个页面产物有契约 |
+| W1b 用户缺陷 | 4 | 0 | 页面无已知回归 |
+| W2 内核 | 9 | 0 | 3 个试点脚本逐值一致 |
+| W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
+| W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
+| W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
+| W6 工程化 | 6 | 0 | 双 OS CI 绿；文档可生成 |
+
+---
+
+## W0 — 基线（1 天）
+
+- [ ] **W0-1** 打标签 `baseline-2026-11-30`、建分支 `remediation/2026-12`
+  - 验收：`git tag --list | Select-String baseline`；`git branch --show-current`
+  - 证据：
+- [ ] **W0-2** `tools/snapshot_products.py`（canonical 快照：剔除易变字段，JSON sha256、CSV 行数/起止日/raw sha256）
+  - 验收：连续两次快照，除生成时间外 `index.json` 一致
+  - 证据：
+- [ ] **W0-3** `tools/diff_products.py`（新增/删除/变更；变更给行数/字段；`--allow`；异常退出码 1）
+  - 验收：故意改一个字段 → 退出码 1 且定位到键；还原 → 0
+  - 证据：
+- [ ] **W0-4** CI 加 `windows-latest` job + `ruff check --select F,E9`（非阻塞）
+  - 验收：GitHub Actions 两个 job 绿；本地 `python -m compileall -q workbench tests tools` 退出 0
+  - 证据：
+- [ ] **W0-5** `workbench/paths.py` 支持 `WORKBENCH_DATA`（默认不变；拒绝根目录/不存在路径）
+  - 验收：`WORKBENCH_DATA=data_stage python -m workbench.verify --no-network` 不写生产 `data/`
+  - 证据：
+- [ ] **W0-6** `tests/fixtures/`（3 股票 × 120 日、3 序列、3 产品 JSON）
+  - 验收：无网络、无生产数据下跑通一个最小 compute
+  - 证据：
+- [ ] **W0-7** 基线快照连跑两次，canonical hash 稳定
+  - 验收：两次 `index.json` 除时间戳外一致
+  - 证据：
+
+**W0 出口**：基线快照保存；现有五套 + compileall 全绿；任何 T1 改动都有对照物。
+
+---
+
+## W1a — 数据真相（4–5 天）
+
+- [ ] **F01** `mood_data.data_date` 改为 `clock().last_closed()`
+  - 验收：注入时钟（交易日 14:15 / 16:00 / 周六 / 假日）；重算后页面“数据至”= 11-27
+  - 证据：
+- [ ] **F02** manifest v2：`stamp_collected` / `stamp_verified` 分离 + 文件锁 + `os.replace`
+  - 验收：连续两次 verify，`collected_at` 不变、`verified_at` 变化；并发 100 条无丢失；v1 可读
+  - 证据：
+- [ ] **F03** 31 条缺失出处回填（`backfilled=true`，`collected_at=file mtime`）
+  - 验收：50/50 有条目；`provenance_unknown=0`
+  - 证据：
+- [ ] **F04** 新增 `workbench/clock.py`（`last_closed/expected/session`）；verify 用它裁尾；日历过期显式 WARN
+  - 验收：14:15 跑 `tail_uncovered_preclose=0`；周末/假日不误报
+  - 证据：
+- [ ] **F05** `repair --dry-run` 在 prune/verify 之前短路
+  - 验收：dry-run 前后 `data/`（临时目录）所有文件 mtime 不变
+  - 证据：
+- [ ] **F06** `fg` 步登记 `guard=_guard_qvix`（或删死代码并改文档）
+  - 验收：guard 失败时计划跳过且原因可见
+  - 证据：
+- [ ] **F07** breadth/crowding 补 `audit_daily_continuity` + STEPS `audit=`
+  - 验收：人为删 3 天 → 审计 json 记录；硬缺口 → 探针判脏
+  - 证据：
+- [ ] **F08** `build_mood` 有效面板 < 4 时不发布（保留上一版，非 0 退出）
+  - 验收：3 面板夹具不写 `mood_data.json`；退出码非 0
+  - 证据：
+- [ ] **F09** `build_cb` 长历史异常保留上一版 `long` + `meta.degraded`
+  - 验收：mock 抛异常后页面长历史仍在，`degraded` 含“长历史”
+  - 证据：
+- [ ] **F10** zz2000 缓存 TTL + 尾部合并，`--force` 生效
+  - 验收：过期缓存 + mock 新数据 → 序列推进；`--force` 重抓
+  - 证据：
+- [ ] **F11** `get_or_fetch` 默认合并写（T2）
+  - 验收：源只回最近 30 天 → 旧历史不丢；同日修正值覆盖
+  - 证据：
+- [ ] **F12** `workbench/products.py` + `tests.products` + `run_steps` 接入
+  - 验收：15 个页面产物全登记；改坏 `data_date`/删键 → 契约失败
+  - 证据：
+- [ ] **W1a-X** 重算受影响产物（mood/cb/breadth/crowding/confirm），记录前后差异
+  - 验收：差异仅限预期字段；`verify` WARN ≤6
+  - 证据：
+- [ ] **W1a-D** 更新 `VERIFY_REPAIR_DESIGN.md` / `DATA_REPAIR_SPEC.md` 与实现不一致处
+  - 验收：文档不再声称未生效的 guard/dry-run 行为
+  - 证据：
+
+**W1a 出口**：`warn_budget` 通过；`products` 通过；`repair --dry-run` 真零写入；页面日期正确。
+
+---
+
+## W1b — 用户可见缺陷（2 天）
+
+- [ ] **F24** `serve.py` 的 `allow_reuse_address` 与 `start_site` 对齐
+  - 验收：Windows 两个实例，第二个报端口占用
+  - 证据：
+- [ ] **F27** vix/indicators 主题按钮监听器不再累积；indicators resize 只绑一次
+  - 验收：切换 10 次监听器数量恒定；图表不叠加
+  - 证据：
+- [ ] **F28** indicators 图表 dispose；daily 补 resize；统一 `disposeAll`
+  - 验收：切 5 次指数无残留实例；窗口缩放画布跟随
+  - 证据：
+- [ ] **F29** option 轮询 AbortController + 超时 + 可见性；daily loading token
+  - 验收：断网/隐藏 10s 不堆请求；日期切换不永久 loading
+  - 证据：
+
+**W1b 出口**：`tests.smoke` 绿；9 页手工清单通过；控制台无 error。
+
+---
+
+## W2 — 内核与结构（5–6 天）
+
+- [ ] **F14** core 五原语：`retry/atomic_write/merge_series/write_json_js/clock`；`get_or_fetch` 改用 `merge_series` + 原子写
+  - 验收：单测覆盖重试次数/退避、原子写失败、合并语义、时钟表驱动；W1a 合并测试仍绿
+  - 证据：
+- [ ] **F16** 静默异常棘轮（`tests/error_budget.py`）+ per-stock 失败计数
+  - 验收：预算不增；`build_breadth` 日志可见剔除数
+  - 证据：
+- [ ] **F15** L3 统一 `fetch_day(date)`；旧分支保留一个版本
+  - 验收：旧/新 L3 在 10 个样本日结果一致
+  - 证据：
+- [ ] **F18** `write_series` + `date` 列约定；`mood_turnover_rate.csv` 迁移；`schema_version`
+  - 验收：注册 CSV 首列 `date` 0 例外；旧文件可读
+  - 证据：
+- [ ] **F20** warnings 移出 import；`FORCE_REFRESH/TODAY` 函数化；`get_feed()` 加锁
+  - 验收：导入 core 不改全局 warnings；测试可注入时钟
+  - 证据：
+- [ ] **F13** STEPS/REGISTRY/Product 交叉检查门禁（不合并注册表）
+  - 验收：新增未登记产物 → 门禁红
+  - 证据：
+- [ ] **F22** `tests/_harness.py` 迁移 3 个测试文件
+  - 验收：行为不变；harness 7 → 4
+  - 证据：
+- [ ] **F23** `pyproject.toml` + ruff 配置；公共 API 类型注解
+  - 验收：`ruff check` 0；新函数 100% 注解
+  - 证据：
+- [ ] **W2-X** 试点迁移 `build_breadth` / `build_crowding` / `build_etf_ratio`
+  - 验收：三产物与 W0 基线逐值一致
+  - 证据：
+
+**W2 出口**：新原语单测绿；三试点 T1 一致；没有新增重试循环（棘轮）。
+
+---
+
+## W3 — 数据成本（3–4 天）
+
+- [ ] **F17** `stock_daily` 统一缓存 + 迁移报告 + 开关
+  - 验收：5580 只逐值校验；breadth/crowding 产物与基线一致；`STOCK_CACHE_SOURCE=legacy` 可回退
+  - 证据：
+- [ ] **F19** 期权缓存 gzip + 解析器 + 读取点全改 + 回滚工具
+  - 验收：30 天样本 roundtrip；`build_option_chain` hash 不变；`verify --keys option_*` verdict 不变；磁盘 ≤1.2GB
+  - 证据：
+- [ ] **W3-X** 更新 DATA_LAYOUT（改为工具输出）与目录说明
+  - 验收：文档不再写死 700MB/11295
+  - 证据：
+
+**W3 出口**：`data/` ≤1.5GB；五套 + verify + smoke 绿；旧逐股目录保留。
+
+---
+
+## W4 — DAG（3–4 天）
+
+- [ ] **F25** `Step` dataclass + `plan/runner/scheduler`；超时杀进程树；run log；成功判据
+  - 验收：20 个计划场景 old/new 0 差异；超时 60s 内被杀；日志字段完整
+  - 证据：
+- [ ] **F26** 跨进程节流（`mp.Lock + Value` 注入 Pool）
+  - 验收：20 个请求总时长 ≥ 0.35×19s；并行运行产物一致
+  - 证据：
+- [ ] **W4-X** `--workers=2` 试运行 + 典型刷新耗时对比
+  - 验收：≤35 分钟或给出瓶颈数据
+  - 证据：
+
+**W4 出口**：`DAG_RUNNER=legacy` 可回退；计划等价；日志可追。
+
+---
+
+## W5 — 前端（3–4 天）
+
+- [ ] **F30** `web/lib/{format,date}.js`；esc 属性位；`toISOString` 全清
+  - 验收：`check_web` 0；日期窗口无 off-by-one
+  - 证据：
+- [ ] **F32** `web/lib/{theme,nav,chart}.js`；12 份 esc/35 组同名归零
+  - 验收：`check_web` 重复函数 0；主题切换事件统一
+  - 证据：
+- [ ] **F31** `no-cache` + 首页摘要 `home_summary.js`
+  - 验收：响应头 `no-cache`；首页 ≤1.5MB；304 生效
+  - 证据：
+- [ ] **W5-X** `mood.html` 内联脚本外移 `web/mood.js`（原样搬）
+  - 验收：外移前后行为一致；`mood.html` ≤400 行
+  - 证据：
+- [ ] **W5-Y** `tools/check_web.py` 接入 CI
+  - 验收：CI 新 job 绿；负面对照能抓重复函数
+  - 证据：
+
+**W5 出口**：9 页手工清单 + smoke 绿；载荷达标；无监听器泄漏。
+
+---
+
+## W6 — 工程化与文档（2–3 天）
+
+- [ ] **F33** requirements 锁实际版本 + `tools/env_report.py` + CI 3.12
+  - 验收：`pip check` 0；`env_report` 与锁一致
+  - 证据：
+- [ ] **F34** CI 双 OS + ruff 阻塞 + 新门禁接入
+  - 验收：两个 job 绿；新门禁有负面对照
+  - 证据：
+- [ ] **F35** README ≤300 行；docs 索引；CHANGELOG；数字由工具生成
+  - 验收：README 行数；文档数字与 `data_stats.py` 一致
+  - 证据：
+- [ ] **F36** `data/_review` 清理 + “data 下无 .py” 门禁
+  - 验收：门禁红/绿对照；data 下 0 个 .py
+  - 证据：
+- [ ] **F37** `pyproject.toml`（project + ruff）
+  - 验收：`python -m ruff check` 0；包元数据可读
+  - 证据：
+- [ ] **F21**（可选）拆 `build_cb.main` / `build_turning.build` / `build_mood.calc_*`
+  - 验收：T1 快照一致；函数 ≤100 行
+  - 证据：
+
+**W6 出口**：双 OS CI 绿；文档收口；计划闭环。
+
+---
+
+## 批次验收记录
+
+| 批次 | 日期 | 执行人 | 结果 | 标签 | 备注 |
+|---|---|---|---|---|---|
+| W0 |  |  |  |  |  |
+| W1a |  |  |  |  |  |
+| W1b |  |  |  |  |  |
+| W2 |  |  |  |  |  |
+| W3 |  |  |  |  |  |
+| W4 |  |  |  |  |  |
+| W5 |  |  |  |  |  |
+| W6 |  |  |  |  |  |
+
+
