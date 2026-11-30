@@ -187,7 +187,7 @@ def main() -> int:
         n0, t0 = len(h.net), len(h.thr)
         import workbench.pipeline.build_option_chain as bc
         bc._build_day("2026-11-27", {}, force=True)     # 6 源请求
-        check("_build_day 六源全节流", len(h.net) - n0 == 6 and len(h.thr) - t0 == 6,
+        check("_build_day 六源+CFFEX 重试全节流", len(h.net) - n0 == 7 and len(h.thr) - t0 == 7,
               f"net={len(h.net)-n0} thr={len(h.thr)-t0}")
         n0, t0 = len(h.net), len(h.thr)
         bc._backfill_commodity(["2026-11-26"])          # 三所 3 请求
@@ -216,7 +216,7 @@ def main() -> int:
         days = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26"]
         with ThreadPoolExecutor(max_workers=6) as ex:
             list(ex.map(lambda d: bc._build_day(d, {}, force=True), days))
-        check("并发 24 请求全节流", len(h.thr) == len(h.net) == 24,
+        check("并发 28 请求全节流（4 日 × 7）", len(h.thr) == len(h.net) == 28,
               f"thr={len(h.thr)} net={len(h.net)}")
         check("并发相邻间隔≥0.35s", _intervals_ok(h.net),
               f"min={min((b-a for a,b in zip(sorted(h.net),sorted(h.net)[1:])), default=0):.3f}")
