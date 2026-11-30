@@ -66,6 +66,7 @@ jobs:
           python -m tests.security_http
           python -m tests.security_api
           python -m tests.deps_check
+          python -m tests.option_state_check
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

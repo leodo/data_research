@@ -10,6 +10,7 @@
   var dates=D.meta.dates||[];
   var selDate=D.meta.data_date;
   var live=null;                 // 盘中 state
+  var lastEtag=null;             // 轮询增量
   var extra={};                  // 按需 fetch 的历史日
   var expSel={};                 // 每标的选中的到期月
   var charts=[];
@@ -39,8 +40,14 @@
 
   function ensureDay(d){
     if(!d||dayObj(d))return Promise.resolve();
-    return fetch("../data/option_chain/cache/eod/"+d+".json").then(function(r){return r.json();})
-      .then(function(o){extra[d]=o;}).catch(function(){});
+    var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
+    var timer=setTimeout(function(){if(ctrl)ctrl.abort();},15000);
+    var opts=ctrl?{signal:ctrl.signal}:{};
+    return fetch("../data/option_chain/cache/eod/"+d+".json",opts)
+      .then(function(r){return r.json();})
+      .then(function(o){extra[d]=o;})
+      .catch(function(){})
+      .then(function(){clearTimeout(timer);});
   }
 
   // 当前视图：盘中且选最新日 → today=live, yesterday=最近收盘；否则收盘口径
@@ -357,10 +364,16 @@
     pollAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var ctrl = pollAbort;
     var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 12000);
-    var opts = {};
+    var opts = {headers:{}};
     if(ctrl) opts.signal = ctrl.signal;
-    fetch("/api/option/state", opts).then(function(r){return r.json();}).then(function(s){
+    if(lastEtag) opts.headers["If-None-Match"] = lastEtag;
+    fetch("/api/option/state", opts).then(function(r){
+      if(r.status===304) return null;
+      lastEtag = r.headers.get("ETag") || lastEtag;
+      return r.json();
+    }).then(function(s){
       clearTimeout(timer);
+      if(!s) return;
       if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)optionRenderCharts();else updateMode();}
       else {live=null;updateMode();}
     }).catch(function(){

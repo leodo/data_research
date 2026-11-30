@@ -51,6 +51,7 @@ python -m tests.ops_check
 python -m tests.security_http
 python -m tests.security_api
 python -m tests.deps_check
+python -m tests.option_state_check
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

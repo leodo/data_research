@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import secrets
 import threading
@@ -133,20 +135,33 @@ class OptionFeed:
             self._stop.wait(5)
 
     # ---------------- 对外状态 ----------------
-    def state(self, touch=True):
+    def state(self, touch=True, codes=None, expiry=None):
         if touch:
             self._touch()
         with self._lock:
             st = self._state
         if st and _in_session() and time.time() - self._last_poll < OPTION_POLL_SEC * 3:
-            return {"ok": True, **st}
-        eod = self._latest_eod()
-        if eod:
-            return {"ok": True, "mode": "eod", "ts": eod["date"], "date": eod["date"],
-                    "rows": eod["rows"], "px": eod.get("px", {}), "fwd": eod.get("fwd", {}),
-                    "n": len(eod["rows"]),
-                    "note": self._poll_err or "非盘中 / 降级收盘口径"}
-        return {"ok": False, "mode": "none", "rows": [], "error": self._poll_err or "无数据"}
+            payload = {"ok": True, **st}
+        else:
+            eod = self._latest_eod()
+            if eod:
+                payload = {"ok": True, "mode": "eod", "ts": eod["date"], "date": eod["date"],
+                           "rows": eod["rows"], "px": eod.get("px", {}),
+                           "fwd": eod.get("fwd", {}), "n": len(eod["rows"]),
+                           "note": self._poll_err or "非盘中 / 降级收盘口径"}
+            else:
+                return {"ok": False, "mode": "none", "rows": [], "error": self._poll_err or "无数据"}
+        rows = payload.get("rows") or []
+        if codes:
+            keep = {c.strip() for c in codes if c and c.strip()}
+            rows = [r for r in rows if r.get("underlying") in keep]
+        if expiry:
+            rows = [r for r in rows if r.get("expiry") == expiry]
+        if codes or expiry:
+            payload["rows"] = rows
+            payload["n"] = len(rows)
+            payload["filtered"] = {"codes": sorted(codes or []), "expiry": expiry}
+        return payload
 
     def health(self):
         with self._lock:
@@ -169,7 +184,10 @@ class OptionFeed:
             return False
         try:
             if path == "/api/option/state":
-                payload = self.state(touch=True)
+                qs = parse_qs(parsed.query)
+                codes = [x for part in qs.get("codes", []) for x in part.split(",") if x]
+                expiry = (qs.get("expiry") or [None])[0]
+                payload = self.state(touch=True, codes=codes or None, expiry=expiry)
             elif path == "/api/option/health":
                 payload = self.health()
             else:
@@ -186,22 +204,37 @@ class OptionFeed:
     @staticmethod
     def _json(handler, code, payload):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        etag = '"' + hashlib.sha1(body).hexdigest()[:16] + '"'
+        if handler.headers.get("If-None-Match") == etag:
+            handler.send_response(304)
+            handler.send_header("ETag", etag)
+            handler.send_header("Cache-Control", "no-store, max-age=0")
+            handler.end_headers()
+            return
         origin = handler.headers.get("Origin", "")
         try:
             p = urlsplit(origin)
             allow = (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
         except ValueError:
             allow = False
+        encoded = b""
+        if "gzip" in (handler.headers.get("Accept-Encoding") or "").lower() and len(body) > 1024:
+            encoded = gzip.compress(body, 6)
+        out = encoded or body
         try:
             handler.send_response(code)
             handler.send_header("Content-Type", "application/json; charset=utf-8")
-            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header("Content-Length", str(len(out)))
             handler.send_header("Cache-Control", "no-store, max-age=0")
+            handler.send_header("ETag", etag)
+            if encoded:
+                handler.send_header("Content-Encoding", "gzip")
+                handler.send_header("Vary", "Accept-Encoding")
             if allow:
                 handler.send_header("Access-Control-Allow-Origin", origin)
                 handler.send_header("Vary", "Origin")
             handler.end_headers()
-            handler.wfile.write(body)
+            handler.wfile.write(out)
         except Exception:
             pass
 
