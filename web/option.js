@@ -22,7 +22,7 @@
       if(fn){delete pending[code];lazyObs.unobserve(en.target);fn();}
     });
   },{rootMargin:"240px 0px"}):null;
-  var POLL=60000;
+  var POLL=60000, pollTimer=null, pollAbort=null;
 
   function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
   function fmt(v,n){var x=Number(v);if(v===null||v===undefined||!isFinite(x))return "—";return x.toFixed(n===undefined?2:n);}
@@ -355,14 +355,40 @@
   }
 
   function poll(){
-    fetch("/api/option/state").then(function(r){return r.json();}).then(function(s){
+    if(document.hidden) return;
+    if(pollAbort){ try{ pollAbort.abort(); }catch(e){} }
+    pollAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var ctrl = pollAbort;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 12000);
+    var opts = {};
+    if(ctrl) opts.signal = ctrl.signal;
+    fetch("/api/option/state", opts).then(function(r){return r.json();}).then(function(s){
+      clearTimeout(timer);
       if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)renderCharts();else updateMode();}
       else {live=null;updateMode();}
-    }).catch(function(){live=null;updateMode();});
+    }).catch(function(){
+      clearTimeout(timer);
+      live=null;updateMode();
+    });
   }
+
+  function startPolling(){
+    if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+    if(document.hidden) return;
+    poll();
+    pollTimer=setInterval(poll,POLL);
+  }
+
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){
+      if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+      if(pollAbort){ try{ pollAbort.abort(); }catch(e){} }
+    }else{
+      startPolling();
+    }
+  });
 
   applyTheme(theme);
   render();
-  poll();
-  setInterval(poll,POLL);
+  startPolling();
 })();

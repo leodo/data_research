@@ -15,6 +15,7 @@
   var HISTORY = (D.history_index || []).slice();
   var curDate = D.meta.data_date;
   var loadingDate = false;
+  var loadSeq = 0;          // 日期切换令牌：后发请求覆盖先发，避免旧响应回写
 
   function applyTheme(t){
     theme = t;
@@ -53,7 +54,8 @@
   }
 
   function loadDate(date){
-    if(loadingDate || !date || date===curDate) return;
+    if(!date || date===curDate) return;
+    var seq = ++loadSeq;
     loadingDate = true;
     var hint = document.getElementById("dateHint");
     if(hint) hint.textContent = "加载 "+date+" …";
@@ -62,13 +64,21 @@
       try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
       return;
     }
-    fetch("../data/daily_reports/"+encodeURIComponent(date)+".json", {cache:"no-store"})
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 15000);
+    var opts = {cache:"no-store"};
+    if(ctrl) opts.signal = ctrl.signal;
+    fetch("../data/daily_reports/"+encodeURIComponent(date)+".json", opts)
       .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
       .then(function(obj){
+        clearTimeout(timer);
+        if(seq !== loadSeq) return;          // 已被更新的请求取代
         D = obj; curDate = date; loadingDate = false; render();
         try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
       })
       .catch(function(err){
+        clearTimeout(timer);
+        if(seq !== loadSeq) return;
         loadingDate = false;
         if(hint) hint.textContent = "加载失败："+err.message+"（仅保留最新报告）";
       });

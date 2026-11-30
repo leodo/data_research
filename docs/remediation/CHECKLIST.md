@@ -126,9 +126,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F28** indicators 图表 dispose；daily 补 resize；统一 `disposeAll`
   - 验收：切 5 次指数无残留实例；窗口缩放画布跟随
   - 证据：indicators 增加 `disposeCharts()` 并在 render 前调用；daily 增加 `disposeCharts()` + 顶层 resize；`tests.frontend_check` 断言。
-- [ ] **F29** option 轮询 AbortController + 超时 + 可见性；daily loading token
+- [x] **F29** option 轮询 AbortController + 超时 + 可见性；daily loading token
   - 验收：断网/隐藏 10s 不堆请求；日期切换不永久 loading
-  - 证据：
+  - 证据：option 加 12s 超时、visibilitychange 停/启、`startPolling` 单定时器；daily 用 `loadSeq` 令牌 + 15s 超时，旧响应不再回写；`tests.frontend_check` 断言。
 
 **W1b 出口**：`tests.smoke` 绿；9 页手工清单通过；控制台无 error。
 
