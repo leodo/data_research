@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R1-04：原子发布
+
+- mood/cb/fear_greed/confirm/confidence/rsi_breadth/horizon_profile 改用 `write_json_js`（一次序列化、JSON/JS 原子替换）；turning meta、futures history+audit、option audit、daily idx+archive、etf audit、own_iv 改 `atomic_write_text`。
+- 新增 `tests/page_publish_gate.py`：AST 扫描 pipeline+research，禁止直接写页面 `*.json/.js`；已进 AGENTS/CI。
+- `core_check` 7/7 注入 `os.replace` 失败：旧版本可读、无 tmp；`own_iv` CSV 保留 date 首列，修掉会破坏 verify 的回归。
+- 独立审查 `r1-04-reviewer` PASS（两轮 BLOCKING：own_iv date 列、AST 门禁已闭合）。
+
 ## 2026-12-01 — P2 整改 R1-03：坏缓存/死源不可覆盖
 
 - `core.merge_series` 旧缓存不可读时抛 `CacheCorrupt`；`get_or_fetch` 预检并返回 None，不 fetch、不覆盖；旧文件字节不变。
