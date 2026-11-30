@@ -14,13 +14,13 @@
 | R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
-| R5 前端性能 | 4 | 1 | mood/option ≤3MB、state ≤300KB | ◐ |
+| R5 前端性能 | 4 | 2 | mood/option ≤3MB、state ≤300KB | ◐ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **20** | | |
+| **合计** | **38** | **21** | | |
 
-**当前批次**：R5（R5-02 完成；下一项 R5-01）  
+**当前批次**：R5（R5-01/R5-02 完成；下一项 R5-03）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -207,7 +207,7 @@ R4-03: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R5-01 | P1 | mood/option 新增 summary/history/index，旧完整产物保留；`WEB_SPLIT_PAYLOAD` 开关；gzip/br；decoded+transfer 双预算 | decoded ≤3MB、transfer ≤1.2MB；回滚开关可用 | D7 | ☐ |
+| ☑ | R5-01 | P1 | mood/option 新增 summary/history/index，旧完整产物保留；`WEB_SPLIT_PAYLOAD` 开关；gzip/br；decoded+transfer 双预算 | decoded ≤3MB、transfer ≤1.2MB；回滚开关可用 | D7 | ☑ |
 | ☑ | R5-02 | P1 | `/api/option/state` 过滤/增量/ETag；≤300KB | 单次 ≤300KB；轮询不重绘 | D7 | ☑ |
 | ☐ | R5-03 | P2 | 统一 chartRegistry；RSI dispose/resize/主题；option resize 单次；轮询 setOption | 主题切换不花；无重复监听/实例 | D7 | ☐ |
 | ☐ | R5-04 | P2 | `schema_version` + assertShape + 15s AbortSignal + 每卡错误边界；`indicators` 等 innerHTML 的 esc 覆盖 | 缺字段只坏一张卡；超时不永久 loading；无未转义插值 | D7 | ☐ |
@@ -215,7 +215,10 @@ R4-03: ☑
 **R5 证据区**
 
 ```text
-R5-01: Playwright transferSize mood/option → <MB; screenshot
+R5-01: ☑
+  test: tests.frontend_budget → mood 2,988,939B/gzip 602KB；option 2,270,701B/gzip 244KB；MIME/304/gz 15 项 PASS
+  code: build_mood 降采样（保留最近21点+n_history）、build_option_chain 最新日 summary；页面默认 summary，?legacy=1/?split=0 回滚；SiteHandler gzip/304/.json.gz
+  review: r5-01-reviewer PASS（两轮 BLOCKING：MIME/304、昨日 eod、降采样统计已闭合）
 R5-02: ☑
   test: tests.option_state_check → gzip 245.2KB（18,650 行，decoded 3,103KB）；ETag 304；codes 18,650→264；expiry→198
   code: option_feed gzip/ETag/codes/expiry；option.js If-None-Match、304 跳过重绘、ensureDay 15s Abort
@@ -306,6 +309,7 @@ R8-04: tag list; PR template; branch prune report
 | R3-01~05 | r3-reviewer | PASS | 2026-12-01 | 三轮 BLOCKING：legacy 删除冲突、backup 预算、serve -m exit 2、legacy source 守卫；已闭合 |
 | R4-01~03 | r4-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：畸形 Origin 抛错、CSV 白名单例外；已闭合 |
 | R5-02 | r5-api-reviewer | PASS | 2026-12-01 | 非阻塞：304 未回 CORS、测试可再覆盖 handle_api；无阻塞 |
+| R5-01 | r5-01-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：MIME/304、昨日 eod .json.gz、降采样近期统计；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。

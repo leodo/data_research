@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R5-01：首屏拆分与预算
+
+- `build_mood` 新增 `mood_summary.js`：历史降采样到 ~1200 点、保留最近 21 个日点与 `n_history/history_step`；旧 `mood_data.js` 保留。
+- `build_option_chain` 新增 `option_summary.js`：只保留最新日、裁掉行内 `date/mode/volume`；历史日由页面按需 fetch `option_chain/cache/eod/<date>.json.gz`。
+- 页面默认 summary，`?legacy=1`/`?split=0` 回滚完整产物；`SiteHandler` 对静态文本 gzip、恢复 `If-Modified-Since` 304，并支持 `.json.gz` 直出。
+- 预算：mood 2.99MB decoded / 602KB gzip；option 2.27MB / 244KB，均低于 3MB / 1.2MB；新增 `tests/frontend_budget.py`（MIME/304/gz/回滚）。
+- 独立审查 `r5-01-reviewer` PASS（两轮 BLOCKING：MIME/304、昨日 eod、降采样统计已闭合）。
+
 ## 2026-12-01 — P2 整改 R5-02：option state 瘦身
 
 - `/api/option/state` 支持 `codes`/`expiry` 过滤；gzip 后 18,650 行降至 245.2KB（<300KB），ETag 支持 304。
