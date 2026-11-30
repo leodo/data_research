@@ -39,6 +39,7 @@ python -m tests.frontend_check
 python -m tests.composite_contract
 python -m tests.cache_contract
 python -m tests.qivix_guard
+python -m tests.page_publish_gate
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

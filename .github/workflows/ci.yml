@@ -50,6 +50,7 @@ jobs:
           python -m tests.composite_contract
           python -m tests.cache_contract
           python -m tests.qivix_guard
+          python -m tests.page_publish_gate
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

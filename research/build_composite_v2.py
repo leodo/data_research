@@ -10,12 +10,14 @@ v2 = 去掉 magic 与 zzpgnh 后的 6 指标等权
     有效维度 2.64 → 2.84：冗余降了、信号没丢
 只读 data/mood_data.json，只写 data/composite_v2.json / .js
 """
-import json, os, time
+import json, os, sys, time
 import numpy as np
 import pandas as pd
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(BASE, "data")
+sys.path.insert(0, BASE)
+from workbench.core import write_json_js  # noqa: E402
 KEEP = ["rp", "dgz", "pgjj_zsy", "qschsl", "pcr", "fx_fe"]
 DROP = ["magic", "zzpgnh"]
 
@@ -66,10 +68,7 @@ def main():
                   ic=dict(v1_250=ic(v1, 250), v1_500=ic(v1, 500),
                           v2_250=ic(v2, 250), v2_500=ic(v2, 500))),
         today=today, history=hist)
-    json.dump(payload, open(os.path.join(DATA, "composite_v2.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    open(os.path.join(DATA, "composite_v2.js"), "w", encoding="utf-8").write(
-        "window.COMPOSITE_V2=" + json.dumps(payload, ensure_ascii=False) + ";\n")
+    write_json_js("composite_v2", payload, "COMPOSITE_V2", data_dir=DATA)
     log(f"完成 {today['date']}：v1={today['v1']} v2={today['v2']} 差 {today['gap']:+}；"
         f"相关 {payload['meta']['corr']}；用时 {time.time()-t0:.1f}s")
 

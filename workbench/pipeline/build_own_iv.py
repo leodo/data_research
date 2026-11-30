@@ -68,6 +68,12 @@ def log(s):
     print(f"[own-iv] {s}", flush=True)
 
 
+def _write_own_iv_csv(k: str, rows: list[dict]) -> None:
+    """写 own_iv/<k>.csv：date 必须在文件里（verify 以首列为日期）。"""
+    csv = pd.DataFrame(rows).set_index("date")
+    atomic_write_text(DATA / "own_iv" / f"{k}.csv", csv.to_csv())
+
+
 def norm_cdf(x):
     return N.cdf(x)
 
@@ -508,8 +514,7 @@ def main():
                           "e1": v.get("e1"), "e2": v.get("e2"),
                           "n1": v.get("n1"), "n2": v.get("n2")}
                          for d, v in sorted(s.items())]
-        csv = pd.DataFrame(out_series[k]).set_index("date")
-        atomic_write_text(DATA / "own_iv" / f"{k}.csv", csv.to_csv(index=False))
+        _write_own_iv_csv(k, out_series[k])
 
     all_dates = sorted({x["date"] for rows in out_series.values() for x in rows})
     if not all_dates:
