@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R5-03/04：图表生命周期与字段健壮性
+
+- `lib/chart.js` 新增 `newChartRegistry/assertShape`；mood/option/daily/vix/cb/confirm/factor 全部接入 registry。
+- option 轮询复用 `chartByCode` 走 `setOption`，resize/theme 只绑一次；逐卡 try。
+- option 增 `schema_version`、`ensureDay` 15s AbortController；mood/option 缺字段守卫；indicators/option 补 esc。
+- 新增 `tests/frontend_contract.py`（schema/必需键/单卡/15s）进 CI；`r5-frontend-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R5-01：首屏拆分与预算
 
 - `build_mood` 新增 `mood_summary.js`：历史降采样到 ~1200 点、保留最近 21 个日点与 `n_history/history_step`；旧 `mood_data.js` 保留。

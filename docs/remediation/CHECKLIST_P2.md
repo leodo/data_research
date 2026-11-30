@@ -14,13 +14,13 @@
 | R2 verify/repair | 4 | 4 | L3 不中断、逐股可回滚、manifest 全登记 | ☑ |
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
-| R5 前端性能 | 4 | 2 | mood/option ≤3MB、state ≤300KB | ◐ |
+| R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **21** | | |
+| **合计** | **38** | **23** | | |
 
-**当前批次**：R5（R5-01/R5-02 完成；下一项 R5-03）  
+**当前批次**：R6（未开始；R1~R5 全部完成）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -209,8 +209,8 @@ R4-03: ☑
 |---|---|---|---|---|---|---|
 | ☑ | R5-01 | P1 | mood/option 新增 summary/history/index，旧完整产物保留；`WEB_SPLIT_PAYLOAD` 开关；gzip/br；decoded+transfer 双预算 | decoded ≤3MB、transfer ≤1.2MB；回滚开关可用 | D7 | ☑ |
 | ☑ | R5-02 | P1 | `/api/option/state` 过滤/增量/ETag；≤300KB | 单次 ≤300KB；轮询不重绘 | D7 | ☑ |
-| ☐ | R5-03 | P2 | 统一 chartRegistry；RSI dispose/resize/主题；option resize 单次；轮询 setOption | 主题切换不花；无重复监听/实例 | D7 | ☐ |
-| ☐ | R5-04 | P2 | `schema_version` + assertShape + 15s AbortSignal + 每卡错误边界；`indicators` 等 innerHTML 的 esc 覆盖 | 缺字段只坏一张卡；超时不永久 loading；无未转义插值 | D7 | ☐ |
+| ☑ | R5-03 | P2 | 统一 chartRegistry；RSI dispose/resize/主题；option resize 单次；轮询 setOption | 主题切换不花；无重复监听/实例 | D7 | ☑ |
+| ☑ | R5-04 | P2 | `schema_version` + assertShape + 15s AbortSignal + 每卡错误边界；`indicators` 等 innerHTML 的 esc 覆盖 | 缺字段只坏一张卡；超时不永久 loading；无未转义插值 | D7 | ☑ |
 
 **R5 证据区**
 
@@ -223,8 +223,14 @@ R5-02: ☑
   test: tests.option_state_check → gzip 245.2KB（18,650 行，decoded 3,103KB）；ETag 304；codes 18,650→264；expiry→198
   code: option_feed gzip/ETag/codes/expiry；option.js If-None-Match、304 跳过重绘、ensureDay 15s Abort
   review: r5-api-reviewer PASS（非阻塞：304 未回 CORS、测试可再覆盖 handle_api/无 data CI SKIP）
-R5-03: theme toggle screenshots; chart instance count
-R5-04: corrupt payload test → one card error, rest render
+R5-03: ☑
+  code: newChartRegistry（mood/option/daily/vix/cb/confirm/factor）；option chartByCode + poll setOption；resize/theme 只绑一次
+  test: frontend_check/frontend_contract/node --check；r5-frontend-reviewer PASS
+R5-04: ☑
+  code: option schema_version；assertShape；option/mood 逐卡 try；15s Abort；indicators/option esc
+  test: frontend_contract（schema/必需键/单卡/15s）；frontend_budget；smoke
+  review: r5-frontend-reviewer PASS（两轮 BLOCKING：registry 索引回归/监听重复已闭合）
+  residual: mood HTML 循环未包 try；RSI 主题只更新轴色；无真实浏览器行为测试
 ```
 
 ---
@@ -310,6 +316,7 @@ R8-04: tag list; PR template; branch prune report
 | R4-01~03 | r4-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：畸形 Origin 抛错、CSV 白名单例外；已闭合 |
 | R5-02 | r5-api-reviewer | PASS | 2026-12-01 | 非阻塞：304 未回 CORS、测试可再覆盖 handle_api；无阻塞 |
 | R5-01 | r5-01-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：MIME/304、昨日 eod .json.gz、降采样近期统计；已闭合 |
+| R5-03/04 | r5-frontend-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：charts[i] 回归、监听重复/registry 覆盖；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -366,6 +373,16 @@ R8-04: tag list; PR template; branch prune report
 - 最有价值: reviewer 用真实 handle_api + 迷你服务器复现 RemoteDisconnected；提交前安全套件
 - 残留风险: us_dark 的 __main__ 调试服务仍用裸 SimpleHTTPRequestHandler（仅手动、loopback）；security_http 日期写死
 - 下一批调整: R5 前端性能：先量 decoded/transfer 基线，再做 summary/history 拆分与预算门禁
+```
+
+```text
+批次: R5
+- 解决: mood/option summary+gzip+304；option state gzip/ETag/过滤；chartRegistry；schema/单卡/15s/esc
+- 被证伪的假设: “只压缩不拆分够”——decoded 仍 5.6/6.5MB；summary 降采样不能动最近20点；
+  “registry 数组可直接迁移”——charts[i] 回归；option 每次 render 重挂监听
+- 最有价值: 真实 HTTP 探针抓 MIME/304/.json.gz；reviewer 用 node 验证 registry 行为
+- 残留风险: mood HTML 卡片循环未包 try；RSI 主题只改轴色；无 headless 浏览器行为测试
+- 下一批调整: R6 导航/可访问性/文档：nav 单一来源、首页入口、键盘/对比度、文档数字
 ```
 
 ## 变更记录
