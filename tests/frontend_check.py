@@ -20,12 +20,12 @@ def read(rel: str) -> str:
 def main() -> int:
     s = Suite("frontend check")
 
-    s.section("1/4 静态服务端口复用")
+    s.section("1/5 静态服务端口复用")
     serve = read("workbench/entry/serve.py")
     s.check("serve 与 start_site 一致（Windows 不复用）",
             'allow_reuse_address = (os.name != "nt")' in serve)
 
-    s.section("2/4 主题按钮不累积监听器")
+    s.section("2/5 主题按钮不累积监听器")
     vix = read("web/vix.js")
     s.check("vix 用 onclick 覆盖主题", "tt.onclick" in vix)
     s.check("vix 不再给主题 addEventListener",
@@ -35,7 +35,7 @@ def main() -> int:
     s.check("indicators 不再给主题 addEventListener",
             'tt.addEventListener("click"' not in ind)
 
-    s.section("3/4 图表 dispose / resize")
+    s.section("3/5 图表 dispose / resize")
     s.check("indicators 有 disposeCharts", "function indicatorsDisposeCharts" in ind)
     s.check("indicators render 前 dispose",
             "indicatorsDisposeCharts();\n    app.innerHTML" in ind)
@@ -44,7 +44,7 @@ def main() -> int:
     s.check("daily render 前 dispose", "dailyDisposeCharts();\n    var h" in daily)
     s.check("daily 有 resize 监听", 'addEventListener("resize"' in daily)
 
-    s.section("4/4 轮询超时与加载令牌")
+    s.section("4/5 轮询超时与加载令牌")
     opt = read("web/option.js")
     s.check("option 轮询有 AbortController", "AbortController" in opt)
     s.check("option 轮询有超时", "12000" in opt)
@@ -52,6 +52,13 @@ def main() -> int:
     s.check("option 由 startPolling 管理定时器", "function startPolling" in opt)
     s.check("daily 有 loadSeq 令牌", "loadSeq" in daily)
     s.check("daily 加载有超时", "15000" in daily)
+
+    s.section("5/5 期指持仓：净持仓方向词与多空拆解")
+    fut = read("web/futures.js")
+    s.check("净持仓水平统一走 netLevel", "function netLevel(" in fut and "esc(netLevel(x.net_oi))" in fut)
+    s.check("总览有多空总量拆解", "function grossPair(" in fut and "balanceBar(s.total_long, s.total_short)" in fut)
+    s.check("表格净持仓不再直接写有符号数", 'esc(netLevel(o.net_oi))' in fut and 'esc(netLevel(x.net_oi))' in fut)
+    s.check("多空拆解图 y 轴显示符号", "formatter: function (v) { return sgn(v); }" in fut)
     return s.finish()
 
 
