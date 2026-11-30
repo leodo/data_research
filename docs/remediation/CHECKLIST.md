@@ -74,9 +74,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F02** manifest v2：`stamp_collected` / `stamp_verified` 分离 + 文件锁 + `os.replace`
   - 验收：连续两次 verify，`collected_at` 不变、`verified_at` 变化；并发 100 条无丢失；v1 可读
   - 证据：`tests.manifest_check`（采集章/校验章/未知 key 不新建/v1 兼容/8 线程 80 条/无 tmp 残留）；verify 改调 `stamp_verified`。
-- [ ] **F03** 31 条缺失出处回填（`backfilled=true`，`collected_at=file mtime`）
+- [x] **F03** 31 条缺失出处回填（实际缺 24 条；`backfilled=true`，`collected_at=file mtime`）
   - 验收：50/50 有条目；`provenance_unknown=0`
-  - 证据：
+  - 证据：`python tools/backfill_manifest.py --apply` → `REGISTRY 覆盖 50/50，manifest 53 条`（含 3 条历史额外条目）；verify 中“出处未知”告警归零。
 - [x] **F04** 新增 `workbench/clock.py`（`last_closed/expected/session`）；`verify` 用它裁尾
   - 验收：14:15 跑 `tail_uncovered_preclose=0`；周末/假日不误报
   - 证据：`tests.clock_check` 20 例；`check_l2(now=11-30 14:15)` 无“尾部”告警、`now=16:00` 报“尾部 1 日”；`start_site --dry-run` 基准日 11-30。日历过期 WARN 留到 W2 时钟收口。
