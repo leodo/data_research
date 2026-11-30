@@ -193,6 +193,12 @@ def append_snapshot(snap: dict, prev: str, today: str, codes_hint=None) -> set:
         amount = rec.get("amount")
         if vol <= 0 or close is None or amount is None:
             continue
+        # legacy 源下两侧必须都存在，否则快路径会生成“单边 1 行文件”，
+        # 之后 fetch_one 会误判 cached、无法回补深历史。
+        if source() == "legacy" and not (
+                (BREADTH_DIR / f"{code}.csv").exists()
+                and (CROWDING_DIR / f"{code}.csv").exists()):
+            continue
         try:
             df = read(code)
             if df.empty or str(df["date"].iloc[-1]) != prev:

@@ -96,6 +96,15 @@ def main() -> int:
                 s.check("legacy volume 为空", pd.isna(led["volume"].iloc[-1]))
                 s.check("legacy codes 取并集", stockcache.codes() == ["000002"],
                         str(stockcache.codes()))
+                # 只有单侧文件的代码不能走快照快路径（否则生成单边 1 行文件）
+                (bp / "000004.csv").write_text("date,close\n2026-11-30,4.0\n",
+                                               encoding="utf-8")
+                done = stockcache.append_snapshot(
+                    {"000004": {"close": 5.0, "amount": 50.0, "volume": 10.0}},
+                    "2026-11-30", "2026-12-01")
+                s.check("单侧 legacy 不 append", done == set(), str(done))
+                s.check("单侧 legacy 不创建对侧文件",
+                        not (ca / "000004.csv").exists())
 
             s.section("3/4 dual 双写与 volume 保留")
             with patched(stockcache, STOCK_CACHE_SOURCE="legacy"):

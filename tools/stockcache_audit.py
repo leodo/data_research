@@ -39,9 +39,13 @@ def main() -> int:
                     help="抽样股票数；0=全量")
     a = ap.parse_args()
 
-    codes = stockcache.codes()
+    codes = set(stockcache.codes())
+    for root in (stockcache.STOCK_DIR, stockcache.BREADTH_DIR, stockcache.CROWDING_DIR):
+        if root.exists():
+            codes |= {p.stem for p in root.glob("*.csv")}
+    codes = sorted(codes)
     if not codes:
-        print("[audit] stockcache.codes() 为空")
+        print("[audit] 逐股缓存为空")
         return 1
     picks = codes if a.sample <= 0 or a.sample >= len(codes) else \
         random.Random(42).sample(codes, a.sample)
@@ -50,6 +54,7 @@ def main() -> int:
     for code in picks:
         uni = stockcache._read_unified(code)
         if uni.empty:
+            bad.append({"code": code, "why": "stock_daily 缺失"})
             continue
         us = pd.Series(pd.to_numeric(uni["close"], errors="coerce").values,
                        index=pd.to_datetime(uni["date"], errors="coerce")).dropna()
@@ -82,6 +87,7 @@ def main() -> int:
         checked += 1
         if str(us.index.max().date()) != str(cs.index.max().date()):
             last_mismatch.append((code, str(us.index.max().date()), str(cs.index.max().date())))
+            bad.append({"code": code, "why": "last_date 不一致"})
 
     print(f"[audit] sampled={len(picks)} checked={checked} bad={len(bad)} "
           f"last_date_mismatch={len(last_mismatch)}")
