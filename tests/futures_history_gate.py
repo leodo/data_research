@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from workbench.paths import DATA
+from tests._harness import Suite
 
 HIST = DATA / "futures_history"
 NET = DATA / "futures_net.csv"
@@ -34,14 +35,8 @@ def pct(vals, cur):
 
 
 def main() -> int:
-    failures = []
-
-    def check(name, cond, detail=""):
-        if cond:
-            print(f"  PASS  {name}")
-        else:
-            failures.append(name)
-            print(f"  FAIL  {name}  {detail}")
+    suite = Suite("futures history gate")
+    check = suite.check
 
     if not (PAY.exists() and NET.exists() and (HIST / "index.csv").exists()):
         print("缺少期指产物，先运行 python -m workbench.pipeline.build_futures")
@@ -105,12 +100,9 @@ def main() -> int:
     check("PIT 历史分位抽样", not bad, "；".join(bad[:5]))
 
     print()
-    if failures:
-        print("FAILED:", ", ".join(failures))
-        return 1
-    print("ALL PASS")
-    return 0
+    return suite.finish()
 
 
 if __name__ == "__main__":
     sys.exit(main())
+

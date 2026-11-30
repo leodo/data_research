@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from workbench.paths import DATA, REPORTS, ROOT
 from workbench.web.server import SiteHandler
+from tests._harness import Suite
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -32,14 +33,8 @@ def get(port: int, path: str):
 
 
 def main() -> int:
-    failures = []
-
-    def check(name, cond, detail=""):
-        if cond:
-            print(f"  PASS  {name}")
-        else:
-            failures.append(name)
-            print(f"  FAIL  {name}  {detail}")
+    s = Suite("smoke")
+    check = s.check
 
     print("[1/4] 包导入与路径")
     import workbench.config  # noqa: F401
@@ -234,11 +229,7 @@ def main() -> int:
         srv.server_close()
 
     print()
-    if failures:
-        print("FAILED:", ", ".join(failures))
-        return 1
-    print("ALL PASS")
-    return 0
+    return s.finish()
 
 
 if __name__ == "__main__":

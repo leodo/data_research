@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.core import audit_daily_continuity
+from tests._harness import Suite
 
 CAL = [d.strftime("%Y%m%d") for d in pd.bdate_range("2021-12-20", "2022-01-14")]
 
@@ -25,14 +26,8 @@ def _series(cal, drop=()):
 
 
 def main() -> int:
-    failures = []
-
-    def check(name, cond, detail=""):
-        if cond:
-            print(f"  PASS  {name}")
-        else:
-            failures.append(name)
-            print(f"  FAIL  {name}  {detail}")
+    suite = Suite("turnover gate")
+    check = suite.check
 
     print("[1/3] 连续性门禁")
     s = _series(CAL)
@@ -180,11 +175,7 @@ def main() -> int:
         rt2.ak = orig_ak
 
     print()
-    if failures:
-        print("FAILED:", ", ".join(failures))
-        return 1
-    print("ALL PASS")
-    return 0
+    return suite.finish()
 
 
 if __name__ == "__main__":
