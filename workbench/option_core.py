@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import gzip
 import contextlib
 import math
@@ -614,6 +615,7 @@ def szse_raw(date_s, px):
 # ---------------------------------------------------------------- CFFEX 收盘
 def _cffex_zip(ym):
     path = OWN_IV_CACHE / "cffex" / f"{ym}.zip"
+    path.parent.mkdir(parents=True, exist_ok=True)
     current = datetime.now().strftime("%Y%m")
     if (path.exists() and path.stat().st_size > 1000 and ym != current
             and zipfile.is_zipfile(path)):

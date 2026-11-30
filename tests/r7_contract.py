@@ -5,9 +5,11 @@
 """
 from __future__ import annotations
 
+import io
+import zipfile
 from pathlib import Path
 
-from tests._harness import Suite
+from tests._harness import Suite, patched, temp_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +31,39 @@ def main() -> int:
     s.check("CFFEX zip 校验", "is_zipfile" in own)
     s.check("CFFEX zip 原子替换", "os.replace(tmp, path)" in own
             and "os.replace(tmp, path)" in (ROOT / "workbench/option_core.py").read_text(encoding="utf-8"))
+
+    # 行为：option_core 下载合法 zip 落盘、坏 zip 不落盘
+    import workbench.option_core as oc
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("20200102/IO2002-C-4000.csv",
+                   "合约代码,Delta\n" + "IO2002-C-4000,0.5\n" * 100)
+    good = buf.getvalue()
+
+    class _Resp:
+        def read(self):
+            return good
+
+    with temp_dir("wb_cffex_") as tmp:
+        with patched(oc, OWN_IV_CACHE=tmp, throttle=lambda: None,
+                     stamp_once=lambda *a, **k: None):
+            with patched(oc.urllib.request, urlopen=lambda *a, **k: _Resp()):
+                p = oc._cffex_zip("202001")
+        s.check("合法 CFFEX zip 落盘", p.exists() and zipfile.is_zipfile(p))
+        s.check("无 .tmp 残留", not list(p.parent.glob("*.tmp")))
+
+        bad = tmp / "202002.zip"
+        with patched(oc, OWN_IV_CACHE=tmp, throttle=lambda: None,
+                     stamp_once=lambda *a, **k: None):
+            with patched(oc.urllib.request, urlopen=lambda *a, **k: type("R", (), {
+                    "read": lambda self: b"<html>bad</html>"})()):
+                raised = False
+                try:
+                    oc._cffex_zip("202002")
+                except ValueError:
+                    raised = True
+        s.check("坏 CFFEX zip 不落盘", raised and not bad.exists())
     return s.finish()
 
 

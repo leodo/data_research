@@ -299,6 +299,7 @@ def szse_day(date_s, px):
 # ---------------------------------------------------------------- CFFEX
 def _cffex_zip(ym):
     path = CFFEX / f"{ym}.zip"
+    path.parent.mkdir(parents=True, exist_ok=True)
     current = datetime.now().strftime("%Y%m")
     if (path.exists() and path.stat().st_size > 1000 and ym != current
             and zipfile.is_zipfile(path)):
