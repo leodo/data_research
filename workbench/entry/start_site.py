@@ -307,7 +307,7 @@ STEPS_RAW = [
     dict(key="option_chain", group="option", label="期权合约链(微笑/持仓)",
          module="workbench.pipeline.build_option_chain",
          probe=_p_json("option_chain.json", "meta.data_date"), lag=0,
-         audit="option_eod_audit.json"),
+         audit="option_eod_audit.json", depends=("mood", "own_iv")),
 
     # ---- 期指持仓：独立链（收盘后披露，T日傍晚可用）----
     dict(key="futures", group="futures", label="期指持仓(前20会员净多空+回看)",

@@ -268,12 +268,22 @@ def window_pct(series: pd.Series, years: int | None) -> float:
 _CAL_CACHE = DATA / "_trade_calendar.csv"
 
 
+def today_tag() -> str:
+    """调用时取日期，避免长进程跨日仍用 import 期常量。"""
+    return date.today().strftime("%Y%m%d")
+
+
+def today() -> pd.Timestamp:
+    return pd.Timestamp.today().normalize()
+
+
 def trade_dates(start: str, end: str | None = None) -> list[str]:
     """官方完整交易日历（含最新交易日），返回 YYYYMMDD 字符串列表。
 
     落缓存 _trade_calendar.csv（7 天有效）供无网络校验复用；抓取失败降级旧缓存。
+    网络请求走 throttle，缓存原子写并登记出处；日期默认在调用时取。
     """
-    end = end or TODAY_TAG
+    end = end or today_tag()
     days = None
     if _CAL_CACHE.exists() and not force_refresh():
         age = (time.time() - _CAL_CACHE.stat().st_mtime) / 3600
@@ -285,9 +295,15 @@ def trade_dates(start: str, end: str | None = None) -> list[str]:
     if days is None:
         import akshare as ak
         try:
+            throttle()
             d = ak.calendar_trade_date_hist_sina()
             days = [x.strftime("%Y%m%d") for x in pd.to_datetime(d["trade_date"])]
-            pd.DataFrame({"trade_date": days}).to_csv(_CAL_CACHE, index=False)
+            atomic_write_text(_CAL_CACHE,
+                              pd.DataFrame({"trade_date": days}).to_csv(index=False))
+            stamp_manifest("_trade_calendar",
+                           source="akshare calendar_trade_date_hist_sina",
+                           collector="workbench.core.trade_dates",
+                           start=days[0] if days else None)
         except Exception:
             if _CAL_CACHE.exists():
                 days = pd.read_csv(_CAL_CACHE)["trade_date"].astype(str).tolist()
