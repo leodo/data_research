@@ -1554,6 +1554,15 @@ def hs300_close_series():
         return []
 
 
+MIN_PANELS = 4
+
+
+def ensure_min_panels(panels, n: int = MIN_PANELS) -> None:
+    """有效指标面板少于 n 时拒绝发布，避免综合分静默退化成 50（中性）。"""
+    if len(panels) < int(n):
+        raise RuntimeError(f"有效指标面板 {len(panels)} < {int(n)}")
+
+
 def last_data_date(panels, macro_panels, signal_panels, turning_panel, hs300) -> str:
     """产物真正的数据末日：取各面板 history、共振板、沪深300 的最大日期。
 
@@ -1769,6 +1778,11 @@ def main():
         p = fn(src)
         if p:
             panels[key] = p
+    try:
+        ensure_min_panels(panels)
+    except RuntimeError as e:
+        log(f"[跳过] {e}；保留上一版 mood_data.json，不发布残缺面板")
+        raise SystemExit(2)
 
     compare_panel = calc_compare_panel()
     macro_panels = build_macro_panels()
