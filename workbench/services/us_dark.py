@@ -30,6 +30,8 @@ GET /api/usdark/health                             连接 / 观察者 / 快照�
 """
 from __future__ import annotations
 
+import secrets
+
 import base64
 import json
 import os
@@ -1058,18 +1060,26 @@ class UsDarkFeed:
         except ValueError as e:
             self._json(handler, 400, {"ok": False, "error": str(e)})
         except Exception as e:  # noqa: BLE001
-            self._json(handler, 500, {"ok": False, "error": "%s: %s" % (type(e).__name__, e)})
+            rid = secrets.token_hex(6)
+            print(f"[usdark] request {rid} failed: {type(e).__name__}: {e}", flush=True)
+            self._json(handler, 500, {"ok": False, "error": "internal error",
+                                      "request_id": rid})
         return True
 
     @staticmethod
     def _json(handler, code: int, payload):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        origin = handler.headers.get("Origin", "")
+        p = urlsplit(origin)
+        allow = (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
         try:
             handler.send_response(code)
             handler.send_header("Content-Type", "application/json; charset=utf-8")
             handler.send_header("Content-Length", str(len(body)))
             handler.send_header("Cache-Control", "no-store, max-age=0")
-            handler.send_header("Access-Control-Allow-Origin", "*")
+            if allow:
+                handler.send_header("Access-Control-Allow-Origin", origin)
+                handler.send_header("Vary", "Origin")
             handler.end_headers()
             handler.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):

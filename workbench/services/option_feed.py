@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta
@@ -175,18 +176,27 @@ class OptionFeed:
                 self._json(handler, 404, {"ok": False, "error": "未知接口"})
                 return True
             self._json(handler, 200, payload)
-        except Exception as e:
-            self._json(handler, 500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+        except Exception as e:  # noqa: BLE001
+            rid = secrets.token_hex(6)
+            print(f"[option] request {rid} failed: {type(e).__name__}: {e}", flush=True)
+            self._json(handler, 500, {"ok": False, "error": "internal error",
+                                      "request_id": rid})
         return True
 
     @staticmethod
     def _json(handler, code, payload):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        origin = handler.headers.get("Origin", "")
+        p = urlsplit(origin)
+        allow = (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
         try:
             handler.send_response(code)
             handler.send_header("Content-Type", "application/json; charset=utf-8")
             handler.send_header("Content-Length", str(len(body)))
             handler.send_header("Cache-Control", "no-store, max-age=0")
+            if allow:
+                handler.send_header("Access-Control-Allow-Origin", origin)
+                handler.send_header("Vary", "Origin")
             handler.end_headers()
             handler.wfile.write(body)
         except Exception:

@@ -22,6 +22,9 @@ FEED_OPTION = None
 
 class Handler(SiteHandler):
     def do_GET(self):
+        if not self._host_ok():
+            self.send_error(403, "Forbidden host")
+            return
         if FEED is not None and FEED.handle_api(self):
             return
         if FEED_OPTION is not None and FEED_OPTION.handle_api(self):

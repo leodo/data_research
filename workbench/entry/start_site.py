@@ -544,6 +544,9 @@ FEED_OPTION = None
 
 class Handler(SiteHandler):
     def do_GET(self):
+        if not self._host_ok():
+            self.send_error(403, "Forbidden host")
+            return
         # 暗盘行情接口：同一进程内的采集线程，按需连接 Hyperliquid WS
         if FEED is not None and FEED.handle_api(self):
             return

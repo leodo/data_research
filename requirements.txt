@@ -11,7 +11,7 @@ pandas==2.3.0
 numpy==2.4.2
 
 # 以下为 akshare 在本项目实际调用到的解析 / 网络栈，显式锁定便于复现
-requests==2.31.0
+requests==2.32.4
 urllib3==2.6.3
 beautifulsoup4==4.12.3
 html5lib==1.1
