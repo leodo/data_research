@@ -166,3 +166,5 @@ a{text-decoration:none;color:inherit}
 .topbar{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;background:var(--bg);position:sticky;top:0;z-index:20}
 .topbar .crumb{color:var(--text-3);font-size:13px}
 .topbar .crumb b{color:var(--ink)}
+
+.topbar .crumb.crumb-flex{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
