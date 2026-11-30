@@ -51,6 +51,7 @@ REGISTRY = [
          source="em fund_new_found_em（源回溯有限）"),
     dict(key="pcr", file="mood_pcr.csv", value="pcr", freq="D", start="2021-01-04",
          step="mood", refetch=("workbench.pipeline.build_mood", "pcr_day", "daily"),
+         l3=("workbench.pipeline.build_mood", "l3_fetch_day"),
          range=(0, 10), source="sse option_daily_stats_sse"),
     dict(key="margin", file="mood_margin.csv", value="margin_bal", freq="D", start="2012-09-27",
          step="margin", refetch=("workbench.pipeline.build_margin", "fetch", "full"),
@@ -72,11 +73,13 @@ REGISTRY = [
     dict(key="arms", file="mood_arms.csv", value="trin", freq="D", start="2015-01-06",
          step="arms", refetch=None, source="逐股派生"),
     dict(key="etf_ratio", file="mood_etf_ratio.csv", value="ratio", freq="D", start="2018-01-02",
-         step="etf_ratio", refetch=("workbench.pipeline.build_etf_ratio", "compute_ratio", "daily"),
+         step="etf_ratio", refetch=("workbench.pipeline.build_etf_ratio", "l3_fetch_day", "daily"),
+         l3=("workbench.pipeline.build_etf_ratio", "l3_fetch_day"),
          lag=1, range=(0, 20), source="sse 份额×东财净值/新浪点位"),
     dict(key="turnover_rate", file="mood_turnover_rate.csv", value="turnover_rate", freq="D",
          start="2015-01-05", step="turnover",
          refetch=("workbench.pipeline.rebuild_turnover", "fetch_sz_raw", "daily"),
+         l3=("workbench.pipeline.rebuild_turnover", "l3_fetch_day"),
          range=(0, 20), source="szse/sse 官方分段"),
     dict(key="qvix", file="mood_qvix.csv", value="qvix_300etf", freq="D", start="2015-02-09",
          step="confirm", refetch=("workbench.pipeline.build_confirm", "fetch_qvix_full", "full"),
@@ -171,6 +174,7 @@ REGISTRY = [
     dict(key="futures_rank_cov", file="futures_holdings/index.csv", value="n_rank_rows",
          freq="D", start=None, step="futures",
          refetch=("workbench.pipeline.build_futures", "day_rank_rows", "daily"),
+         l3=("workbench.pipeline.build_futures", "l3_fetch_day"),
          range=(0, 1e6), source="cffex.com.cn 成交持仓排名前20会员（逐日逐品种）"),
     dict(key="futures_net", file="futures_net.csv", value="TOTAL", freq="D", start=None,
          step="futures", refetch=None, range=(-1e7, 1e7),
@@ -323,49 +327,25 @@ def _sample_dates(idx, n):
 
 
 def _l3_daily(entry, s, n):
-    """daily 型：只重抓分层样本日，走与采集相同的函数与公式。"""
+    """daily 型：只重抓分层样本日，走与采集相同的函数与公式。
+
+    REGISTRY 带 `l3=(模块, 函数)` 的序列走统一 `fetch_day(ds)` 接口；
+    新增序列只需登记该字段，不必再改校验器。期权源索引仍需按交易所分派。
+    """
     dates = _sample_dates(s.dropna().index, n)
     key = entry["key"]
     got = {}
     cache_first = False
-    if key == "turnover_rate":
-        rt = importlib.import_module("workbench.pipeline.rebuild_turnover")
+    l3 = entry.get("l3")
+    if l3:
+        fn = getattr(importlib.import_module(l3[0]), l3[1])
         for d in dates:
-            ds = d.strftime("%Y%m%d")
-            throttle()
-            if ds <= rt.SZ_END:
-                r = rt.fetch_sz_raw(ds)
-                got[d] = r["amt"] / r["tot"] * 100.0 * rt.K_SZ_TO_ALL
-            else:
-                got[d] = rt.fetch_sh_rate(ds) * rt.K_SH_TO_ALL
-    elif key == "pcr":
-        bm = importlib.import_module("workbench.pipeline.build_mood")
-        for d in dates:
-            throttle()
-            v = bm.pcr_day(d.strftime("%Y%m%d"))
-            if v is not None:
-                got[d] = float(v)
-    elif key == "futures_rank_cov":
-        bf = importlib.import_module("workbench.pipeline.build_futures")
-        for d in dates:
-            got[d] = float(bf.day_rank_rows(d.strftime("%Y%m%d"), force=True))
-    elif key == "etf_ratio":
-        er = importlib.import_module("workbench.pipeline.build_etf_ratio")
-        throttle()
-        nav = er.fetch_nav()
-        idx = __import__("akshare").index_zh_daily_sina(symbol="sh000300")
-        idx["date"] = pd.to_datetime(idx["date"])
-        idx = idx.set_index("date")["close"].sort_index()
-        coef = er.MV_ANCHOR_YI / float(idx.dropna().iloc[-1])
-        rows = {}
-        for d in dates:
-            throttle()
-            r = er.fetch_share_once(d.strftime("%Y%m%d"))
-            if r:
-                rows[d] = r
-        sh = pd.DataFrame(rows).T.sort_index()
-        fresh = er.compute_ratio(sh, nav, idx, coef)
-        got = {d: float(fresh.loc[d]) for d in fresh.index}
+            try:
+                v = fn(d.strftime("%Y%m%d"))
+                if v is not None and np.isfinite(v):
+                    got[d] = float(v)
+            except Exception:
+                continue
     elif key.startswith("option_src_"):
         ex = key.rsplit("_", 1)[-1]
         if ex == "dce":

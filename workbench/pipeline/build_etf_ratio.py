@@ -82,6 +82,27 @@ def compute_ratio(sh, nav, idx, coef):
     return numerator / mv_proxy * 100
 
 
+_L3_CTX = {}
+
+
+def l3_fetch_day(ds: str):
+    """L3 统一接口：单日 300ETF 占比（净值/点位/系数首次调用缓存）。"""
+    throttle()
+    if not _L3_CTX:
+        nav = fetch_nav()
+        idx = ak.index_zh_daily_sina(symbol="sh000300")
+        idx["date"] = pd.to_datetime(idx["date"])
+        idx = idx.set_index("date")["close"].sort_index()
+        coef = MV_ANCHOR_YI / float(idx.dropna().iloc[-1])
+        _L3_CTX.update(nav=nav, idx=idx, coef=coef)
+    r = fetch_share_once(ds)
+    if not r:
+        return None
+    sh = pd.DataFrame([r], index=pd.to_datetime([ds]))
+    fresh = compute_ratio(sh, _L3_CTX["nav"], _L3_CTX["idx"], _L3_CTX["coef"])
+    return float(fresh.iloc[-1]) if len(fresh) else None
+
+
 def main():
     t0 = time.time()
     log("=" * 56)

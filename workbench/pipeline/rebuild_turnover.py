@@ -99,6 +99,15 @@ def _flush(done, raw):
         ]).to_csv(RAW, index=False)
 
 
+def l3_fetch_day(ds: str):
+    """L3 统一接口：单日换手率（与采集同一分段公式）。"""
+    time.sleep(PACE_S)
+    if ds <= SZ_END:
+        r = fetch_sz_raw(ds)
+        return r["amt"] / r["tot"] * 100.0 * K_SZ_TO_ALL
+    return fetch_sh_rate(ds) * K_SH_TO_ALL
+
+
 def main():
     # 用官方完整交易日历（含当日），而非新浪指数日历——后者常滞后1个交易日
     cal = trade_dates(START, TODAY)

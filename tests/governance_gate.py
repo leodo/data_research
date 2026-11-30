@@ -307,6 +307,10 @@ def main() -> int:
     check("每个 STEPS 步至少一个序列/产品覆盖", not missing_step, str(missing_step))
     bad_prod = [p.key for p in P.PRODUCTS if p.step and p.step not in ss.BY_KEY]
     check("产品归属步骤存在", not bad_prod, str(bad_prod))
+    missing_l3 = [e["key"] for e in V.REGISTRY
+                  if (e.get("refetch") or (None, None, None))[2] == "daily"
+                  and not e.get("l3") and not e["key"].startswith("option_src_")]
+    check("daily L3 走统一 l3 接口", not missing_l3, str(missing_l3))
 
     print()
     if failures:

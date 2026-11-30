@@ -293,6 +293,13 @@ def fetch_sw_industries():
 
 
 # ---------------- 状态判定（情绪面板三档，语义与恐贪五档不同，保留在此） ----------------
+def l3_fetch_day(ds: str):
+    """L3 统一接口：单日 PCR 值。"""
+    throttle()
+    v = pcr_day(ds)
+    return None if v is None else float(v)
+
+
 def state_of(score: float) -> tuple[str, int]:
     if score <= 30:
         return "积极", 1

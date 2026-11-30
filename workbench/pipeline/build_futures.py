@@ -954,6 +954,11 @@ def audit(dates: list[str], target: list[str]) -> dict:
     return rep
 
 
+def l3_fetch_day(ds: str):
+    """L3 统一接口：单日四品种前20会员完整持仓行数。"""
+    return float(day_rank_rows(ds, force=True))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="每日期指持仓（CFFEX 前20会员）")
     ap.add_argument("--days", type=int, default=DEFAULT_DAYS,

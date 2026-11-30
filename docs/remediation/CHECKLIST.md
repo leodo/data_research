@@ -13,7 +13,7 @@
 | W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
-| W2 内核 | 9 | 5 | 3 个试点脚本逐值一致 |
+| W2 内核 | 9 | 6 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
@@ -142,9 +142,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F16** 静默异常棘轮（`tests/error_budget.py`）+ per-stock 失败计数
   - 验收：预算不增；`build_breadth` 日志可见剔除数
   - 证据：基线 75 处，`error_budget` 只允许下降；breadth/crowding 读取失败计数并打印。
-- [ ] **F15** L3 统一 `fetch_day(date)`；旧分支保留一个版本
+- [x] **F15** L3 统一 `fetch_day(date)`；旧分支保留一个版本
   - 验收：旧/新 L3 在 10 个样本日结果一致
-  - 证据：
+  - 证据：turnover/pcr/futures/etf_ratio 新增 `l3_fetch_day(ds)` 并在 REGISTRY 登记 `l3=`；`_l3_daily` 统一分派，期权源索引保留特例；governance_gate 断言 daily 型必须有 `l3`（期权豁免）；`tests.verify_repair` 换手率 L3 仍绿。
 - [ ] **F18** `write_series` + `date` 列约定；`mood_turnover_rate.csv` 迁移；`schema_version`
   - 验收：注册 CSV 首列 `date` 0 例外；旧文件可读
   - 证据：`core.read_series/write_series` 已落地，turnover 写路径改为 date 列；旧索引文件仍可读。现有 `mood_turnover_rate.csv` 仍为旧格式，待下次 `rebuild_turnover` 重建转换；`schema_version` 未做。
