@@ -298,6 +298,16 @@ def main() -> int:
     check("日期命名派生产物不误报", not scan_perday_cache_writer(
         'ARCHIVE = DATA / "daily_reports"\n(ARCHIVE / f"{date}.json").write_text("{}")'))
 
+    print("[11/11] STEPS / REGISTRY / Product 交叉")
+    from workbench import products as P
+
+    covered = {e.get("step") for e in V.REGISTRY if e.get("step")}
+    covered |= {p.step for p in P.PRODUCTS if p.step}
+    missing_step = [s["key"] for s in ss.STEPS if s["key"] not in covered]
+    check("每个 STEPS 步至少一个序列/产品覆盖", not missing_step, str(missing_step))
+    bad_prod = [p.key for p in P.PRODUCTS if p.step and p.step not in ss.BY_KEY]
+    check("产品归属步骤存在", not bad_prod, str(bad_prod))
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))
