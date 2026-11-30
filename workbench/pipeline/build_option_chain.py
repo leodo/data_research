@@ -471,6 +471,7 @@ def main():
         oc.log(f"eod 连续性审计硬缺口 {len(rep['hard_gaps'])} 个（build_plan 将判脏重采）")
 
     out = {
+        "schema_version": 1,
         "meta": {
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "data_date": all_dates[-1],

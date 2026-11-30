@@ -2,7 +2,10 @@
 (function(){
   "use strict";
   var app = document.getElementById("app");
-  if(!window.MOOD_DATA){ app.innerHTML = '<div class="loading">未找到数据文件 data/mood_data.js，请先运行 python build_mood.py</div>'; return; }
+  if(!window.MOOD_DATA || !window.MOOD_DATA.data_date || !window.MOOD_DATA.composite || !window.MOOD_DATA.panels){
+    app.innerHTML = '<div class="loading">数据不完整（缺少 data_date/composite/panels）；请先运行 python -m workbench.pipeline.build_mood。</div>';
+    return;
+  }
   var D = window.MOOD_DATA;
   var panels = D.panels || {};
   var order = D.order || Object.keys(panels);
@@ -1378,9 +1381,13 @@
       });
       charts.push(ch2);
     }
-    order.forEach(function(k){ renderOneChart(k, "pc_"+k, panels[k]); });
+    order.forEach(function(k){
+      try { renderOneChart(k, "pc_"+k, panels[k]); }
+      catch(e){ if(window.console) console.warn("mood chart failed:", k, e); }
+    });
     // 交易拥挤度（独立卡片）
-    if(D.crowding_panel) renderOneChart("crowding", "pc_crowding", D.crowding_panel);
+    if(D.crowding_panel) try { renderOneChart("crowding", "pc_crowding", D.crowding_panel); }
+      catch(e){ if(window.console) console.warn("mood chart failed: crowding", e); }
     // 估值与宏观比较栏目
     var mp=D.macro_panels||{}, mo=D.macro_order||Object.keys(mp);
     mo.forEach(function(k){ renderOneChart(k, "pc_"+k, mp[k]); });

@@ -64,7 +64,7 @@
   var slider = { type: "slider", bottom: 6, height: 14, filterMode: "none", start: 80, end: 100,
                  borderColor: axisLine, textStyle: { color: textC, fontSize: 10 } };
 
-  var c1 = echarts.init(document.getElementById("rbChart1"));
+  var c1 = ChartRegistry.add(echarts.init(document.getElementById("rbChart1")));
   c1.setOption({
     title: { text: "大盘 vs 小盘 RSI14", left: "center", textStyle: { fontSize: 12, color: textC, fontWeight: 600 } },
     tooltip: { trigger: "axis" },
@@ -85,7 +85,7 @@
     ]
   });
 
-  var c2 = echarts.init(document.getElementById("rbChart2"));
+  var c2 = ChartRegistry.add(echarts.init(document.getElementById("rbChart2")));
   c2.setOption({
     title: { text: "差值（大盘 − 小盘）", left: "center", textStyle: { fontSize: 12, color: textC, fontWeight: 600 } },
     tooltip: { trigger: "axis" },
@@ -99,7 +99,23 @@
   });
 
   window.addEventListener("resize", function () {
-    try { c1.resize(); c2.resize(); } catch (e) {}
+    try { ChartRegistry.resize(); } catch (e) {}
+  });
+  try {
+    new MutationObserver(function () {
+      var ax = cv("--line", "#e3e6ec"), tx = cv("--text-3", "#8a93a0");
+      try {
+        c1.setOption({ xAxis: { axisLine: { lineStyle: { color: ax } },
+          axisLabel: { color: tx } }, yAxis: { axisLabel: { color: tx },
+          splitLine: { lineStyle: { color: ax } } } });
+        c2.setOption({ xAxis: { axisLine: { lineStyle: { color: ax } },
+          axisLabel: { color: tx } }, yAxis: { axisLabel: { color: tx },
+          splitLine: { lineStyle: { color: ax } } } });
+      } catch (e) {}
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  } catch (e) {}
+  window.addEventListener("beforeunload", function () {
+    try { ChartRegistry.dispose(); } catch (e) {}
   });
 
   // 卡片是渲染后才插入 DOM 的，重扫一次二级目录，否则导航里看不到这张卡

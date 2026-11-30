@@ -4,7 +4,10 @@
   "use strict";
   var app=document.getElementById("app");
   var D=window.OPTION_CHAIN;
-  if(!D){ app.innerHTML='<div class="loading">未找到 data/option_chain.js，请先运行 python -m workbench.pipeline.build_option_chain</div>'; return; }
+  if(!D || !D.meta || !D.meta.data_date || !D.chains || !D.meta.targets){
+    app.innerHTML='<div class="loading">数据不完整（缺少 meta/chains/targets）；请先运行 python -m workbench.pipeline.build_option_chain。</div>';
+    return;
+  }
 
   var theme=(function(){try{return localStorage.getItem("fg_theme")||"light";}catch(e){return "light";}})();
   var dates=D.meta.dates||[];

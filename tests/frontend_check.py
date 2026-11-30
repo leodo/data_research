@@ -43,6 +43,11 @@ def main() -> int:
     s.check("daily 有 disposeCharts", "function dailyDisposeCharts" in daily)
     s.check("daily render 前 dispose", "dailyDisposeCharts();\n    var h" in daily)
     s.check("daily 有 resize 监听", 'addEventListener("resize"' in daily)
+    s.check("RSI 用 ChartRegistry", "ChartRegistry.add" in read("web/rsi_breadth_card.js")
+            and "ChartRegistry.dispose" in read("web/rsi_breadth_card.js"))
+    s.check("mood/option 缺字段守卫",
+            "缺少 data_date/composite/panels" in read("web/mood.js")
+            and "缺少 meta/chains/targets" in read("web/option.js"))
 
     s.section("4/5 轮询超时与加载令牌")
     opt = read("web/option.js")
@@ -50,6 +55,7 @@ def main() -> int:
     s.check("option 轮询有超时", "12000" in opt)
     s.check("option 有 visibilitychange", "visibilitychange" in opt)
     s.check("option 由 startPolling 管理定时器", "function startPolling" in opt)
+    s.check("option eod 15s 超时", "15000" in opt and "ensureDay" in opt)
     s.check("daily 有 loadSeq 令牌", "loadSeq" in daily)
     s.check("daily 加载有超时", "15000" in daily)
 
