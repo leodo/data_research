@@ -27,48 +27,41 @@
   };
 
   // ---------------------------------------------------------------- 工具
-  function $(id){ return document.getElementById(id); }
-  function esc(s){
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
-      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
-    });
-  }
-  function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-  function num(v){ var x = Number(v); return (v === null || v === undefined || v === "" || !isFinite(x)) ? null : x; }
+  function usNum(v){ var x = Number(v); return (v === null || v === undefined || v === "" || !isFinite(x)) ? null : x; }
   function srvNow(){ return Date.now() + S.srvOffset; }
   function isActive(){ return S.active; }
 
   function pxDigits(v){
-    var x = Math.abs(num(v) || 0);
+    var x = Math.abs(usNum(v) || 0);
     if(x >= 100) return 2;
     if(x >= 10) return 2;
     if(x >= 1) return 3;
     return 4;
   }
   function fmtPx(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     return x.toLocaleString("en-US", {minimumFractionDigits: pxDigits(x), maximumFractionDigits: pxDigits(x)});
   }
   // 中间价常常带半分位（130.605），直接四舍五入到两位会看起来等于卖一
   function fmtMid(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     var cents = Math.abs(x * 100 - Math.round(x * 100));
     return cents < 1e-6 ? x.toFixed(2) : x.toFixed(3);
   }
   function fmtNum(v, d){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     return x.toLocaleString("en-US", {minimumFractionDigits: d || 0, maximumFractionDigits: d || 0});
   }
   function fmtPct(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     return (x > 0 ? "+" : "") + x.toFixed(2) + "%";
   }
   function fmtUsd(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     var a = Math.abs(x);
     if(a >= 1e8) return "$" + (x / 1e8).toFixed(2) + " 亿";
@@ -76,7 +69,7 @@
     return "$" + x.toFixed(0);
   }
   function fmtQty(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     var a = Math.abs(x);
     if(a >= 1e8) return (x / 1e8).toFixed(2) + " 亿";
@@ -84,14 +77,14 @@
     return x.toLocaleString("en-US", {maximumFractionDigits: 0});
   }
   function fmtSz(v){
-    var x = num(v);
+    var x = usNum(v);
     if(x === null) return "—";
     if(Math.abs(x) >= 1000) return fmtQty(x);
     if(Math.abs(x) >= 1) return x.toFixed(2);
     return x.toFixed(4);
   }
-  function cls(v){
-    var x = num(v);
+  function usCls(v){
+    var x = usNum(v);
     if(x === null || x === 0) return "flat";
     return x > 0 ? "up" : "down";
   }
@@ -139,12 +132,12 @@
   }
 
   // ---------------------------------------------------------------- 轮询与门控
-  function boot(){
+  function usBoot(){
     readTheme();
     loadSparkCache();
     bindVisibility();
     S.active = document.visibilityState !== "hidden" && S.inView;
-    if(S.active){ poll(); startTicker(); }
+    if(S.active){ usPoll(); startTicker(); }
     else { updateStatus(); showPause(); }
   }
 
@@ -183,7 +176,7 @@
     S.active = on;
     if(on){
       hidePause();
-      poll();
+      usPoll();
       startTicker();
     }else{
       stopTimer();
@@ -215,10 +208,10 @@
   function schedule(ms){
     clearTimeout(S.timer);
     S.nextAt = Date.now() + ms;
-    S.timer = setTimeout(function(){ poll(); }, ms);
+    S.timer = setTimeout(function(){ usPoll(); }, ms);
   }
 
-  function poll(){
+  function usPoll(){
     if(!isActive()) return;
     clearTimeout(S.timer);
     var url = API + "/state?focus=" + encodeURIComponent(S.focus || "") + "&_=" + Date.now();
@@ -268,7 +261,7 @@
 
   function onState(j){
     S.data = j;
-    var off = num(j.server_time_ms);
+    var off = usNum(j.server_time_ms);
     if(off !== null) S.srvOffset = off - Date.now();
     S.lastStateAt = Date.now();
     S.catalog = j.catalog || [];
@@ -318,7 +311,7 @@
     var best = null;
     S.quotes.forEach(function(q){
       if(q.group !== "美股") return;
-      if(!best || (num(q.day_ntl_vlm) || 0) > (num(best.day_ntl_vlm) || 0)) best = q;
+      if(!best || (usNum(q.day_ntl_vlm) || 0) > (usNum(best.day_ntl_vlm) || 0)) best = q;
     });
     if(!best) best = S.quotes[0];
     return best.coin;
@@ -464,7 +457,7 @@
     app.className = "";
     app.innerHTML = html;
 
-    bindEvents();
+    usBindEvents();
     if(window.mountToc){
       window.mountToc({app: "#app", bar: "#tocBar", side: "#tocSide", prefix: "us"});
     }
@@ -472,7 +465,7 @@
     initCharts();
   }
 
-  function bindEvents(){
+  function usBindEvents(){
     var input = $("qInput");
     if(input){
       input.oninput = function(){ S.q = input.value.trim().toLowerCase(); applyFilter(); };
@@ -515,14 +508,10 @@
       };
     }
     var tb = $("themeToggle");
-    if(tb) tb.onclick = function(){ applyTheme(theme === "dark" ? "light" : "dark", true); };
+    if(tb) tb.onclick = function(){ usApplyTheme(theme === "dark" ? "light" : "dark", true); };
   }
 
   // ---------------------------------------------------------------- KPI
-  function kpi(k, v, unit, sub){
-    return '<div class="kpi"><div class="k"><span>' + k + '</span></div><div class="v">' + v +
-      (unit ? '<small>' + unit + '</small>' : '') + '</div><div class="s">' + sub + '</div></div>';
-  }
 
   function renderKpis(){
     var grid = $("kpiGrid");
@@ -530,8 +519,8 @@
     var conn = S.data.conn || {};
     var active = 0, volSum = 0, liveVol = 0;
     S.quotes.forEach(function(q){
-      if(statusOf(q) === "live"){ active++; liveVol += num(q.day_ntl_vlm) || 0; }
-      volSum += num(q.day_ntl_vlm) || 0;
+      if(statusOf(q) === "live"){ active++; liveVol += usNum(q.day_ntl_vlm) || 0; }
+      volSum += usNum(q.day_ntl_vlm) || 0;
     });
     var statusText = S.active ? "实时" : "已暂停";
     var statusColor = S.active ? "var(--pos)" : "var(--text-3)";
@@ -558,7 +547,7 @@
         var st = STATUS[statusOf(focusQ)];
         txt = esc(focusQ.name) + "（" + esc(focusQ.symbol) + "）最新成交 <b>" +
           (focusQ.last_px === null ? "—" : "$" + fmtPx(focusQ.last_px)) + "</b>" +
-          (function(){ var sc = sinceClosePct(focusQ); return sc === null ? "" : "（较上收盘 <span class=\"" + cls(sc) + "\">" + fmtPct(sc) + "</span>）"; })() +
+          (function(){ var sc = sinceClosePct(focusQ); return sc === null ? "" : "（较上收盘 <span class=\"" + usCls(sc) + "\">" + fmtPct(sc) + "</span>）"; })() +
           "，最后成交 " + agoText(focusQ.last_trade_ms) + "，买一 " +
           (focusQ.bid === null ? "—" : fmtPx(focusQ.bid)) + " / 卖一 " +
           (focusQ.ask === null ? "—" : fmtPx(focusQ.ask)) +
@@ -636,7 +625,7 @@
       }
       var sc = sinceClosePct(q);
       tr.querySelector('[data-f="sinceClose"]').innerHTML = sc === null ? "—" : fmtPct(sc);
-      tr.querySelector('[data-f="sinceClose"]').className = cls(sc);
+      tr.querySelector('[data-f="sinceClose"]').className = usCls(sc);
       var pc = tr.querySelector('[data-f="prevChg"]');
       if(pc) pc.innerHTML = prevDayHtml(q.coin);
       // 首次 renderPage 发生在 S.ready 之前，renderSparklines 会提前 return；
@@ -703,14 +692,14 @@
 
   function sortVal(q, k){
     switch(k){
-      case "last": return num(q.last_px);
-      case "chg": return num(q.chg_pct);
-      case "sinceClose": return num(sinceClosePct(q));
-      case "prevChg": var pv = S.prevDay[q.coin]; return pv ? num(pv.chg) : null;
-      case "mid": return num(q.mid);
-      case "spread": return num(q.spread_bp);
-      case "vol": return num(q.day_ntl_vlm);
-      case "oi": return num(q.open_interest);
+      case "last": return usNum(q.last_px);
+      case "chg": return usNum(q.chg_pct);
+      case "sinceClose": return usNum(sinceClosePct(q));
+      case "prevChg": var pv = S.prevDay[q.coin]; return pv ? usNum(pv.chg) : null;
+      case "mid": return usNum(q.mid);
+      case "spread": return usNum(q.spread_bp);
+      case "vol": return usNum(q.day_ntl_vlm);
+      case "oi": return usNum(q.open_interest);
       case "tradeAge": return q.last_trade_ms ? -q.last_trade_ms : -Infinity;
       case "bookAge": return q.bbo_ms ? -q.bbo_ms : -Infinity;
       default: return 0;
@@ -755,7 +744,7 @@
     renderSeriesChart();
     renderCandleChart();
     loadCandles(true);
-    poll();
+    usPoll();
   }
 
   // ---------------------------------------------------------------- 详情
@@ -780,9 +769,9 @@
     var sc = sinceClosePct(q);
     var change = sc === null ? "—" : fmtPct(sc);
     var h = '';
-    h += '<div class="sq-top" title="上一美股交易日 16:00 ET 收盘以来"><span class="sq-price ' + cls(sc) + '">' +
+    h += '<div class="sq-top" title="上一美股交易日 16:00 ET 收盘以来"><span class="sq-price ' + usCls(sc) + '">' +
       (q.last_px === null ? "—" : "$" + fmtPx(q.last_px)) +
-      '<small class="' + cls(sc) + '">' + change + '</small></span>' +
+      '<small class="' + usCls(sc) + '">' + change + '</small></span>' +
       '<span class="badge ' + st.cls + '">' + st.label + '</span></div>';
     h += '<div class="sq-sub">较上收盘 ' + change + ' · 最后成交 ' +
       (q.last_trade_ms ? fmtClock(q.last_trade_ms) + " · " + agoText(q.last_trade_ms) : "无") +
@@ -867,7 +856,7 @@
     renderSeriesChart();
   }
 
-  function disposeCharts(){
+  function usDisposeCharts(){
     Object.keys(S.charts).forEach(function(k){
       try{ S.charts[k].dispose(); }catch(e){}
       S.charts[k] = null;
@@ -875,9 +864,9 @@
     S.charts = {};
   }
 
-  function axisLabel(){ return {color: cssVar("--chart-axis-label"), fontSize: 10}; }
-  function axisLine(){ return {lineStyle: {color: cssVar("--chart-axis-line")}}; }
-  function splitLine(){ return {lineStyle: {color: cssVar("--chart-split")}}; }
+  function usAxisLabel(){ return {color: cssVar("--chart-axis-label"), fontSize: 10}; }
+  function usAxisLine(){ return {lineStyle: {color: cssVar("--chart-axis-line")}}; }
+  function usSplitLine(){ return {lineStyle: {color: cssVar("--chart-split")}}; }
 
   function renderCandleChart(){
     var ch = S.charts.candle;
@@ -932,13 +921,13 @@
         }
       },
       xAxis: [
-        {type: "category", data: cats, gridIndex: 0, axisLine: axisLine(), axisTick: {show: false},
-          axisLabel: axisLabel(), splitLine: {show: false}},
-        {type: "category", data: cats, gridIndex: 1, axisLine: axisLine(), axisTick: {show: false},
+        {type: "category", data: cats, gridIndex: 0, axisLine: usAxisLine(), axisTick: {show: false},
+          axisLabel: usAxisLabel(), splitLine: {show: false}},
+        {type: "category", data: cats, gridIndex: 1, axisLine: usAxisLine(), axisTick: {show: false},
           axisLabel: {show: false}, splitLine: {show: false}}
       ],
       yAxis: [
-        {scale: true, gridIndex: 0, axisLine: {show: false}, axisLabel: axisLabel(), splitLine: splitLine()},
+        {scale: true, gridIndex: 0, axisLine: {show: false}, axisLabel: usAxisLabel(), splitLine: usSplitLine()},
         {gridIndex: 1, axisLine: {show: false}, axisLabel: {show: false}, splitLine: {show: false}}
       ],
       dataZoom: [{type: "inside", xAxisIndex: [0, 1], start: 0, end: 100}],
@@ -1000,8 +989,8 @@
       },
       legend: {top: 0, right: 0, textStyle: {color: cssVar("--text-3"), fontSize: 10},
         data: ["中间价", "最新成交"]},
-      xAxis: {type: "time", axisLine: axisLine(), axisLabel: axisLabel(), splitLine: {show: false}},
-      yAxis: {type: "value", scale: true, axisLine: {show: false}, axisLabel: axisLabel(), splitLine: splitLine()},
+      xAxis: {type: "time", axisLine: usAxisLine(), axisLabel: usAxisLabel(), splitLine: {show: false}},
+      yAxis: {type: "value", scale: true, axisLine: {show: false}, axisLabel: usAxisLabel(), splitLine: usSplitLine()},
       series: [
         {name: "中间价", type: "line", data: mid, showSymbol: false, connectNulls: false,
           lineStyle: {width: 1.6, color: cssVar("--neu")}, itemStyle: {color: cssVar("--neu")}},
@@ -1097,7 +1086,7 @@
     var tip = p.split
       ? ("检测到 " + p.split + ":1 拆股，已按拆股还原（原始 " + fmtPct(p.raw_chg) + "）")
       : (p.date + " 16:00 ET 收盘 vs 前一交易日");
-    return '<div class="pc" title="' + esc(tip) + '"><span class="' + cls(p.chg) + '">' +
+    return '<div class="pc" title="' + esc(tip) + '"><span class="' + usCls(p.chg) + '">' +
       fmtPct(p.chg) + mark + '</span>' +
       '<span class="pc-d">' + esc(day) + ' ' + weekdayCn(p.date) + '</span></div>';
   }
@@ -1175,7 +1164,7 @@
   }
 
   // ---------------------------------------------------------------- 主题
-  function applyTheme(t, refresh){
+  function usApplyTheme(t, refresh){
     theme = t === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
     try{
@@ -1188,7 +1177,7 @@
       b.querySelector(".tt-label").textContent = theme === "dark" ? "浅色" : "暗色";
     }
     if(refresh){
-      disposeCharts();
+      usDisposeCharts();
       initCharts();
     }
   }
@@ -1200,7 +1189,7 @@
       var q = new URLSearchParams(location.search).get("theme");
       if(q === "dark" || q === "light") saved = q;
     }catch(e){}
-    applyTheme(saved, false);
+    usApplyTheme(saved, false);
   }
 
   // ---------------------------------------------------------------- 错误页
@@ -1218,6 +1207,6 @@
     Object.keys(S.charts).forEach(function(k){ if(S.charts[k]) try{ S.charts[k].resize(); }catch(e){} });
   });
 
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-  else boot();
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", usBoot);
+  else usBoot();
 })();

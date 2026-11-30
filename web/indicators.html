@@ -9,6 +9,7 @@
 <script src="lib/format.js"></script>
 <script src="lib/date.js"></script>
 <script src="lib/chart.js"></script>
+<script src="lib/ui.js"></script>
 <script src="app.js"></script>
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
@@ -190,7 +191,7 @@ a{text-decoration:none;color:inherit}
   var current = order.indexOf("hs300") >= 0 ? "hs300" : order[0];
   var range = "y1";
   var charts = [];
-  function disposeCharts(){
+  function indicatorsDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
     charts = [];
   }
@@ -205,7 +206,7 @@ a{text-decoration:none;color:inherit}
       META[k] = {name:m.name||k, code:m.code||"", desc:"透明复刻实现", official:false, color:cs[k]||"#888"};
     });
   }
-  function applyTheme(t){
+  function indicatorsApplyTheme(t){
     theme = t;
     document.documentElement.setAttribute("data-theme", t==="dark"?"dark":"light");
     try{ localStorage.setItem("fg_theme", t); }catch(e){}
@@ -213,13 +214,11 @@ a{text-decoration:none;color:inherit}
     if(btn){ btn.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; btn.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
     syncColors();
   }
-  applyTheme(theme);
+  indicatorsApplyTheme(theme);
 
-  function fmt(v, n){ return Number(v).toFixed(n===undefined?2:n); }
-  function cls(v){ return v>0?"up":(v<0?"down":"flat"); }
-  function signed(v,n){ return (v>0?"+":"")+fmt(v,n); }
-
-  function esc(s){ return String(s).replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];}); }
+  function indicatorsFmt(v, n){ return Number(v).toFixed(n===undefined?2:n); }
+  function indicatorsCls(v){ return v>0?"up":(v<0?"down":"flat"); }
+  function indicatorsSigned(v,n){ return (v>0?"+":"")+indicatorsFmt(v,n); }
 
   // 由历史序列计算相对变化（交易日回溯：1日/1周≈5/1月≈22/1年≈244）
   function calcChanges(hist){
@@ -237,7 +236,7 @@ a{text-decoration:none;color:inherit}
     return out;
   }
 
-  function render(){
+  function indicatorsRender(){
     var d = IDX[current];
     var m = META[current];
     var tagCls = "repl";
@@ -290,7 +289,7 @@ a{text-decoration:none;color:inherit}
     }
 
     html += '<div class="card" data-toc="'+esc(m.name)+' · 恐贪指数总览" data-toc-group="当前指数" id="toc_hero"><div class="hero">';
-    html += '<div class="hero-left"><div class="big-num" style="color:'+d.color+'">'+fmt(d.value)+'</div>';
+    html += '<div class="hero-left"><div class="big-num" style="color:'+d.color+'">'+indicatorsFmt(d.value)+'</div>';
     html += '<div class="badge" style="background:'+d.color+'">'+d.desc+'</div>';
     html += '<div class="date-line">数据日期：'+d.date+' · 更新于 '+esc(window.FG_DATA.generated_at)+'</div></div>';
     html += '<div class="hero-mid"><div class="scale"><div class="pin" style="left:'+Math.max(0,Math.min(100,d.value))+'%"></div></div>';
@@ -318,31 +317,31 @@ a{text-decoration:none;color:inherit}
     html += '<div class="note" data-toc="数据口径与局限" data-toc-group="说明" id="toc_note"><b>数据口径与局限：</b>'+esc(d.source_note)+' 该指标刻画短期情绪，算法未完全公开，不宜作为独立交易系统；极端行情下可能长期钝化。本页仅供研究参考，不构成投资建议。</div>';
 
     app.className = "";
-    disposeCharts();
+    indicatorsDisposeCharts();
     app.innerHTML = html;
     if(window.mountToc) mountToc({app:"#app", bar:"#tocBar", side:"#tocSide", prefix:"fg"});
-    bind();
+    indicatorsBind();
     drawMain(d);
     drawFactors(d);
   }
 
   function changeCell(label, delta, pct){
     var sign = delta>0?"up":(delta<0?"down":"flat");
-    return '<div class="change"><div class="k">'+label+'</div><div class="v '+sign+'">'+signed(delta)+' <span style="font-size:11px">('+signed(pct,1)+'%)</span></div></div>';
+    return '<div class="change"><div class="k">'+label+'</div><div class="v '+sign+'">'+indicatorsSigned(delta)+' <span style="font-size:11px">('+indicatorsSigned(pct,1)+'%)</span></div></div>';
   }
 
-  function bind(){
+  function indicatorsBind(){
     var bs = app.querySelectorAll("[data-idx]");
-    bs.forEach(function(b){ b.addEventListener("click",function(){ current=b.getAttribute("data-idx"); render(); }); });
+    bs.forEach(function(b){ b.addEventListener("click",function(){ current=b.getAttribute("data-idx"); indicatorsRender(); }); });
     var rs = app.querySelectorAll("[data-range]");
-    rs.forEach(function(b){ b.addEventListener("click",function(){ range=b.getAttribute("data-range"); render(); }); });
+    rs.forEach(function(b){ b.addEventListener("click",function(){ range=b.getAttribute("data-range"); indicatorsRender(); }); });
     var how = document.getElementById("howBtn");
     if(how) how.addEventListener("click",function(){ document.getElementById("mask").classList.add("show"); });
     var tt = document.getElementById("themeToggle");
     // 主题按钮在 #app 之外；addEventListener 会随每次 render 累积，改用 onclick 覆盖。
     if(tt) tt.onclick = function(){
-      applyTheme(theme==="dark"?"light":"dark");
-      render();
+      indicatorsApplyTheme(theme==="dark"?"light":"dark");
+      indicatorsRender();
     };
   }
 
@@ -388,7 +387,7 @@ a{text-decoration:none;color:inherit}
       var last=f.series[f.series.length-1];
       var w = (f.weight!=null) ? ' <span style="float:right;font-size:11px;font-weight:600;color:#fff;background:'+META[current].color+';border-radius:9px;padding:1px 7px">权重'+f.weight+'%</span>' : '';
       return '<div class="factor"><div class="fname">'+esc(f.name)+w+'</div><div class="fchart" id="fc'+i+'"></div>'+
-             '<div class="fval">最新原始值：<b>'+fmt(last.value)+esc(f.unit||"")+'</b> · 情绪分 '+fmt(last.pct_all,1)+'（高分=贪婪）</div>'+
+             '<div class="fval">最新原始值：<b>'+indicatorsFmt(last.value)+esc(f.unit||"")+'</b> · 情绪分 '+indicatorsFmt(last.pct_all,1)+'（高分=贪婪）</div>'+
              '<div class="fdesc">'+esc(f.analysis)+'</div></div>';
     }).join("");
     if(typeof echarts==="undefined") return;
@@ -401,7 +400,7 @@ a{text-decoration:none;color:inherit}
       var c = echarts.init(el);
       c.setOption({
         animation:false,
-        tooltip:{trigger:"axis",axisPointer:crossPointer(),backgroundColor:cssVar("--chart-tip-bg"),borderColor:cssVar("--chart-tip-bd"),textStyle:{color:cssVar("--chart-tip-fg"),fontSize:11},formatter:function(ps){var p=ps[0];return p.axisValue+"<br/>情绪分位：<b>"+fmt(p.value,1)+"</b>";}},
+        tooltip:{trigger:"axis",axisPointer:crossPointer(),backgroundColor:cssVar("--chart-tip-bg"),borderColor:cssVar("--chart-tip-bd"),textStyle:{color:cssVar("--chart-tip-fg"),fontSize:11},formatter:function(ps){var p=ps[0];return p.axisValue+"<br/>情绪分位：<b>"+indicatorsFmt(p.value,1)+"</b>";}},
         grid:{left:34,right:10,top:12,bottom:22},
         xAxis:{type:"category",data:dates,boundaryGap:false,axisLabel:{color:cssVar("--chart-axis-label"),fontSize:9,interval:Math.max(0,Math.floor(dates.length/4))},axisLine:{lineStyle:{color:cssVar("--chart-axis-line")}}},
         yAxis:{type:"value",min:0,max:100,interval:50,axisLabel:{color:cssVar("--chart-axis-label"),fontSize:9},splitLine:{lineStyle:{color:cssVar("--chart-split")}}},
@@ -416,8 +415,9 @@ a{text-decoration:none;color:inherit}
   document.getElementById("closeModal").addEventListener("click",function(){ document.getElementById("mask").classList.remove("show"); });
   document.getElementById("mask").addEventListener("click",function(e){ if(e.target.id==="mask") this.classList.remove("show"); });
 
-  render();
+  indicatorsRender();
 })();
 </script>
 </body>
 </html>
+

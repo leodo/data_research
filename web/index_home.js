@@ -7,7 +7,6 @@
   apply(theme);
   var tt=document.getElementById('themeToggle');
   if(tt) tt.onclick=function(){apply(theme==='dark'?'light':'dark');};
-  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function set(id,html){var e=document.getElementById(id);if(e)e.innerHTML=html;}
   var H=window.HOME_SUMMARY||{}, fg=H.fg||{}, mo=H.mood||{}, fu=H.futures||{}, cb=H.cb||{};
   if(fg.n!=null){

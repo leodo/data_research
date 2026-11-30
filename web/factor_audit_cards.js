@@ -60,25 +60,16 @@
   document.head.appendChild(st);
 
   /* ---------------- 工具 ---------------- */
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  function f(v, suffix) {
-    if (v === null || v === undefined || v === "" || (typeof v === "number" && !isFinite(v))) return "—";
-    return String(v) + (suffix || "");
-  }
   function signCls(v) {
     return (typeof v === "number" && v > 0) ? "fa-pos" : ((typeof v === "number" && v < 0) ? "fa-neg" : "");
   }
-  function kv(list) {
+  function factorauditcardsKv(list) {
     return '<div class="fa-kv">' + list.map(function (x) {
       return '<div><div class="k" title="' + esc(x[0]) + '">' + esc(x[0]) + '</div>' +
         '<div class="v">' + f(x[1], x[2] || "") + '</div></div>';
     }).join("") + "</div>";
   }
-  function tbl(cols, rows, hlKeys, wrapLast) {
+  function factorauditcardsTbl(cols, rows, hlKeys, wrapLast) {
     var h = '<div class="fa-scroll"><table class="fa-tbl"><thead><tr>' +
       cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
     rows.forEach(function (r) {
@@ -94,13 +85,7 @@
     });
     return h + "</tbody></table></div>";
   }
-  function cv(name, fallback) {
-    try {
-      var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fallback;
-    } catch (e) { return fallback; }
-  }
-  function theme() {
+  function factorauditcardsTheme() {
     return {
       ink: cv("--ink", "#111"), t2: cv("--text-2", "#4d4d4d"), t3: cv("--text-3", "#8c8c8c"),
       line: cv("--chart-axis-line", "#e8e8e8"), split: cv("--chart-split", "#f3f3f3"),
@@ -137,7 +122,7 @@
     '<span class="fa-badge">生产口径原样保留</span></div>';
   html += '<p class="fa-meta">宽表 data/factor_matrix.csv · ' + f(M.n_days_in_matrix) +
     ' 交易日 × ' + f(M.n_columns) + ' 列 · 审计起点 ' + esc(M.start) + ' · 变换全部只用 t 及之前信息</p>';
-  html += kv([
+  html += factorauditcardsKv([
     ["收集因子", M.n_factors_all], ["入模日频因子", M.n_in_matrix],
     ["并列变换", M.n_transforms], ["排除低频/低覆盖", (L0.excluded || []).length],
     ["PIT 回放次数", PIT.n], ["回放最大差", PIT.max_abs_diff],
@@ -147,7 +132,7 @@
   html += '<div class="fa-h3">12 种变换定义与跨年分布漂移（相邻年份 KS 距离均值，越低越平稳）</div>';
   var ksMap = {};
   (L0.charts.ks_by_transform || []).forEach(function (x) { ksMap[x.key] = x.ks_mean; });
-  html += tbl(["变换", "口径 / 公式", "窗口", "角色", "跨年 KS"],
+  html += factorauditcardsTbl(["变换", "口径 / 公式", "窗口", "角色", "跨年 KS"],
     (L0.transforms || []).map(function (t) {
       return [t.key, t.formula, t.window === null ? "全历史" : t.window, t.role, f(ksMap[t.key])];
     }), ["pct_exp", "pct_r126"]);
@@ -177,14 +162,14 @@
   html += '<div class="fa-h3">入模因子处理清单（按跨年 KS 降序；处理建议按经济含义先验指定）</div>';
   var facs = (L0.factors || []).filter(function (x) { return x.in_matrix; })
     .slice().sort(function (a, b) { return (b.ks_raw || 0) - (a.ks_raw || 0); });
-  html += tbl(["指标", "单位", "类型", "起点", "数据日", "滞后(交易日)", "KS raw", "KS exp", "KS r126", "趋势ρ", "优先级", "处理建议"],
+  html += factorauditcardsTbl(["指标", "单位", "类型", "起点", "数据日", "滞后(交易日)", "KS raw", "KS exp", "KS r126", "趋势ρ", "优先级", "处理建议"],
     facs.map(function (x) {
       return [x.name, x.unit, x.kind, x.history_start, x.as_of, x.stale_trade_days,
         f(x.ks_raw), f(x.ks_pct_exp), f(x.ks_pct_r126), f(x.trend_rho), x.priority,
         esc(x.recommend)];
     }), [], true);
   html += '<div class="fa-h3">未入模因子（' + (L0.excluded || []).length + ' 个，混频不造伪独立观测）</div>';
-  html += tbl(["指标", "频率", "覆盖率", "原因"],
+  html += factorauditcardsTbl(["指标", "频率", "覆盖率", "原因"],
     (L0.excluded || []).map(function (x) {
       return [x.name, x.freq, f(x.coverage_pct, "%"), x.reason];
     }));
@@ -201,14 +186,14 @@
   html += '<p class="fa-meta">因子值唯一来源 data/factor_matrix.csv · ' +
     '主检验 block bootstrap ' + f(L1.meta.bootstrap) + ' 次 · 条件 IC ' +
     f(L1.meta.bootstrap_conditional) + ' 次 · 耗时 ' + f(L1.meta.elapsed_sec, "s") + '</p>';
-  html += kv([
+  html += factorauditcardsKv([
     ["主检验次数", S.n_tests], ["raw p<0.05", S.n_sig_raw], ["族内 FDR 显著", S.n_sig_fdr],
     ["条件 IC 次数", CF.n_tests], ["条件 raw 显著", CF.raw_sig],
     ["条件族内 FDR", CF.fdr_sig], ["联合 FDR 显著(条件)", CF.joint_sig],
     ["联合族系总数", JF.n_tests]
   ]);
   html += '<div class="fa-h3">三口径多重检验对照</div>';
-  html += tbl(["族系", "检验数", "p 值方法", "raw 显著", "FDR 显著", "最小 q"], [
+  html += factorauditcardsTbl(["族系", "检验数", "p 值方法", "raw 显著", "FDR 显著", "最小 q"], [
     ["单因子主检验（pct_exp）", S.n_tests, "block bootstrap " + L1.meta.bootstrap, S.n_sig_raw, S.n_sig_fdr,
       f((L1.single || []).reduce(function (a, b) { return Math.min(a, b.q); }, 1))],
     ["条件 IC（8 状态 × 17 因子）", CF.n_tests, "block bootstrap " + L1.meta.bootstrap_conditional,
@@ -217,10 +202,10 @@
   ]);
   var vc = S.verdict_counts || {};
   html += '<div class="fa-h3">单因子判定分布（' + S.n_tests + ' 次检验）</div>';
-  html += tbl(["判定", "次数"], Object.keys(vc).map(function (k) { return [k, vc[k]]; }), ["不显著"]);
+  html += factorauditcardsTbl(["判定", "次数"], Object.keys(vc).map(function (k) { return [k, vc[k]]; }), ["不显著"]);
 
   html += '<div class="fa-h3">状态依赖 · 条件 IC 绝对值 Top10（已附族内 / 联合 q 值）</div>';
-  html += tbl(["市场状态", "因子", "IC(60日)", "样本 n", "q 族内", "q 联合"],
+  html += factorauditcardsTbl(["市场状态", "因子", "IC(60日)", "样本 n", "q 族内", "q 联合"],
     (CF.top || []).map(function (t) {
       return [t.state, t.name, { html: '<span class="' + signCls(t.ic) + '">' + f(t.ic) + '</span>', num: true },
         t.n, f(t.q_cond), f(t.q_joint)];
@@ -228,7 +213,7 @@
   var sigCells = CF.sig_cells || [];
   html += '<div class="fa-h3">FDR 后仍显著的条件格子（' + sigCells.length + ' 个，两种校正口径一致）</div>';
   if (sigCells.length) {
-    html += tbl(["市场状态", "因子", "IC(60日)", "95% CI", "样本 n", "q 族内", "q 联合"],
+    html += factorauditcardsTbl(["市场状态", "因子", "IC(60日)", "95% CI", "样本 n", "q 族内", "q 联合"],
       sigCells.map(function (t) {
         return [t.state, t.name,
           { html: '<span class="' + signCls(t.ic) + '">' + f(t.ic) + '</span>', num: true },
@@ -250,7 +235,7 @@
   html += '<div class="fa-chart tall" id="faChartHeat"></div>';
 
   html += '<div class="fa-h3">多轨道稳健性 · 换一条变换轨道，结论会不会变</div>';
-  html += tbl(["变换轨道", "n", "|IC| 均值", "raw 显著", "FDR 显著", "最小 q", "与主轨道秩相关", "符号翻转率"],
+  html += factorauditcardsTbl(["变换轨道", "n", "|IC| 均值", "raw 显著", "FDR 显著", "最小 q", "与主轨道秩相关", "符号翻转率"],
     (TR.tracks || []).map(function (t) {
       return [t.track, t.n, f(t.abs_ic), t.raw_sig, t.fdr_sig, f(t.min_q),
         f(t.ic_rank_corr_with_main), f(t.sign_flip_rate, "%")];
@@ -270,7 +255,7 @@
   html += '<div class="fa-sec-head"><span class="fa-name">④ 纪律 · 试验日志 · 统计边界</span>' +
     '<span class="fa-badge">不改生产口径</span></div>';
   html += '<div class="fa-h3">试验日志（每轮新增指标 / 变换 / 状态都要登记）</div>';
-  html += tbl(["检验族系", "次数", "p 值方法", "FDR 口径", "显著数"],
+  html += factorauditcardsTbl(["检验族系", "次数", "p 值方法", "FDR 口径", "显著数"],
     (EL.families || []).map(function (x) {
       return [x.name, x.n, x.p_method, x.fdr, x.sig === null ? "探索性" : x.sig];
     }));
@@ -293,13 +278,13 @@
 
   /* ---------------- 图表 ---------------- */
   var charts = [];
-  function init(id) {
+  function factorauditcardsInit(id) {
     var el = document.getElementById(id);
     if (!el || !window.echarts) return null;
     try { var c = echarts.init(el); charts.push(c); return c; } catch (e) { return null; }
   }
-  function draw() {
-    var t = theme();
+  function factorauditcardsDraw() {
+    var t = factorauditcardsTheme();
     charts.forEach(function (c) { try { c.dispose(); } catch (e) {} });
     charts = [];
     var base = {
@@ -309,7 +294,7 @@
     };
 
     // 1) 12 种变换的跨年 KS
-    var c1 = init("faChartKs");
+    var c1 = factorauditcardsInit("faChartKs");
     if (c1) {
       var ks = L0.charts.ks_by_transform || [];
       c1.setOption(Object.assign({}, base, {
@@ -341,7 +326,7 @@
 
     // 2) 代表因子逐年路径（左轴原始值 / 右轴分位 0-100）
     var rp = (L0.charts.year_paths || [])[0];
-    var c2 = init("faChartPath");
+    var c2 = factorauditcardsInit("faChartPath");
     if (c2 && rp) {
       var path = rp.path || [];
       c2.setOption(Object.assign({}, base, {
@@ -375,7 +360,7 @@
     }
 
     // 3) 条件 IC 热力图
-    var c3 = init("faChartHeat");
+    var c3 = factorauditcardsInit("faChartHeat");
     if (c3) {
       var cond = L1.conditional || [];
       var stNames = [], fNames = [];
@@ -413,10 +398,10 @@
     }
   }
 
-  draw();
+  factorauditcardsDraw();
   try {
     new MutationObserver(function (ms) {
-      ms.forEach(function (m) { if (m.attributeName === "data-theme") draw(); });
+      ms.forEach(function (m) { if (m.attributeName === "data-theme") factorauditcardsDraw(); });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   } catch (e) {}
   window.addEventListener("resize", function () {

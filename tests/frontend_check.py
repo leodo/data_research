@@ -36,11 +36,12 @@ def main() -> int:
             'tt.addEventListener("click"' not in ind)
 
     s.section("3/4 图表 dispose / resize")
-    s.check("indicators 有 disposeCharts", "function disposeCharts" in ind)
-    s.check("indicators render 前 dispose", "disposeCharts();\n    app.innerHTML" in ind)
+    s.check("indicators 有 disposeCharts", "function indicatorsDisposeCharts" in ind)
+    s.check("indicators render 前 dispose",
+            "indicatorsDisposeCharts();\n    app.innerHTML" in ind)
     daily = read("web/daily.js")
-    s.check("daily 有 disposeCharts", "function disposeCharts" in daily)
-    s.check("daily render 前 dispose", "disposeCharts();\n    var h" in daily)
+    s.check("daily 有 disposeCharts", "function dailyDisposeCharts" in daily)
+    s.check("daily render 前 dispose", "dailyDisposeCharts();\n    var h" in daily)
     s.check("daily 有 resize 监听", 'addEventListener("resize"' in daily)
 
     s.section("4/4 轮询超时与加载令牌")

@@ -59,23 +59,14 @@
   document.head.appendChild(st);
 
   /* ---------------- 工具 ---------------- */
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  function f(v, suffix) {
-    if (v === null || v === undefined || v === "" || (typeof v === "number" && !isFinite(v))) return "—";
-    return String(v) + (suffix || "");
-  }
-  function cls(v) { return v === "bottom" ? "bottom" : v === "caution" ? "caution" : "mid"; }
-  function kv(list) {
+  function confirmcardsCls(v) { return v === "bottom" ? "bottom" : v === "caution" ? "caution" : "mid"; }
+  function confirmcardsKv(list) {
     return '<div class="cfm-kv">' + list.map(function (x) {
       return '<div><div class="k" title="' + esc(x[0]) + '">' + esc(x[0]) + '</div>' +
         '<div class="v">' + f(x[1], x[2] || "") + '</div></div>';
     }).join("") + "</div>";
   }
-  function tbl(cols, rows, hlKeys) {
+  function confirmcardsTbl(cols, rows, hlKeys) {
     var h = '<div class="cfm-scroll"><table class="cfm-tbl"><thead><tr>' +
       cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
     rows.forEach(function (r) {
@@ -87,12 +78,6 @@
       }).join("") + "</tr>";
     });
     return h + "</tbody></table></div>";
-  }
-  function cv(name, fallback) {
-    try {
-      var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fallback;
-    } catch (e) { return fallback; }
   }
 
   /* ---------------- 卡片 HTML ---------------- */
@@ -117,9 +102,9 @@
     var d = a.detail || {};
     html += '<div class="card cfm-card" data-toc="情绪-价格底背离" data-toc-group="拐点确认" id="toc_cfm_div">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">① 情绪-价格底背离 · 周频</span>' +
-      '<span class="cfm-badge ' + cls(a.level) + '">' + esc(a.state) + '</span></div>';
+      '<span class="cfm-badge ' + confirmcardsCls(a.level) + '">' + esc(a.state) + '</span></div>';
     html += '<p class="cfm-meta">数据 ' + esc(a.last_date) + ' · ' + esc(a.source) + '</p>';
-    html += kv([
+    html += confirmcardsKv([
       ["综合情绪分", d.mood_now], ["近4周情绪变化", d.mood_chg4, " 分"],
       ["近4周沪深300", d.price_ret4, "%"], ["近8周情绪最低", d.pessim_last8_min],
       ["沪深300 收盘", d.hs300], ["历史周点", d.n_weeks]
@@ -128,17 +113,17 @@
     html += '<p class="cfm-def"><b>定义：</b>' + esc(a.definition) +
       ' 与共振板「价格新低 vs 宽度未新低」是不同维度：这里对的是<b>综合情绪分</b>先转向。</p>';
     html += '<div class="cfm-h3">历史标定 · 触发后前瞻收益（PIT，20 周去重，t+N ≤ 末日）</div>';
-    html += tbl(["分组", "样本 n", "4周胜率", "4周均收益", "12周胜率", "12周均收益", "12周中位"],
+    html += confirmcardsTbl(["分组", "样本 n", "4周胜率", "4周均收益", "12周胜率", "12周均收益", "12周中位"],
       (a.backtest || []).map(function (b) {
         return [b.label, b.n, f(b.win4, "%"), f(b.avg4, "%"), f(b.win12, "%"), f(b.avg12, "%"), f(b.med12, "%")];
       }), ["情绪-价格底背离"]);
     html += '<div class="cfm-h3">阈值稳健性 · 换档位后 12 周表现会不会塌</div>';
-    html += tbl(["回升阈值", "悲观阈值", "信号数", "4周胜率", "12周胜率", "12周均收益"],
+    html += confirmcardsTbl(["回升阈值", "悲观阈值", "信号数", "4周胜率", "12周胜率", "12周均收益"],
       (a.robust || []).map(function (r) {
         return ["≥" + r.rebound + " 分", "≤" + r.pessimist, r.n, f(r.win4, "%"), f(r.win12, "%"), f(r.avg12, "%")];
       }), ["≥" + Number(D.thresholds && D.thresholds.div ? D.thresholds.div.rebound_min : 3).toFixed(1) + " 分"]);
     html += '<div class="cfm-scroll" style="margin-top:6px"><div class="cfm-h3" style="margin-top:10px">历史触发日（最近 8 次）</div></div>';
-    html += tbl(["日期", "情绪分", "4周情绪Δ", "4周价格", "后4周", "后12周"],
+    html += confirmcardsTbl(["日期", "情绪分", "4周情绪Δ", "4周价格", "后4周", "后12周"],
       (a.triggers || []).slice(0, 8).map(function (t) {
         return [t.date, t.mood, t.d_mood4, f(t.price_ret4, "%"), f(t.ret4, "%"), f(t.ret12, "%")];
       }));
@@ -152,9 +137,9 @@
     var q = b.detail || {};
     html += '<div class="card cfm-card" data-toc="涨跌停家数 · 缩量止跌" data-toc-group="拐点确认" id="toc_cfm_lim">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">② 涨跌停家数 · 缩量止跌 · 日频</span>' +
-      '<span class="cfm-badge ' + cls(b.level) + '">' + esc(b.state) + '</span></div>';
+      '<span class="cfm-badge ' + confirmcardsCls(b.level) + '">' + esc(b.state) + '</span></div>';
     html += '<p class="cfm-meta">数据 ' + esc(b.last_date) + ' · ' + esc(b.source) + '</p>';
-    html += kv([
+    html += confirmcardsKv([
       ["有效股票", q.n_valid, " 只"], ["涨停", q.n_limit_up, " 只"], ["跌停", q.n_limit_down, " 只"],
       ["跌停占比", q.down_ratio, "%"], ["5日前跌停占比", q.down_ratio_5d_ago, "%"],
       ["全市场成交额", q.amount_yi, " 亿"], ["20日量能比", q.vol_ratio20],
@@ -163,13 +148,13 @@
     html += '<div class="cfm-chart" id="cfmChartLim"></div>';
     html += '<p class="cfm-def"><b>定义：</b>' + esc(b.definition) + '</p>';
     html += '<div class="cfm-h3">缩量止跌三条件（当前）</div>';
-    html += tbl(["条件", "读数", "是否满足"], [
+    html += confirmcardsTbl(["条件", "读数", "是否满足"], [
       ["20日量能比 ≤" + (D.thresholds && D.thresholds.vol ? D.thresholds.vol.shrink_max : 0.8), f(q.vol_ratio20), { html: q.shrink ? "✓ 是" : "✗ 否", left: 1 }],
       ["指数未创20日新低", f(q.hs300), { html: q.no_new_low ? "✓ 是" : "✗ 否", left: 1 }],
       ["跌停占比较5日前回落≥1pp", f(q.down_ratio_5d_ago, "%") + " → " + f(q.down_ratio, "%"), { html: q.panic_ease ? "✓ 是" : "✗ 否", left: 1 }]
     ]);
     html += '<div class="cfm-h3">历史标定 · 20 / 60 交易日前瞻收益</div>';
-    html += tbl(["分组", "样本 n", "20日胜率", "20日均收益", "60日胜率", "60日均收益"],
+    html += confirmcardsTbl(["分组", "样本 n", "20日胜率", "20日均收益", "60日胜率", "60日均收益"],
       (b.backtest || []).map(function (x) {
         return [x.label, x.n, f(x.win20, "%"), f(x.avg20, "%"), f(x.win60, "%"), f(x.avg60, "%")];
       }), ["缩量止跌"]);
@@ -183,9 +168,9 @@
     var v = c.detail || {};
     html += '<div class="card cfm-card" data-toc="波动率风险溢价 VRP" data-toc-group="拐点确认" id="toc_cfm_vrp">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">③ 波动率风险溢价 VRP · 日频</span>' +
-      '<span class="cfm-badge ' + cls(c.level) + '">' + esc(c.state) + '</span></div>';
+      '<span class="cfm-badge ' + confirmcardsCls(c.level) + '">' + esc(c.state) + '</span></div>';
     html += '<p class="cfm-meta">数据 ' + esc(c.last_date) + ' · 隐波源 ' + esc(c.source) + '</p>';
-    html += kv([
+    html += confirmcardsKv([
       ["QVIX 隐波(300ETF)", v.qvix, "%"], ["50ETF QVIX 对照", v.qvix_50etf_ref, "%"],
       ["RV20 已实现波动", v.rv20, "%"], ["VRP 价差", v.vrp, "pp"],
       ["VRP 历史分位", v.vrp_pct], ["下行波动占比", v.downside_share, "%"],
@@ -194,7 +179,7 @@
     html += '<div class="cfm-chart" id="cfmChartVrp"></div>';
     html += '<p class="cfm-def"><b>定义：</b>' + esc(c.definition) + '</p>';
     html += '<div class="cfm-h3">同档前瞻收益 · 含方向自证伪</div>';
-    html += tbl(["分组", "样本 n", "20日胜率", "20日均收益", "60日胜率", "60日均收益", "判定"],
+    html += confirmcardsTbl(["分组", "样本 n", "20日胜率", "20日均收益", "60日胜率", "60日均收益", "判定"],
       (c.backtest || []).map(function (x) {
         return [x.label, x.n, f(x.win20, "%"), f(x.avg20, "%"), f(x.win60, "%"), f(x.avg60, "%"),
           { html: esc(x.verdict || ""), left: 1 }];
@@ -218,14 +203,14 @@
 
   /* ---------------- ECharts ---------------- */
   var charts = [];
-  function mk(id, opt) {
+  function confirmcardsMk(id, opt) {
     var el = document.getElementById(id);
     if (!el || !window.echarts) return;
     var ch = echarts.init(el);
     ch.setOption(opt);
     charts.push({ id: id, ch: ch });
   }
-  function theme() {
+  function confirmcardsTheme() {
     return {
       dark: document.documentElement.getAttribute("data-theme") === "dark",
       ink: cv("--ink", "#111"), t2: cv("--text-2", "#4d4d4d"), t3: cv("--text-3", "#8c8c8c"),
@@ -247,10 +232,10 @@
     return { trigger: "axis", axisPointer: { type: "cross" },
       backgroundColor: t.tipBg, borderColor: t.line, textStyle: { color: t.tipFg, fontSize: 11 } };
   }
-  function draw() {
+  function confirmcardsDraw() {
     charts.forEach(function (x) { try { x.ch.dispose(); } catch (e) {} });
     charts = [];
-    var t = theme();
+    var t = confirmcardsTheme();
 
     // ① 情绪分（左轴） vs 沪深300（右轴）+ 信号点
     if (cards.divergence) {
@@ -260,7 +245,7 @@
       var mv = m.map(function (x) { return x.value; });
       var pv = p.map(function (x) { return x.value; });
       var sigs = (ch.signals || []);
-      mk("cfmChartDiv", {
+      confirmcardsMk("cfmChartDiv", {
         grid: { left: 46, right: 58, top: 30, bottom: 26 },
         legend: { data: ["综合情绪分", "沪深300"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
@@ -293,7 +278,7 @@
     if (cards.limits) {
       var b = cards.limits, g = b.charts || {};
       var ds = g.dates || [];
-      mk("cfmChartLim", {
+      confirmcardsMk("cfmChartLim", {
         grid: { left: 46, right: 58, top: 30, bottom: 26 },
         legend: { data: ["涨停家数", "跌停家数", "成交额(亿)"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
@@ -322,7 +307,7 @@
       var qv = (v.qvix || []).map(function (x) { return x.value; });
       var rv = (v.rv || []).map(function (x) { return x.value; });
       var vp = (v.vrp || []).map(function (x) { return x.value; });
-      mk("cfmChartVrp", {
+      confirmcardsMk("cfmChartVrp", {
         grid: { left: 46, right: 54, top: 30, bottom: 26 },
         legend: { data: ["QVIX 隐波", "RV20 已实现", "VRP 价差"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
@@ -347,11 +332,11 @@
     }
   }
 
-  draw();
+  confirmcardsDraw();
   // 主题切换时重绘（项目 applyTheme 直接改属性，不派发事件）
   try {
     new MutationObserver(function (ms) {
-      ms.forEach(function (m) { if (m.attributeName === "data-theme") draw(); });
+      ms.forEach(function (m) { if (m.attributeName === "data-theme") confirmcardsDraw(); });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   } catch (e) {}
   window.addEventListener("resize", function () {

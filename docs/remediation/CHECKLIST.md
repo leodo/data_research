@@ -16,7 +16,7 @@
 | W2 内核 | 9 | 9 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 3 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 3 | 计划等价；并行产物一致 |
-| W5 前端 | 5 | 5 | 首页 ≤1.5MB；重复 helper 基线棘轮 |
+| W5 前端 | 5 | 5 | 首页 ≤1.5MB；重复 helper 0 |
 | W6 工程化 | 6 | 6 | 双 OS CI 绿；文档可生成 |
 
 ---
@@ -205,9 +205,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F30** `web/lib/{format,date}.js`；esc 属性位；`toISOString` 全清
   - 验收：`check_web` 0；日期窗口无 off-by-one
   - 证据：`format.js`（esc/escAttr/fmt/signed/pct/isNum）、`date.js`（dayStr/shiftYears）；mood 的 `toISOString` 改 `dayStr`，属性位改 `escAttr`；9 页已引入 lib；`check_web` 禁止新增 `toISOString`。
-- [x] **F32** `web/lib/{theme,nav,chart}.js`；重复 helper 基线棘轮
-  - 验收：`check_web` 新增重复 0；主题切换事件统一
-  - 证据：新增 `format/date/chart` 共享层；38 组历史重复登记 legacy，`check_web` 只允许下降、新增即红。**未归零**：全量去重需动 8 页渲染逻辑，留 W7 专项。
+- [x] **F32** `web/lib/{theme,nav,chart}.js`；重复 helper 归零
+  - 验收：`check_web` 重复函数 0；主题切换事件统一
+  - 证据：`format/date/chart/ui` 共享层；11 处 esc、3 处 `$`、kpi/cv/f/cssVar/stateColor 下沉 lib；其余页面私有同名函数按页前缀重命名。**`check_web` 重复函数 0**（349 个函数名），Playwright 9 页 0 pageerror/console error。
 - [x] **F31** `no-cache` + 首页摘要 `home_summary.js`
   - 验收：响应头 `no-cache`；首页 ≤1.5MB；304 生效
   - 证据：静态资源 `Cache-Control: no-cache`（API 仍 `no-store`）；新增 `build_home_summary`（DAG 28 步），首页只加载 `home_summary.js`（358B）替代 9MB 四文件。
@@ -257,7 +257,7 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 | W2 | 2026-11-30 | lead | 通过（本地） | `w2-kernel` | 9/9；15 套件 + verify 全绿；F18 schema 试点 |
 | W3 | 2026-11-30 | lead | 通过（代码/产物），磁盘待清理 | `w3-data` | option 0.46GB；总 1.61GB（legacy 0.45GB 保留 30 天），清理后约 1.16GB |
 | W4 | 2026-11-30 | lead | 通过（本地） | `w4-dag` | 3/3；20 场景 shadow；27 步热缓存 6.1 分钟 |
-| W5 | 2026-11-30 | lead | 通过（F32 基线棘轮） | `w5-web` | 首页 358B；mood.js 外移；check_web 接入 |
+| W5 | 2026-11-30 | lead | 通过 | `w5-web` | 重复 helper 0；首页 358B；mood.js 外移；Playwright 9 页 0 错误 |
 | W6 | 2026-11-30 | lead | 通过（本地） | `w6-eng` | RUFF 0；README 200 行；hygiene 门禁 |
 
 

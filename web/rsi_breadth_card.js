@@ -30,13 +30,6 @@
   var st = document.createElement("style");
   st.textContent = css;
   document.head.appendChild(st);
-
-  function cv(name, fb) {
-    try {
-      var v = getComputedStyle(document.body).getPropertyValue(name);
-      return (v && v.trim()) || fb;
-    } catch (e) { return fb; }
-  }
   var axisLine = cv("--line", "#e3e6ec"), textC = cv("--text-3", "#8a93a0");
   var C1 = "#2f6fd0", C2 = "#ff5b2e";
 

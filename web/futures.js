@@ -10,19 +10,17 @@
   var charts = { flow: null, trend: null, quad: null };
   var REVIEW = { snap: null, idx: null, cache: {}, compare: 5, range: 120, loading: false, token: 0 };
   var reviewTimer = null;
-
-  function $(id) { return document.getElementById(id); }
   function isNum(v) { return v !== null && v !== undefined && v !== "" && isFinite(Number(v)); }
-  function num(v, d) {
+  function futuresNum(v, d) {
     d = d == null ? 0 : d;
     if (!isNum(v)) return "—";
     return Number(v).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   function sgn(v, d) {
     if (!isNum(v)) return "—";
-    return (Number(v) > 0 ? "+" : "") + num(v, d == null ? 0 : d);
+    return (Number(v) > 0 ? "+" : "") + futuresNum(v, d == null ? 0 : d);
   }
-  function pct(v, d) {
+  function futuresPct(v, d) {
     if (!isNum(v)) return "—";
     return sgn(v, d == null ? 2 : d) + "%";
   }
@@ -30,12 +28,7 @@
     if (!isNum(v)) return "—";
     return sgn(v, 1) + " 亿";
   }
-  function cls(v) { return Number(v) > 0 ? "up" : Number(v) < 0 ? "down" : ""; }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
+  function futuresCls(v) { return Number(v) > 0 ? "up" : Number(v) < 0 ? "down" : ""; }
   function stanceSmall(v) {
     return '<span class="tag ' + (Number(v) > 0 ? "bull" : Number(v) < 0 ? "bear" : "mute") + '">' +
       (Number(v) > 0 ? "净多" : Number(v) < 0 ? "净空" : "平衡") + "</span>";
@@ -102,7 +95,7 @@
   }
 
   /* ---------------- 迷你走势 ---------------- */
-  function spark(values, color) {
+  function futuresSpark(values, color) {
     var v = (values || []).filter(isNum).slice(-60).map(Number);
     if (v.length < 2) return "";
     var lo = Math.min.apply(null, v.concat([0])), hi = Math.max.apply(null, v.concat([0]));
@@ -125,56 +118,56 @@
     if (!s) return;
     var pctv = isNum(s.net_pct) ? Math.max(0, Math.min(100, s.net_pct)) : 50;
     var noteBits = [];
-    noteBits.push("前20合计" + stanceOf(s.total_net) + " " + num(Math.abs(s.total_net)) + " 手");
-    noteBits.push("较上一披露日" + chgWord(s.total_net, s.total_net_chg) + " " + num(Math.abs(s.total_net_chg)) + " 手");
+    noteBits.push("前20合计" + stanceOf(s.total_net) + " " + futuresNum(Math.abs(s.total_net)) + " 手");
+    noteBits.push("较上一披露日" + chgWord(s.total_net, s.total_net_chg) + " " + futuresNum(Math.abs(s.total_net_chg)) + " 手");
     if (s.citic_share != null) noteBits.push("中信占前20" + (s.total_net < 0 ? "净空" : "净多") +
-      "的 " + num(s.citic_share, 1) + "%" + (isNum(s.citic_net_pct) ? "（近" + num(activeN()) + "日 " +
-      num(s.citic_net_pct, 1) + "% 分位）" : ""));
-    noteBits.push("国泰君安" + stanceOf(s.gtja_net) + " " + num(Math.abs(s.gtja_net)) + " 手");
+      "的 " + futuresNum(s.citic_share, 1) + "%" + (isNum(s.citic_net_pct) ? "（近" + futuresNum(activeN()) + "日 " +
+      futuresNum(s.citic_net_pct, 1) + "% 分位）" : ""));
+    noteBits.push("国泰君安" + stanceOf(s.gtja_net) + " " + futuresNum(Math.abs(s.gtja_net)) + " 手");
     var ifp = (A.products && A.products.IF) ? A.products.IF.price_chg_pct : null;
-    var div = s.price_net_div && s.price_net_div !== "—" ? "；IF " + pct(ifp) +
+    var div = s.price_net_div && s.price_net_div !== "—" ? "；IF " + futuresPct(ifp) +
       "，呈「" + s.price_net_div + "」" : "";
     $("heroNote").innerHTML = "<b>" + esc(A.date) + "</b> · " + esc(noteBits.join("，")) + esc(div) + "。";
 
     $("summary").innerHTML =
       '<div class="box">' +
         '<div class="k">前20合计净持仓 ' + stanceTag(s.total_net, s.stance) + '</div>' +
-        '<div class="v ' + cls(s.total_net) + '">' + sgn(s.total_net) + '<small>手</small></div>' +
-        '<div class="s">净名义 ' + amt(s.total_amt) + ' · 净持仓占比 ' + pct(s.net_ratio) + '</div>' +
+        '<div class="v ' + futuresCls(s.total_net) + '">' + sgn(s.total_net) + '<small>手</small></div>' +
+        '<div class="s">净名义 ' + amt(s.total_amt) + ' · 净持仓占比 ' + futuresPct(s.net_ratio) + '</div>' +
         '<div class="pctbar"><i style="left:' + pctv + '%"></i></div>' +
-        '<div class="s">近' + num(activeN()) + '日分位 <b>' + num(s.net_pct, 1) + '%</b> · 历史位置 ' +
+        '<div class="s">近' + futuresNum(activeN()) + '日分位 <b>' + futuresNum(s.net_pct, 1) + '%</b> · 历史位置 ' +
           '<span class="tag ' + pctState(s.net_pct)[1] + '">' + pctState(s.net_pct)[0] + '</span>' +
           '（0%=最空，100%=最多）</div>' +
       '</div>' +
       '<div class="box">' +
         '<div class="k">当日净变化 ' + chgTag(s.total_net, s.total_net_chg) + '</div>' +
-        '<div class="v ' + cls(s.total_net_chg) + '">' + sgn(s.total_net_chg) + '<small>手</small></div>' +
+        '<div class="v ' + futuresCls(s.total_net_chg) + '">' + sgn(s.total_net_chg) + '<small>手</small></div>' +
         '<div class="s">多单 ' + sgn(s.total_long_chg) + ' / 空单 ' + sgn(s.total_short_chg) +
           '（四品种合计）</div>' +
-        '<div class="s">连续 <b>' + num(Math.abs(s.net_chg_streak || 0)) + '</b> 日' +
+        '<div class="s">连续 <b>' + futuresNum(Math.abs(s.net_chg_streak || 0)) + '</b> 日' +
           (s.net_chg_streak ? (s.total_net_chg < 0 ? "净增空" : "净增多") : "—") + '</div>' +
-        '<div class="s">' + divTag(s.price_net_div) + ' IF 主力 ' + pct(ifp) + '</div>' +
+        '<div class="s">' + divTag(s.price_net_div) + ' IF 主力 ' + futuresPct(ifp) + '</div>' +
       '</div>' +
       '<div class="box">' +
         '<div class="rows">' +
           '<div class="row"><span class="nm">中信期货 ' + stanceSmall(s.citic_net) + '</span><span><span class="num ' +
-            cls(s.citic_net) + '">' + sgn(s.citic_net) + '</span><span class="chg ' + cls(s.citic_net_chg) + '">' +
+            futuresCls(s.citic_net) + '">' + sgn(s.citic_net) + '</span><span class="chg ' + futuresCls(s.citic_net_chg) + '">' +
             sgn(s.citic_net_chg) + '</span></span></div>' +
           '<div class="row"><span class="nm">国泰君安 ' + stanceSmall(s.gtja_net) + '</span><span><span class="num ' +
-            cls(s.gtja_net) + '">' + sgn(s.gtja_net) + '</span><span class="chg ' + cls(s.gtja_net_chg) + '">' +
+            futuresCls(s.gtja_net) + '">' + sgn(s.gtja_net) + '</span><span class="chg ' + futuresCls(s.gtja_net_chg) + '">' +
             sgn(s.gtja_net_chg) + '</span></span></div>' +
           '<div class="row"><span class="nm">其他前20会员 ' + stanceSmall(s.other_net) + '</span><span><span class="num ' +
-            cls(s.other_net) + '">' + sgn(s.other_net) + '</span><span class="chg ' + cls(s.other_net_chg) + '">' +
+            futuresCls(s.other_net) + '">' + sgn(s.other_net) + '</span><span class="chg ' + futuresCls(s.other_net_chg) + '">' +
             sgn(s.other_net_chg) + '</span></span></div>' +
         '</div>' +
-        '<div class="s">中信' + (s.citic_net < 0 ? "净空" : "净多") + '分位 ' + num(s.citic_net_pct, 1) +
-          '%' + (s.citic_share != null ? ' · 占前20 ' + num(s.citic_share, 1) + '%' : '') +
-          ' · 国君' + (s.gtja_net < 0 ? "净空" : "净多") + '分位 ' + num(s.gtja_net_pct, 1) + '%</div>' +
+        '<div class="s">中信' + (s.citic_net < 0 ? "净空" : "净多") + '分位 ' + futuresNum(s.citic_net_pct, 1) +
+          '%' + (s.citic_share != null ? ' · 占前20 ' + futuresNum(s.citic_share, 1) + '%' : '') +
+          ' · 国君' + (s.gtja_net < 0 ? "净空" : "净多") + '分位 ' + futuresNum(s.gtja_net_pct, 1) + '%</div>' +
       '</div>';
   }
 
   /* ---------------- 品种卡片 ---------------- */
-  function card(p) {
+  function futuresCard(p) {
     var x = activeData().products[p];
     if (!x) return "";
     var streak = Math.abs(x.net_chg_streak || 0);
@@ -182,33 +175,33 @@
     return '<div class="prod-card" style="--pc:' + x.color + '">' +
       '<div class="prod-head"><div><span class="prod-code">' + esc(p) + '</span>' +
         '<span class="prod-name">' + esc(x.name) + '</span></div>' +
-        '<div class="prod-px">' + esc(x.price_contract || "主力") + '<br><b>' + num(x.price, 1) + '</b> ' +
-        '<span class="' + cls(x.price_chg_pct) + '">' + pct(x.price_chg_pct) + '</span></div></div>' +
-      '<div class="prod-net"><span class="n ' + cls(x.net_oi) + '">' + sgn(x.net_oi) + '</span>' +
+        '<div class="prod-px">' + esc(x.price_contract || "主力") + '<br><b>' + futuresNum(x.price, 1) + '</b> ' +
+        '<span class="' + futuresCls(x.price_chg_pct) + '">' + futuresPct(x.price_chg_pct) + '</span></div></div>' +
+      '<div class="prod-net"><span class="n ' + futuresCls(x.net_oi) + '">' + sgn(x.net_oi) + '</span>' +
         stanceTag(x.net_oi) + '<span class="amt">' + amt(x.net_amt) + '</span></div>' +
-      '<div class="prod-chg">日变化 <b class="' + cls(x.net_chg) + '">' + sgn(x.net_chg) + '</b> ' +
+      '<div class="prod-chg">日变化 <b class="' + futuresCls(x.net_chg) + '">' + sgn(x.net_chg) + '</b> ' +
         chgTag(x.net_oi, x.net_chg) + ' · 多 <b class="up">' + sgn(x.long_chg) + '</b> / 空 <b class="down">' +
         sgn(x.short_chg) + '</b></div>' +
       '<div class="prod-mid">' +
-        '<div class="m"><div class="k">多单 / TOP5</div><div class="v up">' + num(x.long_oi) +
-          ' <span class="muted" style="font-size:10px">' + num(x.top5_long_share, 1) + '%</span></div></div>' +
-        '<div class="m"><div class="k">空单 / TOP5</div><div class="v down">' + num(x.short_oi) +
-          ' <span class="muted" style="font-size:10px">' + num(x.top5_short_share, 1) + '%</span></div></div>' +
+        '<div class="m"><div class="k">多单 / TOP5</div><div class="v up">' + futuresNum(x.long_oi) +
+          ' <span class="muted" style="font-size:10px">' + futuresNum(x.top5_long_share, 1) + '%</span></div></div>' +
+        '<div class="m"><div class="k">空单 / TOP5</div><div class="v down">' + futuresNum(x.short_oi) +
+          ' <span class="muted" style="font-size:10px">' + futuresNum(x.top5_short_share, 1) + '%</span></div></div>' +
       '</div>' +
       '<div class="prod-foot"><div style="font-size:10.5px;line-height:1.7;color:var(--text-3)">' +
-        '中信 ' + sgn(x.citic.net_oi) + ' <span class="' + cls(x.citic.net_chg) + '">' + sgn(x.citic.net_chg) + '</span><br>' +
-        '国君 ' + sgn(x.gtja.net_oi) + ' <span class="' + cls(x.gtja.net_chg) + '">' + sgn(x.gtja.net_chg) + '</span></div>' +
+        '中信 ' + sgn(x.citic.net_oi) + ' <span class="' + futuresCls(x.citic.net_chg) + '">' + sgn(x.citic.net_chg) + '</span><br>' +
+        '国君 ' + sgn(x.gtja.net_oi) + ' <span class="' + futuresCls(x.gtja.net_chg) + '">' + sgn(x.gtja.net_chg) + '</span></div>' +
         '<div class="tags">' + divTag(x.price_net_div) + (streakTxt ? '<span class="pill neutral">' + esc(streakTxt) + "</span>" : "") +
         '</div></div>' +
-      spark(productSpark(p), x.color) +
-      '<div class="s" style="margin-top:2px">净持仓分位 ' + num(x.net_pct, 1) + '% · 历史位置 ' +
+      futuresSpark(productSpark(p), x.color) +
+      '<div class="s" style="margin-top:2px">净持仓分位 ' + futuresNum(x.net_pct, 1) + '% · 历史位置 ' +
         '<span class="tag ' + pctState(x.net_pct)[1] + '">' + pctState(x.net_pct)[0] + '</span>' +
-        ' · 净持仓占比 ' + pct(x.net_ratio) + '</div>' +
+        ' · 净持仓占比 ' + futuresPct(x.net_ratio) + '</div>' +
       "</div>";
   }
 
   function renderProducts() {
-    $("productCards").innerHTML = PRODS.map(card).join("");
+    $("productCards").innerHTML = PRODS.map(futuresCard).join("");
   }
 
   /* ---------------- 多空拆解 ---------------- */
@@ -226,9 +219,9 @@
           '<td class="mem">' + esc(name) + "</td>" +
           '<td class="up">' + sgn(o.long_chg) + "</td>" +
           '<td class="down">' + sgn(o.short_chg) + "</td>" +
-          '<td class="' + cls(o.net_chg) + '"><b>' + sgn(o.net_chg) + "</b></td>" +
-          '<td class="' + cls(o.net_oi) + '">' + sgn(o.net_oi) + "</td>" +
-          '<td class="' + cls(nr) + '">' + pct(nr) + "</td>" +
+          '<td class="' + futuresCls(o.net_chg) + '"><b>' + sgn(o.net_chg) + "</b></td>" +
+          '<td class="' + futuresCls(o.net_oi) + '">' + sgn(o.net_oi) + "</td>" +
+          '<td class="' + futuresCls(nr) + '">' + futuresPct(nr) + "</td>" +
           "<td>" + actionTag(o.action || (o.long_chg >= 0 && o.short_chg >= 0 ? "双增" : "双减")) + "</td></tr>";
       });
     });
@@ -251,7 +244,7 @@
       amber: "#f59e0b", blue: "#3b82f6"
     };
   }
-  function init(id) {
+  function futuresInit(id) {
     var el = $(id);
     if (!el) return null;
     var old = echarts.getInstanceByDom(el);
@@ -270,7 +263,7 @@
       return { value: v, label: { position: v >= 0 ? "top" : "bottom" } };
     });
     var netData = PRODS.map(function (p) { return P[p].net_chg; });
-    charts.flow = init("flowChart");
+    charts.flow = futuresInit("flowChart");
     if (!charts.flow) return;
     charts.flow.setOption({
       animationDuration: 500,
@@ -296,7 +289,7 @@
       },
       yAxis: {
         type: "value", name: "手", nameTextStyle: { color: c.muted, fontSize: 10 },
-        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(Math.abs(v)); } },
+        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return futuresNum(Math.abs(v)); } },
         splitLine: { lineStyle: { color: c.line, type: "dashed" } }
       },
       series: [
@@ -352,7 +345,7 @@
     var n = dates.length;
     var range = Number(REVIEW.range) || 0;
     var start = (range > 0 && n > range) ? Math.max(0, 100 - range / n * 100) : 0;
-    charts.trend = init("trendChart");
+    charts.trend = futuresInit("trendChart");
     if (!charts.trend) return;
     var pColor = state.trend === "TOTAL" ? c.up : D.products[state.trend].color;
     charts.trend.setOption({
@@ -370,7 +363,7 @@
             out += "<br>" + x.marker + x.seriesName + "：" + sgn(x.value) + " 手";
           });
           var px = ps.filter(function (x) { return x.seriesName === "主力价格"; })[0];
-          if (px) out += "<br><span style='color:" + c.muted + "'>主力价格指数：" + num(px.value, 2) + "</span>";
+          if (px) out += "<br><span style='color:" + c.muted + "'>主力价格指数：" + futuresNum(px.value, 2) + "</span>";
           return out;
         }
       },
@@ -382,12 +375,12 @@
       yAxis: [
         {
           type: "value", name: "净持仓（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
-          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v); } },
+          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return futuresNum(v); } },
           splitLine: { lineStyle: { color: c.line, type: "dashed" } }
         },
         {
           type: "value", name: "价格指数", nameTextStyle: { color: c.muted, fontSize: 10 },
-          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v, 0); } },
+          axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return futuresNum(v, 0); } },
           splitLine: { show: false }
         }
       ],
@@ -472,13 +465,13 @@
       return '<tr class="' + (hl ? "hl" : "") + '">' +
         "<td>" + (i + 1) + "</td>" +
         '<td class="mem">' + esc(x.member) + (sub ? '<span class="sub">' + esc(sub) + "</span>" : "") + "</td>" +
-        '<td class="up">' + num(x.long_oi) + "</td>" +
-        '<td class="down">' + num(x.short_oi) + "</td>" +
-        '<td class="' + cls(x.net_oi) + '"><b>' + sgn(x.net_oi) + "</b></td>" +
-        '<td class="' + cls(nr) + '">' + pct(nr) + "</td>" +
+        '<td class="up">' + futuresNum(x.long_oi) + "</td>" +
+        '<td class="down">' + futuresNum(x.short_oi) + "</td>" +
+        '<td class="' + futuresCls(x.net_oi) + '"><b>' + sgn(x.net_oi) + "</b></td>" +
+        '<td class="' + futuresCls(nr) + '">' + futuresPct(nr) + "</td>" +
         '<td class="up">' + sgn(x.long_chg) + "</td>" +
         '<td class="down">' + sgn(x.short_chg) + "</td>" +
-        '<td class="' + cls(x.net_chg) + '"><b>' + sgn(x.net_chg) + "</b></td>" +
+        '<td class="' + futuresCls(x.net_chg) + '"><b>' + sgn(x.net_chg) + "</b></td>" +
         "<td>" + actionTag(x.action) + "</td></tr>";
     }).join("");
     $("seatTable").innerHTML = head + "<tbody>" + body + "</tbody>";
@@ -530,7 +523,7 @@
     var body = pts.slice(0, -1).map(function (x) { return [x[0], x[1], x[2]]; });
     var limX = Math.max(1, Math.max.apply(null, pts.map(function (x) { return Math.abs(x[0]); })) * 1.08);
     var limY = Math.max(1, Math.max.apply(null, pts.map(function (x) { return Math.abs(x[1]); })) * 1.08);
-    charts.quad = init("quadChart");
+    charts.quad = futuresInit("quadChart");
     if (!charts.quad) return;
     charts.quad.setOption({
       animationDuration: 400,
@@ -539,7 +532,7 @@
         backgroundColor: c.card, borderColor: c.line, textStyle: { color: c.ink, fontSize: 12 },
         formatter: function (x) {
           var d = x.data;
-          return "<b>" + esc(d[2] || "") + "</b><br>主力涨跌：" + pct(d[0]) + "<br>净变化：" + sgn(d[1]) + " 手";
+          return "<b>" + esc(d[2] || "") + "</b><br>主力涨跌：" + futuresPct(d[0]) + "<br>净变化：" + sgn(d[1]) + " 手";
         }
       },
       xAxis: {
@@ -553,7 +546,7 @@
       yAxis: {
         type: "value", name: "净变化（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
         min: -limY, max: limY,
-        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return num(v); } },
+        axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return futuresNum(v); } },
         splitLine: { lineStyle: { color: c.line, type: "dashed" } }
       },
       series: [
@@ -594,7 +587,7 @@
   function renderMethod() {
     var m = D.meta, A = activeData();
     $("methodNote").innerHTML = (m.caveats || []).map(function (x) { return "· " + esc(x); }).join("<br>") +
-      "<br>· 样本：" + esc(m.start) + " ~ " + esc(A.date) + "，共 " + num(activeN()) + " 个交易日（回看模式为 PIT 截断）；" +
+      "<br>· 样本：" + esc(m.start) + " ~ " + esc(A.date) + "，共 " + futuresNum(activeN()) + " 个交易日（回看模式为 PIT 截断）；" +
       "数据源：<a href='" + esc(m.source_url) + "' target='_blank' rel='noopener' style='color:var(--brand)'>中金所成交持仓排名</a>。" +
       " 数据构建：" + esc(m.generated_at) + "。";
   }
@@ -613,9 +606,9 @@
     var dc = isNum(citic[i]) && isNum(citic[j]) ? Number(citic[i]) - Number(citic[j]) : null;
     var dp = isNum(pn[i]) && isNum(pn[j]) && Number(pn[j]) !== 0
       ? (Number(pn[i]) / Number(pn[j]) - 1) * 100 : null;
-    el.innerHTML = "较 <b>" + actual + "</b> 日前：前20净持仓 <b class='" + cls(dn) + "'>" + sgn(dn) +
-      "</b> 手 · 中信 <b class='" + cls(dc) + "'>" + sgn(dc) + "</b> 手 · IF <b class='" + cls(dp) + "'>" +
-      pct(dp) + "</b>";
+    el.innerHTML = "较 <b>" + actual + "</b> 日前：前20净持仓 <b class='" + futuresCls(dn) + "'>" + sgn(dn) +
+      "</b> 手 · 中信 <b class='" + futuresCls(dc) + "'>" + sgn(dc) + "</b> 手 · IF <b class='" + futuresCls(dp) + "'>" +
+      futuresPct(dp) + "</b>";
   }
 
   function renderReviewUI() {
@@ -660,12 +653,12 @@
     var token = ++REVIEW.token;
     if (i === dates.length - 1) {
       REVIEW.snap = null; REVIEW.idx = null; REVIEW.loading = false;
-      renderAll(); updateURL(null);
+      futuresRenderAll(); updateURL(null);
       return;
     }
     if (REVIEW.cache[date]) {
       REVIEW.snap = REVIEW.cache[date]; REVIEW.idx = i; REVIEW.loading = false;
-      renderAll(); updateURL(date);
+      futuresRenderAll(); updateURL(date);
       return;
     }
     REVIEW.loading = true;
@@ -677,7 +670,7 @@
         if (token !== REVIEW.token) return;
         REVIEW.cache[date] = snap; REVIEW.snap = snap; REVIEW.idx = i;
         REVIEW.loading = false;
-        renderAll(); updateURL(date);
+        futuresRenderAll(); updateURL(date);
       })
       .catch(function (err) {
         if (token !== REVIEW.token) return;
@@ -721,7 +714,7 @@
     }
   }
 
-  function renderAll() {
+  function futuresRenderAll() {
     renderSummary();
     renderProducts();
     renderFlowTable();
@@ -731,7 +724,7 @@
     renderMovers();
     renderQuadTabs();
     renderMethod();
-    renderCharts();
+    futuresRenderCharts();
     renderReviewUI();
   }
 
@@ -752,13 +745,13 @@
     renderQuadChart();
   }
 
-  function renderCharts() {
+  function futuresRenderCharts() {
     renderFlowChart();
     renderTrendChart();
     renderQuadChart();
   }
 
-  function bind() {
+  function futuresBind() {
     $("themeToggle").onclick = function () {
       var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       setTheme(t);
@@ -779,16 +772,16 @@
     });
   }
 
-  function boot() {
+  function futuresBoot() {
     if (!D || !D.meta || !D.products) {
       $("summary").innerHTML = '<div class="note">没有读到 data/futures_data.js。请先运行 <b>python -m workbench.pipeline.build_futures</b> 生成数据。</div>';
       return;
     }
     syncThemeButton();
-    bind();
-    renderAll();
+    futuresBind();
+    futuresRenderAll();
     initReview();
   }
 
-  boot();
+  futuresBoot();
 })();

@@ -2,9 +2,6 @@
  * mood.html 与 indicators.html 共用，消除双份维护。
  * 必须在 echarts.min.js 之后、各页面内联脚本之前加载。
  */
-function cssVar(name){
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
 
 // 十字准星：竖线定位某一天，横线给出该点在纵轴上的历史水位，便于对照
 function crossPointer(){
@@ -101,7 +98,7 @@ function mountToc(opts){
     for(var i = 0; i < items.length; i++) if(items[i].id === id) return items[i];
     return null;
   }
-  function groupOf(name){
+  function appGroupOf(name){
     for(var i = 0; i < groups.length; i++) if(groups[i].name === name) return groups[i];
     return groups[0];
   }
@@ -240,7 +237,7 @@ function mountToc(opts){
     if(g){
       var name = g.getAttribute("data-g");
       if(name === TOC_ALL){ curGroup = TOC_ALL; renderL2(); markActive(); return; }
-      var gr = groupOf(name);
+      var gr = appGroupOf(name);
       if(gr.items.length === 1){ go(gr.items[0]); return; }  // 单卡片分组：一步直达
       curGroup = gr.name; renderL2(); markActive();
       return;

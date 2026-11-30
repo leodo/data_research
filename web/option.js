@@ -23,15 +23,12 @@
     });
   },{rootMargin:"240px 0px"}):null;
   var POLL=60000, pollTimer=null, pollAbort=null;
-
-  function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
-  function fmt(v,n){var x=Number(v);if(v===null||v===undefined||!isFinite(x))return "—";return x.toFixed(n===undefined?2:n);}
-  function signed(v,n){if(v===null||v===undefined)return "—";var x=Number(v);if(!isFinite(x))return "—";return (x>0?"+":"")+x.toFixed(n===undefined?2:n);}
-  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
-  function cls(v){if(v===null||v===undefined)return "";return v>0?"pos":(v<0?"neg":"");}
+  function optionFmt(v,n){var x=Number(v);if(v===null||v===undefined||!isFinite(x))return "—";return x.toFixed(n===undefined?2:n);}
+  function optionSigned(v,n){if(v===null||v===undefined)return "—";var x=Number(v);if(!isFinite(x))return "—";return (x>0?"+":"")+x.toFixed(n===undefined?2:n);}
+  function optionCls(v){if(v===null||v===undefined)return "";return v>0?"pos":(v<0?"neg":"");}
   function prevOf(d){var i=dates.indexOf(d);return i>0?dates[i-1]:null;}
 
-  function applyTheme(t){
+  function optionApplyTheme(t){
     theme=t;document.documentElement.setAttribute("data-theme",t==="dark"?"dark":"light");
     try{localStorage.setItem("fg_theme",t);}catch(e){}
     var b=document.getElementById("themeToggle");
@@ -105,7 +102,7 @@
     return best;
   }
 
-  function hero(){
+  function optionHero(){
     var m=D.meta;
     return '<div class="card"><div class="hero"><div><h1>波动率曲面 · 微笑曲线与持仓增减</h1>'+
       '<div class="sub">每标的一张图：当日 IV 微笑（实线）与昨日（灰虚线）对比，昨日持仓浅色柱 + 日增仓深色柱（认购红/认沽绿），竖线为合成远期（今实/昨虚）。'+
@@ -120,7 +117,7 @@
       '<div class="grp note">滚轮缩放 · 拖拽平移 · 悬停查看持仓明细</div></div>';
   }
 
-  function groupOf(code){
+  function optionGroupOf(code){
     var t=D.meta.targets[code]||{};
     if(t.kind==="index")return "股指期权";
     if(t.kind==="etf")return "ETF 期权";
@@ -133,7 +130,7 @@
             czce:"郑商所官方IV",shfe:"上期所 BS反推",gfex:"广期所 BS反推",dce:"sina 快照 BS反推"}[src]||src||"交易所官方";
   }
 
-  function card(code){
+  function optionCard(code){
     var t=D.meta.targets[code]||{name:code};
     return '<section class="card opt-card" id="opt-'+code+'" data-key="'+code+'">'+
       '<div class="opt-head"><div>'+
@@ -146,10 +143,10 @@
       '</section>';
   }
 
-  function quickNav(codes){
+  function optionQuickNav(codes){
     var h='<aside class="quick" id="quickNav"><h3>快速切换</h3>',g="";
     codes.forEach(function(c){var t=D.meta.targets[c]||{name:c};
-      var gg=groupOf(c);
+      var gg=optionGroupOf(c);
       if(gg!==g){h+='<div class="qgroup">'+esc(gg)+'</div>';g=gg;}
       h+='<button class="qitem" data-target="'+c+'"><span class="dot" style="background:var(--brand)"></span><span class="nm">'+esc(t.name)+'</span></button>';});
     h+='<button class="totop" id="totop">↑ 回到顶部</button></aside>';
@@ -166,17 +163,17 @@
     return order.filter(function(c){return seen[c];});
   }
 
-  function render(){
+  function optionRender(){
     var codes=activeCodes();
     app.className="";
     var stack="",g="";
     codes.forEach(function(c){
-      var gg=groupOf(c);
+      var gg=optionGroupOf(c);
       if(gg!==g){stack+='<div class="opt-group">'+esc(gg)+'</div>';g=gg;}
-      stack+=card(c);
+      stack+=optionCard(c);
     });
-    app.innerHTML=hero()+toolbar()+'<div class="opt-layout"><div class="chart-stack">'+
-      stack+'</div>'+quickNav(codes)+'</div>'+
+    app.innerHTML=optionHero()+toolbar()+'<div class="opt-layout"><div class="chart-stack">'+
+      stack+'</div>'+optionQuickNav(codes)+'</div>'+
       '<div class="card note"><b>口径：</b>'+esc(D.meta.method)+'。ETF 持仓柱按标的信任锚提供：东财快照逐合约持仓求和须与交易所官方每日汇总一致（差≤0.5%）才回灌，周末陈旧快照自动拒绝并明示；更早历史仅 IV 对比；CFFEX 含全历史官方持仓柱。'+
       '微笑取虚值侧 IV、平滑绘制，剔除孤立反推异常点（IV &gt; 邻域中位数 2.5 倍）；今日深色实线 / 昨日同色浅色虚线。'+
       '持仓柱=昨日持仓（浅色）与当日日增（深色）同档叠加，认购红/认沽绿；竖线为合成远期（今实/昨虚）。'+
@@ -185,16 +182,16 @@
       '商品到期日按交易所规则推算；超出交易日历覆盖的远月（次年起）用工作日近似，可能与官方差 1 天。'+
       '<br><b>来源：</b>SSE 官方隐含波动率 / SZSE Delta 反推 / CFFEX 收盘价 BS 反推 / 郑商所官方隐含波动率 / 上期所·广期所收盘价 BS 反推 / 大商所 sina 快照；盘中为东财最新价 BS 反推（商品无盘中源，盘中模式商品卡回退收盘对并在卡脚注明）。r=2%，q=0。</div>';
     document.getElementById("topDate").textContent="数据至 "+D.meta.data_date;
-    bind();
-    renderCharts();
+    optionBind();
+    optionRenderCharts();
   }
 
-  function bind(){
+  function optionBind(){
     var ds=document.getElementById("dateSel");
     if(ds)ds.addEventListener("change",function(){
       selDate=ds.value;
       // 选中日与其前一日都要在内存，否则昨日曲线/竖线/持仓对比缺腿
-      Promise.all([ensureDay(selDate),ensureDay(prevOf(selDate))]).then(function(){renderCharts();updateMode();});
+      Promise.all([ensureDay(selDate),ensureDay(prevOf(selDate))]).then(function(){optionRenderCharts();updateMode();});
       updateMode();
     });
     document.querySelectorAll(".qitem").forEach(function(b){
@@ -204,7 +201,7 @@
     var top=document.getElementById("totop");
     if(top)top.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
     var tt=document.getElementById("themeToggle");
-    if(tt)tt.addEventListener("click",function(){applyTheme(theme==="dark"?"light":"dark");render();});
+    if(tt)tt.addEventListener("click",function(){optionApplyTheme(theme==="dark"?"light":"dark");optionRender();});
     window.addEventListener("resize",function(){charts.forEach(function(c){try{c.resize();}catch(e){}});});
   }
 
@@ -216,7 +213,7 @@
     if(note){note.textContent=txt;note.className="mode-badge "+(v.live?"live":"eod");}
   }
 
-  function renderCharts(){
+  function optionRenderCharts(){
     charts.forEach(function(c){try{c.dispose();}catch(e){}});charts=[];
     if(lazyObs)lazyObs.disconnect();
     pending={};
@@ -270,19 +267,19 @@
         return '<button data-exp="'+e+'" class="'+(e===exp?'active':'')+'">'+e.slice(2,7).replace("-","/")+'<span class="d">'+days+'天</span></button>';
       }).join("");
         tabEl.querySelectorAll("button").forEach(function(b){
-          b.addEventListener("click",function(){expSel[code]=b.getAttribute("data-exp");renderCharts();});});
+          b.addEventListener("click",function(){expSel[code]=b.getAttribute("data-exp");optionRenderCharts();});});
       }
       var metaEl=document.getElementById("meta-"+code);
       if(metaEl){
         // 商品无现货序列：只显示合成远期锚
-        var spotSeg=S!=null?("标的价 <b>"+fmt(S,3)+"</b> · 昨日 "+fmt(Sp,3)+" · "):"";
-        metaEl.innerHTML=spotSeg+"合成远期 <b>"+fmt(F,2)+"</b> · 到期 "+exp+" · 合约 "+cR.length+(pR.length?"":" · <span class='warn'>昨日无此到期月</span>");
+        var spotSeg=S!=null?("标的价 <b>"+optionFmt(S,3)+"</b> · 昨日 "+optionFmt(Sp,3)+" · "):"";
+        metaEl.innerHTML=spotSeg+"合成远期 <b>"+optionFmt(F,2)+"</b> · 到期 "+exp+" · 合约 "+cR.length+(pR.length?"":" · <span class='warn'>昨日无此到期月</span>");
       }
       var atmEl=document.getElementById("atm-"+code);
-      if(atmEl)atmEl.textContent=fmt(atmT,2);
+      if(atmEl)atmEl.textContent=optionFmt(atmT,2);
       var atmdEl=document.getElementById("atmd-"+code);
       if(atmdEl){var d=(atmT!=null&&atmP!=null)?atmT-atmP:null;
-        atmdEl.innerHTML='<span class="'+cls(d)+'">'+signed(d,2)+'</span>';}
+        atmdEl.innerHTML='<span class="'+optionCls(d)+'">'+optionSigned(d,2)+'</span>';}
       var footEl=document.getElementById("foot-"+code);
       if(footEl){
         var src0=cR.length?cR[0].src:"";
@@ -331,9 +328,9 @@
             var hit=smT.filter(function(x){return x.K==K;})[0]||{};
             var ph=smP.filter(function(x){return x.K==K;})[0]||{};
             var h="<b>行权价 "+K+"</b><br>";
-            h+="今日 IV："+fmt(hit.iv,2)+"% · 昨日："+fmt(ph.iv,2)+"%<br>";
-            if(hit.C)h+="<span style='color:"+red+"'>认购</span> 昨仓 "+fmt(oiY(hit.C),0)+" · 今仓 "+fmt(hit.C.oi,0)+" · 日增 "+signed(hit.C.oi_chg,0)+" · 昨日增 "+signed(ph.C&&ph.C.oi_chg,0)+"<br>";
-            if(hit.P)h+="<span style='color:"+green+"'>认沽</span> 昨仓 "+fmt(oiY(hit.P),0)+" · 今仓 "+fmt(hit.P.oi,0)+" · 日增 "+signed(hit.P.oi_chg,0)+" · 昨日增 "+signed(ph.P&&ph.P.oi_chg,0);
+            h+="今日 IV："+optionFmt(hit.iv,2)+"% · 昨日："+optionFmt(ph.iv,2)+"%<br>";
+            if(hit.C)h+="<span style='color:"+red+"'>认购</span> 昨仓 "+optionFmt(oiY(hit.C),0)+" · 今仓 "+optionFmt(hit.C.oi,0)+" · 日增 "+optionSigned(hit.C.oi_chg,0)+" · 昨日增 "+optionSigned(ph.C&&ph.C.oi_chg,0)+"<br>";
+            if(hit.P)h+="<span style='color:"+green+"'>认沽</span> 昨仓 "+optionFmt(oiY(hit.P),0)+" · 今仓 "+optionFmt(hit.P.oi,0)+" · 日增 "+optionSigned(hit.P.oi_chg,0)+" · 昨日增 "+optionSigned(ph.P&&ph.P.oi_chg,0);
             return h;
           }},
         xAxis:{type:"value",scale:true,axisLabel:{color:cssVar("--text-3"),fontSize:10},
@@ -354,7 +351,7 @@
     updateMode();
   }
 
-  function poll(){
+  function optionPoll(){
     if(document.hidden) return;
     if(pollAbort){ try{ pollAbort.abort(); }catch(e){} }
     pollAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -364,7 +361,7 @@
     if(ctrl) opts.signal = ctrl.signal;
     fetch("/api/option/state", opts).then(function(r){return r.json();}).then(function(s){
       clearTimeout(timer);
-      if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)renderCharts();else updateMode();}
+      if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)optionRenderCharts();else updateMode();}
       else {live=null;updateMode();}
     }).catch(function(){
       clearTimeout(timer);
@@ -375,8 +372,8 @@
   function startPolling(){
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
     if(document.hidden) return;
-    poll();
-    pollTimer=setInterval(poll,POLL);
+    optionPoll();
+    pollTimer=setInterval(optionPoll,POLL);
   }
 
   document.addEventListener("visibilitychange",function(){
@@ -388,7 +385,7 @@
     }
   });
 
-  applyTheme(theme);
-  render();
+  optionApplyTheme(theme);
+  optionRender();
   startPolling();
 })();

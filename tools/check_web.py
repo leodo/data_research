@@ -14,13 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 
-LEGACY_DUP = {
-    "$", "applyTheme", "axisLabel", "axisLine", "bind", "bindEvents", "boot",
-    "card", "cls", "cssVar", "cv", "disposeCharts", "draw", "esc", "f", "fmt",
-    "groupOf", "hero", "init", "kpi", "kv", "med", "mk", "num", "pct", "poll",
-    "quickNav", "render", "renderAll", "renderCharts", "roleBadge", "row",
-    "signed", "spark", "splitLine", "stateColor", "tbl", "theme",
-}
+LEGACY_DUP = set()   # 2026-11-30：重复 helper 已清零；新增同名函数直接失败
 
 EMPTY_CATCH_BUDGET = 67   # 2026-11-30 基线；只允许下降
 
@@ -47,14 +41,14 @@ def main() -> int:
     if empty_catch > EMPTY_CATCH_BUDGET:
         bad.append(f"空 catch {empty_catch} > 预算 {EMPTY_CATCH_BUDGET}")
     for k, files in names.items():
-        if len(files) > 1 and k not in LEGACY_DUP:
-            bad.append(f"新增重复函数 {k}: {', '.join(sorted(files))}")
+        if len(files) > 1:
+            bad.append(f"重复函数 {k}: {', '.join(sorted(files))}")
     if bad:
         print("WEB CHECK FAILED")
         for b in bad:
             print("  -", b)
         return 1
-    print(f"WEB CHECK OK：{len(names)} 个函数名，{len(LEGACY_DUP)} 组历史重复已登记；"
+    print(f"WEB CHECK OK：{len(names)} 个函数名，重复 0；"
           f"空 catch {empty_catch}/{EMPTY_CATCH_BUDGET}；无 toISOString/超长内联")
     return 0
 

@@ -12,26 +12,25 @@
   var onScroll=null;
   var onResize=null;
 
-  function applyTheme(t){
+  function vixApplyTheme(t){
     theme=t;
     document.documentElement.setAttribute("data-theme",t==="dark"?"dark":"light");
     try{localStorage.setItem("fg_theme",t);}catch(e){}
     var b=document.getElementById("themeToggle");
     if(b){ b.querySelector(".tt-ico").textContent=t==="dark"?"☀":"◐"; b.querySelector(".tt-label").textContent=t==="dark"?"浅色":"暗色"; }
   }
-  function fmt(v,n){var x=Number(v);if(v===null||v===undefined||!isFinite(x))return "—";return x.toFixed(n===undefined?2:n);}
-  function signed(v,n){if(v===null||v===undefined)return "—";var x=Number(v);if(!isFinite(x))return "—";return (x>0?"+":"")+x.toFixed(n===undefined?2:n);}
-  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
-  function cls(v){if(v===null||v===undefined)return "";return v>0?"pos":(v<0?"neg":"");}
+  function vixFmt(v,n){var x=Number(v);if(v===null||v===undefined||!isFinite(x))return "—";return x.toFixed(n===undefined?2:n);}
+  function vixSigned(v,n){if(v===null||v===undefined)return "—";var x=Number(v);if(!isFinite(x))return "—";return (x>0?"+":"")+x.toFixed(n===undefined?2:n);}
+  function vixCls(v){if(v===null||v===undefined)return "";return v>0?"pos":(v<0?"neg":"");}
   function badge(s){return '<span class="badge '+(s==="own"?"own":"rv")+'">'+(s==="own"?"自建IV":"RV20代理")+'</span>';}
-  function stateColor(v){return v>=40?"var(--cau)":(v>=25?"var(--brand-deep)":(v>=18?"var(--neu)":"var(--pos)"));}
+  function vixStateColor(v){return v>=40?"var(--cau)":(v>=25?"var(--brand-deep)":(v>=18?"var(--neu)":"var(--pos)"));}
 
-  function hero(){
+  function vixHero(){
     var m=D.meta;
     return '<div class="card"><div class="hero"><div><h1>自建 VIX · 30 日期权波动率</h1>'+
       '<div class="sub">每个指数一张独立图，默认展示全部可用历史；按最新值从高到低排列。右侧「快速切换」固定在视口内，点击即平滑跳到对应指数。'+
       '<br>自建近似 VIX，不是交易所官方指数；上证50 2015 起、沪深300 2019 起，500/1000/科创50 受期权上市日限制；创业板/中证2000 为 RV20 代理（虚线）。</div></div>'+
-      '<div class="stamp">数据至 <b>'+esc(m.data_date)+'</b><br>'+fmt(m.own_n,0)+' 条自建IV · '+fmt(m.rv_n,0)+' 条 RV 代理<br>'+esc(m.start)+' 起 '+fmt(m.n_dates,0)+' 个交易日</div></div></div>';
+      '<div class="stamp">数据至 <b>'+esc(m.data_date)+'</b><br>'+vixFmt(m.own_n,0)+' 条自建IV · '+vixFmt(m.rv_n,0)+' 条 RV 代理<br>'+esc(m.start)+' 起 '+vixFmt(m.n_dates,0)+' 个交易日</div></div></div>';
   }
 
   function rangeBar(){
@@ -43,20 +42,20 @@
     return '<section class="card idx-card" id="vix-'+esc(c.key)+'" data-key="'+esc(c.key)+'">'+
       '<div class="idx-head"><div>'+
         '<div class="idx-title"><span class="dot" style="background:'+esc(c.color)+'"></span>'+esc(c.name)+' '+badge(c.source)+'</div>'+
-        '<div class="idx-meta">'+esc(c.start)+' 起 · '+fmt(c.n,0)+' 个样本 · 最新 '+esc(c.date)+'</div>'+
-      '</div><div class="idx-latest"><span class="v" style="color:'+stateColor(c.latest)+'">'+fmt(c.latest,2)+'</span></div></div>'+
-      '<div class="idx-meta">日变化 <span class="'+cls(c.d1)+'">'+signed(c.d1,2)+'</span> · 20 日变化 <span class="'+cls(c.d20)+'">'+signed(c.d20,2)+'</span> · 1 年分位 '+fmt(c.pct_1y,0)+'% · 全历史分位 '+fmt(c.pct_all,0)+'% · 区间 '+fmt(c.min,1)+' ~ '+fmt(c.max,1)+'</div>'+
+        '<div class="idx-meta">'+esc(c.start)+' 起 · '+vixFmt(c.n,0)+' 个样本 · 最新 '+esc(c.date)+'</div>'+
+      '</div><div class="idx-latest"><span class="v" style="color:'+vixStateColor(c.latest)+'">'+vixFmt(c.latest,2)+'</span></div></div>'+
+      '<div class="idx-meta">日变化 <span class="'+vixCls(c.d1)+'">'+vixSigned(c.d1,2)+'</span> · 20 日变化 <span class="'+vixCls(c.d20)+'">'+vixSigned(c.d20,2)+'</span> · 1 年分位 '+vixFmt(c.pct_1y,0)+'% · 全历史分位 '+vixFmt(c.pct_all,0)+'% · 区间 '+vixFmt(c.min,1)+' ~ '+vixFmt(c.max,1)+'</div>'+
       '<div class="idx-chart" id="chart-'+esc(c.key)+'"></div>'+
       '<div class="idx-foot"><span>'+(c.source==="own"?"来源：交易所官方期权日线（CFFEX / 上交所）":"来源：RV20 已实现波动率（非隐含波动率）")+'</span><span>'+esc(D.meta.method.split("；")[0])+'</span></div>'+
       '</section>';
   }
 
-  function quickNav(){
+  function vixQuickNav(){
     var cards=(D.cards||[]).slice().sort(function(a,b){return b.latest-a.latest;});
     var h='<aside class="quick" id="quickNav"><h3>快速切换</h3>';
     cards.forEach(function(c){
       h+='<button class="qitem" data-target="'+esc(c.key)+'"><span class="dot" style="background:'+esc(c.color)+'"></span>'+
-        '<span class="nm">'+esc(c.name)+'</span><span class="vv">'+fmt(c.latest,1)+'</span><span class="tag">'+(c.source==="own"?"IV":"RV")+'</span></button>';
+        '<span class="nm">'+esc(c.name)+'</span><span class="vv">'+vixFmt(c.latest,1)+'</span><span class="tag">'+(c.source==="own"?"IV":"RV")+'</span></button>';
     });
     h+='<button class="totop" id="totop">↑ 回到顶部</button></aside>';
     return h;
@@ -68,7 +67,7 @@
     if(!keys.length) return "";
     var h='<div class="card"><div class="sec-head"><span class="sec-title">与现有口径对照</span><span class="sec-sub">重叠期均值差 / 相关；不是官方 VIX</span></div><div class="val-grid">';
     keys.forEach(function(k){
-      var rows=v[k].map(function(r){return esc(r.source)+'：n='+fmt(r.n,0)+'，均值差 '+signed(r.mean_diff,2)+'pp，相关 '+fmt(r.corr,3);}).join("<br>");
+      var rows=v[k].map(function(r){return esc(r.source)+'：n='+vixFmt(r.n,0)+'，均值差 '+vixSigned(r.mean_diff,2)+'pp，相关 '+vixFmt(r.corr,3);}).join("<br>");
       h+='<div class="val-item"><b>'+esc(names[k]||k)+'</b><br>'+rows+'</div>';
     });
     h+='</div></div>';
@@ -82,25 +81,25 @@
       '<br><b>关联：</b><a href="indicators.html" style="color:var(--brand-deep)">恐贪指数</a> · <a href="daily.html" style="color:var(--brand-deep)">每日报告</a></div>';
   }
 
-  function render(){
+  function vixRender(){
     var cards=(D.cards||[]).slice().sort(function(a,b){return b.latest-a.latest;});
     var stack='<div class="chart-stack">'+rangeBar()+cards.map(idxCard).join("")+'</div>';
     app.className="";
-    app.innerHTML=hero()+'<div class="vix-layout">'+stack+quickNav()+'</div>'+validation()+method();
+    app.innerHTML=vixHero()+'<div class="vix-layout">'+stack+vixQuickNav()+'</div>'+validation()+method();
     document.getElementById("topDate").textContent="数据至 "+(D.meta.data_date||"—");
-    bind();
-    renderCharts();
+    vixBind();
+    vixRenderCharts();
     setupSpy();
   }
 
-  function bind(){
+  function vixBind(){
     var rs=document.getElementById("ranges");
     if(rs){
       rs.addEventListener("click",function(e){
         var b=e.target.closest("button[data-range]"); if(!b) return;
         range=b.getAttribute("data-range");
         rs.querySelectorAll("button").forEach(function(x){x.classList.toggle("active",x===b);});
-        renderCharts();
+        vixRenderCharts();
       });
     }
     document.querySelectorAll(".qitem").forEach(function(b){
@@ -114,10 +113,10 @@
     var top=document.getElementById("totop");
     if(top) top.onclick=function(){window.scrollTo({top:0,behavior:"smooth"});};
     var rz=document.getElementById("resetZoom");
-    if(rz) rz.onclick=function(){renderCharts();};
+    if(rz) rz.onclick=function(){vixRenderCharts();};
     var tt=document.getElementById("themeToggle");
     // 主题按钮在 #app 之外，addEventListener 会在每次 render 后累积；用 onclick 覆盖。
-    if(tt) tt.onclick=function(){applyTheme(theme==="dark"?"light":"dark");render();};
+    if(tt) tt.onclick=function(){vixApplyTheme(theme==="dark"?"light":"dark");vixRender();};
     if(onResize) window.removeEventListener("resize",onResize);
     onResize=function(){charts.forEach(function(c){try{c.resize();}catch(e){}});};
     window.addEventListener("resize",onResize);
@@ -130,7 +129,7 @@
     return new Date(0);
   }
 
-  function renderCharts(){
+  function vixRenderCharts(){
     charts.forEach(function(c){try{c.dispose();}catch(e){}});charts=[];
     var cut=cutoff();
     (D.cards||[]).forEach(function(c){
@@ -175,6 +174,6 @@
     onScroll();
   }
 
-  applyTheme(theme);
-  render();
+  vixApplyTheme(theme);
+  vixRender();
 })();

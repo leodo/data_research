@@ -20,28 +20,20 @@
     sortDir: 1
   };
   var theme = "light";
-
-  function $(id){ return document.getElementById(id); }
-  function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-  function esc(s){
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
-      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
-    });
-  }
-  function fmt(v, n){
+  function cbFmt(v, n){
     var x = Number(v);
     if(v === null || v === undefined || v === "" || !isFinite(x)) return "—";
     return x.toFixed(n === undefined ? 2 : n);
   }
-  function signed(v, n){
+  function cbSigned(v, n){
     var x = Number(v);
     if(v === null || v === undefined || !isFinite(x)) return "—";
     return (x > 0 ? "+" : "") + x.toFixed(n === undefined ? 2 : n);
   }
   function pctText(v, n){
-    return (v === null || v === undefined) ? "—" : signed(v, n) + "%";
+    return (v === null || v === undefined) ? "—" : cbSigned(v, n) + "%";
   }
-  function cls(v){
+  function cbCls(v){
     var x = Number(v);
     if(!isFinite(x) || x === 0) return "flat";
     return x > 0 ? "up" : "down";
@@ -99,14 +91,14 @@
            esc(b.name) + '</a><span>' + esc(b.code) + '</span></div>';
   }
   function stockHtml(b){
-    var chg = (b.stock_chg === null || b.stock_chg === undefined) ? "—" : signed(b.stock_chg, 2) + "%";
+    var chg = (b.stock_chg === null || b.stock_chg === undefined) ? "—" : cbSigned(b.stock_chg, 2) + "%";
     return '<div class="c-stock"><span>' + esc(b.stock || "—") + '</span><span>' +
-           fmt(b.stock_price, 2) + ' <em class="' + cls(b.stock_chg) + '" style="font-style:normal">' +
+           cbFmt(b.stock_price, 2) + ' <em class="' + cbCls(b.stock_chg) + '" style="font-style:normal">' +
            chg + '</em></span></div>';
   }
 
   // ---------------- 总体布局 ----------------
-  function renderAll(){
+  function cbRenderAll(){
     if(!D){
       $("app").className = "";
       $("app").innerHTML = '<div class="err">未找到 <b>data/cb_data.js</b>。请先在项目目录运行 <b>python build_cb.py</b> 生成数据，再刷新本页。</div>';
@@ -118,24 +110,24 @@
 
     var html = '';
     html += '<div class="page-head"><div><h1>可转债 <span>双低 · 溢价率 · 强赎</span></h1>' +
-            '<div class="page-sub" style="text-align:left">全市场 ' + O.count + ' 只（东财有报价）· 成交额 ' + fmt(J.amount, 0) + ' 亿 · 数据截至 ' + D.meta.date + '</div></div>' +
+            '<div class="page-sub" style="text-align:left">全市场 ' + O.count + ' 只（东财有报价）· 成交额 ' + cbFmt(J.amount, 0) + ' 亿 · 数据截至 ' + D.meta.date + '</div></div>' +
             '<div class="page-sub">中证指数 000832 · 集思录等权口径<br>纯债估值为东方财富口径</div></div>';
 
     // KPI
     html += '<div class="kpi-grid">';
-    html += kpi("中证转债指数", fmt(C.close, 2), "", '<span class="' + cls(C.chg) + '">' + pctText(C.chg, 2) + '</span> · 近1年分位 <b>' + fmt(P.csi_1y, 1) + '%</b>（' + pctZone(P.csi_1y) + '）');
-    html += kpi("集思录等权指数", fmt(J.idx, 2), "", '<span class="' + cls(J.idx_chg) + '">' + pctText(J.idx_chg, 2) + '</span> · 换手率 <b>' + fmt(J.turnover, 2) + '%</b>');
-    html += kpi("中位价格", fmt(J.mid_price, 2), "元", '&lt;100 元 <b>' + O.below_100 + '</b> 只 · ≥130 元 <b>' + O.above_130 + '</b> 只');
-    html += kpi("中位转股溢价率", fmt(J.mid_premium, 1), "%", '近1年分位 <b>' + fmt(P.premium, 1) + '%</b> · ' + pctZone(P.premium));
-    html += kpi("平均双低", fmt(J.dblow, 1), "", '近1年分位 <b>' + fmt(P.dblow, 1) + '%</b> · 中位 <b>' + fmt(O.median_dblow, 1) + '</b>');
-    html += kpi("市场温度", fmt(J.temp, 1), "°", tempLabel(J.temp) + ' · 近1年分位 <b>' + fmt(P.temp, 1) + '%</b>');
-    html += kpi("成交额", fmt(J.amount, 0), "亿", '换手率 <b>' + fmt(J.turnover, 2) + '%</b> · 集思录口径 <b>' + J.count + '</b> 只');
+    html += kpi("中证转债指数", cbFmt(C.close, 2), "", '<span class="' + cbCls(C.chg) + '">' + pctText(C.chg, 2) + '</span> · 近1年分位 <b>' + cbFmt(P.csi_1y, 1) + '%</b>（' + pctZone(P.csi_1y) + '）');
+    html += kpi("集思录等权指数", cbFmt(J.idx, 2), "", '<span class="' + cbCls(J.idx_chg) + '">' + pctText(J.idx_chg, 2) + '</span> · 换手率 <b>' + cbFmt(J.turnover, 2) + '%</b>');
+    html += kpi("中位价格", cbFmt(J.mid_price, 2), "元", '&lt;100 元 <b>' + O.below_100 + '</b> 只 · ≥130 元 <b>' + O.above_130 + '</b> 只');
+    html += kpi("中位转股溢价率", cbFmt(J.mid_premium, 1), "%", '近1年分位 <b>' + cbFmt(P.premium, 1) + '%</b> · ' + pctZone(P.premium));
+    html += kpi("平均双低", cbFmt(J.dblow, 1), "", '近1年分位 <b>' + cbFmt(P.dblow, 1) + '%</b> · 中位 <b>' + cbFmt(O.median_dblow, 1) + '</b>');
+    html += kpi("市场温度", cbFmt(J.temp, 1), "°", tempLabel(J.temp) + ' · 近1年分位 <b>' + cbFmt(P.temp, 1) + '%</b>');
+    html += kpi("成交额", cbFmt(J.amount, 0), "亿", '换手率 <b>' + cbFmt(J.turnover, 2) + '%</b> · 集思录口径 <b>' + J.count + '</b> 只');
     html += kpi("强赎公告", String(O.redeem_yes), "只", '不强赎公告 <b>' + O.redeem_no + '</b> 只 · 全市场 <b>' + O.count + '</b> 只');
     html += '</div>';
 
-    html += '<div class="insight"><b>当前位置</b><span>中证转债指数 ' + fmt(C.close, 2) + '，近一年分位 ' + fmt(P.csi_1y, 1) + '%（' + pctZone(P.csi_1y) + '）；' +
-            '中位转股溢价率 ' + fmt(J.mid_premium, 1) + '%，近一年分位 ' + fmt(P.premium, 1) + '%（' + pctZone(P.premium) + '）。' +
-            '市场温度 ' + fmt(J.temp, 1) + '（' + tempLabel(J.temp) + '），平均双低 ' + fmt(J.dblow, 1) + '；' +
+    html += '<div class="insight"><b>当前位置</b><span>中证转债指数 ' + cbFmt(C.close, 2) + '，近一年分位 ' + cbFmt(P.csi_1y, 1) + '%（' + pctZone(P.csi_1y) + '）；' +
+            '中位转股溢价率 ' + cbFmt(J.mid_premium, 1) + '%，近一年分位 ' + cbFmt(P.premium, 1) + '%（' + pctZone(P.premium) + '）。' +
+            '市场温度 ' + cbFmt(J.temp, 1) + '（' + tempLabel(J.temp) + '），平均双低 ' + cbFmt(J.dblow, 1) + '；' +
             '低价券（&lt;100 元）' + O.below_100 + ' 只，强赎公告 ' + O.redeem_yes + ' 只。</span></div>';
 
     // 1 指数走势
@@ -145,8 +137,8 @@
       '<div class="sec-right"><div class="ranges" id="csiRanges">' +
       '<button data-r="1">1年</button><button data-r="3" class="on">3年</button><button data-r="5">5年</button><button data-r="all">全部</button>' +
       '</div></div></div><div class="chart" id="csiChart"></div>' +
-      '<div class="note">中证转债指数以沪深交易所可转债为样本，按市值加权；用于观察转债市场整体 beta。当前点位 <b>' + fmt(C.close, 2) + '</b>，' +
-      '近一年分位 <b>' + fmt(P.csi_1y, 1) + '%</b>，近三年分位 <b>' + fmt(C.pct_3y, 1) + '%</b>。</div></section>';
+      '<div class="note">中证转债指数以沪深交易所可转债为样本，按市值加权；用于观察转债市场整体 beta。当前点位 <b>' + cbFmt(C.close, 2) + '</b>，' +
+      '近一年分位 <b>' + cbFmt(P.csi_1y, 1) + '%</b>，近三年分位 <b>' + cbFmt(C.pct_3y, 1) + '%</b>。</div></section>';
 
     // 2 长周期估值
     if(D.history.long && D.history.long.length > 100 && D.long_meta){
@@ -158,37 +150,37 @@
       '<div class="sec-head"><div><div class="sec-title">集思录等权指数与成交额</div>' +
       '<div class="sec-sub">近 250 个交易日 · 全部上市转债等权 · 2017-12-29 基准 1000 点</div></div>' +
       '<div class="sec-right"><span class="badge ' + (J.idx_chg >= 0 ? "red" : "green") + '">' + pctText(J.idx_chg, 2) + '</span>' +
-      '<span class="badge gray">' + fmt(J.idx, 2) + '</span></div></div>' +
+      '<span class="badge gray">' + cbFmt(J.idx, 2) + '</span></div></div>' +
       '<div class="chart sm" id="jslChart"></div>' +
       '<div class="note">等权指数对中小转债更敏感，与市值加权的 000832 互为补充；柱状为全市场日成交额（亿元）。' +
-      '当前等权指数 <b>' + fmt(J.idx, 2) + '</b>，近 250 日成交额均值 <b>' + fmt(avgOf(D.history.jsl, "amount"), 0) + '</b> 亿。</div></section>';
+      '当前等权指数 <b>' + cbFmt(J.idx, 2) + '</b>，近 250 日成交额均值 <b>' + cbFmt(avgOf(D.history.jsl, "amount"), 0) + '</b> 亿。</div></section>';
 
     // 4 估值水位
     html += '<section class="card" data-toc="估值水位" data-toc-group="估值">' +
       '<div class="sec-head"><div><div class="sec-title">溢价率 · 双低 · 温度 · YTM</div>' +
       '<div class="sec-sub">集思录等权口径 · 近 250 个交易日 · 中位/平均为全市场转债横截面统计</div></div>' +
-      '<div class="sec-right"><span class="badge orange">中位溢价 ' + fmt(J.mid_premium, 1) + '%</span>' +
-      '<span class="badge blue">平均双低 ' + fmt(J.dblow, 1) + '</span>' +
-      '<span class="badge gray">温度 ' + fmt(J.temp, 1) + '</span></div></div>' +
+      '<div class="sec-right"><span class="badge orange">中位溢价 ' + cbFmt(J.mid_premium, 1) + '%</span>' +
+      '<span class="badge blue">平均双低 ' + cbFmt(J.dblow, 1) + '</span>' +
+      '<span class="badge gray">温度 ' + cbFmt(J.temp, 1) + '</span></div></div>' +
       '<div class="mini-kpis">' +
-      '<div class="mini-kpi"><div class="k">中位转股溢价率</div><div class="v">' + fmt(J.mid_premium, 2) + '%</div><div class="s">近1年分位 ' + fmt(P.premium, 1) + '% · ' + pctZone(P.premium) + '</div></div>' +
-      '<div class="mini-kpi"><div class="k">平均双低</div><div class="v">' + fmt(J.dblow, 2) + '</div><div class="s">近1年分位 ' + fmt(P.dblow, 1) + '% · ' + pctZone(P.dblow) + '</div></div>' +
-      '<div class="mini-kpi"><div class="k">市场温度</div><div class="v">' + fmt(J.temp, 2) + '°</div><div class="s">' + tempLabel(J.temp) + ' · 近1年分位 ' + fmt(P.temp, 1) + '%</div></div>' +
-      '<div class="mini-kpi"><div class="k">平均到期收益率</div><div class="v">' + fmt(J.ytm, 2) + '%</div><div class="s">税前 · 集思录口径</div></div>' +
+      '<div class="mini-kpi"><div class="k">中位转股溢价率</div><div class="v">' + cbFmt(J.mid_premium, 2) + '%</div><div class="s">近1年分位 ' + cbFmt(P.premium, 1) + '% · ' + pctZone(P.premium) + '</div></div>' +
+      '<div class="mini-kpi"><div class="k">平均双低</div><div class="v">' + cbFmt(J.dblow, 2) + '</div><div class="s">近1年分位 ' + cbFmt(P.dblow, 1) + '% · ' + pctZone(P.dblow) + '</div></div>' +
+      '<div class="mini-kpi"><div class="k">市场温度</div><div class="v">' + cbFmt(J.temp, 2) + '°</div><div class="s">' + tempLabel(J.temp) + ' · 近1年分位 ' + cbFmt(P.temp, 1) + '%</div></div>' +
+      '<div class="mini-kpi"><div class="k">平均到期收益率</div><div class="v">' + cbFmt(J.ytm, 2) + '%</div><div class="s">税前 · 集思录口径</div></div>' +
       '</div>' +
       '<div class="grid2" style="margin-top:14px">' +
       '<div><div class="chart sm" id="premChart"></div></div>' +
       '<div><div class="chart sm" id="tempChart"></div></div>' +
       '</div>' +
       '<div class="note">双低 = 转债价格 + 转股溢价率（百分点），越低表示价格越低、转股溢价越小；温度是集思录按价格、溢价率、到期收益率等综合的市场冷热指标，0–100，越低越冷。' +
-      '平均到期收益率为集思录税前口径。当前中位溢价率处于近一年 <b>' + fmt(P.premium, 1) + '%</b> 分位，平均双低处于 <b>' + fmt(P.dblow, 1) + '%</b> 分位。</div></section>';
+      '平均到期收益率为集思录税前口径。当前中位溢价率处于近一年 <b>' + cbFmt(P.premium, 1) + '%</b> 分位，平均双低处于 <b>' + cbFmt(P.dblow, 1) + '%</b> 分位。</div></section>';
 
     // 5 双低榜单
     html += '<section class="card" data-toc="双低榜单" data-toc-group="策略">' +
       '<div class="sec-head"><div><div class="sec-title">双低 Top 20</div>' +
       '<div class="sec-sub">按「价格 + 转股溢价率」升序 · 已剔除无报价/退市券 · 点击名称查看东财详情</div></div>' +
-      '<div class="sec-right"><span class="badge green">自算均值 ' + fmt(O.avg_dblow, 1) + '</span>' +
-      '<span class="badge gray">中位 ' + fmt(O.median_dblow, 1) + '</span></div></div>' +
+      '<div class="sec-right"><span class="badge green">自算均值 ' + cbFmt(O.avg_dblow, 1) + '</span>' +
+      '<span class="badge gray">中位 ' + cbFmt(O.median_dblow, 1) + '</span></div></div>' +
       '<div class="chart" id="scatterChart" style="height:330px"></div>' +
       '<div class="tbl-wrap" style="margin-top:10px;max-height:430px"><table class="tbl tbl-top"><thead><tr>' +
       '<th>#</th><th>转债</th><th>价格</th><th>溢价率</th><th>双低</th><th>正股</th><th>评级</th><th>发行(亿)</th><th>剩余(年)</th><th>状态</th>' +
@@ -256,24 +248,19 @@
     $("app").className = "";
     $("app").innerHTML = html;
 
-    disposeCharts();
-    renderCharts();
-    bindEvents();
+    cbDisposeCharts();
+    cbRenderCharts();
+    cbBindEvents();
     if(window.mountToc){
       window.mountToc({app:"#app", bar:"#tocBar", side:"#tocSide", prefix:"cb"});
     }
     renderAllTable();
   }
 
-  function kpi(k, v, unit, sub){
-    return '<div class="kpi"><div class="k"><span>' + k + '</span></div><div class="v">' + v +
-           (unit ? '<small>' + unit + '</small>' : '') + '</div><div class="s">' + sub + '</div></div>';
-  }
-
   function longSectionHtml(){
     var LM = D.long_meta || {};
     var last = D.history.long[D.history.long.length - 1] || {};
-    var eqRet = LM.eq_ret === null || LM.eq_ret === undefined ? "—" : signed(LM.eq_ret * 100, 1) + "%";
+    var eqRet = LM.eq_ret === null || LM.eq_ret === undefined ? "—" : cbSigned(LM.eq_ret * 100, 1) + "%";
     var dd = LM.max_dd === null || LM.max_dd === undefined ? "—" : (LM.max_dd * 100).toFixed(1) + "%";
     return '<section class="card" data-toc="长周期估值" data-toc-group="估值">' +
       '<div class="sec-head"><div><div class="sec-title">长周期估值（2017-11 起）</div>' +
@@ -282,10 +269,10 @@
       '<button data-r="3">3年</button><button data-r="5">5年</button><button data-r="all" class="on">全部</button>' +
       '</div></div></div>' +
       '<div class="mini-kpis">' +
-      '<div class="mini-kpi"><div class="k">中位转股溢价率</div><div class="v">' + fmt(LM.mid_premium, 2) + '%</div><div class="s">长周期分位 ' + fmt(LM.premium_pct, 1) + '%</div></div>' +
-      '<div class="mini-kpi"><div class="k">平均双低</div><div class="v">' + fmt(LM.avg_dblow, 2) + '</div><div class="s">长周期分位 ' + fmt(LM.dblow_pct, 1) + '%</div></div>' +
-      '<div class="mini-kpi"><div class="k">等权指数（2017-11=1000）</div><div class="v">' + fmt(LM.eq_last, 0) + '</div><div class="s">累计 ' + eqRet + ' · 最大回撤 ' + dd + '</div></div>' +
-      '<div class="mini-kpi"><div class="k">温度代理</div><div class="v">' + fmt(LM.temp, 1) + '</div><div class="s">近500日价格 z-score 映射</div></div>' +
+      '<div class="mini-kpi"><div class="k">中位转股溢价率</div><div class="v">' + cbFmt(LM.mid_premium, 2) + '%</div><div class="s">长周期分位 ' + cbFmt(LM.premium_pct, 1) + '%</div></div>' +
+      '<div class="mini-kpi"><div class="k">平均双低</div><div class="v">' + cbFmt(LM.avg_dblow, 2) + '</div><div class="s">长周期分位 ' + cbFmt(LM.dblow_pct, 1) + '%</div></div>' +
+      '<div class="mini-kpi"><div class="k">等权指数（2017-11=1000）</div><div class="v">' + cbFmt(LM.eq_last, 0) + '</div><div class="s">累计 ' + eqRet + ' · 最大回撤 ' + dd + '</div></div>' +
+      '<div class="mini-kpi"><div class="k">温度代理</div><div class="v">' + cbFmt(LM.temp, 1) + '</div><div class="s">近500日价格 z-score 映射</div></div>' +
       '</div>' +
       '<div class="chart" id="longEqChart" style="height:340px"></div>' +
       '<div class="grid2" style="margin-top:12px">' +
@@ -293,7 +280,7 @@
       '<div class="chart sm" id="longTempChart"></div>' +
       '</div>' +
       '<div class="note">长序列由东财 <b>RPTA_WEB_KZZ_LS</b> 逐券历史按日横截面复算，包含退市券；2017-11 起步样本 ' + (D.history.long[0] ? (D.history.long[0].count || 30) : 30) + ' 只，2018 年后逐步增至 300+（当前 ' + (LM.count || "—") + ' 只）。' +
-      '近250日与集思录交叉校验：中位溢价率 <b>' + fmt(LM.corr_premium, 3) + '</b>、平均双低 <b>' + fmt(LM.corr_dblow, 3) + '</b>、温度代理 <b>' + fmt(LM.corr_temp, 3) + '</b>。' +
+      '近250日与集思录交叉校验：中位溢价率 <b>' + cbFmt(LM.corr_premium, 3) + '</b>、平均双低 <b>' + cbFmt(LM.corr_dblow, 3) + '</b>、温度代理 <b>' + cbFmt(LM.corr_temp, 3) + '</b>。' +
       '等权指数为价格等权（不含强赎转股收益与交易成本）；温度代理 = 中位价格近 500 日 z-score 的 logistic 映射（0–100），<b>不是集思录官方温度</b>；成交额仍见下方近250日图。</div></section>';
   }
 
@@ -324,10 +311,10 @@
   function topRows(){
     return D.bonds.slice(0, 20).map(function(b, i){
       return '<tr><td>' + (i + 1) + '</td><td>' + nameHtml(b) + '</td>' +
-        '<td>' + fmt(b.price, 2) + '</td><td>' + fmt(b.premium, 2) + '%</td>' +
-        '<td><b>' + fmt(b.dblow, 2) + '</b></td><td>' + esc(b.stock || "—") + '</td>' +
-        '<td>' + ratingBadge(b.rating) + '</td><td>' + fmt(b.size, 1) + '</td>' +
-        '<td>' + fmt(b.year_left, 2) + '</td><td>' + redeemBadge(b) + '</td></tr>';
+        '<td>' + cbFmt(b.price, 2) + '</td><td>' + cbFmt(b.premium, 2) + '%</td>' +
+        '<td><b>' + cbFmt(b.dblow, 2) + '</b></td><td>' + esc(b.stock || "—") + '</td>' +
+        '<td>' + ratingBadge(b.rating) + '</td><td>' + cbFmt(b.size, 1) + '</td>' +
+        '<td>' + cbFmt(b.year_left, 2) + '</td><td>' + redeemBadge(b) + '</td></tr>';
     }).join("");
   }
 
@@ -337,7 +324,7 @@
       return '<tr><td><span class="badge ' + (x.kind === "强赎" ? "red" : "green") + '">' + esc(x.kind) + '</span></td>' +
         '<td><div class="c-name"><a href="https://data.eastmoney.com/kzz/detail/' + x.code + '.html" target="_blank" rel="noopener">' + esc(x.name) + '</a><span>' + esc(x.code) + '</span></div></td>' +
         '<td>' + shortDate(x.event) + '</td><td>' + shortDate(x.last_convert) + '</td>' +
-        '<td>' + fmt(x.redeem_price, 2) + '</td><td>' + fmt(x.price, 2) + '</td><td>' + fmt(x.size, 2) + '</td></tr>';
+        '<td>' + cbFmt(x.redeem_price, 2) + '</td><td>' + cbFmt(x.price, 2) + '</td><td>' + cbFmt(x.size, 2) + '</td></tr>';
     }).join("");
   }
 
@@ -346,25 +333,25 @@
     return D.new_bonds.map(function(x){
       return '<tr><td>' + shortDate(x.sub_date) + '</td>' +
         '<td><div class="c-name"><span style="font-weight:700;color:var(--ink)">' + esc(x.name) + '</span><span>' + esc(x.code) + '</span></div></td>' +
-        '<td>' + esc(x.stock || "—") + '</td><td>' + fmt(x.size, 2) + '</td>' +
-        '<td>' + fmt(x.conv_price, 2) + '</td><td>' + (x.listing_date ? shortDate(x.listing_date) : "待定") + '</td></tr>';
+        '<td>' + esc(x.stock || "—") + '</td><td>' + cbFmt(x.size, 2) + '</td>' +
+        '<td>' + cbFmt(x.conv_price, 2) + '</td><td>' + (x.listing_date ? shortDate(x.listing_date) : "待定") + '</td></tr>';
     }).join("");
   }
 
   function allRow(b){
     return '<tr><td>' + nameHtml(b) + '</td>' +
-      '<td>' + fmt(b.price, 2) + '</td>' +
-      '<td class="' + cls(b.chg) + '">' + (b.chg === null || b.chg === undefined ? "—" : signed(b.chg, 2) + "%") + '</td>' +
+      '<td>' + cbFmt(b.price, 2) + '</td>' +
+      '<td class="' + cbCls(b.chg) + '">' + (b.chg === null || b.chg === undefined ? "—" : cbSigned(b.chg, 2) + "%") + '</td>' +
       '<td>' + stockHtml(b) + '</td>' +
-      '<td>' + fmt(b.conv_price, 2) + '</td>' +
-      '<td>' + fmt(b.conv_value, 2) + '</td>' +
-      '<td>' + fmt(b.premium, 2) + '%</td>' +
-      '<td><b>' + fmt(b.dblow, 2) + '</b></td>' +
-      '<td>' + fmt(b.pure_bond, 2) + '</td>' +
-      '<td>' + fmt(b.pure_premium, 2) + '%</td>' +
+      '<td>' + cbFmt(b.conv_price, 2) + '</td>' +
+      '<td>' + cbFmt(b.conv_value, 2) + '</td>' +
+      '<td>' + cbFmt(b.premium, 2) + '%</td>' +
+      '<td><b>' + cbFmt(b.dblow, 2) + '</b></td>' +
+      '<td>' + cbFmt(b.pure_bond, 2) + '</td>' +
+      '<td>' + cbFmt(b.pure_premium, 2) + '%</td>' +
       '<td>' + ratingBadge(b.rating) + '</td>' +
-      '<td>' + fmt(b.size, 2) + '</td>' +
-      '<td>' + fmt(b.year_left, 2) + '</td>' +
+      '<td>' + cbFmt(b.size, 2) + '</td>' +
+      '<td>' + cbFmt(b.year_left, 2) + '</td>' +
       '<td>' + redeemBadge(b) + '</td></tr>';
   }
 
@@ -440,7 +427,7 @@
     }
   }
 
-  function bindEvents(){
+  function cbBindEvents(){
     var r = $("csiRanges");
     if(r){
       r.onclick = function(e){
@@ -519,20 +506,20 @@
   }
 
   // ---------------- 图表 ----------------
-  function disposeCharts(){
+  function cbDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
     charts = []; refs = {};
   }
-  function mk(id){
+  function cbMk(id){
     var el = $(id);
     if(!el) return null;
     var c = echarts.init(el);
     charts.push(c);
     return c;
   }
-  function axisLine(){ return {lineStyle:{color:cssVar("--line")}}; }
-  function axisLabel(){ return {color:cssVar("--text-3"), fontSize:10}; }
-  function splitLine(){ return {lineStyle:{color:cssVar("--line"), opacity:.65}}; }
+  function cbAxisLine(){ return {lineStyle:{color:cssVar("--line")}}; }
+  function cbAxisLabel(){ return {color:cssVar("--text-3"), fontSize:10}; }
+  function cbSplitLine(){ return {lineStyle:{color:cssVar("--line"), opacity:.65}}; }
   function legendStyle(){ return {top:0, right:0, itemWidth:10, itemHeight:6, textStyle:{color:cssVar("--text-2"), fontSize:10}}; }
   function tooltipStyle(trigger){
     return {
@@ -553,15 +540,15 @@
   function timeAxis(rows, boundary, long){
     return {
       type:"category", boundaryGap:!!boundary, data:rows.map(function(x){return x.d;}),
-      axisLine:axisLine(), axisTick:{show:false},
-      axisLabel:Object.assign(axisLabel(), {
+      axisLine:cbAxisLine(), axisTick:{show:false},
+      axisLabel:Object.assign(cbAxisLabel(), {
         formatter:function(v){ return long ? String(v).slice(0, 7) : String(v).slice(5); },
         hideOverlap:true
       })
     };
   }
 
-  function renderCharts(){
+  function cbRenderCharts(){
     renderCsi();
     renderLong();
     renderJsl();
@@ -592,7 +579,7 @@
   function renderLongEq(rows){
     var el = $("longEqChart");
     if(!el) return;
-    var c = refs.longEq || mk("longEqChart");
+    var c = refs.longEq || cbMk("longEqChart");
     refs.longEq = c;
     var brand = cssVar("--brand"), neu = cssVar("--neu");
     c.setOption({
@@ -604,12 +591,12 @@
           var r = rows[p[0].dataIndex]; if(!r) return "";
           var er = r.eq === null ? null : (r.eq / 1000 - 1) * 100;
           var cr = r.csi === null ? null : (r.csi / 1000 - 1) * 100;
-          return '<b>' + r.d + '</b><br>全市场等权 ' + fmt(r.eq, 1) + '（' + signed(er, 1) + '%）' +
-                 '<br>中证转债 ' + fmt(r.csi, 1) + '（' + signed(cr, 1) + '%）<br>样本 ' + r.count + ' 只';
+          return '<b>' + r.d + '</b><br>全市场等权 ' + cbFmt(r.eq, 1) + '（' + cbSigned(er, 1) + '%）' +
+                 '<br>中证转债 ' + cbFmt(r.csi, 1) + '（' + cbSigned(cr, 1) + '%）<br>样本 ' + r.count + ' 只';
         }
       }),
       xAxis: timeAxis(rows, false, true),
-      yAxis: {type:"value", scale:true, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(), {formatter:function(v){ return Number(v).toFixed(0); }})},
+      yAxis: {type:"value", scale:true, splitLine:cbSplitLine(), axisLabel:Object.assign(cbAxisLabel(), {formatter:function(v){ return Number(v).toFixed(0); }})},
       series:[
         {name:"全市场等权（自算）", type:"line", data:rows.map(function(x){return x.eq;}), symbol:"none", lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)}},
         {name:"中证转债（同起点）", type:"line", data:rows.map(function(x){return x.csi;}), symbol:"none", lineStyle:{width:1.5,color:neu,type:"dashed"}, itemStyle:{color:neu}}
@@ -620,7 +607,7 @@
   function renderLongPrem(rows){
     var el = $("longPremChart");
     if(!el) return;
-    var c = refs.longPrem || mk("longPremChart");
+    var c = refs.longPrem || cbMk("longPremChart");
     refs.longPrem = c;
     var brand = cssVar("--brand"), neu = cssVar("--neu");
     c.setOption({
@@ -630,14 +617,14 @@
       tooltip: Object.assign(tooltipStyle("axis"), {
         formatter:function(p){
           var r = rows[p[0].dataIndex]; if(!r) return "";
-          return '<b>' + r.d + '</b><br>中位溢价率 ' + fmt(r.mid_premium, 2) + '%' +
-                 '<br>平均双低 ' + fmt(r.avg_dblow, 2) + '<br>中位纯债溢价 ' + fmt(r.pure_premium, 2) + '%<br>样本 ' + r.count + ' 只';
+          return '<b>' + r.d + '</b><br>中位溢价率 ' + cbFmt(r.mid_premium, 2) + '%' +
+                 '<br>平均双低 ' + cbFmt(r.avg_dblow, 2) + '<br>中位纯债溢价 ' + cbFmt(r.pure_premium, 2) + '%<br>样本 ' + r.count + ' 只';
         }
       }),
       xAxis: timeAxis(rows, false, true),
       yAxis:[
-        {type:"value", name:"溢价率%", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:9}, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(), {formatter:function(v){return v + "%";}})},
-        {type:"value", scale:true, splitLine:{show:false}, axisLabel:axisLabel()}
+        {type:"value", name:"溢价率%", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:9}, splitLine:cbSplitLine(), axisLabel:Object.assign(cbAxisLabel(), {formatter:function(v){return v + "%";}})},
+        {type:"value", scale:true, splitLine:{show:false}, axisLabel:cbAxisLabel()}
       ],
       series:[
         {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, itemStyle:{color:neu}, areaStyle:{color:area(neu,neu)}},
@@ -649,7 +636,7 @@
   function renderLongTemp(rows){
     var el = $("longTempChart");
     if(!el) return;
-    var c = refs.longTemp || mk("longTempChart");
+    var c = refs.longTemp || cbMk("longTempChart");
     refs.longTemp = c;
     var brand = cssVar("--brand"), neu = cssVar("--neu"), pos = cssVar("--pos");
     var jmap = {};
@@ -661,12 +648,12 @@
       tooltip: Object.assign(tooltipStyle("axis"), {
         formatter:function(p){
           var r = rows[p[0].dataIndex]; if(!r) return "";
-          return '<b>' + r.d + '</b><br>自算温度代理 ' + fmt(r.temp, 1) +
-                 '<br>集思录温度 ' + fmt(jmap[r.d], 1) + '<br>样本 ' + r.count + ' 只';
+          return '<b>' + r.d + '</b><br>自算温度代理 ' + cbFmt(r.temp, 1) +
+                 '<br>集思录温度 ' + cbFmt(jmap[r.d], 1) + '<br>样本 ' + r.count + ' 只';
         }
       }),
       xAxis: timeAxis(rows, false, true),
-      yAxis:{type:"value", min:0, max:100, splitLine:splitLine(), axisLabel:axisLabel()},
+      yAxis:{type:"value", min:0, max:100, splitLine:cbSplitLine(), axisLabel:cbAxisLabel()},
       series:[
         {name:"自算温度代理", type:"line", data:rows.map(function(x){return x.temp;}), symbol:"none", smooth:0.2, lineStyle:{width:1.8,color:brand}, itemStyle:{color:brand}},
         {name:"集思录温度（近250日）", type:"line", data:rows.map(function(x){return jmap[x.d] === undefined ? null : jmap[x.d];}), symbol:"none", smooth:0.2, connectNulls:false, lineStyle:{width:1.5,color:neu,type:"dashed"}, itemStyle:{color:neu}}
@@ -688,7 +675,7 @@
     if(!el) return;
     var rows = csiRows();
     var c = refs.csi;
-    if(!c){ c = mk("csiChart"); refs.csi = c; }
+    if(!c){ c = cbMk("csiChart"); refs.csi = c; }
     var brand = cssVar("--brand");
     c.setOption({
       animation: false,
@@ -697,13 +684,13 @@
         formatter: function(p){
           var r = rows[p[0].dataIndex];
           if(!r) return "";
-          return '<b>' + r.d + '</b><br>收盘 ' + fmt(r.c, 2) +
+          return '<b>' + r.d + '</b><br>收盘 ' + cbFmt(r.c, 2) +
                  '<br>涨跌 <span style="color:' + (r.chg > 0 ? cssVar("--up") : r.chg < 0 ? cssVar("--down") : cssVar("--text-2")) + '">' +
-                 pctText(r.chg, 2) + '</span><br>成交额 ' + fmt(r.amt, 0) + ' 亿';
+                 pctText(r.chg, 2) + '</span><br>成交额 ' + cbFmt(r.amt, 0) + ' 亿';
         }
       }),
       xAxis: timeAxis(rows, false),
-      yAxis: {type:"value", scale:true, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(), {formatter:function(v){return Number(v).toFixed(0);}})},
+      yAxis: {type:"value", scale:true, splitLine:cbSplitLine(), axisLabel:Object.assign(cbAxisLabel(), {formatter:function(v){return Number(v).toFixed(0);}})},
       series: [{
         type:"line", name:"中证转债", data:rows.map(function(x){return x.c;}),
         symbol:"none", lineStyle:{width:2, color:brand}, itemStyle:{color:brand},
@@ -717,7 +704,7 @@
     var el = $("jslChart");
     if(!el) return;
     var rows = D.history.jsl;
-    var c = mk("jslChart"); refs.jsl = c;
+    var c = cbMk("jslChart"); refs.jsl = c;
     var brand = cssVar("--brand"), neu = cssVar("--neu");
     c.setOption({
       animation:false,
@@ -726,14 +713,14 @@
       tooltip: Object.assign(tooltipStyle("axis"), {
         formatter:function(p){
           var r = rows[p[0].dataIndex]; if(!r) return "";
-          return '<b>' + r.d + '</b><br>等权指数 ' + fmt(r.idx, 2) + '（' + pctText(r.idx_chg, 2) + '）' +
-                 '<br>成交额 ' + fmt(r.amount, 2) + ' 亿<br>转债数 ' + r.count + ' 只';
+          return '<b>' + r.d + '</b><br>等权指数 ' + cbFmt(r.idx, 2) + '（' + pctText(r.idx_chg, 2) + '）' +
+                 '<br>成交额 ' + cbFmt(r.amount, 2) + ' 亿<br>转债数 ' + r.count + ' 只';
         }
       }),
       xAxis: timeAxis(rows, true),
       yAxis:[
-        {type:"value", name:"指数", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:splitLine(), axisLabel:axisLabel()},
-        {type:"value", name:"", nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:axisLabel()}
+        {type:"value", name:"指数", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:cbSplitLine(), axisLabel:cbAxisLabel()},
+        {type:"value", name:"", nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:cbAxisLabel()}
       ],
       series:[
         {name:"等权指数", type:"line", data:rows.map(function(x){return x.idx;}), symbol:"none", lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)}},
@@ -746,7 +733,7 @@
     var el = $("premChart");
     if(!el) return;
     var rows = D.history.jsl;
-    var c = mk("premChart"); refs.prem = c;
+    var c = cbMk("premChart"); refs.prem = c;
     var brand = cssVar("--brand"), neu = cssVar("--neu");
     c.setOption({
       animation:false,
@@ -755,14 +742,14 @@
       tooltip: Object.assign(tooltipStyle("axis"), {
         formatter:function(p){
           var r = rows[p[0].dataIndex]; if(!r) return "";
-          return '<b>' + r.d + '</b><br>中位溢价率 ' + fmt(r.mid_premium, 2) + '%' +
-                 '<br>平均双低 ' + fmt(r.dblow, 2) + '<br>平均溢价率 ' + fmt(r.avg_premium, 2) + '%';
+          return '<b>' + r.d + '</b><br>中位溢价率 ' + cbFmt(r.mid_premium, 2) + '%' +
+                 '<br>平均双低 ' + cbFmt(r.dblow, 2) + '<br>平均溢价率 ' + cbFmt(r.avg_premium, 2) + '%';
         }
       }),
       xAxis: timeAxis(rows, false),
       yAxis:[
-        {type:"value", name:"溢价率%", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:splitLine(), axisLabel:Object.assign(axisLabel(),{formatter:function(v){return v + "%";}})},
-        {type:"value", name:"", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:axisLabel()}
+        {type:"value", name:"溢价率%", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:cbSplitLine(), axisLabel:Object.assign(cbAxisLabel(),{formatter:function(v){return v + "%";}})},
+        {type:"value", name:"", scale:true, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:{show:false}, axisLabel:cbAxisLabel()}
       ],
       series:[
         {name:"中位溢价率", type:"line", data:rows.map(function(x){return x.mid_premium;}), symbol:"none", lineStyle:{width:2,color:neu}, itemStyle:{color:neu}, areaStyle:{color:area(neu,neu)}},
@@ -775,7 +762,7 @@
     var el = $("tempChart");
     if(!el) return;
     var rows = D.history.jsl;
-    var c = mk("tempChart"); refs.temp = c;
+    var c = cbMk("tempChart"); refs.temp = c;
     var brand = cssVar("--brand"), pos = cssVar("--pos"), cau = cssVar("--cau"), line = cssVar("--line");
     c.setOption({
       animation:false,
@@ -783,11 +770,11 @@
       tooltip: Object.assign(tooltipStyle("axis"), {
         formatter:function(p){
           var r = rows[p[0].dataIndex]; if(!r) return "";
-          return '<b>' + r.d + '</b><br>市场温度 ' + fmt(r.temp, 2) + '（' + tempLabel(r.temp) + '）<br>成交额 ' + fmt(r.amount, 0) + ' 亿';
+          return '<b>' + r.d + '</b><br>市场温度 ' + cbFmt(r.temp, 2) + '（' + tempLabel(r.temp) + '）<br>成交额 ' + cbFmt(r.amount, 0) + ' 亿';
         }
       }),
       xAxis: timeAxis(rows, false),
-      yAxis:{type:"value", min:0, max:100, splitLine:splitLine(), axisLabel:axisLabel()},
+      yAxis:{type:"value", min:0, max:100, splitLine:cbSplitLine(), axisLabel:cbAxisLabel()},
       series:[{
         name:"市场温度", type:"line", data:rows.map(function(x){return x.temp;}), symbol:"none",
         lineStyle:{width:2,color:brand}, itemStyle:{color:brand}, areaStyle:{color:area(brand,brand)},
@@ -800,7 +787,7 @@
   function renderScatter(){
     var el = $("scatterChart");
     if(!el) return;
-    var c = mk("scatterChart"); refs.scatter = c;
+    var c = cbMk("scatterChart"); refs.scatter = c;
     var pts = D.bonds.filter(function(b){
       return b.price !== null && b.premium !== null && b.price <= 300 && b.premium <= 150 && b.premium >= -15;
     });
@@ -811,12 +798,12 @@
       tooltip: Object.assign(tooltipStyle("item"), {
         formatter:function(p){
           var v = p.data.value;
-          return '<b>' + esc(v[5]) + '</b> ' + esc(v[4]) + '<br>价格 ' + fmt(v[0], 2) + ' 元' +
-                 '<br>溢价率 ' + fmt(v[1], 2) + '%<br>双低 ' + fmt(v[3], 2) + '<br>发行规模 ' + fmt(v[2], 1) + ' 亿';
+          return '<b>' + esc(v[5]) + '</b> ' + esc(v[4]) + '<br>价格 ' + cbFmt(v[0], 2) + ' 元' +
+                 '<br>溢价率 ' + cbFmt(v[1], 2) + '%<br>双低 ' + cbFmt(v[3], 2) + '<br>发行规模 ' + cbFmt(v[2], 1) + ' 亿';
         }
       }),
-      xAxis:{type:"value", min:70, max:300, name:"价格(元)", nameLocation:"middle", nameGap:24, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:splitLine(), axisLine:axisLine(), axisLabel:axisLabel()},
-      yAxis:{type:"value", min:-15, max:150, name:"溢价率(%)", nameLocation:"middle", nameGap:34, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:splitLine(), axisLine:axisLine(), axisLabel:axisLabel()},
+      xAxis:{type:"value", min:70, max:300, name:"价格(元)", nameLocation:"middle", nameGap:24, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:cbSplitLine(), axisLine:cbAxisLine(), axisLabel:cbAxisLabel()},
+      yAxis:{type:"value", min:-15, max:150, name:"溢价率(%)", nameLocation:"middle", nameGap:34, nameTextStyle:{color:cssVar("--text-3"),fontSize:10}, splitLine:cbSplitLine(), axisLine:cbAxisLine(), axisLabel:cbAxisLabel()},
       visualMap:{show:false, min:80, max:280, dimension:3, inRange:{color:["#11b66e", "#f4c430", "#ff4713"]}},
       series:[{
         type:"scatter",
@@ -832,34 +819,34 @@
     var colors = ["#11b66e", "#5fb87a", "#f4c430", "#f97316", "#ef4444", "#c62828"];
     var pd = $("priceDist");
     if(pd){
-      var c1 = mk("priceDist"); refs.pdist = c1;
+      var c1 = cbMk("priceDist"); refs.pdist = c1;
       var a1 = D.market.own.price_dist;
       c1.setOption({
         animation:false,
         grid:{left:36,right:12,top:24,bottom:26},
         tooltip:Object.assign(tooltipStyle("axis"), {formatter:function(p){ return p[0].name + " 元<br><b>" + p[0].value + "</b> 只"; }}),
-        xAxis:{type:"category", data:a1.map(function(x){return x.k;}), axisLine:axisLine(), axisTick:{show:false}, axisLabel:axisLabel()},
-        yAxis:{type:"value", splitLine:splitLine(), axisLabel:axisLabel()},
+        xAxis:{type:"category", data:a1.map(function(x){return x.k;}), axisLine:cbAxisLine(), axisTick:{show:false}, axisLabel:cbAxisLabel()},
+        yAxis:{type:"value", splitLine:cbSplitLine(), axisLabel:cbAxisLabel()},
         series:[{type:"bar", data:a1.map(function(x,i){ return {value:x.n, itemStyle:{color:colors[i % colors.length], borderRadius:[3,3,0,0]}}; }), barWidth:"55%", label:{show:true, position:"top", color:cssVar("--text-2"), fontSize:10}}]
       }, true);
     }
     var pr = $("premDist");
     if(pr){
-      var c2 = mk("premDist"); refs.prdist = c2;
+      var c2 = cbMk("premDist"); refs.prdist = c2;
       var a2 = D.market.own.premium_dist;
       c2.setOption({
         animation:false,
         grid:{left:36,right:12,top:24,bottom:26},
         tooltip:Object.assign(tooltipStyle("axis"), {formatter:function(p){ return p[0].name + "% 溢价率<br><b>" + p[0].value + "</b> 只"; }}),
-        xAxis:{type:"category", data:a2.map(function(x){return x.k + "%";}), axisLine:axisLine(), axisTick:{show:false}, axisLabel:axisLabel()},
-        yAxis:{type:"value", splitLine:splitLine(), axisLabel:axisLabel()},
+        xAxis:{type:"category", data:a2.map(function(x){return x.k + "%";}), axisLine:cbAxisLine(), axisTick:{show:false}, axisLabel:cbAxisLabel()},
+        yAxis:{type:"value", splitLine:cbSplitLine(), axisLabel:cbAxisLabel()},
         series:[{type:"bar", data:a2.map(function(x,i){ return {value:x.n, itemStyle:{color:colors[i % colors.length], borderRadius:[3,3,0,0]}}; }), barWidth:"55%", label:{show:true, position:"top", color:cssVar("--text-2"), fontSize:10}}]
       }, true);
     }
   }
 
   // ---------------- 主题 ----------------
-  function applyTheme(t, refresh){
+  function cbApplyTheme(t, refresh){
     theme = t === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
     try{
@@ -872,25 +859,25 @@
       b.querySelector(".tt-label").textContent = theme === "dark" ? "浅色" : "暗色";
     }
     if(refresh){
-      disposeCharts();
-      renderCharts();
+      cbDisposeCharts();
+      cbRenderCharts();
     }
   }
 
-  function init(){
+  function cbInit(){
     var saved = "light";
     try{ saved = localStorage.getItem("fg_theme") || localStorage.getItem("cb_theme") || "light"; }catch(e){}
     try{
       var q = new URLSearchParams(location.search).get("theme");
       if(q === "dark" || q === "light") saved = q;
     }catch(e){}
-    applyTheme(saved, false);
+    cbApplyTheme(saved, false);
 
-    if(!D){ renderAll(); return; }
-    renderAll();
+    if(!D){ cbRenderAll(); return; }
+    cbRenderAll();
 
     var tb = $("themeToggle");
-    if(tb) tb.onclick = function(){ applyTheme(theme === "dark" ? "light" : "dark", true); };
+    if(tb) tb.onclick = function(){ cbApplyTheme(theme === "dark" ? "light" : "dark", true); };
 
     var rt = null;
     window.addEventListener("resize", function(){
@@ -899,6 +886,6 @@
     });
   }
 
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", cbInit);
+  else cbInit();
 })();

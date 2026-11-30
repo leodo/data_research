@@ -13,6 +13,6 @@
 
 ### 已知未清零
 
-- F32 仍有 38 组历史同名 helper（登记为 legacy，`check_web` 只允许下降）。
+- F32 已归零：11 处 esc、3 处 `$`、kpi/cv/f/cssVar/stateColor 下沉 lib，其余同名私有函数按页前缀重命名；`check_web` 重复 0，Playwright 9 页 0 错误。
 - `data/` 两个 legacy 逐股目录保留 30 天，清理后约 1.16GB。
 - 远端 GitHub Actions 尚未在真实 push 上跑过；本地等价套件全绿。

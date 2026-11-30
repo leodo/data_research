@@ -61,7 +61,7 @@
     });
     return h + '</tbody></table>';
   }
-  function spark(hist) {
+  function confidencecardSpark(hist) {
     if (!hist || hist.length < 3) return "";
     var w = 620, hh = 70, pad = 6;
     var ts = hist.map(function (x) { return x.t; });
@@ -104,7 +104,7 @@
     html += '</div>';
   }
   html += '<div class="cf-ex"><b>尺度匹配说明：</b>' + S.items[0][2] + '。' + S.note + '</div>';
-  html += spark(C.history);
+  html += confidencecardSpark(C.history);
   html += '<div class="cf-foot">口径：' + C.meta.formula + '；' + C.meta.note +
     '。本卡不参与 8 指标等权综合分、不改共振板、不触发任何交易建议。</div>';
   html += '</div>';

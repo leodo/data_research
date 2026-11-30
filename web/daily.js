@@ -7,7 +7,7 @@
 
   var theme = (function(){ try{ return localStorage.getItem("fg_theme")||localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
   var charts = [];
-  function disposeCharts(){
+  function dailyDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
     charts = [];
   }
@@ -17,21 +17,19 @@
   var loadingDate = false;
   var loadSeq = 0;          // 日期切换令牌：后发请求覆盖先发，避免旧响应回写
 
-  function applyTheme(t){
+  function dailyApplyTheme(t){
     theme = t;
     document.documentElement.setAttribute("data-theme", t==="dark"?"dark":"light");
     try{ localStorage.setItem("daily_theme", t); localStorage.setItem("fg_theme", t); }catch(e){}
     var b = document.getElementById("themeToggle");
     if(b){ b.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; b.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
   }
-  function fmt(v,n){ var x=Number(v); if(v===null||v===undefined||!isFinite(x)) return "—"; return x.toFixed(n===undefined?2:n); }
-  function signed(v,n){ if(v===null||v===undefined) return "—"; var x=Number(v); if(!isFinite(x)) return "—"; return (x>0?"+":"")+x.toFixed(n===undefined?1:n); }
-  function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
-  function pct(v,n){ return v===null||v===undefined?"—":fmt(v,n===undefined?1:n)+"%"; }
-  function cls(v){ if(v===null||v===undefined) return "flat"; return v>0?"pos":(v<0?"neg":"flat"); }
-  function stateColor(st){ return st==="积极"?cssVar("--pos"):(st==="谨慎"?cssVar("--cau"):cssVar("--neu")); }
+  function dailyFmt(v,n){ var x=Number(v); if(v===null||v===undefined||!isFinite(x)) return "—"; return x.toFixed(n===undefined?2:n); }
+  function dailySigned(v,n){ if(v===null||v===undefined) return "—"; var x=Number(v); if(!isFinite(x)) return "—"; return (x>0?"+":"")+x.toFixed(n===undefined?1:n); }
+  function dailyPct(v,n){ return v===null||v===undefined?"—":dailyFmt(v,n===undefined?1:n)+"%"; }
+  function dailyCls(v){ if(v===null||v===undefined) return "flat"; return v>0?"pos":(v<0?"neg":"flat"); }
 
-  function roleBadge(r){
+  function dailyRoleBadge(r){
     if(!r) return "";
     var lv = r.level||"C";
     return '<span class="ptag '+lv+'" title="'+esc(r.note||"")+'">'+esc(r.role||"—")+'</span>';
@@ -41,7 +39,7 @@
     if(!HISTORY.length) return "";
     var opts = HISTORY.map(function(x){
       return '<option value="'+esc(x.date)+'"'+(x.date===curDate?' selected':'')+'>'+esc(x.date)+
-        ' · 综合 '+fmt(x.composite,1)+' · 底部 '+fmt(x.bottom,0)+'</option>';
+        ' · 综合 '+dailyFmt(x.composite,1)+' · 底部 '+dailyFmt(x.bottom,0)+'</option>';
     }).join("");
     var idx = HISTORY.findIndex(function(x){ return x.date===curDate; });
     var prev = (idx>=0 && idx<HISTORY.length-1) ? HISTORY[idx+1].date : "";
@@ -60,7 +58,7 @@
     var hint = document.getElementById("dateHint");
     if(hint) hint.textContent = "加载 "+date+" …";
     if(date===LATEST.meta.data_date){
-      D = LATEST; curDate = date; loadingDate = false; render();
+      D = LATEST; curDate = date; loadingDate = false; dailyRender();
       try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
       return;
     }
@@ -73,7 +71,7 @@
       .then(function(obj){
         clearTimeout(timer);
         if(seq !== loadSeq) return;          // 已被更新的请求取代
-        D = obj; curDate = date; loadingDate = false; render();
+        D = obj; curDate = date; loadingDate = false; dailyRender();
         try{ window.history.replaceState(null,"","?d="+date); }catch(e){}
       })
       .catch(function(err){
@@ -89,25 +87,25 @@
     var state=s.state||"—";
     var h='<div class="card"><div class="hero">';
     h+='<div class="hero-left"><div style="color:var(--text-3);font-size:13px">市场综合情绪分</div>';
-    h+='<div class="big-num" style="color:'+stateColor(state)+'">'+fmt(s.composite,1)+'</div>';
+    h+='<div class="big-num" style="color:'+stateColor(state)+'">'+dailyFmt(s.composite,1)+'</div>';
     h+='<span class="badge" style="background:'+stateColor(state)+'">'+esc(state)+'</span>';
     h+='<div class="date-line">数据至 '+esc(s.date||"—")+' · 报告生成 '+esc(m.generated_at||"—")+'</div></div>';
     h+='<div class="hero-mid"><div class="state-line">'+esc(state)+' · 反转核心'+(s.bc_core?"已成立":"未成立")+'</div>';
     h+='<div style="color:var(--text-2);font-size:12.5px;line-height:1.7">这是「当日状态 + 多窗口历史条件分布」，不是点位预测。综合分越低越悲观，底部共振越高越接近历史极值；确认层只回答时点是否转向。</div>';
     h+='<div class="kpi-grid">';
-    h+='<div class="kpi"><div class="k">底部共振</div><div class="v" style="color:var(--pos)">'+fmt(s.bottom,1)+'</div><div class="s">维度 fear ≥70 的占比 · 触发线 60</div></div>';
-    h+='<div class="kpi"><div class="k">顶部共振</div><div class="v" style="color:var(--cau)">'+fmt(s.top,1)+'</div><div class="s">维度 fear ≤20 的占比 · 触发线 60</div></div>';
-    h+='<div class="kpi"><div class="k">趋势确认</div><div class="v">'+fmt(s.trend_confirm,0)+' / 3</div><div class="s">顺势，偏顶部；不是底部确认</div></div>';
-    h+='<div class="kpi"><div class="k">底部确认</div><div class="v">'+fmt(s.bottom_confirm,0)+' / 3</div><div class="s">回撤≥8% / 昨20日新低今收涨 / 缩量</div></div>';
-    h+='<div class="kpi"><div class="k">恐贪指数</div><div class="v">'+fmt(fg.n,0)+' / 7</div><div class="s">可用指数 · 数据至 '+esc(fg.date||"—")+'</div></div>';
-    h+='<div class="kpi"><div class="k">每日可信度</div><div class="v">'+fmt(c.total,1)+'</div><div class="s">'+esc(c.level||"—")+' · 数据/证据/尺度</div></div>';
+    h+='<div class="kpi"><div class="k">底部共振</div><div class="v" style="color:var(--pos)">'+dailyFmt(s.bottom,1)+'</div><div class="s">维度 fear ≥70 的占比 · 触发线 60</div></div>';
+    h+='<div class="kpi"><div class="k">顶部共振</div><div class="v" style="color:var(--cau)">'+dailyFmt(s.top,1)+'</div><div class="s">维度 fear ≤20 的占比 · 触发线 60</div></div>';
+    h+='<div class="kpi"><div class="k">趋势确认</div><div class="v">'+dailyFmt(s.trend_confirm,0)+' / 3</div><div class="s">顺势，偏顶部；不是底部确认</div></div>';
+    h+='<div class="kpi"><div class="k">底部确认</div><div class="v">'+dailyFmt(s.bottom_confirm,0)+' / 3</div><div class="s">回撤≥8% / 昨20日新低今收涨 / 缩量</div></div>';
+    h+='<div class="kpi"><div class="k">恐贪指数</div><div class="v">'+dailyFmt(fg.n,0)+' / 7</div><div class="s">可用指数 · 数据至 '+esc(fg.date||"—")+'</div></div>';
+    h+='<div class="kpi"><div class="k">每日可信度</div><div class="v">'+dailyFmt(c.total,1)+'</div><div class="s">'+esc(c.level||"—")+' · 数据/证据/尺度</div></div>';
     h+='</div></div></div>';
     h+='<div class="source-row">';
     h+='<span class="source">情绪面板 '+esc(D.sources.mood||"—")+'</span>';
     h+='<span class="source">确认层 '+esc(D.sources.confirm||"—")+'</span>';
     h+='<span class="source">可信度 '+esc(D.sources.confidence||"—")+'</span>';
-    h+='<span class="source'+(D.sources.fear_greed_n<7?" warn":"")+'">恐贪 '+esc(D.sources.fear_greed||"—")+' · '+fmt(D.sources.fear_greed_n,0)+'/7</span>';
-    h+='<span class="source">样本 '+esc(D.meta.start)+' 起 '+fmt(D.meta.n_days,0)+' 个交易日</span>';
+    h+='<span class="source'+(D.sources.fear_greed_n<7?" warn":"")+'">恐贪 '+esc(D.sources.fear_greed||"—")+' · '+dailyFmt(D.sources.fear_greed_n,0)+'/7</span>';
+    h+='<span class="source">样本 '+esc(D.meta.start)+' 起 '+dailyFmt(D.meta.n_days,0)+' 个交易日</span>';
     h+='</div></div>';
     return h;
   }
@@ -127,16 +125,16 @@
     (D.horizons||[]).forEach(function(x){
       var s=x.stats||{}, b=x.base||{}, match={exact:"严格同状态",relaxed:"放宽同状态",analog:"相似历史日"}[x.primary]||x.primary;
       h+='<tr><td><b>'+esc(x.label)+'</b></td><td class="muted">'+esc(match)+'</td>';
-      h+='<td>'+pct(s.p_up)+'</td><td class="'+cls(s.median)+'">'+signed(s.median,2)+'%</td>';
-      h+='<td class="muted">['+signed(s.q10,2)+'%, '+signed(s.q90,2)+'%]</td>';
-      h+='<td class="muted">'+pct(b.p_up)+'</td>';
-      h+='<td class="'+cls(x.edge_up)+'"><b>'+signed(x.edge_up,1)+'pp</b></td>';
-      h+='<td class="muted">'+fmt(s.n,0)+' / '+fmt(x.n_eff,1)+'</td>';
+      h+='<td>'+dailyPct(s.p_up)+'</td><td class="'+dailyCls(s.median)+'">'+dailySigned(s.median,2)+'%</td>';
+      h+='<td class="muted">['+dailySigned(s.q10,2)+'%, '+dailySigned(s.q90,2)+'%]</td>';
+      h+='<td class="muted">'+dailyPct(b.p_up)+'</td>';
+      h+='<td class="'+dailyCls(x.edge_up)+'"><b>'+dailySigned(x.edge_up,1)+'pp</b></td>';
+      h+='<td class="muted">'+dailyFmt(s.n,0)+' / '+dailyFmt(x.n_eff,1)+'</td>';
       h+='<td><b>'+esc(x.confidence)+'</b> · '+esc(x.grade)+'</td></tr>';
     });
     h+='</tbody></table></div>';
     var h20=(D.horizons||[]).filter(function(x){return x.h===20;})[0]||{};
-    h+='<div class="match-note">严格同状态 = 综合分档 × 底部共振档 × 反转核心；相似历史日 = 5 维状态标准化后 k=200 最近邻。20 日有效样本约 '+fmt(h20.n_eff,1)+' 个不重叠窗口，只能作概率参考；1/5 日通常无显著优势。</div>';
+    h+='<div class="match-note">严格同状态 = 综合分档 × 底部共振档 × 反转核心；相似历史日 = 5 维状态标准化后 k=200 最近邻。20 日有效样本约 '+dailyFmt(h20.n_eff,1)+' 个不重叠窗口，只能作概率参考；1/5 日通常无显著优势。</div>';
     h+='<div class="chart" id="distChart"></div>';
     h+='<div class="match-note" id="chartNote"></div>';
     var ana=(h20.analogs||[]);
@@ -144,9 +142,9 @@
       h+='<div style="font-size:12.5px;font-weight:700;color:var(--text-2);margin:14px 0 6px">相似历史日（20 日窗口，按 20 个交易日去重）</div>';
       h+='<div class="hz-wrap"><table class="hz"><thead><tr><th>日期</th><th>相似度</th><th>当日综合</th><th>当日底部</th><th>此后 20 日</th><th>此后 60 日</th></tr></thead><tbody>';
       ana.forEach(function(a){
-        h+='<tr><td><b>'+esc(a.date)+'</b></td><td>'+fmt(a.similarity,3)+'</td><td>'+fmt(a.composite,1)+'</td><td>'+fmt(a.bottom,0)+'</td>';
-        h+='<td class="'+cls(a.fwd20)+'">'+(a.fwd20===null||a.fwd20===undefined?'—':signed(a.fwd20,2)+'%')+'</td>';
-        h+='<td class="'+cls(a.fwd60)+'">'+(a.fwd60===null||a.fwd60===undefined?'—':signed(a.fwd60,2)+'%')+'</td></tr>';
+        h+='<tr><td><b>'+esc(a.date)+'</b></td><td>'+dailyFmt(a.similarity,3)+'</td><td>'+dailyFmt(a.composite,1)+'</td><td>'+dailyFmt(a.bottom,0)+'</td>';
+        h+='<td class="'+dailyCls(a.fwd20)+'">'+(a.fwd20===null||a.fwd20===undefined?'—':dailySigned(a.fwd20,2)+'%')+'</td>';
+        h+='<td class="'+dailyCls(a.fwd60)+'">'+(a.fwd60===null||a.fwd60===undefined?'—':dailySigned(a.fwd60,2)+'%')+'</td></tr>';
       });
       var years = [];
       ana.forEach(function(a){ var y=String(a.date).slice(0,4); if(years.indexOf(y)<0) years.push(y); });
@@ -159,19 +157,19 @@
   }
 
   function overviewHtml(){
-    var h='<div class="card" data-toc="全指标总览" data-toc-group="总览"><div class="sec-head"><span class="sec-title">全指标总览</span><span class="sec-sub">'+fmt((D.overview||[]).length,0)+' 张卡 · 点击名称跳到情绪面板对应卡片</span></div>';
+    var h='<div class="card" data-toc="全指标总览" data-toc-group="总览"><div class="sec-head"><span class="sec-title">全指标总览</span><span class="sec-sub">'+dailyFmt((D.overview||[]).length,0)+' 张卡 · 点击名称跳到情绪面板对应卡片</span></div>';
     h+='<div class="filters" id="ovFilters"><button class="active" data-group="all">全部</button><button data-group="分项指标">分项</button><button data-group="结构观察">结构</button><button data-group="顶底信号">顶底</button><button data-group="交易拥挤度">拥挤</button></div>';
     h+='<div class="ov-wrap"><table class="ov"><thead><tr><th>组</th><th>指标</th><th>现值</th><th>全历史分位</th><th>情绪分</th><th>状态</th><th>角色</th><th>今日 Δ分位</th><th>数据至</th></tr></thead><tbody>';
     (D.overview||[]).forEach(function(r){
       var v = r.value;
       var unit = r.unit||"";
-      var vs = v===null||v===undefined?"—":(unit==="个"?fmt(v,0):fmt(v,2)+(unit?esc(unit):""));
+      var vs = v===null||v===undefined?"—":(unit==="个"?dailyFmt(v,0):dailyFmt(v,2)+(unit?esc(unit):""));
       h+='<tr data-group="'+esc(r.group)+'">';
       h+='<td class="muted">'+esc(r.group)+'</td>';
       h+='<td><a href="'+esc(r.link)+'">'+esc(r.name)+'</a></td>';
-      h+='<td>'+vs+'</td><td>'+fmt(r.pct,0)+'</td><td><b style="color:'+stateColor(r.state)+'">'+fmt(r.score,0)+'</b></td>';
-      h+='<td>'+esc(r.state||"—")+'</td><td>'+roleBadge(r.role)+'</td>';
-      h+='<td class="'+cls(r.delta_pct)+'"'+(r.delta_span?' title="跨 '+r.delta_span+' 天"':'')+'>'+(r.delta_pct===null||r.delta_pct===undefined?"—":signed(r.delta_pct,1))+'</td>';
+      h+='<td>'+vs+'</td><td>'+dailyFmt(r.pct,0)+'</td><td><b style="color:'+stateColor(r.state)+'">'+dailyFmt(r.score,0)+'</b></td>';
+      h+='<td>'+esc(r.state||"—")+'</td><td>'+dailyRoleBadge(r.role)+'</td>';
+      h+='<td class="'+dailyCls(r.delta_pct)+'"'+(r.delta_span?' title="跨 '+r.delta_span+' 天"':'')+'>'+(r.delta_pct===null||r.delta_pct===undefined?"—":dailySigned(r.delta_pct,1))+'</td>';
       h+='<td class="muted">'+esc(r.data_date||"—")+'</td></tr>';
     });
     h+='</tbody></table></div>';
@@ -194,22 +192,22 @@
 
   function footHtml(){
     var s=D.sources||{};
-    return '<div class="card foot"><b>方法与边界：</b>'+esc(D.meta.method)+'。所有概率/分位/区间都是历史条件分布，不是收益预测；样本重叠、未计交易成本与分红，1/5 日通常无显著优势，20/60 日有效样本很少。恐贪指数当前 '+fmt(s.fear_greed_n,0)+'/7 可用、数据至 '+esc(s.fear_greed||"—")+'；其余数据日见卡片。'+
+    return '<div class="card foot"><b>方法与边界：</b>'+esc(D.meta.method)+'。所有概率/分位/区间都是历史条件分布，不是收益预测；样本重叠、未计交易成本与分红，1/5 日通常无显著优势，20/60 日有效样本很少。恐贪指数当前 '+dailyFmt(s.fear_greed_n,0)+'/7 可用、数据至 '+esc(s.fear_greed||"—")+'；其余数据日见卡片。'+
       '<br><b>数据源：</b>情绪面板 '+esc(s.mood||"—")+'、确认层 '+esc(s.confirm||"—")+'、可信度 '+esc(s.confidence||"—")+'。'+
       '<br><b>研究依据：</b><a href="../reports/顶底状态标签审计-20261129.md" target="_blank" rel="noopener" style="color:var(--brand-deep)">顶底状态标签审计（Markdown）</a> · 仅供研究参考，不构成投资建议。</div>';
   }
 
-  function render(){
-    disposeCharts();
+  function dailyRender(){
+    dailyDisposeCharts();
     var h = dateBarHtml()+heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
     app.className="";
     app.innerHTML=h;
     document.getElementById("topDate").textContent = "数据至 "+(D.meta.data_date||"—");
-    bind();
+    dailyBind();
     renderChart();
   }
 
-  function bind(){
+  function dailyBind(){
     var fs=document.getElementById("ovFilters");
     if(fs){
       fs.addEventListener("click",function(e){
@@ -234,8 +232,8 @@
     });
     var tt=document.getElementById("themeToggle");
     if(tt) tt.onclick=function(){
-      applyTheme(theme==="dark"?"light":"dark");
-      render();
+      dailyApplyTheme(theme==="dark"?"light":"dark");
+      dailyRender();
     };
   }
 
@@ -276,14 +274,14 @@
       ]
     });
     var note=document.getElementById("chartNote");
-    if(note) note.textContent="同状态样本 n="+a.length+"，中位 "+signed(h20.stats.median,2)+"%，10–90% ["+signed(h20.stats.q10,2)+"%, "+signed(h20.stats.q90,2)+"%]；灰色为全样本。柱高为组内占比（两组分别归一化到 100%）。";
+    if(note) note.textContent="同状态样本 n="+a.length+"，中位 "+dailySigned(h20.stats.median,2)+"%，10–90% ["+dailySigned(h20.stats.q10,2)+"%, "+dailySigned(h20.stats.q90,2)+"%]；灰色为全样本。柱高为组内占比（两组分别归一化到 100%）。";
   }
 
   window.addEventListener("resize",function(){ charts.forEach(function(c){try{c.resize();}catch(e){}}); });
 
-  applyTheme(theme);
+  dailyApplyTheme(theme);
   var initDate = null;
   try{ initDate = new URLSearchParams(location.search).get("d"); }catch(e){}
   if(initDate && initDate!==curDate && HISTORY.some(function(x){ return x.date===initDate; })) loadDate(initDate);
-  else render();
+  else dailyRender();
 })();
