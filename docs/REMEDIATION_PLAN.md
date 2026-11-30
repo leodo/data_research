@@ -1,6 +1,6 @@
 # 修复与加固计划（2026-11-30）
 
-> 状态：待执行（执行进度见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)）
+> 状态：执行中（2026-11-30：W0 已完成并合并，标签 `w0-baseline`；进度见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)）
 > 依据：2026-11-30 项目评审的 37 项发现（F01–F37）
 > 上位规范：[AGENTS.md](../AGENTS.md)、[DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)
 > 原则：**先测量、后修改；先修真相、后做重构；一类变更一个批次；每批可独立回滚。**
