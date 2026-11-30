@@ -1,0 +1,37 @@
+# -*- coding: utf-8 -*-
+"""DAG runner：成功/超时/run log 字段。
+
+运行：python -m tests.runner_check
+"""
+from __future__ import annotations
+
+import json
+
+from tests._harness import Suite, patched, temp_dir
+from workbench.entry import start_site as ss
+
+
+def main() -> int:
+    s = Suite("runner check")
+    with temp_dir("wb_runner_") as tmp:
+        with patched(ss, STEP_STATE=str(tmp / "step_state.json"),
+                     RUN_DIR=str(tmp / "runs")):
+            fast = {"key": "fast", "label": "fast", "module": "tests._ok_step",
+                    "probe": lambda: "2026-11-30", "timeout": 30}
+            s.check("成功步骤 ok", ss.run_steps([fast]) is True)
+            slow = {"key": "slow", "label": "slow", "module": "tests._slow_step",
+                    "probe": lambda: None, "timeout": 1}
+            s.check("超时步骤判失败", ss.run_steps([slow]) is False)
+        logs = list((tmp / "runs").glob("*.jsonl"))
+        s.check("生成 run log", len(logs) == 2, str([p.name for p in logs]))
+        recs = [json.loads(x) for p in logs for x in p.read_text(encoding="utf-8").splitlines()]
+        by = {r["step"]: r for r in recs}
+        s.check("log 字段完整", {"step", "rc", "duration_s", "ok", "probe_before",
+                                 "probe_after", "timeout"} <= set(by["fast"]))
+        s.check("成功记录 ok", by["fast"]["ok"] is True and by["fast"]["rc"] == 0)
+        s.check("超时记录 timeout", by["slow"]["timeout"] is True and by["slow"]["rc"] == -1)
+    return s.finish()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

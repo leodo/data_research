@@ -188,7 +188,7 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 - [ ] **F25** `Step` dataclass + `plan/runner/scheduler`；超时杀进程树；run log；成功判据
   - 验收：20 个计划场景 old/new 0 差异；超时 60s 内被杀；日志字段完整
-  - 证据：
+  - 证据：超时杀进程树与 run log 已完成（`tests.runner_check`：1s 超时、JSONL 字段）；Step dataclass/plan/scheduler 拆分、20 场景 shadow、探针前进判据、`--workers=2` 尚未做。
 - [x] **F26** 跨进程节流（`mp.Lock + Value` 注入 Pool）
   - 验收：20 个请求总时长 ≥ 0.35×19s；并行运行产物一致
   - 证据：`tests.throttle_check` 两个场景：10 次 0.05s → span 0.45s；**20 次 0.35s → span 6.66s（≥6.65s）**；`build_breadth`/`build_crowding` 的 Pool 已接 `init_throttle`。

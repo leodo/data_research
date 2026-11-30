@@ -49,6 +49,8 @@ jobs:
         run: python -m tests.option_compress_check
       - name: Cross-process throttle check
         run: python -m tests.throttle_check
+      - name: DAG runner check
+        run: python -m tests.runner_check
       - name: Warn budget (optional without data)
         run: python -m tests.warn_budget --optional
       - name: Governance gate (static drift traps)

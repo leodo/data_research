@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import csv
+import contextlib
 import datetime
 import json
 import os
@@ -51,6 +52,8 @@ os.chdir(BASE)
 DATA = os.path.join(BASE, "data")
 UPDATE_STAMP = os.path.join(DATA, "last_update.json")
 STEP_STATE = os.path.join(DATA, "step_state.json")
+RUN_DIR = os.path.join(DATA, "_runs")
+DEFAULT_TIMEOUT = 1800     # 单步 30 分钟；超时杀进程树并判失败
 
 MAX_ATTEMPTS = 2          # 单日单步最大自动尝试次数
 
@@ -474,13 +477,44 @@ def _stamp_step_outputs(s):
         print(f"[出处] {s['key']} 补章失败：{type(ex).__name__}: {ex}", flush=True)
 
 
+def _run_log_path() -> str:
+    os.makedirs(RUN_DIR, exist_ok=True)
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    return os.path.join(RUN_DIR, ts + ".jsonl")
+
+
+def _append_jsonl(path: str, obj: dict) -> None:
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"[提示] run log 写入失败：{type(e).__name__}", flush=True)
+
+
+def _kill_tree(proc) -> None:
+    """超时后杀进程树：Windows 用 taskkill /T，POSIX 先 terminate。"""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True)
+        else:
+            proc.kill()
+    except Exception as e:  # noqa: BLE001
+        print(f"[提示] 终止进程失败：{type(e).__name__}", flush=True)
+
+
 def run_steps(plan, deep=False) -> bool:
     total = len(plan)
     all_ok = True
     t_all = time.time()
+    run_log = _run_log_path()
     for i, s in enumerate(plan, 1):
         print(f"[更新 {i}/{total}] {s['label']} ({s['module']})...", flush=True)
         t0 = time.time()
+        started = datetime.datetime.now().isoformat(timespec="seconds")
+        probe_before = s["probe"]()
+        timed_out = False
+        rc = None
         try:
             env = dict(os.environ)
             env["PYTHONPATH"] = BASE + os.pathsep + env.get("PYTHONPATH", "")
@@ -491,8 +525,18 @@ def run_steps(plan, deep=False) -> bool:
             cmd = [sys.executable, "-m", s["module"]]
             if deep:
                 cmd.append("--force")
-            r = subprocess.run(cmd, cwd=BASE, env=env)
-            ok = r.returncode == 0
+            timeout = int(s.get("timeout", DEFAULT_TIMEOUT))
+            proc = subprocess.Popen(cmd, cwd=BASE, env=env)
+            try:
+                rc = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                print(f"[超时] {s['label']} 超过 {timeout} 秒，终止进程树", flush=True)
+                _kill_tree(proc)
+                with contextlib.suppress(Exception):
+                    proc.wait(timeout=10)
+                rc = -1
+            ok = rc == 0
         except Exception as e:
             print(f"[错误] {s['label']} 更新进程启动失败：{e}", flush=True)
             ok = False
@@ -510,10 +554,17 @@ def run_steps(plan, deep=False) -> bool:
             _stamp_step_outputs(s)
         all_ok = all_ok and ok
         got = s["probe"]()
+        duration = round(time.time() - t0, 1)
         _record_state(s["key"], ok, f"产物 {got or '—'}")
-        print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {time.time() - t0:.1f} 秒；数据 {got or '—'}",
+        _append_jsonl(run_log, {
+            "step": s["key"], "label": s["label"], "module": s["module"],
+            "started": started, "duration_s": duration, "rc": rc,
+            "timeout": timed_out, "ok": ok,
+            "probe_before": probe_before, "probe_after": got,
+        })
+        print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {duration:.1f} 秒；数据 {got or '—'}",
               flush=True)
-    print(f"[汇总] {total} 步，总耗时 {(time.time() - t_all) / 60:.1f} 分钟", flush=True)
+    print(f"[汇总] {total} 步，总耗时 {(time.time() - t_all) / 60:.1f} 分钟，日志 {run_log}", flush=True)
     return all_ok
 
 
