@@ -134,7 +134,7 @@ daily_report.meta.data_date == mood_data.data_date
   - 输出按日期升序，且 `date <= as_of`。
 - `build_mood` 只调用该函数；`composite.score = float(comp.loc[as_of])`，不再用 panels 当前值另算一个“当前分”；若 `as_of` 无点，取 `comp[comp.index <= as_of].iloc[-1]`，写 `composite.meta.score_date`，UI 必须显示该日期，不得伪装成 `as_of`；若 `comp` 为空或计算失败，**抛错/不发布**，而不是写半成品。
 - `daily_report` 的 `cur` 取 `data_date` 当日综合分；若当天无点，取 `<= data_date` 最后一点并写 `composite_date`，但 `snapshot.date` 只能是 `composite_date`，不得把旧值标成当天。
-- `mood.js` hero 使用 `composite.score` + `data_date`；图表 x 轴不再出现未来点；`history[-1].date == data_date` 时，`history[-1].score == composite.score` 必须成立。
+- `mood.js` hero 使用 `composite.score` + `(composite.date || data_date)`；两者不同时显示“综合分截至 / 面板数据至”；图表 x 轴不再出现未来点；`history[-1].date == composite.date` 时，`history[-1].score == composite.score` 必须成立。
 - 回滚不靠运行时开关：保留 `P2_BASE_FINAL` 快照与 `MOOD_COMPOSITE_LABEL` **不实现**（避免“文档有开关、代码没有”的假回滚）；回滚用产物快照 + 代码 revert。
 - 影响面清单：`build_daily_report`（hub/analog/overview）、`build_confirm`（背离触发日）、`mood.js`（hero/图表）、`daily.js`；diff 只允许“最后周点 + 其单日影响”，任何历史点变化都停止。
 

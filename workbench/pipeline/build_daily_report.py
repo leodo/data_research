@@ -396,7 +396,11 @@ def main():
     m, c, cf, idx = load()
     t = build_frame(m)
     cd = composite_date_of(m)
-    cur = t.loc[pd.Timestamp(cd)] if cd and pd.Timestamp(cd) in t.index else t.iloc[-1]
+    if cd:
+        cand = t[t.index <= pd.Timestamp(cd)]
+        cur = cand.iloc[-1] if len(cand) else t.iloc[-1]
+    else:
+        cur = t.iloc[-1]
     sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
     overview = build_overview(m, composite_date=cd)
     obs = build_observations(t, m, cur=cur)
