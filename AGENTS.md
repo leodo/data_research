@@ -16,7 +16,7 @@
    禁止用 AI 生成数值填缓存；verify/repair 自身不写数值（门禁断言）。
 4. **死源缓存是孤本**：`mood_qvix.csv`、`fear_greed_qvix_*.csv`（optbbs 不可达）禁删、禁隔离、
    禁整表覆盖削历史；合并只增不减。源不可达时 repair 绝不隔离（已内置守卫）。
-5. **data/ 不入库**：全部产物可由构建链重建；昂贵逐股缓存（breadth_prices/crowding_amounts）不要清。
+5. **data/ 不入库**：全部产物可由构建链重建；昂贵逐股缓存（breadth_prices/crowding_amounts）**不要直接清**。迁移后只允许 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天、可恢复），且必须 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新。
    目录与可删性见 [docs/DATA_LAYOUT.md](docs/DATA_LAYOUT.md)。
 6. **连续性门禁**：日频序列对照官方交易日历审计（`core.audit_daily_continuity`），
    硬缺口判脏重采；插值必须登记审计 json，不得静默填值。

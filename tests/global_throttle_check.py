@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODE = ("import time\n"
         "from workbench.core import global_throttle\n"
         "for _ in range(10):\n"
-        "    global_throttle(0.2)\n")
+        "    global_throttle(0.35)\n")
 
 
 def main() -> int:
@@ -33,7 +33,7 @@ def main() -> int:
         span = time.monotonic() - t0
         codes = [p.returncode for p in procs]
         s.check("两个进程都成功", codes == [0, 0], f"{codes} {errs}")
-        s.check("跨进程 span ≥ 19×0.2×0.9", span >= 3.42, f"{span:.2f}s")
+        s.check("跨进程 span ≥ 19×0.35×0.9", span >= 19 * 0.35 * 0.9, f"{span:.2f}s")
     return s.finish()
 
 

@@ -62,7 +62,7 @@ data/
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
 | 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
-| 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要删**，重建约 20 分钟/类 |
+| 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |

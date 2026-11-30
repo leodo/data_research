@@ -45,6 +45,10 @@ def main() -> int:
                                  "probe_after", "timeout"} <= set(by["fast"]))
         s.check("成功记录 ok", by["fast"]["ok"] is True and by["fast"]["rc"] == 0)
         s.check("超时记录 timeout", by["slow"]["timeout"] is True and by["slow"]["rc"] == -1)
+        blocked = [r for r in recs if r.get("blocked") and r.get("step") == "dep"]
+        s.check("串行/并行均写 blocked 记录", len(blocked) >= 2, str(blocked))
+        s.check("下游未产生执行记录", sum(1 for r in recs if r.get("step") == "dep"
+                                         and not r.get("blocked")) == 0)
     return s.finish()
 
 

@@ -18,7 +18,7 @@ from workbench.products import PRODUCTS  # noqa: E402
 
 
 def backup(data_dir: Path, out_root: Path, max_mb: float = 10.0,
-           keep: int = 7) -> list[str]:
+           keep: int = 2) -> list[str]:
     stamp = datetime.now().strftime("%Y%m%d")
     dst = out_root / stamp
     dst.mkdir(parents=True, exist_ok=True)
@@ -37,7 +37,7 @@ def backup(data_dir: Path, out_root: Path, max_mb: float = 10.0,
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--keep", type=int, default=7)
+    ap.add_argument("--keep", type=int, default=2)
     ap.add_argument("--max-mb", type=float, default=10.0)
     a = ap.parse_args()
     root = Path(__file__).resolve().parents[1] / "data"

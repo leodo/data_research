@@ -46,6 +46,11 @@ def main() -> int:
         copied = backup.backup(data, out, max_mb=10, keep=7)
         s.check("备份小产物", copied == ["mood_data.json"], str(copied))
         s.check("备份目录有文件", any(out.rglob("mood_data.json")))
+        for d in ("20000101", "20000102", "20000103"):
+            (out / d).mkdir(parents=True, exist_ok=True)
+        backup.backup(data, out, max_mb=10, keep=2)
+        s.check("备份按 keep 剪枝", len([d for d in out.iterdir() if d.is_dir()]) == 2,
+                str([d.name for d in out.iterdir()]))
     return s.finish()
 
 

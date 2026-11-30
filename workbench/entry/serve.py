@@ -16,8 +16,8 @@ from workbench.core import try_lock
 from workbench.services import option_feed, us_dark
 from workbench.web.server import SiteHandler
 
-FEED = us_dark.get_feed()
-FEED_OPTION = option_feed.get_feed()
+FEED = None
+FEED_OPTION = None
 
 
 class Handler(SiteHandler):
@@ -42,11 +42,15 @@ def main():
         print("[退出] 已有 start_site/更新器实例在运行（data/_run.lock 被占用）", flush=True)
         return 2
     try:
+        global FEED, FEED_OPTION
         os.chdir(ROOT)
         # 可选端口参数，便于在已被占用的 8040 之外做本地验证：python serve.py 8041
         ap = argparse.ArgumentParser(description="纯静态预览服务（不更新数据）")
         ap.add_argument("port", nargs="?", type=int, default=PORT)
         port = ap.parse_args().port
+        # 锁后惰性初始化：第二个实例/--help 不会启动行情线程或清理快照。
+        FEED = us_dark.get_feed()
+        FEED_OPTION = option_feed.get_feed()
         with ThreadedServer(("127.0.0.1", port), Handler) as httpd:
             print(f"Serving at http://localhost:{port}/index.html", flush=True)
             print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（按需连接 Hyperliquid）", flush=True)
@@ -61,4 +65,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

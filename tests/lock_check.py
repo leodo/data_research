@@ -47,6 +47,19 @@ def main() -> int:
         from workbench.entry import start_site as ss
         with patched(ss, try_lock=lambda p: None):
             s.check("start_site 拿不到锁返回 2", ss.main() == 2)
+        h2 = core.try_lock(path)
+        try:
+            env = dict(os.environ)
+            env["WORKBENCH_DATA"] = str(tmp)
+            env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
+            p = subprocess.run([sys.executable, "-m", "workbench.entry.serve", "--help"],
+                               cwd=ROOT, env=env, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=10)
+            s.check("serve -m 第二实例 exit 2", p.returncode == 2,
+                    f"{p.returncode} {str(p.stdout or '')[-100:]}")
+        finally:
+            if h2:
+                h2.release()
     return s.finish()
 
 
