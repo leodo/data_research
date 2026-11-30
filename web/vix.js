@@ -112,11 +112,12 @@
       });
     });
     var top=document.getElementById("totop");
-    if(top) top.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+    if(top) top.onclick=function(){window.scrollTo({top:0,behavior:"smooth"});};
     var rz=document.getElementById("resetZoom");
-    if(rz) rz.addEventListener("click",function(){renderCharts();});
+    if(rz) rz.onclick=function(){renderCharts();};
     var tt=document.getElementById("themeToggle");
-    if(tt) tt.addEventListener("click",function(){applyTheme(theme==="dark"?"light":"dark");render();});
+    // 主题按钮在 #app 之外，addEventListener 会在每次 render 后累积；用 onclick 覆盖。
+    if(tt) tt.onclick=function(){applyTheme(theme==="dark"?"light":"dark");render();};
     if(onResize) window.removeEventListener("resize",onResize);
     onResize=function(){charts.forEach(function(c){try{c.resize();}catch(e){}});};
     window.addEventListener("resize",onResize);

@@ -120,9 +120,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F24** `serve.py` 的 `allow_reuse_address` 与 `start_site` 对齐
   - 验收：Windows 两个实例，第二个报端口占用
   - 证据：改为 `(os.name != "nt")`，与 start_site 注释/语义一致；`tests.frontend_check` 源码断言。
-- [ ] **F27** vix/indicators 主题按钮监听器不再累积；indicators resize 只绑一次
+- [x] **F27** vix/indicators 主题按钮监听器不再累积；indicators resize 只绑一次
   - 验收：切换 10 次监听器数量恒定；图表不叠加
-  - 证据：
+  - 证据：两页主题按钮改 `onclick` 覆盖；indicators 的 resize/closeModal/mask 本就在模块顶层只绑一次；`tests.frontend_check` 源码断言。
 - [ ] **F28** indicators 图表 dispose；daily 补 resize；统一 `disposeAll`
   - 验收：切 5 次指数无残留实例；窗口缩放画布跟随
   - 证据：

@@ -20,10 +20,20 @@ def read(rel: str) -> str:
 def main() -> int:
     s = Suite("frontend check")
 
-    s.section("1/1 静态服务端口复用")
+    s.section("1/2 静态服务端口复用")
     serve = read("workbench/entry/serve.py")
     s.check("serve 与 start_site 一致（Windows 不复用）",
             'allow_reuse_address = (os.name != "nt")' in serve)
+
+    s.section("2/2 主题按钮不累积监听器")
+    vix = read("web/vix.js")
+    s.check("vix 用 onclick 覆盖主题", "tt.onclick" in vix)
+    s.check("vix 不再给主题 addEventListener",
+            'tt.addEventListener("click"' not in vix)
+    ind = read("web/indicators.html")
+    s.check("indicators 用 onclick 覆盖主题", "tt.onclick" in ind)
+    s.check("indicators 不再给主题 addEventListener",
+            'tt.addEventListener("click"' not in ind)
     return s.finish()
 
 
