@@ -14,7 +14,7 @@ from workbench import stockcache
 def main() -> int:
     s = Suite("stockcache check")
     with temp_dir("wb_stock_") as tmp:
-        with patched(stockcache, STOCK_DIR=tmp):
+        with patched(stockcache, STOCK_DIR=tmp, STOCK_CACHE_DUAL="0"):
             s.section("1/3 只更新指定列")
             close = pd.DataFrame({"date": ["2026-11-27", "2026-11-30"],
                                   "close": [10.0, 11.0]})

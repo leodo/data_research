@@ -71,7 +71,7 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 
 迁移期开关：`STOCK_CACHE_SOURCE=legacy|stock_daily`、`STOCK_CACHE_DUAL=0|1`。**legacy 必须能读、能写、能回滚**，不能只是“读旧目录的 close”而丢掉 amount。
 
-- **阶段 1（迁移窗口）**：**保持 `stock_daily` 为主源**，`STOCK_CACHE_DUAL=1` 时每次写入同时同步 legacy；`start_site` 在迁移窗口注入该环境变量。这样现有主路径不变，legacy 仍跟到最新，回滚到 legacy 不会读到冻结档。
+- **阶段 1（迁移窗口）**：**保持 `stock_daily` 为主源**，`STOCK_CACHE_DUAL=1` 时每次写入同时同步 legacy；迁移窗口 `config.STOCK_CACHE_DUAL` 默认 `"1"`，`start_site` 也 `setdefault`。这样现有主路径不变，legacy 仍跟到最新，回滚到 legacy 不会读到冻结档。
 - **阶段 2（切换）**：`stockcache_audit` 通过后，`STOCK_CACHE_DUAL=0`；legacy 不再写，作为只读备份；主源仍是 `stock_daily`。
 - **阶段 3（清理）**：`verify.check_per_stock` 已切 `stockcache`；legacy 只读保留 30 天，出报告后清理。
 
@@ -80,7 +80,7 @@ workbench/stockcache.py     唯一逐股缓存读写入口
 ### 2.4 实施步骤
 
 1. 给 `stockcache` 增加 `source()/root()`、按 `columns` 读取、legacy 双目录适配器、按 `columns` 写回 legacy；`volume` 在 legacy 下是 NaN（reader 必须容忍）。
-2. 增加 `STOCK_CACHE_DUAL`：`write/append_snapshot` 在 dual=1 时同时写主源与另一套。**副源失败必须让该步失败**（返回非 0 / 抛错），并写 `dual_degraded=true`；不允许“只告警继续”，否则另一套会静默缺日。`start_site.main` 在迁移窗口 `setdefault("STOCK_CACHE_DUAL","1")`；阶段 2 删除该默认。测量双写耗时（5580 只/日）。
+2. 增加 `STOCK_CACHE_DUAL`：`write/append_snapshot` 在 dual=1 时同时写主源与另一套。**副源失败必须让该步失败**（返回非 0 / 抛错），并写 `dual_degraded=true`；不允许“只告警继续”，否则另一套会静默缺日。写入顺序为“先副源、后主源”，保证失败后主源仍停在旧日、下次可重试。迁移窗口 `config.STOCK_CACHE_DUAL` 默认 `"1"`，`start_site.main` 也 `setdefault`；阶段 2 改为 `"0"` 并删除该默认。测量双写耗时（5580 只/日）。
 3. 改四个读者 + 两个写者：`build_arms`、`build_confirm`、`build_breadth_extra`、`build_rsi_breadth`、`build_breadth`、`build_crowding`；读者按需 `columns=("close",)`/`("amount",)`/两者。
 4. AST 门禁按**调用**判定：只扫四个读者模块，禁止 `pd.read_csv/glob` 直接指向 `breadth_prices`/`crowding_amounts`；写者/`verify.check_per_stock`/迁移工具显式白名单。不要用全 pipeline 字符串扫描（`build_mood` 的描述性文案会误报）。
 5. 契约测试：临时目录造 3 只股票、两条日期；分别以 legacy/stock_daily/dual 跑 `read/merge/write`，验证 legacy 缺 volume、两模式列/值正确、dual 两边一致。

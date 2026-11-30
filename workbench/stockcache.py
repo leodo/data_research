@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from workbench.config import STOCK_CACHE_SOURCE
+from workbench.config import STOCK_CACHE_DUAL, STOCK_CACHE_SOURCE
 from workbench.core import DATA, atomic_write_text
 
 STOCK_DIR = DATA / "stock_daily"
@@ -33,7 +33,8 @@ def source() -> str:
 
 
 def dual() -> bool:
-    return str(os.environ.get("STOCK_CACHE_DUAL", "0")).strip().lower() in ("1", "true", "yes", "on")
+    raw = os.environ.get("STOCK_CACHE_DUAL", STOCK_CACHE_DUAL)
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _empty() -> pd.DataFrame:
@@ -127,13 +128,15 @@ def write(code: str, df: pd.DataFrame, columns=COLUMNS) -> None:
     """写主源；dual 时同步另一套。副源失败直接抛出，不静默降级。"""
     cols = tuple(columns or COLUMNS)
     if source() == "stock_daily":
-        _write_unified(code, df)
+        # 先写副源、最后写主源：副源失败时主源仍停在旧日，下次抓取会重试。
         if dual():
             _write_legacy(code, df, cols)
+        _write_unified(code, df)
     else:
-        _write_legacy(code, df, cols)
+        # 先写副源统一缓存、最后写主源 legacy；同理保证失败可重试。
         if dual():
             _write_unified(code, _merge_cols(_read_unified(code), df, cols))
+        _write_legacy(code, df, cols)
 
 
 def merge(code: str, fresh: pd.DataFrame, columns) -> pd.DataFrame:

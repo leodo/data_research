@@ -68,7 +68,11 @@ def main() -> int:
         if diff.any():
             bad.append({"code": code, "why": f"close {int(diff.sum())}/{len(ov)} 日不符"})
             continue
-        if not ca.empty:
+        if ca.empty:
+            if not ua.empty:
+                bad.append({"code": code, "why": "amount 缺失"})
+                continue
+        else:
             ov2 = ua.index.intersection(ca.index)
             if len(ov2):
                 d2 = (ua.loc[ov2] - ca.loc[ov2]).abs() > 1e-6 * ca.loc[ov2].abs().clip(lower=1.0)

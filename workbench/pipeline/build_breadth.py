@@ -106,10 +106,11 @@ def fetch_one(code):
         new = pd.concat([old, new], ignore_index=True)
     new = (new.dropna(subset=["date", "close"])
               .drop_duplicates("date", keep="last").sort_values("date"))
-    atomic_write_text(fp, new.to_csv(index=False))
     if stockcache.dual():
         stockcache.write(code, stockcache.merge(code, new, ["close"]),
                          columns=("close",))
+    else:
+        atomic_write_text(fp, new.to_csv(index=False))
     return code, "ok" if old is None else "updated"
 
 

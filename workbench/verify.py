@@ -448,8 +448,8 @@ def check_per_stock(n=20, no_network=False):
                 for col, hi in (("close", 1e5), ("amount", 1e13)):
                     s = df.dropna(subset=["date"]).set_index("date")[col]
                     v1, r1, s = check_l1(dict(key=code, range=(0, hi)), s)
-                    reasons += list(r1)
                     if v1 == "FAIL":
+                        reasons += list(r1)
                         continue
                     if fresh is not None and col in fresh.columns:
                         fs = fresh.dropna(subset=["date"]).set_index("date")[col]
