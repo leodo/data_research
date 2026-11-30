@@ -72,6 +72,9 @@ def throttle(min_interval: float = 0.35):
     全局限速的语义是“同一采集进程（或同一 Pool）内相邻请求 ≥min_interval”；
     不同 DAG 步骤是串行子进程，不会并发发请求。
     """
+    if os.environ.get("WORKBENCH_GLOBAL_THROTTLE") == "1":
+        global_throttle(min_interval)
+        return
     global _last_request
     if _MP_LOCK is not None:
         with _MP_LOCK:
@@ -344,6 +347,67 @@ def write_json_js(name: str, obj: dict, var: str, *, data_dir=None) -> tuple[int
     js = f"window.{var}={txt};"
     atomic_write_text(root / f"{name}.js", js)
     return len(txt), len(js)
+
+
+class _LockHandle:
+    def __init__(self, f):
+        self._f = f
+
+    def release(self):
+        f = self._f
+        try:
+            f.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        except OSError as e:
+            print(f"[提示] 释放锁失败：{type(e).__name__}", flush=True)
+        finally:
+            try:
+                f.close()
+            except OSError as e:
+                print(f"[提示] 关闭锁文件失败：{type(e).__name__}", flush=True)
+
+
+def try_lock(path) -> _LockHandle | None:
+    """非阻塞跨进程锁；拿不到立即返回 None（单实例入口用）。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a+b")
+    try:
+        f.seek(0, 2)
+        if f.tell() == 0:
+            f.write(b"0")
+            f.flush()
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return _LockHandle(f)
+    except OSError:
+        f.close()
+        return None
+
+
+def global_throttle(min_interval: float = 0.35, path=None) -> None:
+    """跨进程节流：锁文件串行化 + 时间戳文件，保证多 worker 也 ≥min_interval。"""
+    lock = Path(path or (DATA / "_throttle.lock"))
+    ts = lock.with_suffix(".ts")
+    with _file_lock(lock):
+        try:
+            last = float(ts.read_text(encoding="utf-8").strip())
+        except Exception:
+            last = 0.0
+        wait = last + min_interval - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        atomic_write_text(ts, str(time.time()))
 
 
 @contextmanager

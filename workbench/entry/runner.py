@@ -9,6 +9,7 @@ import contextlib
 import datetime
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import threading
@@ -29,10 +30,18 @@ class RunnerContext:
     record_state: Callable
     validate_step: Callable
     default_timeout: int = 1800
+    workers: int = 1
 
 
 def _run_log_path(ctx: RunnerContext) -> str:
     os.makedirs(ctx.run_dir, exist_ok=True)
+    cutoff = time.time() - 30 * 86400
+    for old in pathlib.Path(ctx.run_dir).glob("*.jsonl"):
+        try:
+            if old.stat().st_mtime < cutoff:
+                old.unlink()
+        except OSError as e:
+            print(f"[提示] 清理旧 run log 失败：{type(e).__name__}", flush=True)
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     return os.path.join(ctx.run_dir, ts + ".jsonl")
 
@@ -83,6 +92,8 @@ def _run_one(ctx: RunnerContext, s, idx, total, deep, force, run_log) -> dict:
         env["PYTHONPATH"] = ctx.base + os.pathsep + env.get("PYTHONPATH", "")
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONWARNINGS"] = "ignore"
+        if ctx.workers > 1:
+            env["WORKBENCH_GLOBAL_THROTTLE"] = "1"
         cmd = [sys.executable, "-m", s["module"]]
         if deep:
             cmd.append("--force")
@@ -134,9 +145,21 @@ def run_steps(plan, ctx: RunnerContext, deep=False, force=False, workers=1) -> b
     all_ok = True
 
     if workers <= 1:
+        failed = set()
         for i, s in enumerate(plan, 1):
+            blocked = set(s.get("depends", ())) & failed
+            if blocked:
+                failed.add(s["key"])
+                all_ok = False
+                ctx.record_state(s["key"], False, "上游失败")
+                _append_jsonl(run_log, {"step": s["key"], "label": s["label"],
+                                        "ok": False, "blocked": True})
+                print(f"[跳过] {s['label']}：上游失败 {sorted(blocked)}", flush=True)
+                continue
             rec = _run_one(ctx, s, i, total, deep, force, run_log)
             all_ok = all_ok and rec["ok"]
+            if not rec["ok"]:
+                failed.add(s["key"])
     else:
         failed = set()
         done = 0

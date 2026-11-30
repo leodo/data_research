@@ -35,8 +35,10 @@ def main() -> int:
                    "depends": ("slow",), "probe": lambda: "2026-11-30"}
             s.check("上游失败下游阻塞",
                     ss.run_steps([slow, dep], workers=2) is False)
+            s.check("串行上游失败下游阻塞",
+                    ss.run_steps([slow, dep], workers=1) is False)
         logs = list((tmp / "runs").glob("*.jsonl"))
-        s.check("生成 run log", len(logs) == 5, str([p.name for p in logs]))
+        s.check("生成 run log", len(logs) == 6, str([p.name for p in logs]))
         recs = [json.loads(x) for p in logs for x in p.read_text(encoding="utf-8").splitlines()]
         by = {r["step"]: r for r in recs}
         s.check("log 字段完整", {"step", "rc", "duration_s", "ok", "probe_before",

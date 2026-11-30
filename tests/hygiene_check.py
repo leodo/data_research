@@ -21,6 +21,14 @@ def main() -> int:
     s.check("data 无字节码/__pycache__", not pyc, str([str(p) for p in pyc[:3]]))
     # 迁移备份允许临时存在，但必须可枚举，不能混成常规数据
     s.check("迁移备份可枚举（≤20）", len(bak) <= 20, f"{len(bak)} 个")
+    for pat, cap in (("*.log", 30), ("*.err", 10), ("*.png", 20), ("*.tmp.*", 0)):
+        fs = list(DATA.rglob(pat))
+        s.check(f"{pat} ≤ {cap}", len(fs) <= cap, f"{len(fs)} 个")
+    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 30), ("own_iv", 40), ("_backup", 50)):
+        p = DATA / sub
+        mb = (sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1048576
+              if p.exists() else 0)
+        s.check(f"{sub} ≤ {cap_mb}MB", mb <= cap_mb, f"{mb:.1f}MB")
     return s.finish()
 
 

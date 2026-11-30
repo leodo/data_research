@@ -56,6 +56,9 @@ jobs:
           python -m tests.verify_report_contract
           python -m tests.verify_repair_e2e
           python -m tests.paths_check
+          python -m tests.global_throttle_check
+          python -m tests.lock_check
+          python -m tests.ops_check
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

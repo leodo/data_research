@@ -6,4 +6,4 @@
 from workbench.entry.start_site import main
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

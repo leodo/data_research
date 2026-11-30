@@ -44,14 +44,14 @@ import webbrowser
 from workbench.config import PORT
 from workbench.entry.scheduler import next_fire, slot_tag
 from workbench.entry.step import Step
-from workbench.paths import ROOT
+from workbench.paths import ROOT, DATA as DATA_PATH
+from workbench.core import atomic_write_text, try_lock
 from workbench.services import us_dark
 from workbench.services import option_feed
 from workbench.web.server import SiteHandler
 
 BASE = str(ROOT)
-os.chdir(BASE)
-DATA = os.path.join(BASE, "data")
+DATA = str(DATA_PATH)
 UPDATE_STAMP = os.path.join(DATA, "last_update.json")
 STEP_STATE = os.path.join(DATA, "step_state.json")
 RUN_DIR = os.path.join(DATA, "_runs")
@@ -346,9 +346,7 @@ def _load_json(path, default):
 
 def _write_json(path, obj):
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, indent=2)
+        atomic_write_text(path, json.dumps(obj, ensure_ascii=False, indent=2))
     except Exception as e:
         print(f"[提示] 写入 {os.path.basename(path)} 失败：{e}", flush=True)
 
@@ -380,14 +378,25 @@ def _record_state(key, ok, note=""):
         _write_json(STEP_STATE, st)
 
 
+def _alert(msg: str) -> None:
+    try:
+        path = os.path.join(DATA, "_alerts.log")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+    except OSError as e:
+        print(f"[提示] 写 _alerts.log 失败：{type(e).__name__}", flush=True)
+
+
 def _write_stamp(ok: bool, notes: str):
-    """人读的汇总标记；判据已不再依赖它，仅保留兼容与排查用。"""
+    """人读的汇总标记；失败同时写 _alerts.log，便于事后定位。"""
     _write_json(UPDATE_STAMP, {
         "date": datetime.date.today().isoformat(),
         "attempted_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "ok": bool(ok),
         "notes": notes,
     })
+    if not ok:
+        _alert(notes)
 
 
 # ---------------------------------------------------------------- 计划
@@ -470,6 +479,7 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
         base=BASE, step_state_path=STEP_STATE, run_dir=RUN_DIR,
         stamp_outputs=_stamp_step_outputs, record_state=_record_state,
         validate_step=_validate_step, default_timeout=DEFAULT_TIMEOUT,
+        workers=workers,
     )
     return _runner.run_steps(plan, ctx, deep=deep, force=force, workers=workers)
 
@@ -552,7 +562,20 @@ class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
+    """单实例入口：拿不到 data/_run.lock 立即退出 2。"""
+    lock = try_lock(os.path.join(DATA, "_run.lock"))
+    if lock is None:
+        print("[退出] 已有 start_site/更新器实例在运行（data/_run.lock 被占用）", flush=True)
+        return 2
+    try:
+        return _main_locked()
+    finally:
+        lock.release()
+
+
+def _main_locked():
     global FEED, FEED_OPTION
+    os.chdir(BASE)
     # P2 R1-01 迁移窗口：默认双写 stock_daily + legacy，保证回滚不丢日期。
     # 审计通过、切换 stock_daily 为主源后删除本行（或显式设 STOCK_CACHE_DUAL=0）。
     os.environ.setdefault("STOCK_CACHE_DUAL", "1")
@@ -565,6 +588,7 @@ def main():
     deep = "--deep" in argv
     dry = "--dry-run" in argv
     schedule = "--no-schedule" not in argv
+    unsafe_parallel = "--unsafe-parallel" in argv
     only = ()
     workers = 1
     for a in argv:
@@ -573,6 +597,10 @@ def main():
         elif a.startswith("--workers="):
             with contextlib.suppress(ValueError):
                 workers = max(1, int(a.split("=", 1)[1]))
+    if workers > 1 and not unsafe_parallel:
+        print("[提示] --workers>1 需显式加 --unsafe-parallel（跨进程节流/单源风控未完全验证）；本次按 1 运行。",
+              flush=True)
+        workers = 1
 
     plan, rows, base = build_plan(force_all=force, only=only)
     print_plan(rows, base, plan)
@@ -636,4 +664,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

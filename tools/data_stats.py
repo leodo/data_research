@@ -26,6 +26,17 @@ def main() -> int:
     for name, n, b in sorted(rows, key=lambda x: -x[2]):
         print(f"{name:<24} {n:>7} files {b/1048576:>9.1f} MB")
     print(f"{'TOTAL':<24} {total_n:>7} files {total_b/1048576:>9.1f} MB")
+    print("-- 分类 --")
+    for label, pattern in (("legacy 迁移备份", "*.bak"), ("logs", "*.log"),
+                           ("stderr", "*.err"), ("截图", "*.png")):
+        fs = [p for p in DATA.rglob(pattern) if p.is_file()]
+        print(f"{label:<24} {len(fs):>7} files "
+              f"{sum(p.stat().st_size for p in fs)/1048576:>9.1f} MB")
+    for sub in ("_backup", "_quarantine", "_runs"):
+        p = DATA / sub
+        fs = [x for x in p.rglob("*") if x.is_file()] if p.exists() else []
+        print(f"{sub:<24} {len(fs):>7} files "
+              f"{sum(x.stat().st_size for x in fs)/1048576:>9.1f} MB")
     return 0
 
 
