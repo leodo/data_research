@@ -10,7 +10,7 @@
   var panels = D.panels || {};
   var order = D.order || Object.keys(panels);
   var flags = D.proxy_flags || {};
-  var charts = [];
+  var charts = newChartRegistry();
   var range = "all";  // 3y / 5y / 10y / all
   var RANGES = [["3y","近3年"],["5y","近5年"],["10y","近10年"],["all","全部"]];
   // 动态历史结论：build_mood.py 的 build_facts() 每次构建重算，前端只做 {@key} 替换。
@@ -633,7 +633,7 @@
     try{ localStorage.setItem("mood_theme", t); localStorage.setItem("fg_theme", t); }catch(e){}
     var btn = document.getElementById("themeToggle");
     if(btn){ btn.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; btn.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
-    if(charts.length){ charts.forEach(function(c){ try{ c.dispose(); }catch(e){} }); charts=[]; moodRenderCharts(); }
+    if(charts.length){ charts.forEach(function(c){ try{ c.dispose(); }catch(e){} }); charts.clear(); moodRenderCharts(); }
   }
   moodApplyTheme(theme);
 
@@ -1399,7 +1399,7 @@
 
   function redrawCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
-    charts=[];
+    charts.clear();
     moodRenderCharts();
   }
 

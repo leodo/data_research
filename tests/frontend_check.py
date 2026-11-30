@@ -47,7 +47,7 @@ def main() -> int:
             and "ChartRegistry.dispose" in read("web/rsi_breadth_card.js"))
     s.check("mood/option 缺字段守卫",
             "assertShape(window.MOOD_DATA" in read("web/mood.js")
-            and "assertShape(D, [\"meta\", \"chains\"])" in read("web/option.js"))
+            and "assertShape(D, [\"meta\", \"chains\", \"schema_version\"])" in read("web/option.js"))
 
     s.section("4/5 轮询超时与加载令牌")
     opt = read("web/option.js")

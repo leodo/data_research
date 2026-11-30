@@ -4,7 +4,8 @@
   "use strict";
   var app=document.getElementById("app");
   var D=window.OPTION_CHAIN;
-  if(!assertShape(D, ["meta", "chains"]) || !D.meta.data_date || !D.meta.targets){
+  if(!assertShape(D, ["meta", "chains", "schema_version"]) || D.schema_version !== 1
+     || !D.meta.data_date || !D.meta.targets){
     app.innerHTML='<div class="loading">数据不完整（缺少 meta/chains/targets）；请先运行 python -m workbench.pipeline.build_option_chain。</div>';
     return;
   }
@@ -16,7 +17,8 @@
   var lastEtag=null;             // 轮询增量
   var extra={};                  // 按需 fetch 的历史日
   var expSel={};                 // 每标的选中的到期月
-  var charts=[];
+  var charts=newChartRegistry();
+  var chartByCode={};
   // 全品种后卡片数十张：echarts 进入视口（含 240px 预渲染）才初始化，避免首屏一次 init 全部
   // 零尺寸视口（隐藏面板/嵌入预览）下 IO 永不触发，退化为全量初始化
   var pending={}, lazyObs=(window.IntersectionObserver&&window.innerHeight>0)?new IntersectionObserver(function(es){
@@ -216,9 +218,12 @@
     });
     var top=document.getElementById("totop");
     if(top)top.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+  }
+
+  function bindGlobalUI(){
     var tt=document.getElementById("themeToggle");
     if(tt)tt.addEventListener("click",function(){optionApplyTheme(theme==="dark"?"light":"dark");optionRender();});
-    window.addEventListener("resize",function(){charts.forEach(function(c){try{c.resize();}catch(e){}});});
+    window.addEventListener("resize",function(){charts.resize();});
   }
 
   function updateMode(){
@@ -229,13 +234,14 @@
     if(note){note.textContent=txt;note.className="mode-badge "+(v.live?"live":"eod");}
   }
 
-  function optionRenderCharts(){
-    charts.forEach(function(c){try{c.dispose();}catch(e){}});charts=[];
+  function optionRenderCharts(keepCharts){
+    if(!keepCharts){ charts.clear(); chartByCode={}; }
     if(lazyObs)lazyObs.disconnect();
     pending={};
     var v=getView(); if(!v.cur)return;
     var codes=activeCodes();
     codes.forEach(function(code){
+      try {
       // 商品无盘中源：盘中模式下商品卡用最近收盘对（今=最新收盘，昨=其前一日）
       var isComm=(D.meta.targets[code]||{}).kind==="commodity";
       var curObj=v.cur, prevObj=v.prev;
@@ -360,9 +366,14 @@
         dataZoom:[{type:"inside",xAxisIndex:0,zoomOnMouseWheel:true,moveOnMouseMove:true,moveOnMouseWheel:false}],
         series:series
       };
-      var draw=function(){var ch=echarts.init(el);charts.push(ch);ch.setOption(opt);};
+      var draw=function(){
+        var ch=chartByCode[code];
+        if(!ch){ ch=echarts.init(el); chartByCode[code]=ch; charts.push(ch); }
+        ch.setOption(opt, true);
+      };
       if(lazyObs){el.setAttribute("data-code",code);pending[code]=draw;lazyObs.observe(el);}
       else draw();
+      } catch(e){ if(window.console) console.warn("option card failed:", code, e); }
     });
     updateMode();
   }
@@ -383,7 +394,7 @@
     }).then(function(s){
       clearTimeout(timer);
       if(!s) return;
-      if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)optionRenderCharts();else updateMode();}
+      if(s&&s.ok&&s.mode==="live"){live=s;if(selDate===D.meta.data_date)optionRenderCharts(true);else updateMode();}
       else {live=null;updateMode();}
     }).catch(function(){
       clearTimeout(timer);
@@ -407,6 +418,7 @@
     }
   });
 
+  bindGlobalUI();
   optionApplyTheme(theme);
   optionRender();
   startPolling();

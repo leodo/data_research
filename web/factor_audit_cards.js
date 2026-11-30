@@ -277,7 +277,7 @@
   root.innerHTML = html;
 
   /* ---------------- 图表 ---------------- */
-  var charts = [];
+  var charts = newChartRegistry();
   function factorauditcardsInit(id) {
     var el = document.getElementById(id);
     if (!el || !window.echarts) return null;

@@ -202,7 +202,7 @@
   root.innerHTML = html;
 
   /* ---------------- ECharts ---------------- */
-  var charts = [];
+  var charts = newChartRegistry();
   function confirmcardsMk(id, opt) {
     var el = document.getElementById(id);
     if (!el || !window.echarts) return;

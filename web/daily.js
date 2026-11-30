@@ -6,7 +6,7 @@
   if(!D){ app.innerHTML = '<div class="loading">未找到 data/daily_report.js，请先运行 python -m workbench.pipeline.build_daily_report</div>'; return; }
 
   var theme = (function(){ try{ return localStorage.getItem("fg_theme")||localStorage.getItem("daily_theme")||"light"; }catch(e){ return "light"; } })();
-  var charts = [];
+  var charts = newChartRegistry();
   function dailyDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
     charts = [];

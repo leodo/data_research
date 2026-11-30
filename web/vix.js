@@ -7,7 +7,7 @@
 
   var theme=(function(){try{return localStorage.getItem("fg_theme")||"light";}catch(e){return "light";}})();
   var range="all";
-  var charts=[];
+  var charts=newChartRegistry();
   var spy=null;
   var onScroll=null;
   var onResize=null;
@@ -130,7 +130,7 @@
   }
 
   function vixRenderCharts(){
-    charts.forEach(function(c){try{c.dispose();}catch(e){}});charts=[];
+    charts.forEach(function(c){try{c.dispose();}catch(e){}});charts.clear();
     var cut=cutoff();
     (D.cards||[]).forEach(function(c){
       var el=document.getElementById("chart-"+c.key); if(!el||!window.echarts) return;

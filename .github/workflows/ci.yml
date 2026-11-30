@@ -68,6 +68,7 @@ jobs:
           python -m tests.deps_check
           python -m tests.option_state_check
           python -m tests.frontend_budget
+          python -m tests.frontend_contract
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

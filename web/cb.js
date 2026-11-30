@@ -5,7 +5,7 @@
   "use strict";
 
   var D = window.CB_DATA;
-  var charts = [], refs = {};
+  var charts = newChartRegistry(), refs = {};
   var state = {
     csiRange: "3",
     longRange: "all",
