@@ -4,7 +4,6 @@
 302 而不是内部改写，是为了让浏览器基地址变成 /web/，
 页面里的 app.css / cb.js / ../data / ../vendor 等相对路径才会正确解析。
 """
-import os
 import posixpath
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -56,8 +55,6 @@ def _data_allowed(parts: list[str]) -> bool:
         return False
     if any(x.startswith("_") for x in parts):
         return False
-    if rel == "futures_history/index.csv":
-        return True
     if "/_before_" in rel or rel.endswith(".csv"):
         return False
     if len(parts) == 1:
@@ -77,7 +74,7 @@ class SiteHandler(SimpleHTTPRequestHandler):
         path = urlsplit(raw).path
         for _ in range(2):
             path = unquote(path)
-        if "\x00" in path or path.startswith("//"):
+        if "\x00" in path or "\\" in path or ":" in path or path.startswith("//"):
             return False
         if path in PAGE_MAP:
             return True

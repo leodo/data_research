@@ -9,6 +9,7 @@ import io
 import json
 
 from tests._harness import Suite
+from workbench.services.option_feed import OptionFeed
 from workbench.services.us_dark import UsDarkFeed
 
 
@@ -42,6 +43,17 @@ def main() -> int:
     h3 = _H(origin="null")
     UsDarkFeed._json(h3, 200, {"ok": True})
     s.check("null Origin 被拒", "Access-Control-Allow-Origin" not in h3.sent)
+    h3b = _H(origin="http://[::1")
+    UsDarkFeed._json(h3b, 200, {"ok": True})
+    s.check("畸形 Origin 不抛且被拒", "Access-Control-Allow-Origin" not in h3b.sent,
+            str(h3b.sent))
+    ho = _H(origin="http://127.0.0.1:8040")
+    OptionFeed._json(ho, 200, {"ok": True})
+    s.check("option API 同源回显", ho.sent.get("Access-Control-Allow-Origin") ==
+            "http://127.0.0.1:8040", str(ho.sent))
+    ho2 = _H(origin="http://evil.example")
+    OptionFeed._json(ho2, 200, {"ok": True})
+    s.check("option API 跨源拒绝", "Access-Control-Allow-Origin" not in ho2.sent)
 
     feed = object.__new__(UsDarkFeed)
     def boom(**kwargs):

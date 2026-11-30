@@ -146,7 +146,7 @@ def main() -> int:
             check("期指持仓有中信/国君", all("citic" in p and "gtja" in p for p in fu.get("products", {}).values()))
             fd = fu["meta"]["date"]
             status, _, body = get(port, "/data/futures_history/index.csv")
-            check("期指回看索引 200", status == 200 and b"date,n_members" in body, str(status))
+            check("期指回看源缓存索引被拒（页面不 fetch CSV）", status == 404, str(status))
             status, _, body = get(port, f"/data/futures_history/{fd}.json")
             check("期指回看快照 200", status == 200 and body.startswith(b"{"), str(status))
             snap = json.loads(body)

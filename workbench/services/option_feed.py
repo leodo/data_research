@@ -187,8 +187,11 @@ class OptionFeed:
     def _json(handler, code, payload):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         origin = handler.headers.get("Origin", "")
-        p = urlsplit(origin)
-        allow = (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
+        try:
+            p = urlsplit(origin)
+            allow = (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
+        except ValueError:
+            allow = False
         try:
             handler.send_response(code)
             handler.send_header("Content-Type", "application/json; charset=utf-8")

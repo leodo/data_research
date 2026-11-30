@@ -46,11 +46,13 @@ def main() -> int:
         for p in ("/data/mood_qvix.csv", "/data/stock_daily/000001.csv",
                   "/data/_manifest.json", "/data/_verify_report.json",
                   "/.git/config", "/workbench/core.py", "/tests/../workbench/core.py",
-                  "/data/", "/../web/index.html", "/%2e%2e/web/index.html"):
+                  "/data/", "/../web/index.html", "/%2e%2e/web/index.html",
+                  "/web/%5c..%5cworkbench/core.py"):
             s.check(f"{p} 404", _get(port, p)[0] == 404, p)
         s.check("Host evil 403", _get(port, "/web/index.html", "evil.example")[0] == 403)
+        s.check("/data/futures_history/index.csv 404",
+                _get(port, "/data/futures_history/index.csv")[0] == 404)
         for p in ("/data/daily_reports/2026-11-30.json",
-                  "/data/futures_history/index.csv",
                   "/data/futures_history/2026-11-30.json",
                   "/data/option_chain/cache/eod/2026-11-30.json"):
             s.check(f"{p} 200", _get(port, p)[0] == 200, p)
