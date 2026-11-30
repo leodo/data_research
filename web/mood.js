@@ -888,7 +888,9 @@
     html += '<div class="hero-left"><div style="color:var(--text-3);font-size:13px;margin-bottom:6px">市场综合情绪分 '+moodRoleBadge(D.composite)+'</div>';
     html += '<div class="big-num" style="color:'+stateColor(cst)+'">'+moodFmt(cs,1)+'</div>';
     html += '<span class="badge" style="background:'+stateColor(cst)+'">'+esc(cst)+'</span>';
-    html += '<div class="date-line">数据截至 '+(D.data_date||"—")+'</div></div>';
+    var compDate=(D.composite&&D.composite.date)||D.data_date||"—";
+    html += '<div class="date-line">综合分截至 '+compDate+
+      ((D.data_date&&compDate!==D.data_date)?' · 面板数据至 '+D.data_date:'')+'</div></div>';
     html += '<div class="hero-mid"><div style="color:var(--text-2);font-size:13px;line-height:1.8">';
     html += '综合情绪分由 8 个指标的<b>情绪分位</b>等权平均得到。分数越低代表市场情绪越悲观（往往对应底部区域），越高代表越亢奋（往往对应顶部区域）。';
     html += '</div><div class="scale"><div class="pin" style="left:calc('+cs+'% - 1.5px)"></div></div>';

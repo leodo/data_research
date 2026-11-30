@@ -50,6 +50,16 @@ def pct(v, nd=1):
     return f"{v:.{nd}f}%"
 
 
+def composite_date_of(m):
+    """综合分自己的 as-of；与 mood.data_date 可能不同（当日缺综合分点时）。"""
+    c = m.get("composite") or {}
+    d = m.get("composite_date") or c.get("date")
+    if not d:
+        hist = c.get("history") or []
+        d = hist[-1].get("date") if hist else None
+    return str(d) if d else None
+
+
 def build_frame(m):
     t = pd.DataFrame(m["turning_panel"]["history"])
     t["date"] = pd.to_datetime(t["date"])
@@ -339,8 +349,8 @@ def build_overview(m):
     return rows
 
 
-def build_observations(t, m):
-    cur = t.iloc[-1]
+def build_observations(t, m, cur=None):
+    cur = t.iloc[-1] if cur is None else cur
     hs = t["hs300"].astype(float)
     last = float(hs.iloc[-1])
     low20, high20 = float(hs.tail(20).min()), float(hs.tail(20).max())
@@ -378,14 +388,16 @@ def main():
     t0 = time.time()
     m, c, cf, idx = load()
     t = build_frame(m)
-    cur = t.iloc[-1]
+    cd = composite_date_of(m)
+    cur = t.loc[pd.Timestamp(cd)] if cd and pd.Timestamp(cd) in t.index else t.iloc[-1]
     sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
     overview = build_overview(m)
-    obs = build_observations(t, m)
+    obs = build_observations(t, m, cur=cur)
     out = {
         "meta": {
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "data_date": t.index[-1].date().isoformat(),
+            "composite_date": cd,
             "start": t.index[0].date().isoformat(),
             "n_days": int(len(t)),
             "horizons": HORIZONS,
@@ -393,10 +405,12 @@ def main():
             "method": "严格同状态 → 放宽 → 相似历史日(k=200)；历史条件分布，非点位预测",
         },
         "snapshot": {
-            "date": t.index[-1].date().isoformat(),
+            "date": cd or t.index[-1].date().isoformat(),
+            "data_date": t.index[-1].date().isoformat(),
+            "composite_date": cd,
             "state": (m["turning_panel"]["current"] or {}).get("state"),
             "level": (m["turning_panel"]["current"] or {}).get("level"),
-            "composite": fnum(cur["composite"], 2),
+            "composite": fnum((m.get("composite") or {}).get("score", cur["composite"]), 2),
             "bottom": fnum(cur["bottom"], 1),
             "top": fnum(cur["top"], 1),
             "trend_confirm": int(cur["trend_confirm"]),

@@ -121,7 +121,7 @@ daily_report.meta.data_date == mood_data.data_date
 
 **历史兼容性决策（实测后回退）**：先试过“全部周用真实最后交易日”，实测 `mood_data` 有 **364 个周标签**从周五变为实际末日（远多于预估的 34 个短周），`daily_report` 有 52 处字段变化。这个改动会重写近 30% 的周标签和下游 hub/analog 统计，超出 P2 的“修当前周未来日期”目标。因此最终选择：
 
-- **已完结周保留 ISO 周五周期标签**，历史点/分数与旧产物逐字节一致；
+- **已完结周保留 ISO 周五周期标签**，历史点的 `date/score` 与旧产物一致；新增 `partial` 字段（结构差异，允许），不能据此声称逐字节相同；
 - **只有最后一周用真实末日**，从而 `max(history.date) <= data_date`，不再出现 12-04；
 - 当前短周（如 06-18 周五休市）用 06-18、`partial=false`；下一周再看时它成为历史周，回填为周五 06-19。这是一次性单点 relabel，`daily_report` 最多影响 1 天，必须在 diff 中单独列出；
 - `confirm` 只在 rerun 时验证；若其触发日变化，同样限定在该单点并审查。
@@ -135,7 +135,7 @@ daily_report.meta.data_date == mood_data.data_date
 - `build_mood` 只调用该函数；`composite.score = float(comp.loc[as_of])`，不再用 panels 当前值另算一个“当前分”；若 `as_of` 无点，取 `comp[comp.index <= as_of].iloc[-1]`，写 `composite.meta.score_date`，UI 必须显示该日期，不得伪装成 `as_of`；若 `comp` 为空或计算失败，**抛错/不发布**，而不是写半成品。
 - `daily_report` 的 `cur` 取 `data_date` 当日综合分；若当天无点，取 `<= data_date` 最后一点并写 `composite_date`，但 `snapshot.date` 只能是 `composite_date`，不得把旧值标成当天。
 - `mood.js` hero 使用 `composite.score` + `data_date`；图表 x 轴不再出现未来点；`history[-1].date == data_date` 时，`history[-1].score == composite.score` 必须成立。
-- 过渡开关：`MOOD_COMPOSITE_LABEL=legacy|actual`，默认 `actual`；legacy 仅用于对比，稳定后删除。
+- 回滚不靠运行时开关：保留 `P2_BASE_FINAL` 快照与 `MOOD_COMPOSITE_LABEL` **不实现**（避免“文档有开关、代码没有”的假回滚）；回滚用产物快照 + 代码 revert。
 - 影响面清单：`build_daily_report`（hub/analog/overview）、`build_confirm`（背离触发日）、`mood.js`（hero/图表）、`daily.js`；diff 只允许“最后周点 + 其单日影响”，任何历史点变化都停止。
 
 ### 3.4 测试
@@ -152,7 +152,7 @@ daily_report.meta.data_date == mood_data.data_date
 ### 3.5 验收与回滚
 
 - 重建 `mood_data`/`daily_report` 后 1–7 全过；diff 只允许最后周点/单日影响，历史点不得变化；
-- 回滚：恢复旧产物（`data/_snapshots/P2_BASE_FINAL`）+ `MOOD_COMPOSITE_LABEL=legacy`；数据不入库，可随时重算。
+- 回滚：恢复旧产物（`data/_snapshots/P2_BASE_FINAL`）+ 代码 revert；数据不入库，可随时重算。
 
 ## 4. D3 原子发布与死源保护（P1）
 

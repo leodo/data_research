@@ -192,14 +192,14 @@ R1/R2 是 P0/P1，不得被前端或重构插入打断；R5/R6 可与 R7 部分�
 | 风险 | 缓解 |
 |---|---|
 | 改缓存读者导致产物漂移 | 先 legacy 默认；同输入 legacy/stock_daily canonical hash 对比；开关回退 |
-| 改综合分 as-of 影响历史图表 | 保留 `MOOD_COMPOSITE_LABEL` 开关；旧产物快照；逐日对比 |
+| 改综合分 as-of 影响历史图表 | 保留旧产物快照；只允许末点/单日 diff；历史点逐项对比 |
 | 原子写改造引入性能/兼容问题 | 小步替换；注入测试；旧版本可回滚 |
 | repair 改动导致数据空洞 | 先 dry-run；样本隔离/回滚演练；不删除，只移动 |
 | 单实例/节流影响启动体验 | 明确退出码/提示；`--workers` 默认 1；压测 |
 | 前端拆分导致页面白屏 | 先做 summary 兼容层；逐页灰度；Playwright 首屏/390 |
 | 重构导致指标变化 | 先做 byte-identical 对比；只搬代码不改公式；不通过不合并 |
 
-**全局回滚**：`git revert <batch>`；数据用 `data/_snapshots/P2_BASE` + `tools/diff_products.py`；缓存开关 `STOCK_CACHE_SOURCE=legacy`、`MOOD_COMPOSITE_LABEL=legacy`。
+**全局回滚**：`git revert <batch>`；数据用 `data/_snapshots/P2_BASE_FINAL` + `tools/diff_products.py`；缓存开关 `STOCK_CACHE_SOURCE=legacy`（不实现 `MOOD_COMPOSITE_LABEL`）。
 
 ## 8. 中断恢复
 

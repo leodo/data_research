@@ -78,6 +78,13 @@ def main() -> int:
     s.check("历史短周回填周五 02-09",
             len(pts2) >= 1 and pts2[0]["date"] == "2024-02-09", str(pts2))
 
+    # as_of 所在周没有综合分点：已完结周仍用周五标签，不把最后数据日当“当前周”
+    gap = _series([("2026-11-24", 1.0), ("2026-11-25", 2.0), ("2026-11-26", 3.0)])
+    cal3 = pd.to_datetime(["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30"])
+    gp = weekly_view(gap, date(2026, 11, 30), cal3)
+    s.check("as_of 周无点时用上一周五 11-27",
+            gp and gp[-1]["date"] == "2026-11-27" and gp[-1]["partial"] is False, str(gp))
+
     s.section("3/3 真实产物同日同值（无产物时跳过）")
     mp = DATA / "mood_data.json"
     dp = DATA / "daily_report.json"
@@ -94,21 +101,46 @@ def main() -> int:
         s.check("composite.score == history 末点",
                 bool(hist) and abs(float(comp.get("score")) - float(hist[-1]["score"])) < 1e-9,
                 f"{comp.get('score')} vs {hist[-1]['score'] if hist else '—'}")
+        s.check("facts.as_of == data_date",
+                (m.get("facts") or {}).get("as_of") == data_date,
+                f"{(m.get('facts') or {}).get('as_of')} vs {data_date}")
         if dp.exists():
             d = json.loads(dp.read_text(encoding="utf-8"))
             snap = d.get("snapshot") or {}
-            s.check("daily.snapshot.date == mood.data_date",
-                    snap.get("date") == data_date, f"{snap.get('date')} vs {data_date}")
+            s.check("daily.snapshot.date == mood.composite.date",
+                    snap.get("date") == (comp.get("date") or data_date),
+                    f"{snap.get('date')} vs {comp.get('date')}")
+            s.check("daily.snapshot.data_date == mood.data_date",
+                    snap.get("data_date") == data_date, f"{snap.get('data_date')} vs {data_date}")
             s.check("daily.snapshot.composite == mood.composite.score",
                     snap.get("composite") is not None
                     and abs(float(snap["composite"]) - float(comp.get("score"))) < 1e-9,
                     f"{snap.get('composite')} vs {comp.get('score')}")
             rows = [r for r in (d.get("overview") or []) if r.get("key") == "composite"]
-            s.check("overview 综合分 data_date == data_date",
-                    bool(rows) and rows[0].get("data_date") == data_date,
+            s.check("overview 综合分 data_date == composite.date",
+                    bool(rows) and rows[0].get("data_date") == (comp.get("date") or data_date),
                     str(rows[:1]))
         else:
             print("  SKIP  data/daily_report.json 不存在")
+
+        # 基线快照存在时，锁定“只允许最后一点变化”；CI/无快照时跳过。
+        base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
+        if base.exists():
+            import gzip
+            old = json.loads(gzip.open(base, "rt", encoding="utf-8").read())
+            oh = old["composite"]["history"]
+            old_by = {x["date"]: x["score"] for x in oh}
+            new_by = {x["date"]: x["score"] for x in hist}
+            removed = sorted(set(old_by) - set(new_by))
+            added = sorted(set(new_by) - set(old_by))
+            shared_same = all(abs(old_by[d] - new_by[d]) < 1e-9
+                              for d in set(old_by) & set(new_by))
+            s.check("基线对比：只移除旧末点/新增新末点",
+                    removed == ["2026-12-04"] and added == ["2026-11-30"],
+                    f"removed={removed} added={added}")
+            s.check("基线对比：共享日期分数不变", shared_same)
+        else:
+            print("  SKIP  基线快照不存在")
     return s.finish()
 
 

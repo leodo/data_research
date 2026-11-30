@@ -89,7 +89,9 @@
     h+='<div class="hero-left"><div style="color:var(--text-3);font-size:13px">市场综合情绪分</div>';
     h+='<div class="big-num" style="color:'+stateColor(state)+'">'+dailyFmt(s.composite,1)+'</div>';
     h+='<span class="badge" style="background:'+stateColor(state)+'">'+esc(state)+'</span>';
-    h+='<div class="date-line">数据至 '+esc(s.date||"—")+' · 报告生成 '+esc(m.generated_at||"—")+'</div></div>';
+    h+='<div class="date-line">综合分至 '+esc(s.date||"—")+
+      (s.data_date&&s.data_date!==s.date?' · 面板数据至 '+esc(s.data_date):'')+
+      ' · 报告生成 '+esc(m.generated_at||"—")+'</div></div>';
     h+='<div class="hero-mid"><div class="state-line">'+esc(state)+' · 反转核心'+(s.bc_core?"已成立":"未成立")+'</div>';
     h+='<div style="color:var(--text-2);font-size:12.5px;line-height:1.7">这是「当日状态 + 多窗口历史条件分布」，不是点位预测。综合分越低越悲观，底部共振越高越接近历史极值；确认层只回答时点是否转向。</div>';
     h+='<div class="kpi-grid">';

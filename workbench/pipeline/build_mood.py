@@ -1517,16 +1517,19 @@ def weekly_view(daily_comp: pd.Series, as_of, calendar=None) -> list[dict]:
     cal = pd.to_datetime(list(calendar)) if calendar is not None else pd.DatetimeIndex([])
     cal = cal[~cal.duplicated()].sort_values()
     week_keys = [_iso_week(d) for d in s.index]
-    last_key = week_keys[-1]
+    as_of_key = _iso_week(as_of_ts)
     out: list[dict] = []
     for key in sorted(set(week_keys)):
         sub = s[[k == key for k in week_keys]]
         dt = sub.index.max()
-        if key == last_key:
+        if key == as_of_key:
             date_txt = dt.strftime("%Y-%m-%d")
             week_days = [x for x in cal if _iso_week(x) == key]
-            expected = max(week_days) if week_days else dt
-            partial = bool(expected > as_of_ts)
+            if week_days:
+                partial = bool(max(week_days) > as_of_ts)
+            else:
+                # 日历缺失时的保守兜底：周五及以后视为完结，周一至周四视为未完结。
+                partial = bool(as_of_ts.weekday() < 4)
         else:
             # 已完结周用 ISO 周五作为周期标签（可能是节假日）；历史口径不变。
             date_txt = pd.Timestamp.fromisocalendar(
@@ -1558,7 +1561,8 @@ def build_composite(panels, as_of=None, calendar=None):
     comp_hist = []
     meta = {"n_metrics": len(panels), "history_start": None, "full_start": None,
             "min_metrics": 4, "weights": {k: METRIC_WEIGHTS.get(k, 1.0) for k in panels},
-            "label": "week_last_trade_day",
+            "label": "week_end_friday_compat",
+            "last_week_label": "actual_last_trade_day",
             "note": "综合分为加权平均：rp/magic/zzpgnh 因同属股债性价比因子各降权至 0.7/0.7/0.8，"
                     "其余指标权重 1.0（2026-11-24 起）。magic 方向由反向纠正为正向。"
                     "历史按「当日已有数据的指标加权」计算：早期部分指标尚未发布，参与指标少于 8 个，"
@@ -1791,6 +1795,8 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
             log(f"[data_date] 实际数据末日 {data_date}，最近收盘交易日 {expected}（以实际为准）")
     except Exception:
         pass
+    facts = build_facts(panels, signal_panels)
+    facts["as_of"] = data_date
     out = {
         "schema_version": 1,
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -1810,7 +1816,7 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
         "turning_panel": turning_panel,
         "order": METRIC_ORDER,
         "hs300_close": hs_close,
-        "facts": build_facts(panels, signal_panels),
+        "facts": facts,
         "proxy_flags": {
             "rp": "精确", "dgz": "近似", "fx_fe": "精确", "pgjj_zsy": "代理",
             "qschsl": "精确", "pcr": "精确", "zzpgnh": "代理", "magic": "代理",
