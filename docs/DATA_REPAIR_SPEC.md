@@ -39,7 +39,7 @@
 **工具优先**：校验与修复已工具化，与编排共用同一套采集核心（设计见 `docs/VERIFY_REPAIR_DESIGN.md`）：
 
 - `python -m workbench.verify --sample --per-stock`：L1 结构 / L2 日历连续性 / L3 出处重抓比对 + 逐股抽样；退出码 0 = 无 FAIL。
-- `python -m workbench.repair --dry-run`：只看隔离与重采计划，零数据写入。
+- `python -m workbench.repair --dry-run`：只看隔离与重采计划，**零数据写入**（不清理隔离件、不跑 L3 重抓、不写校验报告/manifest）。
 - `python -m workbench.repair`：隔离 FAIL 产物（移入 `_quarantine/`，不删除）→ 标脏归属步骤及下游闭包 → 走 `start_site.run_steps` 重采 → 再校验 + 逐日 diff。修复器一行数值都不自己写。死源缓存源不可达时保留不隔离；重采未产出自动回滚隔离件；缺失产物标脏直接重采。
 - `python -m workbench.repair --deep`：怀疑大面积坏数据（老版本/AI 野补）时全量重采，2–3 小时，强保证。
 

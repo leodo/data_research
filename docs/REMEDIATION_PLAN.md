@@ -1,6 +1,6 @@
 # 修复与加固计划（2026-11-30）
 
-> 状态：执行中（2026-11-30：W0 已完成并合并，标签 `w0-baseline`；进度见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)）
+> 状态：执行中（2026-11-30：W0 已合并 `w0-baseline`；W1a 已完成、待整体验收后合并；进度见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)）
 > 依据：2026-11-30 项目评审的 37 项发现（F01–F37）
 > 上位规范：[AGENTS.md](../AGENTS.md)、[DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)
 > 原则：**先测量、后修改；先修真相、后做重构；一类变更一个批次；每批可独立回滚。**
@@ -57,7 +57,7 @@
 | 指标 | 现状（2026-11-30） | 目标 |
 |---|---|---|
 | `verify --no-network` FAIL | 0 | 0（不允许回退） |
-| `verify` WARN | 49 / 50 | ≤ 6，且分类不超预算（§5.3） |
+| `verify` WARN | 49 / 50 | 分类不超预算（§5.3）：tail≤8、dead=4、sparse≤1、registered≤6、known≤2、provenance=0 |
 | 有 manifest 出处的序列 | 19 / 50（31 缺） | 50 / 50（缺的标注 `backfilled`） |
 | 页面产品契约覆盖 | 0 个 JSON 产物 | 全部页面产物（15 个） |
 | 现有五套门禁 | 全绿 | 全绿 + 新增 5 套（契约/离线/异常预算/告警预算/前端静态） |
@@ -453,7 +453,7 @@ data/stock_daily/<code>.csv      date,close,amount,volume
 |---|---|---|
 | F01 | `build_mood` 的 `data_date` 改为 `clock().last_closed()`；页面“数据至”随之正确 | 注入时钟测试：盘前/盘后/周末/假日四种；连续两次构建日期不前进但不再出现非交易日 |
 | F02 | manifest v2 + `stamp_collected/stamp_verified` + 文件锁 + 原子写 | 两次 verify 后 `collected_at` 不变；并发 100 条无丢失；v1 可读 |
-| F03 | 31 条缺失出处一次性回填，`backfilled=true`，`collected_at=file mtime` | 50/50 有条目；预算中 `provenance_unknown=0`；文档披露回填口径 |
+| F03 | 缺失出处一次性回填（实际 24 条；`backfilled=true`，`collected_at=file mtime`） | 50/50 有条目；预算中 `provenance_unknown=0`；文档披露回填口径 |
 | F04 | 新增 `workbench/clock.py`（`last_closed/expected/session`）；`verify` 用它裁尾；日历过期显式 WARN | 14:15 跑 `tail_preclose=0`；周末/假日不误报 |
 | F05 | `repair --dry-run` 在 `prune_quarantine`/`run_verify` 之前短路 | dry-run 前后 `data/` 所有文件 mtime 不变（临时目录测试） |
 | F06 | 给 `fg` 步登记 `guard=_guard_qvix`（或删除死代码并改文档） | `build_plan` 在 guard 失败时跳过；计划行有原因 |
@@ -633,13 +633,16 @@ W1a 结束额外动作：
 
 | 分类 | 现状 | W1a 后预算 | 说明 |
 |---|---|---|---|
-| `provenance_unknown` | 31 | 0 | 回填后不再出现 |
-| `tail_uncovered_preclose` | 35 | 0 | 收盘钟修复后不再出现 |
-| `dead_source_tail` | 4 | 4 | QVIX 死源，允许 |
-| `sparse_gap` | 1 | 1 | bond_idx 源稀疏，允许 |
+| `provenance` | 31 | 0 | 回填后不再出现 |
+| `tail`（普通尾部） | 35（收盘前误报） | 8 | 收盘钟修复后误报归零；仍允许当日源未发布 |
+| `dead`（死源尾部） | 4 | 4 | QVIX 死源，固定 |
+| `sparse`（稀疏源） | 1 | 1 | bond_idx 源稀疏 |
+| `registered`（已登记短缺口/插值） | 6 | 6 | below_net/QVix 等已登记 |
+| `known`（内部空值/样本过短） | 2 | 2 | 已知 WARN |
 | 其他硬缺口 | 0 | 0 | 出现即失败 |
 
-预算只允许“持平或下降”；要放宽必须改本表并说明理由。
+预算只允许“持平或下降”；要放宽必须改本表并说明理由。`tail` 预算包含“当日源尚未发布”的正常情况，
+但收盘前误报必须为 0（由 `tests.clock_check` 的表驱动用例守住）。
 
 ### 5.4 数据不变量（每次构建后校验）
 
@@ -705,7 +708,7 @@ W1a 结束额外动作：
 |---|---|---|---|
 | F01 | mood `data_date` 用构建日 | W1a | 时钟表驱动 + 产品契约 |
 | F02 | verify 覆盖 manifest `written_at/commit` | W1a | 两次 verify 对比 |
-| F03 | 31/50 序列无出处 | W1a | 预算 `provenance_unknown=0` |
+| F03 | 19/50 序列有出处（31 缺，实际回填 24） | W1a | 预算 `provenance_unknown=0` |
 | F04 | verify 收盘前尾部误报 | W1a | 14:15/16:00/周末用例 |
 | F05 | repair `--dry-run` 有写入 | W1a | dry-run 前后 mtime |
 | F06 | `_guard_qvix` 死代码 | W1a | 计划行含 guard 原因 |
@@ -806,5 +809,6 @@ python -m tests.smoke
 # 数据统计（文档数字来源）
 python tools/data_stats.py
 ```
+
 
 

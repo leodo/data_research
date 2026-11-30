@@ -36,6 +36,9 @@ data/
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存）、cache/dce/（sina 快照逐日积累，日增差分用）、
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
+├─ mood_turnover_audit.json   换手率连续性审计（插值日/硬缺口/抓取失败）
+├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）
+├─ mood_crowding_audit.json   交易拥挤度日期覆盖审计（presence-only）
 ├─ option_eod_audit.json     期权 eod 链连续性审计（硬缺口/插值登记，DAG 探针升级判脏用）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```

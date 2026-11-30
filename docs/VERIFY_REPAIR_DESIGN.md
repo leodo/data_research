@@ -67,13 +67,20 @@ L3 由底层期权源索引承担）已登记；门禁 SOURCE_CACHE_EXEMPT 豁�
 
 ## 3. 出处清单 `data/_manifest.json`
 
-采集函数写缓存时登记：`{source, collector(模块.函数), freq, start, written_at, commit, verified_at, verdict}`。
+采集函数写缓存时登记：`{source, collector(模块.函数), freq, start, collected_at, collected_commit, verified_at, verdict, schema}`。
 写入点：`core.get_or_fetch`（成功抓取后）、rebuild_turnover、build_etf_ratio、build_own_iv、build_cb（history）、
 build_below_net、build_margin、build_confirm（qvix 合并写）；另有 `start_site.run_steps._stamp_step_outputs` 在步骤成功后为**未登记或 collector 未知**的
 该步产物补章（派生序列 breadth/turning/tech 等由此获得出处），不覆盖已有精确登记。
-`core.stamp_manifest()` 统一写入；commit 取 `git rev-parse HEAD`（失败记 unknown）。
-校验通过后由 verify 盖 `verified_at/verdict` 章，**只给已有登记的数据盖章，不新建条目**——
-否则「出处未知」WARN 会被校验自己掩盖。老版本/AI 数据无清单 → 持续「出处未知」直到重采登记。
+
+**v2 双章（2026-11-30 起）**：
+- `core.stamp_collected()` 只写 `collected_at/collected_commit`，由采集/写入方调用；
+- `core.stamp_verified()` 只写 `verified_at/verdict/verified_commit`，由 verify 调用，条目不存在时不新建；
+- 旧版平铺格式可读，写入保留 `written_at`/`commit` 别名；写文件加锁 + `os.replace`，避免并发读改写；
+- 历史缺失条目由 `tools/backfill_manifest.py --apply` 回填，`collected_at` 取文件 mtime、`commit=unknown`、`backfilled=true`，
+  明确表示“非原始采集时间”。
+
+校验通过后由 verify 盖校验章，**只给已有登记的数据盖章，不新建条目**——否则「出处未知」WARN 会被校验自己掩盖。
+老版本/AI 数据无清单 → 持续「出处未知」直到回采/回填登记。
 
 ## 4. 修复器 `python -m workbench.repair`
 
@@ -91,7 +98,8 @@ verify（每次重跑，含 L3 抽样与逐股）→ 隔离 FAIL 产物 → 标�
 - **缺失补齐**：文件缺失的 FAIL 序列标脏归属步骤直接重采（无需隔离），新 clone 误删缓存也能修。
 - **下游闭包**：沿 STEPS.depends 反向传递（turnover 坏 → arms/mood/confirm/L0–L4/daily_report 全重算）。
 - **逐股缓存**：抽样校验（默认 20 只/目录），坏文件单独隔离，breadth/crowding 续抓只补被隔离的。
-- `--dry-run`：只打印计划，零写入。`--deep`：隔离全部注册源缓存 + 全量重采（2–3 小时，强保证）。
+- `--dry-run`：只打印计划，**零数据写入**——不清理隔离件、不跑 L3 重抓/逐股抽样、不写 `_verify_report.json`、不改 manifest；
+  计划只基于 L1/L2 的 FAIL。`--deep`：隔离全部注册源缓存 + 全量重采（2–3 小时，强保证）。
 - 复用 `start_site.run_steps`（子进程、step_state 节流、探针回读全部沿用）。
 - 修复后 diff：隔离件 vs 新件逐日「新增/变更/不变」行数，变更行必须可解释（上游回填修正等），写入日志。
 

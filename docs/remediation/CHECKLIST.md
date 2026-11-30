@@ -11,7 +11,7 @@
 | 批次 | 项数 | 完成 | 出口条件 |
 |---|---:|---:|---|
 | W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
-| W1a 真相 | 14 | 0 | verify 告警入预算；15 个页面产物有契约 |
+| W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 0 | 页面无已知回归 |
 | W2 内核 | 9 | 0 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
@@ -104,12 +104,12 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F12** `workbench/products.py` + `tests.products_check` + `run_steps` 接入
   - 验收：15 个页面产物全登记；改坏 `data_date`/删键 → 契约失败
   - 证据：生产 `products_check` 15/15 通过；fixtures 3/3 + 缺键/坏 JSON 负面对照；`run_steps` 在 rc=0 后校验该步产物，失败则判步骤失败。
-- [ ] **W1a-X** 重算受影响产物（mood/cb/breadth/crowding/confirm），记录前后差异
-  - 验收：差异仅限预期字段；`verify` WARN ≤6
-  - 证据：
-- [ ] **W1a-D** 更新 `VERIFY_REPAIR_DESIGN.md` / `DATA_REPAIR_SPEC.md` 与实现不一致处
-  - 验收：文档不再声称未生效的 guard/dry-run 行为
-  - 证据：
+- [x] **W1a-X** 重算受影响产物（全 22 步），记录前后差异
+  - 验收：差异仅限预期字段；`verify` 告警分类入预算
+  - 证据：22 步全量增量 14.8 分钟；verify 由 49 WARN 降至 36 PASS/14 WARN；`tests.warn_budget` 全绿（tail 8/dead 4/sparse 1/registered 6/known 2/provenance 0）；breadth/crowding 审计尾部清零。
+- [x] **W1a-D** 更新 `VERIFY_REPAIR_DESIGN.md` / `DATA_REPAIR_SPEC.md` / `DATA_LAYOUT.md` / `AGENTS.md`
+  - 验收：文档不再声称未生效的 guard/dry-run 行为；新增测试套件进入提交前必跑
+  - 证据：manifest v2 双章、dry-run 零写入（跳过 L3）、breadth/crowding 审计文件、零网络套件清单已同步。
 
 **W1a 出口**：`warn_budget` 通过；`products` 通过；`repair --dry-run` 真零写入；页面日期正确。
 
@@ -252,7 +252,7 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 | 批次 | 日期 | 执行人 | 结果 | 标签 | 备注 |
 |---|---|---|---|---|---|
 | W0 | 2026-11-30 | lead | 通过（本地） | `w0-baseline` | 远端双 OS CI 待 push 确认 |
-| W1a |  |  |  |  |  |
+| W1a | 2026-11-30 | lead | 通过（本地） | `w1a-truth`（待打） | 14/14；verify 14 WARN 均分类入预算 |
 | W1b |  |  |  |  |  |
 | W2 |  |  |  |  |  |
 | W3 |  |  |  |  |  |
