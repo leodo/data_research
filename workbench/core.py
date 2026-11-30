@@ -120,7 +120,7 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
                 stamp_manifest(key, source=source or "akshare",
                                collector=f"{getattr(fetcher, '__module__', '?')}."
                                          f"{getattr(fetcher, '__qualname__', '?')}",
-                               start=str(merged.index.min().date()))
+                               start=pd.Timestamp(merged.index.min()).strftime("%Y-%m-%d"))
                 return merged
         except Exception as e:
             log(f"    [{key}] 第{i+1}/{retries}次失败: {type(e).__name__}")
@@ -280,13 +280,15 @@ def _manifest_entries(raw) -> dict:
     return {k: v for k, v in raw.items() if k != "_schema" and isinstance(v, dict)}
 
 
-def _read_manifest() -> dict:
+def _read_manifest() -> dict | None:
+    """读取 manifest；文件不存在返回 {}，存在但损坏返回 None（调用方不得覆盖）。"""
+    if not _MANIFEST.exists():
+        return {}
     try:
-        if _MANIFEST.exists():
-            return _manifest_entries(json.loads(_MANIFEST.read_text(encoding="utf-8")))
+        return _manifest_entries(json.loads(_MANIFEST.read_text(encoding="utf-8")))
     except Exception as e:
-        log(f"[manifest] 读取失败：{type(e).__name__}: {e}")
-    return {}
+        log(f"[manifest] 读取失败（文件损坏，拒绝覆盖）：{type(e).__name__}: {e}")
+        return None
 
 
 def _write_manifest(entries: dict) -> None:
@@ -307,6 +309,9 @@ def stamp_collected(key, *, source, collector, freq="D", start=None,
         with _MANIFEST_THREAD_LOCK:
             with _file_lock(_MANIFEST.with_suffix(".lock")):
                 entries = _read_manifest()
+                if entries is None:
+                    log(f"[manifest] {key} 未登记：manifest 损坏，需先人工修复/备份")
+                    return
                 rec = dict(entries.get(key) or {})
                 rec.update(source=source, collector=collector, freq=freq,
                            collected_at=now, collected_commit=cmt, schema=_SCHEMA,
@@ -327,6 +332,8 @@ def stamp_verified(key, *, verdict, verified_at=None) -> bool:
         with _MANIFEST_THREAD_LOCK:
             with _file_lock(_MANIFEST.with_suffix(".lock")):
                 entries = _read_manifest()
+                if entries is None:
+                    return False
                 rec = entries.get(key)
                 if rec is None:
                     return False

@@ -29,6 +29,9 @@ def main() -> int:
     a = ap.parse_args()
 
     entries = core._read_manifest()
+    if entries is None:
+        print("[backfill] manifest 文件损坏，拒绝基于空表回填；请先备份并人工修复")
+        return 2
     registry = {e["key"]: e for e in verify.REGISTRY}
     missing = [k for k in registry if k not in entries]
     print(f"[backfill] REGISTRY {len(registry)} 条，已有 {len(entries)} 条，缺 {len(missing)} 条")

@@ -49,7 +49,7 @@ def main() -> int:
             raw = json.loads(man.read_text(encoding="utf-8"))
             s.check("v1 条目保留", "legacy" in raw and "new" in raw and raw["_schema"] == 2)
 
-            s.section("4/4 并发与原子")
+            s.section("4/5 并发与原子")
             errors: list[str] = []
 
             def worker(i: int):
@@ -70,6 +70,13 @@ def main() -> int:
                     all(f"t{i}_{j}" in raw for i in range(8) for j in range(10)),
                     str(len(raw)))
             s.check("无残留 tmp", not list(man.parent.glob("*.tmp.*")))
+
+            s.section("5/5 损坏 manifest 不被覆盖")
+            man.write_text("{broken", encoding="utf-8")
+            s.check("_read_manifest 返回 None", core._read_manifest() is None)
+            core.stamp_collected("x", source="s", collector="c")
+            s.check("损坏文件保持原样", man.read_text(encoding="utf-8") == "{broken")
+            s.check("stamp_verified 拒绝写入", core.stamp_verified("x", verdict="PASS") is False)
 
     return s.finish()
 
