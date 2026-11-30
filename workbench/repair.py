@@ -258,8 +258,8 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             if old_rows and new_rows < max(20, int(old_rows * 0.8)):
                 verdict = "FAIL"
                 reasons.append(f"覆盖度缩短 {new_rows} < {old_rows}")
-        except OSError:
-            pass
+        except OSError as ex:
+            log(f"  [覆盖度] {r['key']} 读取失败：{type(ex).__name__}")
         r["rerun_verdict"] = verdict
         r["reasons"] = reasons[:5]
         if new.exists() and verdict == "PASS":
