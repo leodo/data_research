@@ -337,6 +337,7 @@ def _l3_daily(entry, s, n):
     got = {}
     cache_first = False
     l3 = entry.get("l3")
+    bad_fetch = 0
     if l3:
         fn = getattr(importlib.import_module(l3[0]), l3[1])
         for d in dates:
@@ -345,7 +346,10 @@ def _l3_daily(entry, s, n):
                 if v is not None and np.isfinite(v):
                     got[d] = float(v)
             except Exception:
+                bad_fetch += 1
                 continue
+        if bad_fetch:
+            log(f"  [L3] {key} 样本日重抓失败 {bad_fetch}/{len(dates)}")
     elif key.startswith("option_src_"):
         ex = key.rsplit("_", 1)[-1]
         if ex == "dce":
