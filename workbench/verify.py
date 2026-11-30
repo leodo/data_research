@@ -20,6 +20,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from workbench.clock import Clock
 from workbench.core import (DATA, TODAY_TAG, audit_daily_continuity, log,
                             stamp_manifest, throttle, trade_dates)
 
@@ -256,14 +257,21 @@ def check_l1(entry, s):
     return verdict, reasons, s.sort_index()
 
 
-def check_l2(entry, s, cal, no_network):
-    """日频对照官方日历。豁免：sparse 源内短缺口、死源尾部。T+1 用 lag 裁尾。"""
+def check_l2(entry, s, cal, no_network, now=None):
+    """日频对照官方日历。豁免：sparse 源内短缺口、死源尾部。T+1 用 lag 裁尾。
+
+    now 仅用于测试注入（盘前/盘中/收盘）；生产调用不传，取系统时间。
+    """
     if entry["freq"] != "D":
         return "PASS", [], None
     if cal is None:
         return "WARN", ["无交易日历缓存且 --no-network，L2 跳过"], None
     lag = int(entry.get("lag", 0))
-    end = cal[-(lag + 1)] if lag and len(cal) > lag else cal[-1]
+    try:
+        end = Clock(tuple(cal)).expected(lag, now=now).strftime("%Y%m%d")
+    except Exception:
+        # 日历异常时退回旧口径，保证校验器不因时钟问题整体失败
+        end = cal[-(lag + 1)] if lag and len(cal) > lag else cal[-1]
     cal_w = [d for d in cal if d <= end]
     # 审计日期覆盖（而非值 NaN）：派生序列预热段值空但日期齐全，属正常；
     # 值级空值由 L1 内部空值检查负责。重复日期去重防 reindex 崩溃（L1 已判 FAIL）。

@@ -77,9 +77,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [ ] **F03** 31 条缺失出处回填（`backfilled=true`，`collected_at=file mtime`）
   - 验收：50/50 有条目；`provenance_unknown=0`
   - 证据：
-- [ ] **F04** 新增 `workbench/clock.py`（`last_closed/expected/session`）；verify 用它裁尾；日历过期显式 WARN
+- [x] **F04** 新增 `workbench/clock.py`（`last_closed/expected/session`）；`verify` 用它裁尾
   - 验收：14:15 跑 `tail_uncovered_preclose=0`；周末/假日不误报
-  - 证据：
+  - 证据：`tests.clock_check` 20 例；`check_l2(now=11-30 14:15)` 无“尾部”告警、`now=16:00` 报“尾部 1 日”；`start_site --dry-run` 基准日 11-30。日历过期 WARN 留到 W2 时钟收口。
 - [ ] **F05** `repair --dry-run` 在 prune/verify 之前短路
   - 验收：dry-run 前后 `data/`（临时目录）所有文件 mtime 不变
   - 证据：

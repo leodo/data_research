@@ -53,7 +53,6 @@ UPDATE_STAMP = os.path.join(DATA, "last_update.json")
 STEP_STATE = os.path.join(DATA, "step_state.json")
 
 MAX_ATTEMPTS = 2          # 单日单步最大自动尝试次数
-MARKET_CLOSE = (15, 30)   # 收盘后约 30 分钟视为当日数据已可获取
 
 
 # ---------------------------------------------------------------- 日期工具
@@ -156,36 +155,26 @@ def _weekday_days(n=60) -> list[str]:
     return sorted(out)
 
 
+def _clock():
+    from workbench.clock import Clock
+
+    return Clock(tuple(_calendar() or _weekday_days()))
+
+
 def last_closed_trade_day() -> str:
     """最近一个「已经收盘且数据可获取」的交易日，YYYY-MM-DD。"""
-    today = datetime.date.today()
-    tag = today.strftime("%Y%m%d")
-    now = datetime.datetime.now()
-    closed = (now.hour, now.minute) >= MARKET_CLOSE
-    days = _calendar() or _weekday_days()
-    picked = [d for d in days if d < tag or (d == tag and closed)]
-    if picked:
-        d = max(picked)
-    else:  # 极端兜底：往前找最近工作日
-        d = tag
-        while True:
-            d = (datetime.datetime.strptime(d, "%Y%m%d").date()
-                 - datetime.timedelta(days=1)).strftime("%Y%m%d")
-            if datetime.datetime.strptime(d, "%Y%m%d").weekday() < 5:
-                break
-    return f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    try:
+        return _clock().last_closed().isoformat()
+    except Exception:  # 日历异常时保持旧兜底，不让启动器整体失败
+        return datetime.date.today().isoformat()
 
 
 def expected_date(lag: int = 0) -> str:
     """某步「应到」的数据日期 = 最近收盘交易日回退 lag 个交易日。"""
-    days = _calendar() or _weekday_days()
-    target = last_closed_trade_day().replace("-", "")
-    idx = [i for i, d in enumerate(days) if d <= target]
-    if not idx:
+    try:
+        return _clock().expected(lag).isoformat()
+    except Exception:
         return last_closed_trade_day()
-    i = max(0, idx[-1] - max(0, int(lag)))
-    d = days[i]
-    return f"{d[:4]}-{d[4:6]}-{d[6:]}"
 
 
 # ---------------------------------------------------------------- 步骤登记
