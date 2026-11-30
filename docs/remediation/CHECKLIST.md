@@ -14,7 +14,7 @@
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
 | W2 内核 | 9 | 9 | 3 个试点脚本逐值一致 |
-| W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
+| W3 数据成本 | 3 | 1 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
 | W6 工程化 | 6 | 0 | 双 OS CI 绿；文档可生成 |
@@ -170,9 +170,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 
 ## W3 — 数据成本（3–4 天）
 
-- [ ] **F17** `stock_daily` 统一缓存 + 迁移报告 + 开关
+- [x] **F17** `stock_daily` 统一缓存 + 迁移报告 + 开关
   - 验收：5580 只逐值校验；breadth/crowding 产物与基线一致；`STOCK_CACHE_SOURCE=legacy` 可回退
-  - 证据：
+  - 证据：迁移 5580 只 / 11,507,507 行，conflicts=0、missing=0、verify_errors=0；`stock_daily` 328.5MB（legacy 两目录 449.2MB）；`STOCK_CACHE_SOURCE=stock_daily` 重算 breadth/crowding 与迁移前 SHA256 完全一致；默认已切 stock_daily，`legacy` 可回退，旧目录保留。
 - [ ] **F19** 期权缓存 gzip + 解析器 + 读取点全改 + 回滚工具
   - 验收：30 天样本 roundtrip；`build_option_chain` hash 不变；`verify --keys option_*` verdict 不变；磁盘 ≤1.2GB
   - 证据：

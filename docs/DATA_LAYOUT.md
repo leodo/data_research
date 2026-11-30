@@ -20,8 +20,9 @@ data/
 ├─ _verify_report.json       校验器最近一次报告（L1/L2/L3 + 逐股抽样）
 ├─ _repair_log.json          修复器最近一次日志（隔离件/重采计划/逐日 diff）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
-├─ breadth_prices/           5579 只个股收盘价缓存（市场宽度/破净率/RSI 用）
-├─ crowding_amounts/         5579 只个股成交额缓存（换手率/拥挤度/TRIN 用）
+├─ stock_daily/              统一逐股日线缓存（date,close,amount,volume；2026-11-30 起默认）
+├─ breadth_prices/           旧版逐股收盘价缓存（legacy，只读保留 30 天）
+├─ crowding_amounts/         旧版逐股成交额缓存（legacy，只读保留 30 天）
 ├─ sw_industries/            31 个申万行业缓存（低估行业指标）
 ├─ cb_cache/                 可转债逐券估值与长历史缓存
 ├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl）

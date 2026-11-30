@@ -26,11 +26,13 @@ from multiprocessing import Pool
 import numpy as np
 import pandas as pd
 
-from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT, BREADTH_MIN_STOCKS)
+from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT,
+                              BREADTH_MIN_STOCKS, STOCK_CACHE_SOURCE)
 from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_presence,
                             log, retry, throttle, trade_dates)
+from workbench import stockcache
 
-ADIR = DATA / "breadth_prices"          # 每只股票一个 CSV: date,close
+ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "breadth_prices"
 OUT = DATA / "mood_breadth.csv"
 
 
@@ -42,6 +44,33 @@ def get_universe():
 def fetch_one(code):
     """抓单只股票历史收盘价，存独立 CSV；已有文件则只增量补最新交易日。"""
     import akshare as ak
+    if ADIR == stockcache.STOCK_DIR:
+        old = stockcache.read(code)
+        last_date = None
+        if len(old):
+            last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
+            if last_date >= TODAY_TAG:
+                return code, "cached"
+
+        def pull_unified():
+            start = START_BREADTH
+            if last_date:
+                start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
+            throttle()
+            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
+
+        try:
+            d = retry(pull_unified, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
+        except Exception:
+            return code, "err"
+        if d is None or len(d) == 0:
+            return code, "empty"
+        dt = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        cl = pd.to_numeric(d["close"], errors="coerce").values.astype("float64")
+        new = pd.DataFrame({"date": dt.values, "close": cl})
+        stockcache.write(code, stockcache.merge(code, new, ["close"]))
+        return code, "ok" if old.empty else "updated"
+
     fp = ADIR / f"{code}.csv"
     last_date, old = None, None
     if fp.exists():

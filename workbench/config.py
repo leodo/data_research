@@ -8,8 +8,15 @@
 """
 from __future__ import annotations
 
+import os
+
 # ---------------- 服务 ----------------
 PORT = 8040
+
+# ---------------- 数据缓存 ----------------
+# legacy：breadth_prices(close) + crowding_amounts(amount) 双目录；
+# stock_daily：data/stock_daily 四列统一缓存（2026-11-30 迁移后默认；旧目录保留）。
+STOCK_CACHE_SOURCE = os.environ.get("STOCK_CACHE_SOURCE", "stock_daily")
 
 # ---------------- 期权专栏 ----------------
 OPTION_POLL_SEC = 60            # 盘中东财快照轮询间隔（秒），2026-11-29 实测全市场约3秒/轮

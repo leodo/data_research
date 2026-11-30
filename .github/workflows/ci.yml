@@ -43,6 +43,8 @@ jobs:
         run: python -m tests.products_check --fixtures
       - name: Frontend static checks
         run: python -m tests.frontend_check
+      - name: Stock cache checks
+        run: python -m tests.stockcache_check
       - name: Warn budget (optional without data)
         run: python -m tests.warn_budget --optional
       - name: Governance gate (static drift traps)

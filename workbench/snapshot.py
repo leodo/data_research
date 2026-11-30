@@ -121,6 +121,11 @@ def fill_one_day(adir, field: str) -> set:
     if not root.exists():
         return set()
 
+    if root.name == "stock_daily":
+        from workbench import stockcache
+
+        return stockcache.append_snapshot(snap, prev, today)
+
     done = set()
     for fp in root.glob("*.csv"):
         code = fp.stem

@@ -26,11 +26,12 @@ from multiprocessing import Pool
 import numpy as np
 import pandas as pd
 
-from workbench.config import NPROC, START_CROWDING as START
+from workbench.config import NPROC, START_CROWDING as START, STOCK_CACHE_SOURCE
 from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
                             audit_presence, log, retry, throttle, trade_dates)
+from workbench import stockcache
 
-ADIR = DATA / "crowding_amounts"      # 每只股票一个CSV: date,amount
+ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "crowding_amounts"
 OUT = DATA / "mood_crowding.csv"
 
 
@@ -44,6 +45,33 @@ def get_universe():
 def fetch_one(code):
     """抓单只股票历史成交额，存独立CSV。已有文件则只增量补最新交易日。返回(code, ok/err)"""
     import akshare as ak
+    if ADIR == stockcache.STOCK_DIR:
+        old = stockcache.read(code)
+        last_date = None
+        if len(old):
+            last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
+            if last_date >= TODAY:
+                return code, "cached"
+
+        def pull_unified():
+            start = START
+            if last_date:
+                start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
+            throttle()
+            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY)
+
+        try:
+            d = retry(pull_unified, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
+        except Exception:
+            return code, "err"
+        if d is None or len(d) == 0:
+            return code, "empty"
+        dt = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        amt = pd.to_numeric(d["amount"], errors="coerce").values.astype("float64")
+        new = pd.DataFrame({"date": dt.values, "amount": amt})
+        stockcache.write(code, stockcache.merge(code, new, ["amount"]))
+        return code, "ok" if old.empty else "updated"
+
     fp = ADIR / f"{code}.csv"
     last_date = None
     old = None
