@@ -10,7 +10,7 @@
 | 批次 | 项数 | 完成 | 出口条件 | 状态 |
 |---|---:|---:|---|---|
 | R0 基线与护栏 | 2 | 2 | 基线快照/标签/分支/审查模板可用 | ☑ |
-| R1 数据一致性 | 5 | 0 | 单轨缓存、单一 as-of、原子发布、死源保护 | ☐ |
+| R1 数据一致性 | 5 | 1 | 单轨缓存、单一 as-of、原子发布、死源保护 | ◐ |
 | R2 verify/repair | 4 | 0 | L3 不中断、逐股可回滚、manifest 全登记 | ☐ |
 | R3 DAG/运维 | 5 | 0 | 串行失败阻塞、单实例、跨进程节流、告警 | ☐ |
 | R4 安全 | 3 | 0 | docroot 白名单、CORS 收敛、依赖审计 | ☐ |
@@ -18,9 +18,9 @@
 | R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **2** | | |
+| **合计** | **38** | **3** | | |
 
-**当前批次**：R1（未开始）  
+**当前批次**：R1（进行中，R1-02 完成；下一项 R1-01）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -65,7 +65,7 @@ R0 review:
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
 | ☐ | R1-01 | **P0** | `STOCK_CACHE_DUAL=1` 严格双写（副源失败即失败）；四个读者改 `stockcache.read`；legacy 适配 close+amount；`verify.check_per_stock` 迁移；AST 只扫读者；audit 通过后切换 | dual 两边同日一致；四产物 hash 一致；回滚不丢日期 | D1 | ☐ |
-| ☐ | R1-02 | **P0** | 已完结周保留周五周期标签、仅最后一周用真实末日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | `max(history.date)<=data_date`；mood=daily=history[-1]；除末点外历史点不变 | D2 | ☐ |
+| ☑ | R1-02 | **P0** | 已完结周保留周五周期标签、仅最后一周用真实末日（日历判 partial）；`composite.score=comp.loc[data_date]`；daily 同源；禁未来日期；失败不落半成品；新建 `tests/composite_contract.py` | `max(history.date)<=data_date`；mood=daily=history[-1]；除末点外历史点不变 | D2 | ☑ |
 | ☐ | R1-03 | P1 | QVIX/`merge_series` 读失败不写；原子替换；死源不隔离；L3 死源探测缓存 | 故障注入旧文件完整；坏缓存不被覆盖 | D3 | ☐ |
 | ☐ | R1-04 | P1 | mood/cb/fear_greed/confirm/confidence/rsi_breadth/turning_meta/futures history/option audit/daily archive/etf audit 改原子发布；序列化一次 | 注入 replace 失败旧版本可服务 | D3 | ☐ |
 | ☐ | R1-05 | P2 | `trade_dates` 走 throttle+stamp；`_CAL_CACHE` 原子；插值落 audit；option_chain depends=mood；去 import-time TODAY | audit 文件存在；DAG 依赖检查；跨日测试 | D3/D5 | ☐ |
@@ -78,10 +78,16 @@ R1-01:
   verify: <target test> → exit 0
   equiv:  legacy vs stock_daily canonical hash → 0 diff
   rollback: STOCK_CACHE_SOURCE=legacy → <result>
-R1-02:
-  repro:  jq '.composite.history[-1]' data/mood_data.json → 2026-12-04
+R1-02: ☑
+  red:    e6a6104（test/repro）→ python -m tests.composite_contract exit 1（ImportError/真实数据 12-04）
+  fix:    39f7fc8 → b87707f → 5fecbae → bb9c4f6
+  data:   history 1194→1194；removed 12-04 / added 11-30；1193 共享日期 score 变化 0
+  daily:  snapshot 34.62→36.04，date 11-30；overview 12-04→11-30；facts.as_of 11-30
+  confirm: 8 处字段随 composite 更新（mood_now 34.62→36.04、last_date 11-27→11-30）
+  edge:   临时 WORKBENCH_DATA（comp=11-27/data=11-30）→ snapshot 11-27/34.62，正文/overview 11-27
   verify: python -m tests.composite_contract → exit 0
-  page:   mood 36.04 == daily 36.04；x 轴末日 <= data_date
+  gates:  composite/governance/truth/frontend/runner/plan_shadow/futures/smoke/products/check_web/verify 全 PASS
+  review: r1-02-reviewer PASS（两轮 BLOCKING 已闭合，2026-12-01）
 R1-03/04:
   fault injection: <command> → old file sha256 unchanged
 R1-05:
@@ -242,7 +248,7 @@ R8-04: tag list; PR template; branch prune report
 | R0-01 | plan-reviewer | PASS | 2026-12-01 | 亲自复跑 tag/snapshot/diff：16/57，DIFF OK，exit 0 |
 | R0-02 | plan-reviewer | PASS | 2026-12-01 | 两轮 BLOCKED 已闭环：D1 双写/D2 短周/D6 白名单/流程 red-green |
 | R1-01 |  |  |  |  |
-| R1-02 |  |  |  |  |
+| R1-02 | r1-02-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：无点 daily、weekly_view as_of 周；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
