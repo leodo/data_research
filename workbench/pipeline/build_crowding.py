@@ -148,6 +148,7 @@ def compute(min_stocks=100, out_path=None):
     files = sorted(ADIR.glob("*.csv"))
     log(f"读取 {len(files)} 只股票的成交额文件")
     rows_by_date = {}
+    bad = 0
     for fp in files:
         try:
             d = pd.read_csv(fp)
@@ -155,7 +156,8 @@ def compute(min_stocks=100, out_path=None):
             for dt, a in zip(d["date"], d["amount"]):
                 rows_by_date.setdefault(str(dt), []).append(float(a))
         except Exception:
-            pass
+            bad += 1
+    log(f"读取完成，失败 {bad} 只")
 
     rows = []
     for dt in sorted(rows_by_date):

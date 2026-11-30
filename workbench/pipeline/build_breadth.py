@@ -150,6 +150,7 @@ def compute(out_path=None):
     files = sorted(ADIR.glob("*.csv"))
     log(f"读取 {len(files)} 只股票的收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
     used = 0
+    bad = 0
     for fp in files:
         try:
             d = pd.read_csv(fp)
@@ -179,6 +180,7 @@ def compute(out_path=None):
                                      minlength=n_days)
             used += 1
         except Exception:
+            bad += 1
             continue
 
     rows = []
@@ -193,7 +195,7 @@ def compute(out_path=None):
                                       "pct_above_ma30", "n_stocks", "n_above"])
     _write_audit(out, cal)
     atomic_write_text(out_path, out.to_csv(index=False))
-    log(f"有效股票 {used} 只，输出 {len(out)} 行：{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
+    log(f"有效股票 {used} 只，读取失败 {bad} 只，输出 {len(out)} 行：{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
     v = out["pct_above_ma200"].values
     log(f"200日宽度 min={v.min():.2f}% max={v.max():.2f}% 当前={v[-1]:.2f}%")
     log(f"当前辅助：60日宽度={out['pct_above_ma60'].iloc[-1]:.2f}%  "

@@ -13,7 +13,7 @@
 | W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
-| W2 内核 | 9 | 1 | 3 个试点脚本逐值一致 |
+| W2 内核 | 9 | 3 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
@@ -139,9 +139,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F14** core 五原语：`retry/atomic_write/merge_series/write_json_js/clock`；`get_or_fetch` 改用 `retry` + `merge_series` + 原子写
   - 验收：单测覆盖重试次数/退避、原子写失败、合并语义、时钟表驱动；W1a 合并测试仍绿
   - 证据：`tests.core_check` 11 例；`factor_utils.write_json_js` 下沉到 core；`get_or_fetch` 改用 `retry`；W1a `tests.truth_check` 仍绿。
-- [ ] **F16** 静默异常棘轮（`tests/error_budget.py`）+ per-stock 失败计数
+- [x] **F16** 静默异常棘轮（`tests/error_budget.py`）+ per-stock 失败计数
   - 验收：预算不增；`build_breadth` 日志可见剔除数
-  - 证据：
+  - 证据：基线 75 处，`error_budget` 只允许下降；breadth/crowding 读取失败计数并打印。
 - [ ] **F15** L3 统一 `fetch_day(date)`；旧分支保留一个版本
   - 验收：旧/新 L3 在 10 个样本日结果一致
   - 证据：
@@ -151,9 +151,9 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [ ] **F20** warnings 移出 import；`FORCE_REFRESH/TODAY` 函数化；`get_feed()` 加锁
   - 验收：导入 core 不改全局 warnings；测试可注入时钟
   - 证据：
-- [ ] **F13** STEPS/REGISTRY/Product 交叉检查门禁（不合并注册表）
+- [x] **F13** STEPS/REGISTRY/Product 交叉检查门禁（不合并注册表）
   - 验收：新增未登记产物 → 门禁红
-  - 证据：
+  - 证据：governance_gate 新增两步覆盖/产品归属检查；查出并修正 `margin`、`breadth_advance` 的步骤归属（原先分别错标 mood/breadth）。
 - [ ] **F22** `tests/_harness.py` 迁移 3 个测试文件
   - 验收：行为不变；harness 7 → 4
   - 证据：
