@@ -15,12 +15,12 @@
 | R3 DAG/运维 | 5 | 5 | 串行失败阻塞、单实例、跨进程节流、告警 | ☑ |
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
-| R6 导航/A11y/文档 | 5 | 0 | 导航单源、AA 关键项、数字可生成 | ☐ |
+| R6 导航/A11y/文档 | 5 | 2 | 导航单源、AA 关键项、数字可生成 | ◐ |
 | R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **23** | | |
+| **合计** | **38** | **25** | | |
 
-**当前批次**：R6（未开始；R1~R5 全部完成）  
+**当前批次**：R6（R6-01/R6-04 完成；下一项 R6-02）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -239,16 +239,22 @@ R5-04: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R6-01 | P1 | 导航单一来源；首页补 option；futures/cb 顺序统一；移动端当前项滚入 | 9 页顺序一致；390px 当前项可见 | D7 | ☐ |
+| ☑ | R6-01 | P1 | 导航单一来源；首页补 option；futures/cb 顺序统一；移动端当前项滚入 | 9 页顺序一致；390px 当前项可见 | D7 | ☑ |
 | ☐ | R6-02 | P2 | `main`/skip link、图表 aria/摘要、表头键盘排序、modal dialog/focus、浅色对比 ≥4.5、窄屏表格滚动提示 | axe/人工清单通过；对比度达标 | D7 | ☐ |
 | ☐ | R6-03 | P2 | 公共 layout/nav 单份；内联样式预算；`app.css` 注释修正 | 9 页公共样式只有一份；无重复 | D7 | ☐ |
-| ☐ | R6-04 | P1 | 新建 `tools/doc_stats.py`；Python 3.12、9 页、28 步、50 序列、数据体积脚本实测；README 拆分；旧命令/构建戳 | 数字由脚本生成；CI 校验；README 不再混发布日志 | D9 | ☐ |
+| ☑ | R6-04 | P1 | 新建 `tools/doc_stats.py`；Python 3.12、9 页、28 步、51 序列、数据体积脚本实测；README 拆分；旧命令/构建戳 | 数字由脚本生成；CI 校验；README 不再混发布日志 | D9 | ☑ |
 | ☐ | R6-05 | P2 | `composite_v2` 三选一（重算/移除/标 as-of 并收紧 max_lag）；US 标时区；日报告标题与内容一致；mood 详读默认折叠/页间互链 | 页面无未标日期的旧值；时区明确；首屏不过密 | D7 | ☐ |
 
 **R6 证据区**
 
 ```text
-R6-01: 9-page nav diff; 390 screenshot
+R6-01: ☑
+  test: tests.nav_contract → 9 页都加载 nav.js；Playwright 1440/390 9 页无 pageerror，390 当前项在视口
+  code: nav.js 唯一 NAV；app.js 顶栏复用 window.NAV；app.css 公共高亮；toc 回 active 组
+R6-04: ☑
+  test: tests.doc_stats_check → Python 3.12.7/9 页/28 步/51 序列/16 产物；README 表格 9 行、无六页
+  code: tools/doc_stats.py 实测；README 3.12/9页/28步/51序列、移除发布日志；PROJECT_STRUCTURE 27 build + DAG28
+  review: r6-reviewer PASS（两轮 BLOCKING：顶栏第二表/390/TOC/README 漂移；已闭合）
 R6-02: contrast values; keyboard/aria checklist
 R6-03: css line/size diff; no duplicate selectors
 R6-04: tools/doc_stats.py output; README diff
@@ -317,6 +323,7 @@ R8-04: tag list; PR template; branch prune report
 | R5-02 | r5-api-reviewer | PASS | 2026-12-01 | 非阻塞：304 未回 CORS、测试可再覆盖 handle_api；无阻塞 |
 | R5-01 | r5-01-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：MIME/304、昨日 eod .json.gz、降采样近期统计；已闭合 |
 | R5-03/04 | r5-frontend-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：charts[i] 回归、监听重复/registry 覆盖；已闭合 |
+| R6-01/04 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：顶栏第二表/390/TOC/README 漂移；已闭合 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。

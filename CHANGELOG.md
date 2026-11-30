@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R6-01/04：导航与文档单一来源
+
+- 新增 `web/nav.js` 唯一 NAV：9 页侧栏/顶栏同表，option 在列，futures/cb 顺序统一；390px 当前项滚入。
+- `app.js` 顶栏复用 `window.NAV`；`app.css` 补公共 nav 样式；TOC 插回 active 所在组。
+- 新增 `tools/doc_stats.py`：Python/页面/DAG/REGISTRY/产物/数据体积实测；README 改 3.12/9页/28步/51序列，移除发布日志并链接 CHANGELOG。
+- 新增 `tests/nav_contract.py`、`tests/doc_stats_check.py` 进 CI；`r6-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R5-03/04：图表生命周期与字段健壮性
 
 - `lib/chart.js` 新增 `newChartRegistry/assertShape`；mood/option/daily/vix/cb/confirm/factor 全部接入 registry。
