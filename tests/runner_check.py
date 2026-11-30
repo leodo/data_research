@@ -22,8 +22,11 @@ def main() -> int:
             slow = {"key": "slow", "label": "slow", "module": "tests._slow_step",
                     "probe": lambda: None, "timeout": 1}
             s.check("超时步骤判失败", ss.run_steps([slow]) is False)
+            same = {"key": "same", "label": "same", "module": "tests._ok_step",
+                    "probe": lambda: "2026-11-30", "require_advance": True}
+            s.check("探针未前进判失败", ss.run_steps([same]) is False)
         logs = list((tmp / "runs").glob("*.jsonl"))
-        s.check("生成 run log", len(logs) == 2, str([p.name for p in logs]))
+        s.check("生成 run log", len(logs) == 3, str([p.name for p in logs]))
         recs = [json.loads(x) for p in logs for x in p.read_text(encoding="utf-8").splitlines()]
         by = {r["step"]: r for r in recs}
         s.check("log 字段完整", {"step", "rc", "duration_s", "ok", "probe_before",

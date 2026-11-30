@@ -42,6 +42,7 @@ import time
 import webbrowser
 
 from workbench.config import PORT
+from workbench.entry.step import Step
 from workbench.paths import ROOT
 from workbench.services import us_dark
 from workbench.services import option_feed
@@ -223,7 +224,7 @@ def _p_index_min():
 
 # lag = 允许落后的交易日数：0 日频当日可获取，1 为 T+1 发布，5 周频，45 月频。
 # depends = 该步读了哪些步骤的产物；上游本次跑了，本步也必须重算，避免吃旧缓存。
-STEPS = [
+STEPS_RAW = [
     # ---- 恐贪链 ----
     dict(key="own_iv", group="fg", label="自建IV(交易所期权)",
          module="workbench.pipeline.build_own_iv", probe=_p_json("own_iv.json", "meta.data_date"), lag=0),
@@ -314,6 +315,13 @@ STEPS = [
          audit="futures_audit.json"),
 ]
 
+# 源端步骤必须让探针日期前进；派生/低频率步骤允许同日重算（上游更新触发）。
+_REQUIRE_ADVANCE = {"own_iv", "turnover", "crowding", "breadth", "cb",
+                    "option_chain", "futures"}
+STEPS = tuple(
+    Step(**{**d, "require_advance": d["key"] in _REQUIRE_ADVANCE})
+    for d in STEPS_RAW
+)
 BY_KEY = {s["key"]: s for s in STEPS}
 
 
@@ -503,7 +511,7 @@ def _kill_tree(proc) -> None:
         print(f"[提示] 终止进程失败：{type(e).__name__}", flush=True)
 
 
-def run_steps(plan, deep=False) -> bool:
+def run_steps(plan, deep=False, force=False) -> bool:
     total = len(plan)
     all_ok = True
     t_all = time.time()
@@ -550,16 +558,20 @@ def run_steps(plan, deep=False) -> bool:
             if issues:
                 ok = False
                 print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
+        got = s["probe"]()
+        advanced = bool(got) and (not probe_before or str(got) > str(probe_before))
+        if ok and s.get("require_advance") and not (deep or force) and not advanced:
+            ok = False
+            print(f"[判据] {s['label']} 探针未前进（{probe_before or '—'} → {got or '—'}）", flush=True)
         if ok:
             _stamp_step_outputs(s)
         all_ok = all_ok and ok
-        got = s["probe"]()
         duration = round(time.time() - t0, 1)
         _record_state(s["key"], ok, f"产物 {got or '—'}")
         _append_jsonl(run_log, {
             "step": s["key"], "label": s["label"], "module": s["module"],
             "started": started, "duration_s": duration, "rc": rc,
-            "timeout": timed_out, "ok": ok,
+            "timeout": timed_out, "ok": ok, "advanced": advanced,
             "probe_before": probe_before, "probe_after": got,
         })
         print(f"[{'完成' if ok else '失败'}] {s['label']} 耗时 {duration:.1f} 秒；数据 {got or '—'}",
@@ -684,7 +696,7 @@ def main():
             print("[提示] --deep：将向子脚本传 --force 做全历史重算，耗时很长", flush=True)
 
     if plan:
-        ok = run_steps(plan, deep=deep)
+        ok = run_steps(plan, deep=deep, force=force)
         _write_stamp(ok, f"逐步骤增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
         if not ok:
             print("[提示] 部分步骤失败，将使用现有数据启动（相关卡片可能显示旧数据）。", flush=True)
