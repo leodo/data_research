@@ -22,7 +22,7 @@ import pandas as pd
 
 from workbench.clock import Clock
 from workbench.core import (DATA, TODAY_TAG, audit_daily_continuity, log,
-                            stamp_manifest, throttle, trade_dates)
+                            stamp_verified, throttle, trade_dates)
 
 REPORT = DATA / "_verify_report.json"
 MANIFEST = DATA / "_manifest.json"
@@ -536,12 +536,8 @@ def run_verify(keys=None, sample=0, no_network=False, per_stock=0):
         n_fail += verdict == "FAIL"
         if verdict != "FAIL" and e["key"] in manifest:
             # 只给已有出处登记的数据盖校验章；不为「出处未知」的老数据新建条目，
-            # 否则 WARN 会被自己掩盖。
-            m = manifest[e["key"]]
-            stamp_manifest(e["key"], source=m.get("source", e.get("source", "unknown")),
-                           collector=m.get("collector", "unknown"), freq=e["freq"],
-                           verified_at=datetime.now().isoformat(timespec="seconds"),
-                           verdict=verdict)
+            # 否则 WARN 会被自己掩盖。stamp_verified 只写 verified_*，不改 collected_*。
+            stamp_verified(e["key"], verdict=verdict)
         log(f"  [{verdict:4s}] {e['key']:<18} {rec.get('n', 0):>5} 行  "
             f"{rec.get('start', '—')}~{rec.get('end', '—')}  {'；'.join(reasons[:3])}")
     ps = check_per_stock(per_stock, no_network) if per_stock else None

@@ -8,10 +8,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
 import warnings
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -163,9 +165,68 @@ def trade_dates(start: str, end: str | None = None) -> list[str]:
     return [x for x in days if start <= x <= end]
 
 
+# ---------------- 原子写 ----------------
+def atomic_write_text(path, text: str) -> None:
+    """同目录 tmp + fsync + os.replace；失败不留半截。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+@contextmanager
+def _file_lock(path: Path):
+    """跨线程/跨进程文件锁（Windows msvcrt / POSIX flock）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o666)
+    f = os.fdopen(fd, "r+b")
+    try:
+        if os.fstat(fd).st_size == 0:
+            f.write(b"0")
+            f.flush()
+            os.fsync(fd)
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        f.close()
+
+
 # ---------------- 出处清单 ----------------
 _MANIFEST = DATA / "_manifest.json"
+_SCHEMA = 2
 _commit_cache = None
+_MANIFEST_THREAD_LOCK = threading.Lock()
 
 
 def _git_commit() -> str:
@@ -181,21 +242,76 @@ def _git_commit() -> str:
     return _commit_cache
 
 
-def stamp_manifest(key, *, source, collector, freq="D", start=None, **extra):
-    """采集函数写缓存后登记出处；校验器盖 verified_at/verdict 章。失败只告警不拖垮采集。"""
-    try:
-        m = json.loads(_MANIFEST.read_text(encoding="utf-8")) if _MANIFEST.exists() else {}
-        rec = m.get(key) or {}
-        rec.update(source=source, collector=collector, freq=freq,
-                   written_at=datetime.now().isoformat(timespec="seconds"),
-                   commit=_git_commit(), **extra)
-        if start:
-            rec["start"] = str(start)
-        m[key] = rec
-        _MANIFEST.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
-    except Exception as e:
-        log(f"[manifest] {key} 登记失败：{type(e).__name__}")
+def _manifest_entries(raw) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items() if k != "_schema" and isinstance(v, dict)}
 
+
+def _read_manifest() -> dict:
+    try:
+        if _MANIFEST.exists():
+            return _manifest_entries(json.loads(_MANIFEST.read_text(encoding="utf-8")))
+    except Exception as e:
+        log(f"[manifest] 读取失败：{type(e).__name__}: {e}")
+    return {}
+
+
+def _write_manifest(entries: dict) -> None:
+    payload = {"_schema": _SCHEMA, **entries}
+    atomic_write_text(_MANIFEST, json.dumps(payload, ensure_ascii=False, indent=1))
+
+
+def stamp_collected(key, *, source, collector, freq="D", start=None,
+                    collected_at=None, commit=None, **extra):
+    """采集写入后登记来源；只写 collected_*，不碰 verified_*。
+
+    collected_at/commit 可显式传入（回填历史数据用）；默认取当前时间与 HEAD。
+    失败只告警不拖垮采集。
+    """
+    try:
+        now = collected_at or datetime.now().isoformat(timespec="seconds")
+        cmt = commit if commit is not None else _git_commit()
+        with _MANIFEST_THREAD_LOCK:
+            with _file_lock(_MANIFEST.with_suffix(".lock")):
+                entries = _read_manifest()
+                rec = dict(entries.get(key) or {})
+                rec.update(source=source, collector=collector, freq=freq,
+                           collected_at=now, collected_commit=cmt, schema=_SCHEMA,
+                           # 兼容旧读者：保留 written_at/commit 两个别名
+                           written_at=now, commit=cmt, **extra)
+                if start:
+                    rec["start"] = str(start)
+                entries[key] = rec
+                _write_manifest(entries)
+    except Exception as e:
+        log(f"[manifest] {key} 登记失败：{type(e).__name__}: {e}")
+
+
+def stamp_verified(key, *, verdict, verified_at=None) -> bool:
+    """校验器盖章：只写 verified_*。条目不存在时不新建（避免掩盖“出处未知”）。"""
+    try:
+        now = verified_at or datetime.now().isoformat(timespec="seconds")
+        with _MANIFEST_THREAD_LOCK:
+            with _file_lock(_MANIFEST.with_suffix(".lock")):
+                entries = _read_manifest()
+                rec = entries.get(key)
+                if rec is None:
+                    return False
+                rec.update(verified_at=now, verdict=verdict,
+                           verified_commit=_git_commit())
+                entries[key] = rec
+                _write_manifest(entries)
+        return True
+    except Exception as e:
+        log(f"[manifest] {key} 校验章失败：{type(e).__name__}: {e}")
+        return False
+
+
+def stamp_manifest(key, *, source, collector, freq="D", start=None, **extra):
+    """兼容旧接口：等价于 stamp_collected。"""
+    stamp_collected(key, source=source, collector=collector, freq=freq,
+                    start=start, **extra)
 
 def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
                            max_gap: int = 7, label: str = "",
