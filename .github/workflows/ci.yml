@@ -78,4 +78,3 @@ jobs:
         run: |
           python -m pip install ruff
           python -m ruff check workbench tests tools
-

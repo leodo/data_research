@@ -104,4 +104,3 @@ python -m tests.option_governance               # 期权治理专项（零网络
 - 根目录 `start_site.py` / `serve.py` 改为薄包装，`启动.cmd` 不变；
 - 路径统一走 `workbench/paths.py`；新增 `tests/smoke.py`；
 - 报告与 README 的旧命令同步更新（`python -m workbench.pipeline.*`）。
-

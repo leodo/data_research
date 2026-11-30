@@ -533,4 +533,3 @@ def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
         "interpolated": interp, "hard_gaps": hard,
     }
     return filled.rename(series.name), report
-
