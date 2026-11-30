@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R1-01：逐股缓存统一
+
+- `stockcache` 成为唯一逐股缓存入口：stock_daily / legacy（breadth close + crowding amount）/ dual 三模式；legacy 缺 volume、双目录合并；dual 副源失败抛错，先副源后主源保证可重试。
+- 四个读者（arms/confirm/breadth_extra/rsi）与两个写者改走 `stockcache`；`verify.check_per_stock` 统一到 `stock_daily`，repair 路径兼容；新增 `tools/stockcache_audit.py`、`tests/cache_contract.py`。
+- 迁移窗口 `STOCK_CACHE_DUAL` 默认 1，start_site 同步设置；`stockcache_audit --sample 100` bad=0；stock_daily vs legacy arms 扫描 20,251 个有效单元 0 mismatch；五份读者产物 SHA 全同（rsi 仅 generated_at）。
+- 独立审查 `r1-01-reviewer` PASS（两轮 BLOCKING：audit 判失败、legacy 单侧快照已闭合）。
+
 ## 2026-12-01 — P2 整改 R1-02：综合分 as-of
 
 - 修复 `composite.history` 末点被标到未来周五（11-30 的周被标成 12-04）：已完结周保留周五周期标签，仅最后一周用真实交易日，并用官方日历标记 `partial`。
