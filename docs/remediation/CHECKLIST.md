@@ -254,7 +254,7 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 | W0 | 2026-11-30 | lead | 通过（本地） | `w0-baseline` | 远端双 OS CI 待 push 确认 |
 | W1a | 2026-11-30 | lead | 通过（本地） | `w1a-truth` | 14/14；verify 14 WARN 均分类入预算 |
 | W1b | 2026-11-30 | lead | 通过（本地） | `w1b-ux` | 4/4；smoke/frontend/node --check 绿；浏览器手工待验收 |
-| W2 |  |  |  |  |  |
+| W2 | 2026-11-30 | lead | 通过（本地） | `w2-kernel` | 9/9；15 套件 + verify 全绿；F18 schema 试点 |
 | W3 |  |  |  |  |  |
 | W4 |  |  |  |  |  |
 | W5 |  |  |  |  |  |
