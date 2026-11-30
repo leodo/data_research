@@ -20,6 +20,7 @@ from workbench import option_core as oc
 from workbench.config import OPTION_POLL_SEC, OPTION_OBSERVER_TTL
 
 _FEED = None
+_FEED_LOCK = threading.Lock()
 
 
 def _now():
@@ -195,7 +196,9 @@ class OptionFeed:
 def get_feed() -> OptionFeed:
     global _FEED
     if _FEED is None:
-        _FEED = OptionFeed().start()
+        with _FEED_LOCK:
+            if _FEED is None:
+                _FEED = OptionFeed().start()
     return _FEED
 
 

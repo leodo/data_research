@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pandas as pd
 
-warnings.filterwarnings("ignore")
+# 注意：不在 import 期调用 warnings.filterwarnings("ignore")（会污染整个进程，
+# 包括测试与调用方）。子进程统一由 start_site 注入 PYTHONWARNINGS=ignore。
 
 # ---------------- 路径与日期 ----------------
 from workbench.paths import ROOT as BASE, DATA
@@ -28,7 +29,13 @@ DATA.mkdir(exist_ok=True)
 TODAY_TAG = date.today().strftime("%Y%m%d")          # YYYYMMDD，供 akshare 接口
 TODAY = pd.Timestamp.today().normalize()             # pd.Timestamp，供序列对齐
 
-FORCE_REFRESH = "--force" in sys.argv                # 强制刷新所有源缓存
+# 兼容/测试覆盖：None 表示按 argv 动态判断（不在 import 期固化）。
+FORCE_REFRESH = None
+
+
+def force_refresh() -> bool:
+    """是否 --force：优先测试覆盖值，否则读当前 sys.argv。"""
+    return FORCE_REFRESH if FORCE_REFRESH is not None else ("--force" in sys.argv)
 
 
 # ---------------- 日志 ----------------
@@ -89,10 +96,34 @@ def cache_path(key: str) -> Path:
     return DATA / f"mood_{key}.csv"
 
 
-def _read_series(path: Path) -> pd.Series:
-    s = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0]
-    s.index = pd.to_datetime(s.index)
+def read_series(path, value_col=None) -> pd.Series:
+    """读单列序列，兼容 date 列 / 首列索引两种 CSV 布局。"""
+    df = pd.read_csv(path)
+    dcol = "date" if "date" in df.columns else df.columns[0]
+    df[dcol] = pd.to_datetime(df[dcol], errors="coerce")
+    if value_col is None or value_col not in df.columns:
+        nums = list(df.select_dtypes("number").columns)
+        value_col = nums[0] if nums else df.columns[-1]
+    s = df.set_index(dcol)[value_col]
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    s.name = value_col
     return s
+
+
+def write_series(path, s: pd.Series, *, value_col: str = "value",
+                 date_col: str = "date") -> None:
+    """统一序列落盘：date 列 + 数值列，原子写。
+
+    T2（2026-11-30）：新写出的序列统一为 date 列；旧索引格式仍由 read_series 兼容。
+    """
+    s = s.dropna()
+    df = pd.DataFrame({date_col: pd.to_datetime(s.index).strftime("%Y-%m-%d"),
+                       value_col: s.to_numpy()})
+    atomic_write_text(path, df.to_csv(index=False))
+
+
+def _read_series(path: Path) -> pd.Series:
+    return read_series(path)
 
 
 def merge_series(path, fresh: pd.Series) -> pd.Series:
@@ -123,7 +154,7 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
     merge=True（默认）：源只回部分窗口时与旧缓存合并，不削历史；同日新值覆盖。
     """
     p = cache_path(key)
-    if p.exists() and not FORCE_REFRESH:
+    if p.exists() and not force_refresh():
         age = (time.time() - p.stat().st_mtime) / 3600
         if age < max_age_hours:
             try:
@@ -199,7 +230,7 @@ def trade_dates(start: str, end: str | None = None) -> list[str]:
     """
     end = end or TODAY_TAG
     days = None
-    if _CAL_CACHE.exists() and not FORCE_REFRESH:
+    if _CAL_CACHE.exists() and not force_refresh():
         age = (time.time() - _CAL_CACHE.stat().st_mtime) / 3600
         if age < 24 * 7:
             try:
@@ -473,3 +504,4 @@ def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
         "interpolated": interp, "hard_gaps": hard,
     }
     return filled.rename(series.name), report
+

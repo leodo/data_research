@@ -39,7 +39,7 @@ def main() -> int:
         s.check("覆盖成功", json.loads(p.read_text(encoding="utf-8"))["a"] == 2)
         s.check("无 tmp 残留", not list(tmp.glob("*.tmp.*")))
 
-    s.section("3/3 write_json_js")
+    s.section("3/4 write_json_js")
     with temp_dir("wb_core_") as tmp:
         core.write_json_js("demo", {"b": 2, "a": 1}, "DEMO", data_dir=tmp)
         js = (tmp / "demo.json").read_text(encoding="utf-8")
@@ -48,6 +48,33 @@ def main() -> int:
         s.check("sort 无关但内容合法", json.loads(js) == {"a": 1, "b": 2})
         s.check("NaN 拒绝", _raises(lambda: core.write_json_js(
             "bad", {"x": float("nan")}, "BAD", data_dir=tmp)))
+
+    s.section("4/5 序列读写兼容两种布局")
+    import pandas as pd
+
+    with temp_dir("wb_core_") as tmp:
+        s1 = pd.Series([1.0, 2.0], index=pd.to_datetime(["2026-11-27", "2026-11-30"]),
+                       name="turnover_rate")
+        idx = tmp / "index.csv"
+        s1.to_csv(idx)
+        s.check("索引格式可读", list(core.read_series(idx, "turnover_rate")) == [1.0, 2.0])
+        out = tmp / "date.csv"
+        core.write_series(out, s1, value_col="turnover_rate")
+        head = out.read_text(encoding="utf-8").splitlines()[0]
+        s.check("写出 date 列", head == "date,turnover_rate", head)
+        s.check("date 格式可读", list(core.read_series(out, "turnover_rate")) == [1.0, 2.0])
+
+    s.section("5/5 force_refresh 动态判断")
+    import sys
+
+    from tests._harness import patched
+
+    with patched(core, FORCE_REFRESH=None), patched(sys, argv=["x", "--force"]):
+        s.check("argv --force 为真", core.force_refresh() is True)
+    with patched(core, FORCE_REFRESH=None), patched(sys, argv=["x"]):
+        s.check("无 --force 为假", core.force_refresh() is False)
+    with patched(core, FORCE_REFRESH=True):
+        s.check("测试覆盖优先", core.force_refresh() is True)
     return s.finish()
 
 

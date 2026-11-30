@@ -19,13 +19,11 @@
 """
 import json
 import time
-import warnings
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
-warnings.filterwarnings("ignore")
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)

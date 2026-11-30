@@ -487,6 +487,7 @@ def run_steps(plan, deep=False) -> bool:
             # Windows 默认 GBK 控制台遇到 U+2212/↑↓ 等符号会 UnicodeEncodeError；
             # 统一让子进程用 UTF-8 输出，避免构建脚本因“打印”而失败。
             env["PYTHONIOENCODING"] = "utf-8"
+            env["PYTHONWARNINGS"] = "ignore"
             cmd = [sys.executable, "-m", s["module"]]
             if deep:
                 cmd.append("--force")

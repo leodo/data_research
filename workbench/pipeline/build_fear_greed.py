@@ -146,7 +146,7 @@ def fetch_zz2000_index() -> pd.Series:
     2026-11-30 修复：缓存 TTL 20 小时；过期后重抓全历史并与旧缓存合并，
     不再“文件存在就永远返回”。源失败时优先沿用旧缓存，而不是回落到 ETF。
     """
-    from workbench.core import FORCE_REFRESH
+    from workbench.core import force_refresh
 
     cache = os.path.join(DATA, "zz2000_index_cache.csv")
     old = None
@@ -157,7 +157,7 @@ def fetch_zz2000_index() -> pd.Series:
             old.name = "close"
             old = old.sort_index()
             age_h = (time.time() - os.path.getmtime(cache)) / 3600
-            if not FORCE_REFRESH and age_h < 20:
+            if not force_refresh() and age_h < 20:
                 return old
         except Exception:
             old = None

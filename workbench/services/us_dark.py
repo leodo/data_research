@@ -1077,13 +1077,16 @@ class UsDarkFeed:
 
 
 _FEED = None
+_FEED_LOCK = threading.Lock()
 
 
 def get_feed() -> UsDarkFeed:
     """取进程内单例（首次调用创建并启动采集线程）。"""
     global _FEED
     if _FEED is None:
-        _FEED = UsDarkFeed().start()
+        with _FEED_LOCK:
+            if _FEED is None:
+                _FEED = UsDarkFeed().start()
     return _FEED
 
 

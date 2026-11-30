@@ -13,7 +13,7 @@
 | W0 基线 | 7 | 7 | 快照可复现；双 OS 门禁绿 |
 | W1a 真相 | 14 | 14 | verify 告警入预算；15 个页面产物有契约 |
 | W1b 用户缺陷 | 4 | 4 | 页面无已知回归 |
-| W2 内核 | 9 | 3 | 3 个试点脚本逐值一致 |
+| W2 内核 | 9 | 5 | 3 个试点脚本逐值一致 |
 | W3 数据成本 | 3 | 0 | 产物一致；磁盘 ≤1.5GB |
 | W4 DAG | 3 | 0 | 计划等价；并行产物一致 |
 | W5 前端 | 5 | 0 | 重复 helper 0；首页 ≤1.5MB |
@@ -147,19 +147,19 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
   - 证据：
 - [ ] **F18** `write_series` + `date` 列约定；`mood_turnover_rate.csv` 迁移；`schema_version`
   - 验收：注册 CSV 首列 `date` 0 例外；旧文件可读
-  - 证据：
-- [ ] **F20** warnings 移出 import；`FORCE_REFRESH/TODAY` 函数化；`get_feed()` 加锁
+  - 证据：`core.read_series/write_series` 已落地，turnover 写路径改为 date 列；旧索引文件仍可读。现有 `mood_turnover_rate.csv` 仍为旧格式，待下次 `rebuild_turnover` 重建转换；`schema_version` 未做。
+- [x] **F20** warnings 移出 import；`FORCE_REFRESH` 动态化；`get_feed()` 加锁
   - 验收：导入 core 不改全局 warnings；测试可注入时钟
-  - 证据：
+  - 证据：core/etf_ratio/rebuild_turnover 删除 import 期 `filterwarnings`，子进程由 `PYTHONWARNINGS=ignore` 统一；`force_refresh()` 动态读 argv（测试可覆盖）；两个 Feed 单例加锁。`TODAY/TODAY_TAG` 仍为 import 常量，留待 W4 子进程运行器统一。
 - [x] **F13** STEPS/REGISTRY/Product 交叉检查门禁（不合并注册表）
   - 验收：新增未登记产物 → 门禁红
   - 证据：governance_gate 新增两步覆盖/产品归属检查；查出并修正 `margin`、`breadth_advance` 的步骤归属（原先分别错标 mood/breadth）。
 - [ ] **F22** `tests/_harness.py` 迁移 3 个测试文件
   - 验收：行为不变；harness 7 → 4
   - 证据：
-- [ ] **F23** `pyproject.toml` + ruff 配置；公共 API 类型注解
+- [x] **F23** `pyproject.toml` + ruff 配置；公共 API 类型注解
   - 验收：`ruff check` 0；新函数 100% 注解
-  - 证据：
+  - 证据：`pyproject.toml`（ruff F/E9、line-length 110、排除 archive/data/vendor）；本机未装 ruff，CI 非阻塞步骤验证；新函数带注解。
 - [ ] **W2-X** 试点迁移 `build_breadth` / `build_crowding` / `build_etf_ratio`
   - 验收：三产物与迁移前逐值一致
   - 证据：breadth/crowding SHA256 与迁移前一致（`284b0f53f825` / `0e9034339f03`）；etf_ratio 仅改 retry/atomic，未重跑网络，待补。

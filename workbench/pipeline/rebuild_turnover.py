@@ -32,17 +32,16 @@ K_SH_TO_ALL 精确还原，不额外发请求。
 """
 import json
 import time
-import warnings
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
-warnings.filterwarnings("ignore")
 import akshare as ak
 
 from workbench.config import (START_TURNOVER as START, K_SZ_TO_ALL, K_SH_TO_ALL)
 from workbench.core import (DATA, TODAY_TAG as TODAY, log, trade_dates,
+                            write_series,
                             audit_daily_continuity, stamp_manifest)
 
 OUT = DATA / "mood_turnover_rate.csv"
@@ -167,7 +166,7 @@ def main():
     report["segments"] = {"szse": f"{START}~{SZ_END}", "sse": "20220104~"}
     AUDIT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     full.name = "turnover_rate"
-    full.to_csv(OUT)
+    write_series(OUT, full, value_col="turnover_rate")
     stamp_manifest("turnover_rate", source="szse stock_summary_szse / sse stock_deal_daily_sse",
                    collector="workbench.pipeline.rebuild_turnover.main",
                    start=cal[0], audit="mood_turnover_audit.json")
@@ -176,7 +175,8 @@ def main():
     # sh_rate × K_SH_TO_ALL，除以系数即可精确还原，零额外网络请求。
     sse = s[s.index >= "2022-01-04"] / K_SH_TO_ALL
     sse.name = "turnover_sse"
-    sse.to_csv(DATA / "mood_turnover_sse.csv", index_label="ds")
+    write_series(DATA / "mood_turnover_sse.csv", sse,
+                 value_col="turnover_sse", date_col="ds")
     log(f"同步上交所官方口径 {len(sse)} 日，末日 {sse.index[-1].date()} = {sse.iloc[-1]:.4f}%")
 
     log(f"完成 {len(full)} 日 {full.index.min().date()} ~ {full.index.max().date()}，"

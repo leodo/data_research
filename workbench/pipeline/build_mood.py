@@ -112,7 +112,9 @@ def fetch_turnover_rate():
     p = DATA / "mood_turnover_rate.csv"
     if not p.exists():
         return None
-    d = pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0]
+    from workbench.core import read_series
+
+    d = read_series(p, "turnover_rate")
     return sjoin(d, "turnover_rate")
 
 
