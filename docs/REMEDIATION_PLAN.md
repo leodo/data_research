@@ -1,6 +1,6 @@
 # 修复与加固计划（2026-11-30）
 
-> 状态：执行中（2026-11-30：W0 已合并 `w0-baseline`；W1a/W1b/W2/W3 已完成、待整体验收后合并；进度见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)）
+> 状态：完成（2026-11-30）。W0–W6 全部批次完成；本地 24 套件 + `verify --no-network` + ruff 全绿；W5 F32 采用基线棘轮（38 组历史重复登记，未归零），其余见 [remediation/CHECKLIST.md](remediation/CHECKLIST.md)。
 > 依据：2026-11-30 项目评审的 37 项发现（F01–F37）
 > 上位规范：[AGENTS.md](../AGENTS.md)、[DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)
 > 原则：**先测量、后修改；先修真相、后做重构；一类变更一个批次；每批可独立回滚。**
