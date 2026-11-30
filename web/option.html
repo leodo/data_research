@@ -128,7 +128,7 @@ a{text-decoration:none;color:inherit}
 </div>
 
 <script>
-(function(){var legacy=/[?&](legacy=1|split=0)/.test(location.search);var p=legacy?'option_chain.js':'option_summary.js';document.write('<script src="../data/'+p+'"><\/script>');})();
+(function(){var legacy=/[?&](legacy=1|split=0)(?:&|$)/.test(location.search);var p=legacy?'option_chain.js':'option_summary.js';document.write('<script src="../data/'+p+'"><\/script>');})();
 </script>
 <script src="option.js"></script>
 </body>

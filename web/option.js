@@ -44,7 +44,11 @@
     var timer=setTimeout(function(){if(ctrl)ctrl.abort();},15000);
     var opts=ctrl?{signal:ctrl.signal}:{};
     return fetch("../data/option_chain/cache/eod/"+d+".json",opts)
-      .then(function(r){return r.json();})
+      .then(function(r){if(!r.ok) throw new Error("eod missing");return r.json();})
+      .catch(function(){
+        return fetch("../data/option_chain/cache/eod/"+d+".json.gz",opts)
+          .then(function(r){return r.json();});
+      })
       .then(function(o){extra[d]=o;})
       .catch(function(){})
       .then(function(){clearTimeout(timer);});

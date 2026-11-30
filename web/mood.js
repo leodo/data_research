@@ -265,6 +265,7 @@
     return {key:k,name:p.name,unit:p.unit,value:pt.value,pct_all:pt.pct,score:s,
             state:stateOf(s),pct_3y:winPct(3),pct_5y:winPct(5),pct_10y:winPct(10),
             reverse:rev,history:sub,freq:p.freq,desc:p.desc,source:p.source,
+            n_history:p.n_history,history_step:p.history_step,
             __asOf:date,__maxIx:lastHsIdx(date)};
   }
   function med(a){ if(!a.length) return NaN; var s=a.slice().sort(function(x,y){return x-y;}); var m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; }
@@ -351,7 +352,7 @@
     // 0) 回放口径（仅回放时出现，放在最前面避免被当成当前数据）
     if(p.__asOf){
       add("历史回放 · point-in-time 重算，非当前数据",
-        '当前显示的是 <b>'+esc(p.__asOf)+'</b> 的读数与解读。原始值分位、近 3/5/10 年窗口分位、近期变化、历史区间、前瞻统计<b>全部只用该日及之前的数据</b>重算（该指标截至该日共 <b>'+h.length+'</b> 个观测点）。'+
+        '当前显示的是 <b>'+esc(p.__asOf)+'</b> 的读数与解读。原始值分位、近 3/5/10 年窗口分位、近期变化、历史区间、前瞻统计<b>全部只用该日及之前的数据</b>重算（该指标截至该日共 <b>'+(p.n_history||h.length)+'</b> 个观测点）。'+
         ' <span class="warn">重要区别：</span>判读逻辑、联动观察与使用边界是<b>现行规则</b>，不是当天网站真实展示过的文案——重现的是「用今天的规则套用当日数据会得到什么」，而非「当天页面写过什么」。这样后视镜验证才不会用到事后修订过的规则。',true);
     }
     // 1) 当前读数
@@ -362,7 +363,7 @@
       '<span>原始值全历史分位 <b>'+moodFmt(pf,0)+'</b> / 100</span>'+
       '<span>情绪分 <b>'+moodFmt(s,1)+'</b> / 100（'+esc(p.state||"")+'）</span></div>'+
       '<div style="margin-top:4px">「原始值分位」越高＝指标数值本身越高；「情绪分」统一为越高越乐观/亢奋'+(rev?'，<b>本卡为反向指标，已把分位翻转</b>（100−分位）':'，本卡为正向指标，两者数值一致')+'。'+
-      '历史样本 <b>'+h.length+'</b> 个观测点（'+freqTxt+'），覆盖 '+esc(firstD)+' ~ '+esc(lastD)+'。</div>',false);
+      '历史样本 <b>'+(p.n_history||h.length)+'</b> 个观测点（'+freqTxt+'），覆盖 '+esc(firstD)+' ~ '+esc(lastD)+'。</div>',false);
     // 2) 跨周期位置
     var w3=Number(p.pct_3y), w5=Number(p.pct_5y), w10=Number(p.pct_10y);
     var span=(h.length&&firstD!=="—")?(new Date(lastD+"T00:00:00")-new Date(firstD+"T00:00:00"))/(365.25*86400000):0;

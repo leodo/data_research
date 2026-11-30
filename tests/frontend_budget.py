@@ -47,16 +47,34 @@ def main() -> int:
     httpd = _Server(("127.0.0.1", 0), SiteHandler)
     port = httpd.server_address[1]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    try:
+
+    def _get(path, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        c.request("GET", "/data/mood_summary.js", headers={"Accept-Encoding": "gzip"})
+        c.request("GET", path, headers=headers or {})
         r = c.getresponse()
-        body = r.read()
+        b = r.read()
+        h = dict(r.getheaders())
         c.close()
-        s.check("summary 静态 gzip", r.getheader("Content-Encoding") == "gzip"
-                and len(body) <= MAX_GZIP, f"{len(body)/1048576:.2f}MB")
+        return r.status, h, b
+    try:
+        st, h, body = _get("/data/mood_summary.js", {"Accept-Encoding": "gzip"})
+        s.check("summary 静态 gzip", st == 200 and h.get("Content-Encoding") == "gzip"
+                and len(body) <= MAX_GZIP, f"{st} {len(body)/1048576:.2f}MB")
         s.check("gzip 解压后是 MOOD_DATA",
                 gzip.decompress(body).startswith(b"window.MOOD_DATA="))
+        for path, prefix in (("/web/mood.html", "text/html"),
+                             ("/web/app.css", "text/css"),
+                             ("/data/mood_summary.js", "text/javascript")):
+            st, h, _ = _get(path)
+            s.check(f"{path} MIME {prefix}", st == 200
+                    and (h.get("Content-Type") or "").startswith(prefix),
+                    h.get("Content-Type", ""))
+        st, h, _ = _get("/data/mood_summary.js",
+                        {"If-Modified-Since": "Wed, 01 Jan 2030 00:00:00 GMT"})
+        s.check("静态 304", st == 304, str(st))
+        st, h, body = _get("/data/option_chain/cache/eod/2026-11-27.json.gz")
+        s.check("历史 eod .json.gz 200", st == 200 and h.get("Content-Encoding") == "gzip",
+                f"{st} {h.get('Content-Type')}")
     finally:
         httpd.shutdown()
         httpd.server_close()

@@ -54,7 +54,8 @@ def main() -> int:
                 _get(port, "/data/futures_history/index.csv")[0] == 404)
         for p in ("/data/daily_reports/2026-11-30.json",
                   "/data/futures_history/2026-11-30.json",
-                  "/data/option_chain/cache/eod/2026-11-30.json"):
+                  "/data/option_chain/cache/eod/2026-11-30.json",
+                  "/data/option_chain/cache/eod/2026-11-27.json.gz"):
             s.check(f"{p} 200", _get(port, p)[0] == 200, p)
     finally:
         httpd.shutdown()

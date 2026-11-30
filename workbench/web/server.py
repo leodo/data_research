@@ -57,6 +57,8 @@ def _data_allowed(parts: list[str]) -> bool:
         return False
     if any(x.startswith("_") for x in parts):
         return False
+    if rel.startswith("option_chain/cache/eod/") and rel.endswith(".json.gz"):
+        return True
     if "/_before_" in rel or rel.endswith(".csv"):
         return False
     if len(parts) == 1:
@@ -126,18 +128,38 @@ class SiteHandler(SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return None
+        lastmod = self.date_time_string(st.st_mtime)
+        ims = self.headers.get("If-Modified-Since")
+        if ims:
+            try:
+                from email.utils import parsedate_to_datetime
+                ims_ok = parsedate_to_datetime(ims).timestamp() >= int(st.st_mtime)
+            except (TypeError, ValueError, OverflowError):
+                ims_ok = False
+            if ims_ok:
+                self.send_response(304)
+                self.send_header("Last-Modified", lastmod)
+                self.end_headers()
+                return None
+        is_gz = path.lower().endswith(".json.gz")
         encoded = b""
-        if (Path(path).suffix.lower() in (".js", ".json", ".css", ".html", ".svg", ".txt")
-                and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
-                and len(data) > 1024):
+        if not is_gz and (Path(path).suffix.lower() in (".js", ".json", ".css", ".html", ".svg", ".txt")
+                          and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+                          and len(data) > 1024):
             encoded = gzip.compress(data, 6)
         body = encoded or data
-        ctype = self.guess_type(path)[0] or "application/octet-stream"
+        if is_gz:
+            ctype = "application/json; charset=utf-8"
+        else:
+            ct = self.guess_type(path)
+            ctype = ct[0] if isinstance(ct, tuple) else (ct or "application/octet-stream")
+            if ctype.startswith("text/") and "charset=" not in ctype:
+                ctype += "; charset=utf-8"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Last-Modified", self.date_time_string(st.st_mtime))
-        if encoded:
+        self.send_header("Last-Modified", lastmod)
+        if encoded or is_gz:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
         self.end_headers()

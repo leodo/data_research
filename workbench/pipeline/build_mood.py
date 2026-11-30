@@ -1833,21 +1833,29 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     def _downsample(hist, limit=1200):
         if not isinstance(hist, list) or len(hist) <= limit:
             return hist
-        step = (len(hist) + limit - 1) // limit
-        out_h = hist[::step]
-        if out_h[-1] is not hist[-1]:
-            out_h.append(hist[-1])
+        # 最近 21 个日点必须逐日保留（页面“近20日变化”按数组取点）；
+        # 只对更早历史等距降采样，避免改变当前读数/近期变化。
+        tail_n = min(21, len(hist))
+        head, tail = hist[:-tail_n], hist[-tail_n:]
+        step = max(1, (len(head) + max(1, limit - tail_n) - 1) // max(1, limit - tail_n))
+        out_h = head[::step] + tail
         return out_h
 
     summary = copy.deepcopy(out)
     for group in ("panels", "macro_panels", "signal_panels"):
         for p in summary.get(group, {}).values():
             if isinstance(p, dict) and "history" in p:
+                n0 = len(p["history"])
                 p["history"] = _downsample(p["history"])
+                p["n_history"] = n0
+                p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
     for key in ("crowding_panel", "turning_panel", "compare_panel"):
         p = summary.get(key)
         if isinstance(p, dict) and "history" in p:
+            n0 = len(p["history"])
             p["history"] = _downsample(p["history"])
+            p["n_history"] = n0
+            p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
     summary["payload"] = "summary"
     summary["summary"] = {"history_limit": 1200, "full_file": "mood_data.js"}
     write_json_js("mood_summary", summary, "MOOD_DATA")
