@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.paths import ROOT, DATA as _DATA_ROOT
+from workbench.core import write_json_js
 from workbench import stockcache
 BASE = str(ROOT)
 DATA = str(_DATA_ROOT)
@@ -128,10 +129,7 @@ def main():
                              note="个股为未复权收盘价；已剔除单日|涨跌|>21%的除权跳变及其后14日。"
                                   "沪深300为价格指数，同样不含分红——两者都带除权季节性，差值可部分抵消。"),
                    today=today, history=hist)
-    json.dump(payload, open(os.path.join(DATA, "rsi_breadth.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    open(os.path.join(DATA, "rsi_breadth.js"), "w", encoding="utf-8").write(
-        "window.RSI_BREADTH=" + json.dumps(payload, ensure_ascii=False) + ";\n")
+    write_json_js("rsi_breadth", payload, "RSI_BREADTH", data_dir=DATA)
     log(f"完成 {today['date']}：HS300 {today['hs300']} / 中位数 {today['median']} / "
         f"差 {today['spread']}（{today['spread_pct']} 分位），用时 {time.time()-t0:.1f}s")
 

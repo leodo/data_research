@@ -21,7 +21,8 @@ import pandas as pd
 
 from workbench import option_core as oc
 from workbench.config import OPTION_EOD_RETAIN
-from workbench.core import TODAY_TAG, audit_daily_continuity, stamp_manifest, trade_dates
+from workbench.core import (TODAY_TAG, atomic_write_text, audit_daily_continuity,
+                            stamp_manifest, trade_dates)
 from workbench.factor_utils import DATA, write_json_js
 from workbench.paths import ROOT
 
@@ -337,8 +338,8 @@ def _audit_eod():
                "n_calendar": len(dates), "n_present": len(dates),
                "interpolated": [], "hard_gaps": [], "note": "无官方日历缓存，跳过对照"}
     rep["generated_at"] = datetime.now().isoformat(timespec="seconds")
-    (DATA / "option_eod_audit.json").write_text(
-        json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(DATA / "option_eod_audit.json",
+                      json.dumps(rep, ensure_ascii=False, indent=1))
     return rep
 
 

@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.paths import ROOT, DATA as _DATA_ROOT
+from workbench.core import write_json_js
 BASE = str(ROOT)
 DATA = str(_DATA_ROOT)
 FACTORS = ["rp", "dgz", "pgjj_zsy", "qschsl", "zzpgnh", "magic", "etf300_ratio",
@@ -187,10 +188,7 @@ def main():
                              weights=dict(D=0.4, E=0.6, S_mult="0.7~1.0"),
                              note="元评分：衡量今天这套读数可不可信，不预测涨跌"),
                    today=today, history=hist)
-    json.dump(payload, open(os.path.join(DATA, "confidence_data.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    open(os.path.join(DATA, "confidence_data.js"), "w", encoding="utf-8").write(
-        "window.CONFIDENCE=" + json.dumps(payload, ensure_ascii=False) + ";\n")
+    write_json_js("confidence_data", payload, "CONFIDENCE", data_dir=DATA)
     log(f"完成 {today['date']}：D={d_} E={e_} S={s_} 总分={today['total']} ({today['level']}) "
         f"用时{time.time()-t0:.1f}s")
 

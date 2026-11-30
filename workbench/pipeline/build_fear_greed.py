@@ -40,7 +40,8 @@ import akshare as ak
 
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
-from workbench.core import BASE, DATA, TODAY_TAG, atomic_write_text, pct_score, throttle
+from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, pct_score,
+                            throttle, write_json_js)
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
@@ -897,10 +898,7 @@ def main():
         "unavailable": unavailable,
     }
     path = os.path.join(DATA, "index_data.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    with open(os.path.join(DATA, "index_data.js"), "w", encoding="utf-8") as f:
-        f.write("window.FG_DATA=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";")
+    write_json_js("index_data", out, "FG_DATA")
 
     print(f"[4/4] 已输出 {path} ({os.path.getsize(path)/1024:.0f} KB), 总耗时 {time.time()-t0:.0f}s", flush=True)
     print("=" * 64)

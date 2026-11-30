@@ -54,7 +54,8 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VOL_SHRINK_MAX, VRP_ANNUAL_DAYS, VRP_DOWNSIDE_WIN,
                     VRP_EXTREME_HIGH, VRP_EXTREME_LOW, VRP_PANIC_EASE_WIN,
                     VRP_RV_WIN)
-from workbench.core import DATA, TODAY, atomic_write_text, log, stamp_manifest, throttle
+from workbench.core import (DATA, TODAY, atomic_write_text, log,
+                            stamp_manifest, throttle, write_json_js)
 from workbench import stockcache
 
 # Windows 默认 GBK 控制台遇到 U+2212 等符号会 UnicodeEncodeError；
@@ -682,9 +683,7 @@ def main():
         },
     }
 
-    js = json.dumps(out, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    OUT_JSON.write_text(js, encoding="utf-8")
-    OUT_JS.write_text("window.CONFIRM_DATA=" + js + ";", encoding="utf-8")
+    write_json_js("confirm_data", out, "CONFIRM_DATA")
 
     # 日频序列留档，供后续 PIT 回放 / 其它脚本复用
     daily = pd.DataFrame({

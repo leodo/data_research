@@ -27,8 +27,8 @@ import pandas as pd
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
-from workbench.core import (DATA, TODAY_TAG as TODAY, audit_daily_continuity,
-                  log, retry, stamp_manifest, throttle,
+from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
+                  audit_daily_continuity, log, retry, stamp_manifest, throttle,
                   trade_dates as cal_dates_base, write_series)
 
 OUT = DATA / "mood_etf_ratio.csv"
@@ -184,8 +184,8 @@ def main():
     raw = compute_ratio(sh, nav, idx, coef)
     raw, report = audit_daily_continuity(raw, cal, max_gap=7, label="etf_ratio", expected_start=cal[0])
     report["generated_at"] = datetime.now().isoformat(timespec="seconds")
-    (DATA / "mood_etf_ratio_audit.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(DATA / "mood_etf_ratio_audit.json",
+                      json.dumps(report, ensure_ascii=False, indent=1))
     ratio = raw.where((raw > 0) & (raw < 20)).dropna()
     ratio.name = "ratio"
     write_series(OUT, ratio, value_col="ratio")

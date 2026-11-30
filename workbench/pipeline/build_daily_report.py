@@ -20,6 +20,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from workbench.core import atomic_write_text
 from workbench.factor_utils import DATA, write_json_js
 
 HORIZONS = [1, 5, 20, 60]
@@ -457,12 +458,12 @@ def main():
                      "latest": items[0]["date"] if items else date,
                      "dates": [x["date"] for x in items],
                      "items": items}
-    idx_path.write_text(json.dumps(history_index, ensure_ascii=False, allow_nan=False,
-                                   separators=(",", ":")), encoding="utf-8")
+    atomic_write_text(idx_path, json.dumps(history_index, ensure_ascii=False,
+                                           allow_nan=False, separators=(",", ":")))
     out["history_index"] = items[:60]
-    (ARCHIVE / f"{date}.json").write_text(
-        json.dumps(out, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
-        encoding="utf-8")
+    atomic_write_text(ARCHIVE / f"{date}.json",
+                      json.dumps(out, ensure_ascii=False, allow_nan=False,
+                                 separators=(",", ":")))
     n1, n2 = write_json_js("daily_report", out, "DAILY_REPORT")
     log(f"完成 {date}：{len(overview)} 张卡、{len(hz)} 个窗口、"
         f"json {n1}B / js {n2}B，历史 {len(items)} 天，用时 {time.time()-t0:.1f}s")

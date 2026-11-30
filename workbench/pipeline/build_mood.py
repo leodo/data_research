@@ -46,7 +46,7 @@ import pandas as pd
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
 from workbench.core import (BASE, DATA, TODAY, get_or_fetch, log, pct_rank,
-                  sjoin, throttle, trade_dates, window_pct)
+                  sjoin, throttle, trade_dates, window_pct, write_json_js)
 
 
 # 1) 全A平均市盈率（乐咕乐股，月频全历史）
@@ -1825,8 +1825,8 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
 
     jpath = DATA / "mood_data.json"
     jspath = DATA / "mood_data.js"
-    jpath.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    jspath.write_text("window.MOOD_DATA=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";", encoding="utf-8")
+    # 一次序列化 + 原子替换；失败保留上一版，不留下半截 5.7MB 页面产物。
+    write_json_js("mood_data", out, "MOOD_DATA")
 
     log("=" * 60)
     log(f"完成，用时 {time.time() - t0:.1f} 秒")

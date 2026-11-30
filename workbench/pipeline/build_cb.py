@@ -31,7 +31,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from workbench.paths import ROOT as BASE, DATA
-from workbench.core import throttle
+from workbench.core import throttle, write_json_js
 CACHE = DATA / "cb_cache"
 CACHE.mkdir(parents=True, exist_ok=True)
 
@@ -1038,9 +1038,7 @@ def main():
         "new_bonds": new_bonds,
     }
 
-    js = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
-    (DATA / "cb_data.json").write_text(js, encoding="utf-8")
-    (DATA / "cb_data.js").write_text("window.CB_DATA = " + js + ";\n", encoding="utf-8")
+    write_json_js("cb_data", out, "CB_DATA")
 
     log("[7/7] 输出完成")
     log(f"      交易日 {trade_s}，有效转债 {len(bonds)} 只")

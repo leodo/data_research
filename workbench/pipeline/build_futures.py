@@ -49,8 +49,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from workbench.core import (DATA, TODAY_TAG, audit_daily_continuity, log,
-                            stamp_manifest, throttle, trade_dates)
+from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_daily_continuity,
+                            log, stamp_manifest, throttle, trade_dates)
 from workbench.factor_utils import write_json_js
 
 # ---------------------------------------------------------------- 常量
@@ -918,12 +918,12 @@ def write_history_snapshots(rows: list[dict]) -> int:
     recs = []
     for i, rec in enumerate(rows):
         snap = build_snapshot(rows, i)
-        (HISTORY / f"{rec['date']}.json").write_text(
-            json.dumps(snap, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
-            encoding="utf-8")
+        atomic_write_text(
+            HISTORY / f"{rec['date']}.json",
+            json.dumps(snap, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
         recs.append({"date": rec["date"], "n_members": len(snap["members"]),
                      "n_products": len(snap["products"])})
-    pd.DataFrame(recs).to_csv(HISTORY / "index.csv", index=False, encoding="utf-8")
+    atomic_write_text(HISTORY / "index.csv", pd.DataFrame(recs).to_csv(index=False))
     return len(recs)
 
 
@@ -950,7 +950,7 @@ def audit(dates: list[str], target: list[str]) -> dict:
             rep["hard_gaps"].append({"start": _iso(tail[0]), "end": _iso(tail[-1]),
                                      "n": len(tail), "tail": True})
     rep["generated_at"] = datetime.now().isoformat(timespec="seconds")
-    AUDIT.write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(AUDIT, json.dumps(rep, ensure_ascii=False, indent=1))
     return rep
 
 

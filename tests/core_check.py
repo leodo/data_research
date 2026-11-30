@@ -14,7 +14,7 @@ from workbench import core
 def main() -> int:
     s = Suite("core check")
 
-    s.section("1/3 retry")
+    s.section("1/7 retry")
     calls = {"n": 0, "retries": 0}
 
     def flaky():
@@ -30,7 +30,7 @@ def main() -> int:
     s.check("耗尽后抛出", _raises(lambda: core.retry(_boom, attempts=2, base=0)))
     s.check("attempts<1 至少一次", _raises(lambda: core.retry(_boom, attempts=0, base=0)))
 
-    s.section("2/3 atomic_write_text")
+    s.section("2/7 atomic_write_text")
     with temp_dir("wb_core_") as tmp:
         p = tmp / "x.json"
         core.atomic_write_text(p, '{"a":1}')
@@ -39,7 +39,7 @@ def main() -> int:
         s.check("覆盖成功", json.loads(p.read_text(encoding="utf-8"))["a"] == 2)
         s.check("无 tmp 残留", not list(tmp.glob("*.tmp.*")))
 
-    s.section("3/4 write_json_js")
+    s.section("3/7 write_json_js")
     with temp_dir("wb_core_") as tmp:
         core.write_json_js("demo", {"b": 2, "a": 1}, "DEMO", data_dir=tmp)
         js = (tmp / "demo.json").read_text(encoding="utf-8")
@@ -49,7 +49,7 @@ def main() -> int:
         s.check("NaN 拒绝", _raises(lambda: core.write_json_js(
             "bad", {"x": float("nan")}, "BAD", data_dir=tmp)))
 
-    s.section("4/5 序列读写兼容两种布局")
+    s.section("4/7 序列读写兼容两种布局")
     import pandas as pd
 
     with temp_dir("wb_core_") as tmp:
@@ -76,7 +76,7 @@ def main() -> int:
     with patched(core, FORCE_REFRESH=True):
         s.check("测试覆盖优先", core.force_refresh() is True)
 
-    s.section("6/6 坏缓存：merge/get_or_fetch 不覆盖")
+    s.section("6/7 坏缓存：merge/get_or_fetch 不覆盖")
     import pandas as pd
 
     with temp_dir("wb_core_") as tmp:
@@ -101,6 +101,23 @@ def main() -> int:
         s.check("get_or_fetch 返回 None", out is None, str(out))
         s.check("坏缓存未被覆盖", p.read_bytes() == before)
         s.check("坏缓存不触发 fetch", calls["n"] == 0, str(calls["n"]))
+
+    s.section("7/7 os.replace 故障：旧文件可服务")
+    with temp_dir("wb_core_") as tmp:
+        p = tmp / "page.js"
+        p.write_text("window.X=old;", encoding="utf-8")
+
+        def boom(src, dst):
+            raise OSError("simulated replace failure")
+        with patched(core.os, replace=boom):
+            raised = False
+            try:
+                core.atomic_write_text(p, "window.X=new;")
+            except OSError:
+                raised = True
+        s.check("replace 失败抛出", raised)
+        s.check("旧版本仍可读", p.read_text(encoding="utf-8") == "window.X=old;")
+        s.check("失败无 tmp 残留", not list(tmp.glob("*.tmp.*")))
     return s.finish()
 
 

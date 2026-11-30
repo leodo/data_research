@@ -62,7 +62,7 @@ from workbench.config import (TURNING_ARMS_EUPHORIA_ADV, TURNING_ARMS_PANIC_ADV,
                     TURNING_FEAR_PCT, TURNING_FWD_WINS, TURNING_MIN_DIMS,
                     TURNING_MIN_HIST, TURNING_TOP_PCT, TURNING_TRIGGER,
                     TURNING_TRIGGER_GAP)
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, atomic_write_text, log
 
 OUT_CSV = DATA / "mood_turning.csv"
 OUT_META = DATA / "mood_turning_meta.json"
@@ -380,7 +380,7 @@ def build():
                        "不保证不再破位；仍是描述性标定，未经样本外验证。"
                        "极值可长期钝化，政策与盈利才决定反弹还是反转。仅供研究参考，不构成投资建议。"),
     }
-    OUT_META.write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    atomic_write_text(OUT_META, json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
 
     log("-" * 60)
     log(f"当前：底部共振度 {bs:.1f}  顶部共振度 {ts:.1f}  趋势确认 {cf}/3  "

@@ -44,7 +44,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import akshare as ak
-from workbench.core import stamp_manifest, throttle
+from workbench.core import atomic_write_text, stamp_manifest, throttle
 import numpy as np
 import pandas as pd
 
@@ -171,7 +171,7 @@ def load_px(code):
             s = pd.concat([old, s])
             s = s[~s.index.duplicated(keep="last")].sort_index()
             s.name = "close"
-        s.to_csv(path)
+        atomic_write_text(path, s.to_csv())
         return s.sort_index()
     except Exception as e:
         if old is not None and len(old):
@@ -380,7 +380,7 @@ def _day_worker(ds, px):
                 time.sleep(0.5)
     if out["sse"]:   # 失败不落空缓存：否则缺口被永久冻结，下次运行永不重试
         try:
-            path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            atomic_write_text(path, json.dumps(out, ensure_ascii=False, separators=(",", ":")))
         except Exception:
             pass
     return ds, out
@@ -509,7 +509,7 @@ def main():
                           "n1": v.get("n1"), "n2": v.get("n2")}
                          for d, v in sorted(s.items())]
         csv = pd.DataFrame(out_series[k]).set_index("date")
-        csv.to_csv(DATA / "own_iv" / f"{k}.csv", encoding="utf-8")
+        atomic_write_text(DATA / "own_iv" / f"{k}.csv", csv.to_csv(index=False))
 
     all_dates = sorted({x["date"] for rows in out_series.values() for x in rows})
     if not all_dates:
