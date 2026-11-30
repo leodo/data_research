@@ -211,8 +211,14 @@ def horizon_table(t, cur):
 
 
 def build_report(m, c, cf, idx, t, cur, hs):
-    cur_date = t.index[-1].date().isoformat()
-    prev = t.iloc[-2] if len(t) >= 2 else cur
+    # cur 可能是 composite_date 的行（当日缺综合分点时），不能锚定 t 的最后一行。
+    cur_ts = pd.Timestamp(cur.name) if getattr(cur, "name", None) is not None else t.index[-1]
+    cur_date = cur_ts.date().isoformat()
+    try:
+        pos = t.index.get_loc(cur_ts)
+    except KeyError:
+        pos = len(t) - 1
+    prev = t.iloc[pos - 1] if isinstance(pos, int) and pos > 0 else cur
     comp = fnum(cur["composite"], 2)
     bottom = fnum(cur["bottom"], 1)
     top = fnum(cur["top"], 1)
@@ -310,7 +316,7 @@ def build_report(m, c, cf, idx, t, cur, hs):
                                            "fear_greed_n": n_fg, "unavailable": idx.get("unavailable", [])}, hz
 
 
-def build_overview(m):
+def build_overview(m, composite_date=None):
     rows = []
     groups = ((m.get("order") or []), "分项指标"), ((m.get("macro_order") or []), "结构观察"), ((m.get("signal_order") or []), "顶底信号")
     for keys, gname in groups:
@@ -344,7 +350,8 @@ def build_overview(m):
     rows.insert(0, {"key": "composite", "name": "综合情绪分", "group": "总览",
                     "value": comp.get("score"), "unit": "", "pct": None,
                     "score": comp.get("score"), "state": comp.get("state"),
-                    "role": comp.get("research_role"), "data_date": (comp.get("history") or [{}])[-1].get("date"),
+                    "role": comp.get("research_role"),
+                    "data_date": composite_date or (comp.get("history") or [{}])[-1].get("date"),
                     "delta_pct": None, "delta_span": None, "link": "mood.html#toc_overview"})
     return rows
 
@@ -391,7 +398,7 @@ def main():
     cd = composite_date_of(m)
     cur = t.loc[pd.Timestamp(cd)] if cd and pd.Timestamp(cd) in t.index else t.iloc[-1]
     sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
-    overview = build_overview(m)
+    overview = build_overview(m, composite_date=cd)
     obs = build_observations(t, m, cur=cur)
     out = {
         "meta": {
