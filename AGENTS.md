@@ -33,6 +33,7 @@ python -m tests.clock_check
 python -m tests.manifest_check
 python -m tests.truth_check
 python -m tests.products_check --fixtures
+python -m tests.frontend_check
 python -m tests.warn_budget
 python -m workbench.verify --no-network
 ```
