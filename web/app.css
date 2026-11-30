@@ -155,3 +155,14 @@
 .nav-item.active{background:var(--brand-soft);color:var(--brand-deep);font-weight:600}
 .nav-item .ico{width:16px;text-align:center;font-size:14px}
 
+
+/* 公共 layout（9 页共用；.wrap 宽度由各页业务决定） */
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+a{text-decoration:none;color:inherit}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:208px;flex:0 0 208px;background:var(--bg-sidebar);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.main{flex:1;min-width:0}
+.topbar{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px;background:var(--bg);position:sticky;top:0;z-index:20}
+.topbar .crumb{color:var(--text-3);font-size:13px}
+.topbar .crumb b{color:var(--ink)}
