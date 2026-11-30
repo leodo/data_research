@@ -51,6 +51,7 @@ import pandas as pd
 
 from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_daily_continuity,
                             log, stamp_manifest, throttle, trade_dates)
+from workbench.clock import CLOSE
 from workbench.factor_utils import write_json_js
 
 # ---------------------------------------------------------------- 常量
@@ -106,19 +107,15 @@ def _iso(ds) -> str:
 
 
 def _last_closed_day() -> str:
-    """最近一个已收盘交易日（YYYYMMDD）。盘中取上一交易日，收盘后取当日。"""
-    today = date.today()
-    now = datetime.now()
-    cutoff = today if (now.hour, now.minute) >= (15, 30) else today - timedelta(days=1)
-    end = cutoff.strftime("%Y%m%d")
+    """最近一个已收盘交易日（YYYYMMDD），统一走 Clock。"""
+    from workbench.clock import clock
+
     try:
-        cal = trade_dates("20100416", TODAY_TAG)
-        days = [d for d in cal if d <= end]
-        if days:
-            return max(days)
+        return clock().last_closed().strftime("%Y%m%d")
     except Exception as e:  # noqa: BLE001
         log(f"[futures] 交易日历不可用，回退工作日：{type(e).__name__}")
-    d = cutoff
+    now = datetime.now()
+    d = date.today() if (now.hour, now.minute) >= CLOSE else date.today() - timedelta(days=1)
     while d.weekday() >= 5:
         d -= timedelta(days=1)
     return d.strftime("%Y%m%d")

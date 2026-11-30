@@ -23,6 +23,8 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 
+from workbench.clock import CLOSE
+
 MIN_ROWS = 1000          # 快照行数下限，低于此视为接口异常
 
 
@@ -46,7 +48,7 @@ def latest_day_tags() -> tuple[str, str] | None:
     只在「今天已收盘」时返回，盘中调用一律视为不可用。
     """
     now = datetime.datetime.now()
-    if (now.hour, now.minute) < (15, 30):
+    if (now.hour, now.minute) < CLOSE:
         return None
     days = _recent_trade_days()
     if not days:

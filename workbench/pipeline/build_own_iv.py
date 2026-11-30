@@ -300,17 +300,22 @@ def szse_day(date_s, px):
 def _cffex_zip(ym):
     path = CFFEX / f"{ym}.zip"
     current = datetime.now().strftime("%Y%m")
-    if path.exists() and path.stat().st_size > 1000 and ym != current:
+    if (path.exists() and path.stat().st_size > 1000 and ym != current
+            and zipfile.is_zipfile(path)):
         return path
     url = f"http://www.cffex.com.cn/sj/historysj/{ym}/zip/{ym}.zip"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         throttle()
         data = urllib.request.urlopen(req, timeout=60).read()
-        path.write_bytes(data)
+        if len(data) <= 1000 or not zipfile.is_zipfile(io.BytesIO(data)):
+            raise ValueError("CFFEX zip 内容非法")
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
         return path
     except Exception:
-        if path.exists() and path.stat().st_size > 1000:
+        if path.exists() and path.stat().st_size > 1000 and zipfile.is_zipfile(path):
             return path
         raise
 
@@ -405,7 +410,8 @@ def _validation(series):
         "zz1000": (None, "IML9"),
         "50": (None, "IHL9"),
     }
-    kdb = Path(r"D:\project\develop\k-chart\data\bars.sqlite3")
+    kdb_raw = os.environ.get("KCHART_DB", "").strip()
+    kdb = Path(kdb_raw) if kdb_raw else None
     for target, (qfile, ksym) in pairs.items():
         s = series.get(target) or {}
         if not s:
@@ -422,7 +428,7 @@ def _validation(series):
                     rows.append({"source": "QVIX", "n": len(idx),
                                  "mean_diff": round(float((ours.loc[idx] - q.loc[idx]).mean()), 2),
                                  "corr": round(float(ours.loc[idx].corr(q.loc[idx])), 3)})
-        if ksym and kdb.exists():
+        if ksym and kdb and kdb.exists():
             try:
                 import sqlite3
                 con = sqlite3.connect(str(kdb))
