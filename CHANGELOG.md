@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R2：verify/repair
+
+- `check_l3`/`_l3_daily`/死源探测全部 try 降级 WARN；`run_verify` 外层兜底；校验报告改原子写，L3 抛错不再中断整份报告。
+- repair 逐股隔离→`run_steps(deep)` 重采→`check_stock` 逐只复检；未治愈/覆盖度缩短则回滚原文件，坏重采件另隔离，`exit_code` 非 0；隔离名加微秒+pid。
+- `check_stock` 按目录期望列（breadth=close/crowding=amount/stock_daily=两者）；WARN 不视为治愈；1 行半截件由覆盖度下限拦截。
+- `cb_history` 注册为 panel（2405 日），manifest 清理垃圾键 `x`，`manifest 数据键 - REGISTRY - 豁免 = ∅` 门禁落地。
+- 新增 `tests/verify_report_contract.py`、`tests/verify_repair_e2e.py`、`tests/manifest_contract.py`，全部进 AGENTS/CI；`verify --no-network` 51 序列 FAIL 0。
+- 独立审查 `r2-reviewer` PASS（两轮 BLOCKING：逐股列/覆盖度、manifest 放水、报告测试、e2e 名实已闭合）。
+
 ## 2026-12-01 — P2 整改 R1-05：日历/DAG 跨日
 
 - `trade_dates` 走 `throttle`、`atomic_write_text`、`stamp_manifest`；默认 end 用 `today_tag()` 调用时取；抓取失败降级旧缓存。
