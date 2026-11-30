@@ -57,6 +57,11 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VRP_RV_WIN)
 from workbench.core import DATA, TODAY, log, stamp_manifest, throttle
 
+# Windows 默认 GBK 控制台遇到 U+2212 等符号会 UnicodeEncodeError；
+# DAG 子进程已注入 UTF-8，这里再兜底直接运行脚本的场景。
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="replace")
+
 OUT_JSON = DATA / "confirm_data.json"
 OUT_JS = DATA / "confirm_data.js"
 OUT_CSV = DATA / "mood_confirm.csv"
