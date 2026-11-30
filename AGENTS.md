@@ -6,8 +6,8 @@
 ## 数据硬规则
 
 1. **采集只走统一核心**：网络请求经 `workbench.core.throttle`（全局 ≥0.35s/请求）或逐日 `time.sleep(0.35)`；
-   源缓存读写优先 `core.get_or_fetch`；写缓存必须 `core.stamp_manifest` 登记出处
-   （派生序列由 `start_site.run_steps._stamp_step_outputs` 补章）。禁止自建第二套采集/节流代码。
+   源缓存读写优先 `core.get_or_fetch`；写缓存必须 `core.stamp_collected` 登记出处
+   （`stamp_manifest` 为兼容别名；派生序列由 `start_site.run_steps._stamp_step_outputs` 补章）。禁止自建第二套采集/节流代码。
 2. **新序列准入六步**（见规范「新序列准入清单」）：登记 `workbench.verify.REGISTRY` →
    fetcher 走 core → 写缓存盖章 → DAG 步登记 probe（日频源加 audit）→ 补测试 → 更新 docs。
    漏任何一步，`tests.governance_gate` 会红。
@@ -29,11 +29,16 @@ python -m tests.verify_repair
 python -m tests.turnover_gate
 python -m tests.data_governance
 python -m tests.option_governance
+python -m tests.clock_check
+python -m tests.manifest_check
+python -m tests.truth_check
+python -m tests.products_check --fixtures
+python -m tests.warn_budget
 python -m workbench.verify --no-network
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑前五套；值级 L3 抽样
-（`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。
+GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑上述零网络套件（Linux + Windows 双 OS）；
+值级 L3 抽样（`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。
 
 ## 协作纪律
 

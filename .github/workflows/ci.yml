@@ -37,6 +37,8 @@ jobs:
         run: python -m tests.truth_check
       - name: Product contract (fixtures)
         run: python -m tests.products_check --fixtures
+      - name: Warn budget (optional without data)
+        run: python -m tests.warn_budget --optional
       - name: Governance gate (static drift traps)
         run: python -m tests.governance_gate
       - name: Verify/repair suite

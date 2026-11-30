@@ -1,0 +1,84 @@
+# -*- coding: utf-8 -*-
+"""verify 告警预算（本地，有真实数据时运行）。
+
+按原因分类计数，只允许持平或下降：
+- provenance：出处未知（目标 0）
+- tail：尾部未覆盖（当日数据未发布，允许少量）
+- dead：死源尾部豁免（QVix，固定）
+- sparse：稀疏源缺口（固定）
+- registered：已登记的短缺口/插值（固定）
+- hard：其他硬缺口（目标 0）
+
+运行：python -m tests.warn_budget
+      python -m tests.warn_budget --optional   # 无报告时跳过（CI 用）
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import sys
+from pathlib import Path
+
+from tests._harness import Suite
+
+REPORT = Path(__file__).resolve().parents[1] / "data" / "_verify_report.json"
+
+BUDGET = {
+    "provenance": 0,
+    "tail": 8,
+    "dead": 4,
+    "sparse": 2,
+    "registered": 6,
+    "known": 2,
+    "hard": 0,
+}
+
+
+def classify(reason: str) -> str:
+    if "出处未知" in reason:
+        return "provenance"
+    if "死源尾部豁免" in reason:
+        return "dead"
+    if "尾部" in reason:            # 先判死源，再判普通尾部；尾部文案也含“短缺口”
+        return "tail"
+    if "稀疏源缺口" in reason:
+        return "sparse"
+    if "短缺口" in reason or "已登记" in reason or "已插值登记" in reason:
+        return "registered"
+    if "主列内部空值" in reason or "样本过短" in reason:
+        return "known"
+    if "硬缺口" in reason:
+        return "hard"
+    return "other"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--optional", action="store_true", help="无报告时跳过")
+    a = ap.parse_args()
+    s = Suite("warn budget")
+    if not REPORT.exists():
+        if a.optional:
+            print("[warn_budget] 无校验报告，跳过")
+            return 0
+        s.check("校验报告存在", False, str(REPORT))
+        return s.finish()
+    rep = json.loads(REPORT.read_text(encoding="utf-8"))
+    counts = collections.Counter()
+    for rec in (rep.get("entries") or {}).values():
+        seen = set()
+        for reason in rec.get("reasons") or []:
+            cat = classify(reason)
+            if cat not in seen:          # 同一条目同一分类只计一次
+                counts[cat] += 1
+                seen.add(cat)
+    print(f"[warn_budget] FAIL={rep.get('n_fail', 0)} 分类计数={dict(counts)}")
+    for cat, budget in BUDGET.items():
+        s.check(f"{cat} <= {budget}", counts.get(cat, 0) <= budget, str(counts.get(cat, 0)))
+    s.check("无未分类告警", counts.get("other", 0) == 0, str(counts.get("other", 0)))
+    return s.finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
