@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R7-06：CFFEX/k-chart
+
+- `build_own_iv`/`option_core` 的 CFFEX zip：`is_zipfile` 校验、retry、tmp+`os.replace`、失败清理；坏 zip 不落缓存。
+- `KCHART_DB`/`KCHART_BARS` 环境变量替代硬编码 k-chart 路径。
+- `tests.r7_contract` 增合法落盘/坏 zip/无 tmp 行为断言；`r7-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R6 完成：导航/A11y/文档/CSS
 
 - 导航单一来源 `nav.js`；`doc_stats` 单一事实源；9 页 skip/main/图表 aria/表头键盘/对比度；US 时区、mood 详读折叠、composite_v2 as-of；公共 layout/nav CSS 收敛 app.css。

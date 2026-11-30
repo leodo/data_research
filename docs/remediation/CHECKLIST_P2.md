@@ -16,11 +16,11 @@
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
-| R7 架构/性能 | 6 | 0 | 模块拆分、语义收敛、产物一致 | ☐ |
+| R7 架构/性能 | 6 | 1 | 模块拆分、语义收敛、产物一致 | ◐ |
 | R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **28** | | |
+| **合计** | **38** | **29** | | |
 
-**当前批次**：R7（未开始；R1~R6 全部完成）  
+**当前批次**：R7（R7-06 完成；下一项 R7-03）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -279,7 +279,7 @@ R6-05: ☑
 | ☐ | R7-03 | P2 | 15:30 收敛 clock；重试收敛 core；option_core 加重试；去 entry↔verify 反向依赖 | 全仓只 1 份收盘语义；verify/repair 不 import entry | D8 | ☐ |
 | ☐ | R7-04 | P2 | 直接写盘/print/类型/ruff 范围；`force_refresh` 去 sys.argv；去 import side effects | ruff 扩展通过；无 import 副作用 | D8 | ☐ |
 | ☐ | R7-05 | P2 | 性能/体积热点：pct_rank、futures 快照、mood 序列化两次、cb 全表、option_chain/us_dark/own_iv 体积；先测后改 | 基线/after 对比；口径不变；体积报告 | D8 | ☐ |
-| ☐ | R7-06 | P2 | k-chart 路径改环境变量；CFFEX zip 校验/原子写 | 无硬编码外仓；坏 zip 不落缓存 | D8 | ☐ |
+| ☑ | R7-06 | P2 | k-chart 路径改环境变量；CFFEX zip 校验/原子写 | 无硬编码外仓；坏 zip 不落缓存 | D8 | ☑ |
 
 **R7 证据区**
 
@@ -288,7 +288,10 @@ R7-01/02: canonical diff before/after → 0 (除 generated_at)
 R7-03: rg '15:30' workbench → 1 source; retry tests
 R7-04: ruff config/output; import side-effect test
 R7-05: timing before/after; data diff
-R7-06: env var test; bad zip test
+R7-06: ☑
+  code: own_iv/option_core CFFEX is_zipfile 校验 + retry + tmp/os.replace + 清理；KCHART_DB/KCHART_BARS 环境变量；无硬编码路径
+  test: tests.r7_contract → 合法 zip 落盘/无 tmp/坏 zip 不落盘/无硬编码；r7-reviewer 实测 PASS
+  review: r7-reviewer PASS（抓出 option_core 缺 os import，已修）
 ```
 
 ---
@@ -333,6 +336,7 @@ R8-04: tag list; PR template; branch prune report
 | R6-01/04 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：顶栏第二表/390/TOC/README 漂移；已闭合 |
 | R6-02/05 | r6-a11y-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：观察器 body/skip 目标/US 时区/综合分折叠；已闭合 |
 | R6-03 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：layout 未收敛、crumb 变体误删；已闭合 |
+| R7-06 | r7-reviewer | PASS | 2026-12-01 | 抓出 option_core 缺 os import；已修并行为测试 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
