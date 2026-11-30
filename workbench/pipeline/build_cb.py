@@ -707,6 +707,20 @@ def redeem_info(x):
 
 
 # ---------------- 主构建 ----------------
+def fallback_long(degraded):
+    """长历史构建失败时沿用上一版，避免页面长历史整段消失。"""
+    try:
+        prev = json.loads((DATA / "cb_data.json").read_text(encoding="utf-8"))
+    except Exception:
+        return [], {}
+    rows = (prev.get("history") or {}).get("long") or []
+    meta = prev.get("long_meta") or {}
+    if rows:
+        degraded.append("长历史")
+        log(f"    [降级] 长历史构建失败，沿用上一版 {len(rows)} 日")
+    return rows, meta
+
+
 def main():
     t0 = time.time()
     log("=" * 56)
@@ -836,7 +850,7 @@ def main():
         long_rows, long_meta = build_long(hist, csi, jsl, trade_day)
     except Exception as e:
         log(f"    [降级] 长历史构建失败：{type(e).__name__}: {e}")
-        long_rows, long_meta = [], {}
+        long_rows, long_meta = fallback_long(degraded)
         degraded.append("长历史")
     if long_rows:
         log(f"      {len(long_rows)} 日：{long_meta['start']} ~ {long_meta['end']}，"

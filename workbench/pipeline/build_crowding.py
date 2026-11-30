@@ -18,6 +18,7 @@ A股交易拥挤度（公开数据自算）
 
 输出：data/mood_crowding.csv (date, top5_ratio, top10_ratio, hhi, effective_n, n_stocks, total_amt_yi)
 """
+import json
 import sys
 import time
 from multiprocessing import Pool
@@ -26,7 +27,8 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import NPROC, START_CROWDING as START
-from workbench.core import DATA, TODAY_TAG as TODAY, log, throttle
+from workbench.core import (DATA, TODAY_TAG as TODAY, audit_presence,
+                            atomic_write_text, log, throttle, trade_dates)
 
 ADIR = DATA / "crowding_amounts"      # 每只股票一个CSV: date,amount
 OUT = DATA / "mood_crowding.csv"
@@ -118,6 +120,26 @@ def fetch_all(codes):
     log(f"抓取完成：{done} 只，失败 {errs}，用时 {time.time()-t0:.0f}s")
 
 
+def _write_audit(out: pd.DataFrame) -> None:
+    """把“按最小股票数丢日”显式登记，供 start_site 的 audit 探针判脏。"""
+    if out.empty:
+        return
+    try:
+        cal = trade_dates(START, TODAY)
+        from workbench.clock import clock
+        last_closed = clock().last_closed().strftime("%Y%m%d")
+        cal = [d for d in cal if d <= last_closed]
+    except Exception as e:  # noqa: BLE001
+        log(f"    [audit] 交易日历不可用，跳过连续性审计：{type(e).__name__}")
+        return
+    first = str(out["date"].iloc[0]).replace("-", "")
+    present = {str(d).replace("-", "") for d in out["date"]}
+    audit = audit_presence(out["date"], cal, label="crowding", expected_start=first)
+    audit["dropped_min_stocks"] = sorted(d for d in cal if d >= first and d not in present)
+    atomic_write_text(DATA / "mood_crowding_audit.json",
+                      json.dumps(audit, ensure_ascii=False, indent=1))
+
+
 def compute(min_stocks=100, out_path=None):
     """按日横截面计算拥挤度指标"""
     if out_path is None:
@@ -158,6 +180,7 @@ def compute(min_stocks=100, out_path=None):
     out = pd.DataFrame(rows, columns=["date", "top5_ratio", "top10_ratio", "hhi",
                                       "effective_n", "n_stocks", "total_amt_yi"])
     out = out[out["date"] <= TODAY].reset_index(drop=True)
+    _write_audit(out)
     out.to_csv(out_path, index=False)
     log(f"输出 {out_path}：{len(out)} 行，{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
     v = out["top5_ratio"].values

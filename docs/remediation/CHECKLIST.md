@@ -86,24 +86,24 @@ python tools/diff_products.py W0 W0_check                      exit 0（0 差异
 - [x] **F06** 删除 `_guard_qvix` 死代码与 guard 分支，更新 README
   - 验收：`build_plan` 不再有不可达的 guard 分支；文档不再声称“先探隐波源”
   - 证据：`start_site.py` 删除函数与分支；README 改为“恐贪链优先自建 IV，QVIX 仅降级”；`--dry-run` 正常。
-- [ ] **F07** breadth/crowding 补 `audit_daily_continuity` + STEPS `audit=`
-  - 验收：人为删 3 天 → 审计 json 记录；硬缺口 → 探针判脏
-  - 证据：
-- [ ] **F08** `build_mood` 有效面板 < 4 时不发布（保留上一版，非 0 退出）
+- [x] **F07** `build_breadth`/`build_crowding` 补日期覆盖审计 + STEPS `audit=`
+  - 验收：人为删 3 天 → 审计 json 记录；硬缺口/尾部 → 探针判脏
+  - 证据：`core.audit_presence`（presence-only，短缺口/长缺口/尾部硬缺口）；两脚本落 `mood_breadth_audit.json`/`mood_crowding_audit.json`，当前尾部 11-30 已登记；STEPS 已加 `audit=`。
+- [x] **F08** `build_mood` 有效面板 < 4 时不发布（保留上一版，非 0 退出）
   - 验收：3 面板夹具不写 `mood_data.json`；退出码非 0
-  - 证据：
-- [ ] **F09** `build_cb` 长历史异常保留上一版 `long` + `meta.degraded`
+  - 证据：`ensure_min_panels` 4 通过/3 拒绝（tests.truth_check）；main 捕获后 `SystemExit(2)`，保留上一版。
+- [x] **F09** `build_cb` 长历史异常保留上一版 `long` + `meta.degraded`
   - 验收：mock 抛异常后页面长历史仍在，`degraded` 含“长历史”
-  - 证据：
-- [ ] **F10** zz2000 缓存 TTL + 尾部合并，`--force` 生效
+  - 证据：`fallback_long` 读上一版 `cb_data.json` 的 `history.long`/`long_meta` 并追加 `degraded`（tests.truth_check，3 例）。
+- [x] **F10** zz2000 缓存 TTL + 尾部合并，`--force` 生效
   - 验收：过期缓存 + mock 新数据 → 序列推进；`--force` 重抓
-  - 证据：
-- [ ] **F11** `get_or_fetch` 默认合并写（T2）
+  - 证据：`fetch_zz2000_index` 20h TTL、旧新合并；源失败沿用旧缓存而非 ETF（tests.truth_check，3 例）。
+- [x] **F11** `get_or_fetch` 默认合并写（T2）
   - 验收：源只回最近 30 天 → 旧历史不丢；同日修正值覆盖
-  - 证据：
-- [ ] **F12** `workbench/products.py` + `tests.products` + `run_steps` 接入
+  - 证据：`core.merge_series` + 原子写；100 日缓存 + 30 日新窗 → 仍 100 行、同日值覆盖（tests.truth_check）。
+- [x] **F12** `workbench/products.py` + `tests.products_check` + `run_steps` 接入
   - 验收：15 个页面产物全登记；改坏 `data_date`/删键 → 契约失败
-  - 证据：
+  - 证据：生产 `products_check` 15/15 通过；fixtures 3/3 + 缺键/坏 JSON 负面对照；`run_steps` 在 rc=0 后校验该步产物，失败则判步骤失败。
 - [ ] **W1a-X** 重算受影响产物（mood/cb/breadth/crowding/confirm），记录前后差异
   - 验收：差异仅限预期字段；`verify` WARN ≤6
   - 证据：

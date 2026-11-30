@@ -70,26 +70,58 @@ def cache_path(key: str) -> Path:
     return DATA / f"mood_{key}.csv"
 
 
-def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None):
-    """读缓存；无缓存则带重试抓取。任何失败返回 None，绝不让单源拖垮全局。"""
+def _read_series(path: Path) -> pd.Series:
+    s = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0]
+    s.index = pd.to_datetime(s.index)
+    return s
+
+
+def merge_series(path, fresh: pd.Series) -> pd.Series:
+    """只增不减合并：旧有新无的日期保留，同日新值覆盖，按日期排序去重。"""
+    fresh = fresh.copy()
+    fresh.index = pd.to_datetime(fresh.index)
+    fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
+    try:
+        old = _read_series(path)
+    except Exception:
+        return fresh
+    if old is None or not len(old):
+        return fresh
+    old = old[~old.index.duplicated(keep="last")].sort_index()
+    name = fresh.name or old.name
+    old.name = name
+    fresh.name = name
+    merged = pd.concat([old, fresh])
+    merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+    merged.name = name
+    return merged
+
+
+def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
+                 merge=True):
+    """读缓存；无缓存则带重试抓取。任何失败返回 None，绝不让单源拖垮全局。
+
+    merge=True（默认）：源只回部分窗口时与旧缓存合并，不削历史；同日新值覆盖。
+    """
     p = cache_path(key)
     if p.exists() and not FORCE_REFRESH:
         age = (time.time() - p.stat().st_mtime) / 3600
         if age < max_age_hours:
             try:
-                return pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0]
+                return _read_series(p)
             except Exception:
                 pass
     for i in range(retries):
         try:
             s = fetcher()
             if s is not None and len(s) > 0:
-                s.to_csv(p)
+                merged = merge_series(p, s) if (merge and p.exists()) else s
+                atomic_write_text(p, merged.to_csv())
                 stamp_manifest(key, source=source or "akshare",
                                collector=f"{getattr(fetcher, '__module__', '?')}."
                                          f"{getattr(fetcher, '__qualname__', '?')}",
-                               start=str(s.index.min().date()))
-                return s
+                               start=str(merged.index.min().date()))
+                return merged
         except Exception as e:
             log(f"    [{key}] 第{i+1}/{retries}次失败: {type(e).__name__}")
             if i < retries - 1:
@@ -98,7 +130,7 @@ def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None):
     if p.exists():
         try:
             log(f"    [{key}] 用过期缓存降级")
-            return pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0]
+            return _read_series(p)
         except Exception:
             pass
     return None
@@ -312,6 +344,34 @@ def stamp_manifest(key, *, source, collector, freq="D", start=None, **extra):
     """兼容旧接口：等价于 stamp_collected。"""
     stamp_collected(key, source=source, collector=collector, freq=freq,
                     start=start, **extra)
+
+def audit_presence(dates, calendar, *, label: str,
+                   expected_start: str | None = None) -> dict:
+    """只审计日期覆盖、不插值：给“按最小股票数丢日”的派生序列留证据。
+
+    返回 audit_daily_continuity 的报告，附带 mode=presence-only。
+    硬缺口由 raise_on_hard=False 记录，不抛异常；调用方写入审计 json，
+    启动器 `_audit_hard_gaps` 会据此判脏。
+    """
+    idx = pd.to_datetime(list(dates))
+    presence = pd.Series(1.0, index=idx)
+    presence = presence[~presence.index.duplicated()]
+    _, rep = audit_daily_continuity(
+        presence, list(calendar), max_gap=7, label=label,
+        expected_start=expected_start, raise_on_hard=False)
+    # audit_daily_continuity 的窗口止于序列末日，尾部缺失它看不见；这里补尾部硬缺口，
+    # 与 verify.check_l2 的尾部检查口径一致。
+    end = pd.Timestamp(rep["end"])
+    tail = [d for d in calendar if pd.to_datetime(d, format="%Y%m%d") > end]
+    if tail:
+        rep["hard_gaps"] = list(rep.get("hard_gaps") or []) + [{
+            "start": str(pd.to_datetime(tail[0], format="%Y%m%d").date()),
+            "end": str(pd.to_datetime(tail[-1], format="%Y%m%d").date()),
+            "n": len(tail), "tail": True,
+        }]
+    rep["mode"] = "presence-only"
+    return rep
+
 
 def audit_daily_continuity(series: pd.Series, calendar: list[str], *,
                            max_gap: int = 7, label: str = "",

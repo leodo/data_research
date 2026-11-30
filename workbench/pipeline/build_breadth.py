@@ -18,6 +18,7 @@
 用法：python build_breadth.py            # 增量抓取 + 计算
       python build_breadth.py compute   # 只用现有缓存重算
 """
+import json
 import sys
 import time
 from multiprocessing import Pool
@@ -26,7 +27,8 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT, BREADTH_MIN_STOCKS)
-from workbench.core import DATA, TODAY_TAG, log, throttle, trade_dates
+from workbench.core import (DATA, TODAY_TAG, audit_presence, atomic_write_text,
+                            log, throttle, trade_dates)
 
 ADIR = DATA / "breadth_prices"          # 每只股票一个 CSV: date,close
 OUT = DATA / "mood_breadth.csv"
@@ -114,6 +116,24 @@ def fetch_all(codes):
     log(f"抓取完成：{done} 只，失败 {errs}，用时 {time.time()-t0:.0f}s")
 
 
+def _write_audit(out: pd.DataFrame, cal: list[str]) -> None:
+    """把“按最小股票数丢日”显式登记，供 start_site 的 audit 探针判脏。"""
+    if out.empty:
+        return
+    try:
+        from workbench.clock import clock
+        last_closed = clock().last_closed().strftime("%Y%m%d")
+        cal_a = [d for d in cal if d <= last_closed]
+    except Exception:
+        cal_a = list(cal)
+    first = str(out["date"].iloc[0]).replace("-", "")
+    present = {str(d).replace("-", "") for d in out["date"]}
+    audit = audit_presence(out["date"], cal_a, label="breadth", expected_start=first)
+    audit["dropped_min_stocks"] = sorted(d for d in cal_a if d >= first and d not in present)
+    atomic_write_text(DATA / "mood_breadth_audit.json",
+                      json.dumps(audit, ensure_ascii=False, indent=1))
+
+
 def compute(out_path=None):
     """按交易日历建立日期桶，用 bincount 向量化累加，避免千万级 Python 循环。"""
     out_path = out_path or OUT
@@ -171,6 +191,7 @@ def compute(out_path=None):
                      round(above_m30[i] / n * 100, 4), n, int(above_l[i])))
     out = pd.DataFrame(rows, columns=["date", "pct_above_ma200", "pct_above_ma60",
                                       "pct_above_ma30", "n_stocks", "n_above"])
+    _write_audit(out, cal)
     out.to_csv(out_path, index=False)
     log(f"有效股票 {used} 只，输出 {len(out)} 行：{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")
     v = out["pct_above_ma200"].values

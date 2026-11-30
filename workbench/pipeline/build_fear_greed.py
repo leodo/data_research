@@ -142,28 +142,44 @@ def fetch_zz2000_index() -> pd.Series:
     512220 ETF 的 Sina 不复权序列在 2026-11-06 有约 +68% 的份额折算跳变，
     直接算 RV 会得到 397% 的荒谬值；中证2000 指数本身可由东财日线接口取到，
     优先用它，并把结果缓存到 data/zz2000_index_cache.csv。
+
+    2026-11-30 修复：缓存 TTL 20 小时；过期后重抓全历史并与旧缓存合并，
+    不再“文件存在就永远返回”。源失败时优先沿用旧缓存，而不是回落到 ETF。
     """
+    from workbench.core import FORCE_REFRESH
+
     cache = os.path.join(DATA, "zz2000_index_cache.csv")
+    old = None
     if os.path.exists(cache):
         try:
-            s = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0].dropna()
-            s.index = s.index.strftime("%Y-%m-%d")
-            s.name = "close"
-            return s.sort_index()
+            old = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+            old.index = pd.to_datetime(old.index).strftime("%Y-%m-%d")
+            old.name = "close"
+            old = old.sort_index()
+            age_h = (time.time() - os.path.getmtime(cache)) / 3600
+            if not FORCE_REFRESH and age_h < 20:
+                return old
         except Exception:
-            pass
+            old = None
     try:
         d = ak.index_zh_hist_em(symbol="932000", period="daily",
                                 start_date="20220101", end_date=END)
         d["日期"] = pd.to_datetime(d["日期"]).dt.strftime("%Y-%m-%d")
         s = pd.to_numeric(d.set_index("日期")["收盘"], errors="coerce").dropna().sort_index()
         s.name = "close"
+        if old is not None and len(old):
+            s = pd.concat([old, s])
+            s = s[~s.index.duplicated(keep="last")].sort_index()
+            s.name = "close"
         try:
             s.to_csv(cache)
         except Exception:
             pass
         return s
     except Exception as e:
+        if old is not None and len(old):
+            print(f"  [警告] 中证2000指数获取失败（{type(e).__name__}: {str(e)[:60]}），使用过期缓存", flush=True)
+            return old
         print(f"  [警告] 中证2000指数获取失败（{type(e).__name__}: {str(e)[:60]}），回落 512220 ETF", flush=True)
         return fetch_etf("sh512220")["close"]
 
