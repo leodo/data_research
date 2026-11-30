@@ -20,7 +20,7 @@ import math
 import re
 import statistics
 import threading
-from workbench.core import stamp_manifest, throttle
+from workbench.core import retry, stamp_manifest, throttle
 import time
 import urllib.request
 import zipfile
@@ -615,19 +615,30 @@ def szse_raw(date_s, px):
 def _cffex_zip(ym):
     path = OWN_IV_CACHE / "cffex" / f"{ym}.zip"
     current = datetime.now().strftime("%Y%m")
-    if path.exists() and path.stat().st_size > 1000 and ym != current:
+    if (path.exists() and path.stat().st_size > 1000 and ym != current
+            and zipfile.is_zipfile(path)):
         return path
     url = f"http://www.cffex.com.cn/sj/historysj/{ym}/zip/{ym}.zip"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
-        throttle()
-        data = urllib.request.urlopen(req, timeout=60).read()
-        path.write_bytes(data)
+        def pull():
+            throttle()
+            return urllib.request.urlopen(req, timeout=60).read()
+        data = retry(pull, attempts=2, base=0.5, factor=1.0)
+        if len(data) <= 1000 or not zipfile.is_zipfile(io.BytesIO(data)):
+            raise ValueError("CFFEX zip 内容非法")
+        tmp = path.with_suffix(".tmp")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
         stamp_once("option_cffex_zip", source="cffex historysj 月度 zip",
                    collector="workbench.option_core._cffex_zip", freq="M")
         return path
     except Exception:
-        if path.exists() and path.stat().st_size > 1000:
+        if path.exists() and path.stat().st_size > 1000 and zipfile.is_zipfile(path):
             return path
         raise
 

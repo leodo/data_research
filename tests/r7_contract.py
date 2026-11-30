@@ -24,9 +24,11 @@ def main() -> int:
             and "< CLOSE" in snapshot)
     s.check("futures 用 clock.last_closed", "clock().last_closed()" in futures)
     s.check("own_iv 无硬编码 k-chart 路径", "D:\\project\\develop\\k-chart" not in own)
-    s.check("own_iv 读 KCHART_DB", 'os.environ.get("KCHART_DB"' in own)
+    s.check("own_iv 读 KCHART_DB/KCHART_BARS",
+            'os.environ.get("KCHART_DB")' in own and 'os.environ.get("KCHART_BARS")' in own)
     s.check("CFFEX zip 校验", "is_zipfile" in own)
-    s.check("CFFEX zip 原子替换", "os.replace(tmp, path)" in own)
+    s.check("CFFEX zip 原子替换", "os.replace(tmp, path)" in own
+            and "os.replace(tmp, path)" in (ROOT / "workbench/option_core.py").read_text(encoding="utf-8"))
     return s.finish()
 
 

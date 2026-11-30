@@ -311,8 +311,12 @@ def _cffex_zip(ym):
         if len(data) <= 1000 or not zipfile.is_zipfile(io.BytesIO(data)):
             raise ValueError("CFFEX zip 内容非法")
         tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(data)
-        os.replace(tmp, path)
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
         return path
     except Exception:
         if path.exists() and path.stat().st_size > 1000 and zipfile.is_zipfile(path):
@@ -410,7 +414,7 @@ def _validation(series):
         "zz1000": (None, "IML9"),
         "50": (None, "IHL9"),
     }
-    kdb_raw = os.environ.get("KCHART_DB", "").strip()
+    kdb_raw = (os.environ.get("KCHART_DB") or os.environ.get("KCHART_BARS") or "").strip()
     kdb = Path(kdb_raw) if kdb_raw else None
     for target, (qfile, ksym) in pairs.items():
         s = series.get(target) or {}
