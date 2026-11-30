@@ -78,6 +78,8 @@ PRODUCTS: tuple[Product, ...] = (
             ("meta", "single"), _meta("base_date")),
     Product("composite_v2", "composite_v2.json", None, ("meta", "today", "history"),
             _today_date, max_lag_days=60),
+    Product("home_summary", "home_summary.json", "home_summary",
+            ("as_of", "fg", "mood", "futures", "cb"), _top("as_of")),
 )
 
 BY_KEY = {p.key: p for p in PRODUCTS}

@@ -38,7 +38,12 @@ class SiteHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        # 静态资源用 no-cache：保留 Last-Modified/304 重校验，避免每次跳页重下 5MB 数据；
+        # API 仍 no-store（实时行情不应被缓存）。
+        if self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store")
+        else:
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def log_message(self, fmt, *args):

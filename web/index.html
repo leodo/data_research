@@ -9,6 +9,9 @@
 <link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
 <link rel="stylesheet" href="app.css" />
+<script src="lib/format.js"></script>
+<script src="lib/date.js"></script>
+<script src="lib/chart.js"></script>
 <script src="app.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -145,56 +148,7 @@ a{text-decoration:none;color:inherit}
     </div>
   </div>
 </div>
-<script src="../data/index_data.js"></script>
-<script src="../data/mood_data.js"></script>
-<script src="../data/cb_data.js"></script>
-<script src="../data/futures_data.js"></script>
-<script>
-(function(){
-  var theme=(function(){try{return localStorage.getItem('fg_theme')||'light';}catch(e){return 'light';}})();
-  function apply(t){theme=t;document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');
-    try{localStorage.setItem('fg_theme',t);}catch(e){}
-    var b=document.getElementById('themeToggle');
-    if(b){b.querySelector('.tt-ico').textContent=t==='dark'?'☀':'◐';b.querySelector('.tt-label').textContent=t==='dark'?'浅色':'暗色';}}
-  apply(theme);
-  document.getElementById('themeToggle').addEventListener('click',function(){apply(theme==='dark'?'light':'dark');});
-  function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-  try{
-    if(window.FG_DATA){
-      var idx=window.FG_DATA.indices, ks=Object.keys(idx), worst=null;
-      ks.forEach(function(k){var v=idx[k];if(!worst||v.value<worst[1])worst=[k,v.value];});
-      var un=(window.FG_DATA.unavailable||[]).length;
-      document.getElementById('fgStats').innerHTML='<div class="stat"><div class="k">指数数量</div><div class="v">'+ks.length+'</div></div>'+
-        (un?'<div class="stat"><div class="k">暂缺</div><div class="v" style="color:var(--text-3);font-size:15px">'+un+' 个（隐波源故障）</div></div>':'')+
-        '<div class="stat"><div class="k">最悲观指数</div><div class="v" style="color:var(--cau)">'+(worst?esc((window.FG_DATA.meta[worst[0]]||{}).name||worst[0]):'—')+' '+Number(worst[1]).toFixed(1)+'</div></div>';
-    }
-  }catch(e){}
-  try{
-    if(window.MOOD_DATA){
-      var c=window.MOOD_DATA.composite||{};
-      document.getElementById('moodStats').innerHTML='<div class="stat"><div class="k">综合情绪分</div><div class="v" style="color:var(--neu)">'+Number(c.score||0).toFixed(1)+'</div></div>'+
-        '<div class="stat"><div class="k">指标数量</div><div class="v">'+Object.keys(window.MOOD_DATA.panels||{}).length+'</div></div>';
-    }
-  }catch(e){}
-  try{
-    if(window.FUTURES_DATA){
-      var fs=window.FUTURES_DATA.summary, ff=function(v){return (v>0?'+':'')+Number(v).toLocaleString('zh-CN');};
-      document.getElementById('futStats').innerHTML=
-        '<div class="stat"><div class="k">前20净持仓</div><div class="v" style="color:'+(fs.total_net<0?'var(--down)':'var(--up)')+'">'+ff(fs.total_net)+' 手</div></div>'+
-        '<div class="stat"><div class="k">今日变化</div><div class="v" style="color:'+(fs.total_net_chg<0?'var(--down)':'var(--up)')+';font-size:15px">'+ff(fs.total_net_chg)+' 手</div></div>'+
-        '<div class="stat"><div class="k">中信净空</div><div class="v" style="font-size:15px">'+ff(fs.citic_net)+'</div></div>';
-    }
-  }catch(e){}
-  try{
-    if(window.CB_DATA){
-      var cm=window.CB_DATA.market, co=cm.own;
-      document.getElementById('cbStats').innerHTML=
-        '<div class="stat"><div class="k">全市场</div><div class="v" style="color:#14b8a6">'+co.count+' 只</div></div>'+
-        '<div class="stat"><div class="k">中位溢价率</div><div class="v">'+Number(cm.jsl.mid_premium).toFixed(1)+'%</div></div>'+
-        '<div class="stat"><div class="k">平均双低</div><div class="v">'+Number(cm.jsl.dblow).toFixed(1)+'</div></div>';
-    }
-  }catch(e){}
-})();
-</script>
+<script src="../data/home_summary.js"></script>
+<script src="index_home.js"></script>
 </body>
 </html>

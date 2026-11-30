@@ -92,7 +92,7 @@ def main() -> int:
         status, _, body = get(port, "/web/index.html")
         text = body.decode("utf-8", "replace")
         check("/web/index.html 200", status == 200)
-        check("index 引用 ../data", "../data/index_data.js" in text)
+        check("index 引用 ../data 摘要", "../data/home_summary.js" in text)
         check("index 引用 reports", "../reports/因子周期画像" in text)
         check("index 有每日报告入口", 'href="daily.html"' in text)
         check("index 有主题预置脚本", "fg_theme" in text and "data-theme" in text)

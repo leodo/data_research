@@ -314,6 +314,12 @@ STEPS_RAW = [
          module="workbench.pipeline.build_futures",
          probe=_p_futures, lag=0,
          audit="futures_audit.json"),
+
+    # ---- 首页摘要：只读上面四个页面产物，产出 <2KB 首页数据 ----
+    dict(key="home_summary", group="mood", label="首页摘要(轻量)",
+         module="workbench.pipeline.build_home_summary",
+         probe=_p_json("home_summary.json", "as_of"), lag=0,
+         depends=("mood", "fg", "cb", "futures")),
 ]
 
 # 源端步骤必须让探针日期前进；派生/低频率步骤允许同日重算（上游更新触发）。
