@@ -45,6 +45,10 @@ def main() -> int:
             c.expected(5, datetime(2026, 11, 30, 16, 0)) == date(2026, 11, 23))
     s.check("lag 超界钳到首日",
             c.expected(999, datetime(2026, 11, 30, 16, 0)) == date(2026, 11, 16))
+    long_cal = weekdays(date(2026, 6, 1), date(2026, 12, 4))
+    s.check("lag45 在 140 日窗口内有真实回退",
+            Clock(long_cal).expected(45, datetime(2026, 11, 30, 16, 0))
+            > date(2026, 6, 1))
 
     s.section("3/4 周末/假日")
     s.check("周六 off", c.session(datetime(2026, 11, 28, 10, 0)) == "off")

@@ -123,7 +123,10 @@ _CAL: list | None = None
 
 
 def _calendar() -> list[str] | None:
-    """最近 60 天交易日（YYYYMMDD）。带 8 秒超时，失败返回 None 走工作日近似。"""
+    """最近 200 天交易日（YYYYMMDD）。覆盖月频 lag=45，带 8 秒超时。
+
+    60 天窗口只够 ~42 个交易日，lag=45 会被钳到窗口首日，月频探针因此失真。
+    """
     global _CAL
     if _CAL is not None:
         return _CAL or None
@@ -132,7 +135,7 @@ def _calendar() -> list[str] | None:
     def work():
         try:
             from workbench.core import trade_dates
-            start = (datetime.date.today() - datetime.timedelta(days=60)).strftime("%Y%m%d")
+            start = (datetime.date.today() - datetime.timedelta(days=200)).strftime("%Y%m%d")
             box["v"] = trade_dates(start)
         except Exception:
             box["v"] = []
@@ -144,7 +147,7 @@ def _calendar() -> list[str] | None:
     return _CAL or None
 
 
-def _weekday_days(n=60) -> list[str]:
+def _weekday_days(n=140) -> list[str]:
     """工作日近似交易日（无网络时的兜底，忽略法定节假日）。"""
     today = datetime.date.today()
     out = []
