@@ -53,7 +53,9 @@ jobs:
           python -m tests.page_publish_gate
           python -m tests.dag_contract
           python -m tests.manifest_contract
+          python -m tests.verify_report_contract
           python -m tests.verify_repair_e2e
+          python -m tests.paths_check
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

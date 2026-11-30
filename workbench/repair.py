@@ -170,7 +170,7 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
             log(f"  [计划隔离源缓存] {rel}")
         for dirname, code in bad_stocks:
             log(f"  [计划隔离] {dirname}/{code}.csv")
-        log("[repair] dry-run 结束，未写入任何数据文件（校验报告/manifest 元数据仍刷新）")
+        log("[repair] dry-run 结束，未写入任何数据文件；校验报告/manifest 均不写")
         return {"dry_run": True, "targets": [e["key"] for e, _ in targets],
                 "day_targets": [rel for _, rel in day_targets],
                 "skipped_dead": skipped_dead, "bad_stocks": bad_stocks,
@@ -250,6 +250,16 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
     for r in stock_records:
         new = DATA / r["file"]
         verdict, reasons = V.check_stock(r["code"], r["dirname"], no_network=False)
+        # 覆盖度防线：重采结果不得比隔离件短（防 1 行半截件被判 PASS）。
+        q_old = QUAR / r["quarantine"]
+        try:
+            old_rows = max(0, sum(1 for _ in q_old.open(encoding="utf-8")) - 1)
+            new_rows = max(0, sum(1 for _ in new.open(encoding="utf-8")) - 1)
+            if old_rows and new_rows < max(20, int(old_rows * 0.8)):
+                verdict = "FAIL"
+                reasons.append(f"覆盖度缩短 {new_rows} < {old_rows}")
+        except OSError:
+            pass
         r["rerun_verdict"] = verdict
         r["reasons"] = reasons[:5]
         if new.exists() and verdict == "PASS":

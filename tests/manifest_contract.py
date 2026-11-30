@@ -21,7 +21,13 @@ def main() -> int:
         raw = json.loads(man.read_text(encoding="utf-8"))
         keys = {k for k in raw if k != "_schema"}
     extra = sorted(keys - reg - V.MANIFEST_EXEMPT)
-    s.check("manifest 数据键 ⊆ REGISTRY ∪ 豁免", not extra, ", ".join(extra))
+    if man.exists():
+        s.check("manifest 数据键 ⊆ REGISTRY ∪ 豁免", not extra, ", ".join(extra))
+    else:
+        print("  SKIP  生产 _manifest.json 不存在（CI 空数据）")
+    def extra_keys(keys, reg, exempt):
+        return set(keys) - set(reg) - set(exempt)
+    s.check("合成漂移能被抓", extra_keys({"a", "b"}, {"a"}, set()) == {"b"})
     s.check("cb_history 已登记", "cb_history" in reg)
     e = next((x for x in V.REGISTRY if x["key"] == "cb_history"), None)
     s.check("cb_history 标记 panel", bool(e and e.get("panel")), str(e))

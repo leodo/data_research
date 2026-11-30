@@ -27,10 +27,11 @@ from workbench.core import (DATA, atomic_write_text, audit_daily_continuity, log
 
 REPORT = DATA / "_verify_report.json"
 MANIFEST = DATA / "_manifest.json"
-# R2-03 将把 manifest⊆REGISTRY 做成硬门禁；以下为显式豁免（源/采集器非 REGISTRY 序列）。
+# R2-03 硬门禁：manifest 数据键 ⊆ REGISTRY ∪ 以下显式豁免。
+# _trade_calendar 是交易日历缓存（非 REGISTRY 数据序列），已由 dag_contract 单独断言。
 MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
-    "option_live", "own_iv", "x", "_trade_calendar",
+    "option_live", "own_iv", "_trade_calendar",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。
@@ -473,7 +474,10 @@ def check_stock(code, dirname="stock_daily", no_network=False):
         except Exception as ex:  # noqa: BLE001
             reasons.append(f"L3 重抓失败 {type(ex).__name__}")
             verdict = "WARN"
-    for col, hi in (("close", 1e5), ("amount", 1e13)):
+    expected = {"breadth_prices": ("close",), "crowding_amounts": ("amount",),
+                "stock_daily": ("close", "amount")}.get(dirname, ("close", "amount"))
+    for col in expected:
+        hi = 1e5 if col == "close" else 1e13
         if col not in df.columns:
             verdict = "FAIL"
             reasons.append(f"缺列 {col}")
