@@ -286,7 +286,7 @@
   function factorauditcardsDraw() {
     var t = factorauditcardsTheme();
     charts.forEach(function (c) { try { c.dispose(); } catch (e) {} });
-    charts = [];
+    charts.clear();
     var base = {
       textStyle: { color: t.t2, fontSize: 11 },
       tooltip: { backgroundColor: t.tipBg, borderColor: t.line, textStyle: { color: t.tipFg, fontSize: 11 } },

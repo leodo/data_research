@@ -9,7 +9,7 @@
   var charts = newChartRegistry();
   function dailyDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
-    charts = [];
+    charts.clear();
   }
   var LATEST = D;
   var HISTORY = (D.history_index || []).slice();

@@ -286,7 +286,7 @@
       var tabEl=document.getElementById("exp-"+code);
       if(tabEl){tabEl.innerHTML=exps.map(function(e){
         var days=Math.round((new Date(e)-new Date(curObj.date))/86400000);
-        return '<button data-exp="'+e+'" class="'+(e===exp?'active':'')+'">'+e.slice(2,7).replace("-","/")+'<span class="d">'+days+'天</span></button>';
+        return '<button data-exp="'+esc(e)+'" class="'+(e===exp?'active':'')+'">'+esc(e.slice(2,7).replace("-","/"))+'<span class="d">'+days+'天</span></button>';
       }).join("");
         tabEl.querySelectorAll("button").forEach(function(b){
           b.addEventListener("click",function(){expSel[code]=b.getAttribute("data-exp");optionRenderCharts();});});

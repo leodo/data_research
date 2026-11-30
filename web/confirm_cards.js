@@ -234,7 +234,7 @@
   }
   function confirmcardsDraw() {
     charts.forEach(function (x) { try { x.ch.dispose(); } catch (e) {} });
-    charts = [];
+    charts.clear();
     var t = confirmcardsTheme();
 
     // ① 情绪分（左轴） vs 沪深300（右轴）+ 信号点

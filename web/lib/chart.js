@@ -18,6 +18,7 @@ function newChartRegistry(){
   return {
     push: function(c){ if(c) list.push(c); return list.length; },
     forEach: function(fn){ return list.forEach(fn); },
+    at: function(i){ return list[i]; },
     get length(){ return list.length; },
     clear: function(){ list = disposeAll(list); return list; },
     add: function(c){ if(c) list.push(c); return c; },

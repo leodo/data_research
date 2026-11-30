@@ -587,7 +587,7 @@
   }
   function bindReplayEvents(){
     for(var i=0;i<charts.length;i++){
-      var c=charts[i];
+      var c=charts.at(i);
       if(c.__replayBound) continue;
       var ds;
       try{ var op=c.getOption(); ds=op&&op.xAxis&&op.xAxis[0]&&op.xAxis[0].data; }catch(err){ continue; }

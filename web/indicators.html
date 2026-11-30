@@ -279,19 +279,19 @@ a{text-decoration:none;color:inherit}
     html += '<div class="switch">';
     order.forEach(function(k){
       if(!IDX[k]) return;
-      html += '<button data-idx="'+k+'" class="'+(current===k?"active":"")+'"><span class="dot" style="background:'+META[k].color+'"></span>'+META[k].name+'</button>';
+      html += '<button data-idx="'+k+'" class="'+(current===k?"active":"")+'"><span class="dot" style="background:'+META[k].color+'"></span>'+esc(META[k].name)+'</button>';
     });
     html += '</div>';
 
-    html += '<div class="hd"><h1>'+m.name+' 恐惧贪婪指数</h1><span class="sub">'+m.code+' · '+m.desc+'</span><span class="src-tag '+tagCls+'">'+tagTxt+'</span></div>';
+    html += '<div class="hd"><h1>'+esc(m.name)+' 恐惧贪婪指数</h1><span class="sub">'+esc(m.code)+' · '+esc(m.desc)+'</span><span class="src-tag '+tagCls+'">'+esc(tagTxt)+'</span></div>';
     if(META_IN[current] && META_IN[current].note){
       html += '<div class="src-note-line">ⓘ '+esc(META_IN[current].note)+'</div>';
     }
 
     html += '<div class="card" data-toc="'+esc(m.name)+' · 恐贪指数总览" data-toc-group="当前指数" id="toc_hero"><div class="hero">';
     html += '<div class="hero-left"><div class="big-num" style="color:'+d.color+'">'+indicatorsFmt(d.value)+'</div>';
-    html += '<div class="badge" style="background:'+d.color+'">'+d.desc+'</div>';
-    html += '<div class="date-line">数据日期：'+d.date+' · 更新于 '+esc(window.FG_DATA.generated_at)+'</div></div>';
+    html += '<div class="badge" style="background:'+d.color+'">'+esc(d.desc)+'</div>';
+    html += '<div class="date-line">数据日期：'+esc(d.date)+' · 更新于 '+esc(window.FG_DATA.generated_at)+'</div></div>';
     html += '<div class="hero-mid"><div class="scale"><div class="pin" style="left:'+Math.max(0,Math.min(100,d.value))+'%"></div></div>';
     html += '<div class="scale-labels"><span>0 极度恐惧</span><span>30</span><span>50 中立</span><span>70</span><span>100 极度贪婪</span></div>';
     html += '<div class="changes">';

@@ -508,7 +508,7 @@
   // ---------------- 图表 ----------------
   function cbDisposeCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
-    charts = []; refs = {};
+    charts.clear(); refs = {};
   }
   function cbMk(id){
     var el = $(id);
