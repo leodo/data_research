@@ -5,7 +5,7 @@
 :root{
   --brand:#ff4713;--brand-deep:#d93a0e;--brand-soft:#fff1ec;
   --bg:#ffffff;--bg-soft:#fafafa;--bg-sidebar:#fbfcfd;--bg-card:#ffffff;
-  --ink:#111111;--text-2:#4d4d4d;--text-3:#6b7280;--line:#e8e8e8;
+  --ink:#111111;--text-2:#4d4d4d;--text-3:#5f6672;--line:#e8e8e8;
   --mark-grad:linear-gradient(135deg,#ff4713,#e82e5c);
   --nav-hover:#f2f3f5;--switch-bg:#f4f5f7;--switch-active:#ffffff;--switch-shadow:0 1px 4px rgba(0,0,0,.1);
   --srcbg:#f5f6f8;
@@ -18,7 +18,7 @@
   --cau:#ff2525;--cau-bg:rgba(255,37,37,.12);
   --mask-bg:rgba(17,24,39,.5);--modal-shadow:0 20px 60px rgba(15,23,42,.25);
   --chart-tip-bg:#ffffff;--chart-tip-bd:#e8e8e8;--chart-tip-fg:#111111;
-  --chart-legend:#4d4d4d;--chart-axis-line:#e8e8e8;--chart-axis-label:#8c8c8c;--chart-split:#f3f3f3;--chart-mark:#d4d4d4;
+  --chart-legend:#4d4d4d;--chart-axis-line:#e8e8e8;--chart-axis-label:#5f6672;--chart-split:#f3f3f3;--chart-mark:#d4d4d4;
   --radius:10px;--shadow:0 4px 16px rgba(0,0,0,.06);
 }
 [data-theme="dark"]{

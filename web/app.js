@@ -367,13 +367,17 @@ function mountToc(opts){
       mask.setAttribute("aria-label", "指标详读");
     }
   }
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountA11y);
-  else mountA11y();
-  try{
+  function watch(){
+    if(!document.body || !window.MutationObserver) return;
     var pending = null;
     new MutationObserver(function(){
       if(pending) return;
       pending = setTimeout(function(){ pending = null; mountA11y(); }, 120);
     }).observe(document.body, {childList:true, subtree:true});
-  }catch(e){}
+  }
+  if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", function(){ mountA11y(); watch(); });
+  }else{
+    mountA11y(); watch();
+  }
 })();

@@ -423,7 +423,7 @@
   function detailBox(k,p,title){
     if(!p) return "";
     var secs=diagSections(k,p);
-    return '<div class="detail-box" data-detail="'+esc(k)+'">'+
+    return '<div class="detail-box collapsed" data-detail="'+esc(k)+'">'+
       '<div class="detail-hd" data-detail-toggle="1"><span class="dt">'+esc(title||"详细解读")+'</span><span class="dhint">点击标题可收起 / 展开</span></div>'+
       '<div class="detail-body">'+secs.join("")+'</div></div>';
   }
@@ -1035,6 +1035,11 @@
     app.className = "";   // 移除初始 loading 态（padding/text-align 会压缩卡片）
     app.innerHTML = expandFacts(html);
     if(window.mountToc) mountToc({app:"#app", bar:"#tocBar", side:"#tocSide", prefix:"mood"});
+    if(!document.getElementById("xlinks")){
+      app.insertAdjacentHTML("beforeend", '<div class="note" id="xlinks"><b>页间互链：</b>' +
+        '<a href="daily.html">每日报告</a> · <a href="indicators.html">恐贪指数</a> · ' +
+        '<a href="option.html">波动率曲面</a> · <a href="../reports/顶底状态标签审计-20261129.md">顶底标签审计</a></div>');
+    }
 
     var how = document.getElementById("howBtn");
     if(how) how.addEventListener("click", function(){ document.getElementById("mask").classList.add("show"); });

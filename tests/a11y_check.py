@@ -17,15 +17,20 @@ def main() -> int:
     s = Suite("a11y check")
     for name in PAGES:
         txt = (ROOT / "web" / f"{name}.html").read_text(encoding="utf-8")
-        s.check(f"{name} skip link", 'class="skip-link"' in txt and 'href="#app"' in txt, name)
-        s.check(f"{name} main role", 'role="main"' in txt, name)
+        s.check(f"{name} skip link", 'class="skip-link"' in txt and 'href="#main"' in txt, name)
+        s.check(f"{name} main role", 'role="main"' in txt and 'tabindex="-1"' in txt, name)
     css = (ROOT / "web/app.css").read_text(encoding="utf-8")
-    s.check("浅色三级文字对比度变量", "--text-3:#6b7280" in css)
+    s.check("浅色三级文字对比度变量", "--text-3:#5f6672" in css
+            and "--chart-axis-label:#5f6672" in css)
     s.check("skip link 样式", ".skip-link" in css)
     js = (ROOT / "web/app.js").read_text(encoding="utf-8")
     s.check("图表 aria", "aria-label" in js and "role\", \"img" in js)
     s.check("表头键盘排序", "aria-sort" in js and "keydown" in js and "th.click" in js)
     s.check("modal dialog", "aria-modal" in js and "role\", \"dialog" in js)
+    s.check("动态观察器在 body 后启动", "document.addEventListener(\"DOMContentLoaded\"" in js
+            and "function watch()" in js)
+    s.check("US 可见时区", "美东 ET" in (ROOT / "web/us.html").read_text(encoding="utf-8"))
+    s.check("mood 详读默认折叠", 'detail-box collapsed' in (ROOT / "web/mood.js").read_text(encoding="utf-8"))
     return s.finish()
 
 
