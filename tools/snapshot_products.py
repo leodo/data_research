@@ -48,6 +48,7 @@ PRODUCTS = (
     "vix_panel",
     "efficacy_audit",
     "composite_v2",
+    "home_summary",
 )
 
 SERIES_GLOBS = (
