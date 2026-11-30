@@ -60,6 +60,7 @@ python -m tests.a11y_check
 python -m tests.css_contract
 python -m tests.r7_contract
 python -m tests.ci_contract
+python -m tests.release_contract
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

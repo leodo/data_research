@@ -100,6 +100,11 @@
 - 新增 `tests/qivix_guard.py`（真实 `os.replace` 注入、坏缓存+有效降级、fetch_qvix_full 不写/不盖章）；`core_check` 增坏缓存用例；三个契约测试进 AGENTS/CI。
 - 独立审查 `r1-03-reviewer` PASS（两轮 BLOCKING 已闭合）。
 
+## 2026-12-01 — P2 整改 R0：基线与护栏
+
+- 建 `remediation/2026-12-p2` 分支、`p2-baseline-2026-11-30` 基线 tag、16 产物/57 序列 canonical 快照。
+- 建立独立审查/red-green/证据包流程；`tests/diff_products` 与 checklist 模板。
+
 ## 2026-12-01 — P2 整改 R1-01：逐股缓存统一
 
 - `stockcache` 成为唯一逐股缓存入口：stock_daily / legacy（breadth close + crowding amount）/ dual 三模式；legacy 缺 volume、双目录合并；dual 副源失败抛错，先副源后主源保证可重试。
