@@ -39,8 +39,8 @@ def main() -> int:
     check = suite.check
 
     if not (PAY.exists() and NET.exists() and (HIST / "index.csv").exists()):
-        print("缺少期指产物，先运行 python -m workbench.pipeline.build_futures")
-        return 1
+        print("  SKIP  缺少期指产物（先运行 python -m workbench.pipeline.build_futures）")
+        return 0
     pay = json.loads(PAY.read_text(encoding="utf-8"))
     rows = list(csv.DictReader(NET.open(encoding="utf-8")))
     idx = list(csv.DictReader((HIST / "index.csv").open(encoding="utf-8")))

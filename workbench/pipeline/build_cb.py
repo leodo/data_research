@@ -479,19 +479,33 @@ def update_history(em_rows, trade_day):
     new = pd.DataFrame(fetched, columns=["code", "date", "price", "premium", "pure_bond", "pure_prem"])
     if len(new):
         new["date"] = pd.to_datetime(new["date"])
-    # 全量券替换旧记录；增量券保留旧历史再追加
-    keep = cache[~cache["code"].isin(set(full_codes))] if len(cache) else cache
-    if len(new) and len(keep):
-        hist = pd.concat([keep, new], ignore_index=True)
-    elif len(new):
-        hist = new
+    # 无全量券时增量追加：48MB 缓存不整表重写；有全量券才重写。
+    append_only = bool(len(cache) and not full_codes)
+    if append_only and len(new):
+        known = cache[["code", "date"]].drop_duplicates()
+        add = new.merge(known, on=["code", "date"], how="left", indicator=True)
+        add = add[add["_merge"] == "left_only"].drop(columns=["_merge"])
+        add = add[(add["date"] >= LONG_START) & (add["date"] <= pd.Timestamp(trade_day))]
+        add = add[add["price"] > 0].drop_duplicates(["code", "date"], keep="last")
+        if len(add):
+            add.sort_values(["date", "code"]).to_csv(
+                HIST_CACHE, mode="a", header=False, index=False, date_format="%Y-%m-%d")
+        hist = pd.concat([cache, add], ignore_index=True) if len(add) else cache
     else:
-        hist = keep
-    hist = hist[(hist["date"] >= LONG_START) & (hist["date"] <= pd.Timestamp(trade_day))]
-    hist = hist.drop_duplicates(["code", "date"], keep="last")
-    hist = hist[hist["price"] > 0].sort_values(["date", "code"])
+        # 全量券替换旧记录；增量券保留旧历史再追加
+        keep = cache[~cache["code"].isin(set(full_codes))] if len(cache) else cache
+        if len(new) and len(keep):
+            hist = pd.concat([keep, new], ignore_index=True)
+        elif len(new):
+            hist = new
+        else:
+            hist = keep
+        hist = hist[(hist["date"] >= LONG_START) & (hist["date"] <= pd.Timestamp(trade_day))]
+        hist = hist.drop_duplicates(["code", "date"], keep="last")
+        hist = hist[hist["price"] > 0].sort_values(["date", "code"])
+        if len(hist):
+            hist.to_csv(HIST_CACHE, index=False, date_format="%Y-%m-%d")
     if len(hist):
-        hist.to_csv(HIST_CACHE, index=False, date_format="%Y-%m-%d")
         from workbench.core import stamp_manifest
         stamp_manifest("cb_history", source="em RPTA_WEB_KZZ_LS 逐券（含退市券）",
                        collector="workbench.pipeline.build_cb", freq="D",

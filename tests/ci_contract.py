@@ -7,8 +7,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
-
 from tests._harness import Suite
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,8 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     s = Suite("ci contract")
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    doc = yaml.safe_load(ci)
-    s.check("permissions contents:read", doc.get("permissions", {}).get("contents") == "read")
+    s.check("permissions contents:read", "permissions:\n  contents: read" in ci)
     for cmd in ("tests.futures_history_gate", "tests.smoke", "workbench.verify --no-network"):
         s.check(f"CI 含 {cmd}", cmd in ci, cmd)
     s.check("Actions 固定 SHA", "actions/checkout@11bd719" in ci

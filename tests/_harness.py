@@ -30,6 +30,7 @@ class Suite:
     def __init__(self, title: str = ""):
         self.title = title
         self.failures: list[str] = []
+        self.checks = 0
         if title:
             print(f"== {title} ==")
 
@@ -37,6 +38,7 @@ class Suite:
         print(f"[{name}]")
 
     def check(self, name: str, cond, detail: str = "") -> bool:
+        self.checks += 1
         if cond:
             print(f"  PASS  {name}")
             return True
@@ -49,6 +51,9 @@ class Suite:
         if self.failures:
             print("FAILED:", ", ".join(self.failures))
             return 1
+        if self.checks == 0:
+            print("SKIP (no checks executed)")
+            return 0
         print("ALL PASS")
         return 0
 

@@ -15,6 +15,8 @@ from workbench.web.server import SiteHandler
 
 PAGES = ("index", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
 OUT = Path(__file__).resolve().parents[1] / "reports" / "_browser_smoke"
+# 无后端/无历史 eod 的预期 404；其余 console/网络错误视为失败
+ALLOW = ("/api/option/state", "/api/usdark/state", "option_chain/cache/eod/")
 
 
 def main() -> int:
@@ -37,7 +39,16 @@ def main() -> int:
             for width in (390, 1440):
                 page = browser.new_page(viewport={"width": width, "height": 900})
                 errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
+
+                def _err(msg):
+                    text = str(msg)
+                    if not any(a in text for a in ALLOW):
+                        errors.append(text)
+
+                page.on("pageerror", _err)
+                page.on("console", lambda m: _err(
+                    f"{m.text} {(m.location or {}).get('url', '')}") if m.type == "error" else None)
+                page.on("response", lambda r: _err(f"{r.status} {r.url}") if r.status >= 400 else None)
                 for name in PAGES:
                     page.goto(f"http://127.0.0.1:{port}/{name}.html", wait_until="domcontentloaded")
                     page.wait_for_timeout(400)

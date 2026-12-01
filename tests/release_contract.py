@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     s = Suite("release contract")
     s.check("PR 模板存在", (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").exists())
-    s.check("CODEOWNERS 可选", True)
+    s.check("PR 模板含门禁清单",
+            "workbench.verify --no-network" in (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))
     log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     for batch in ("R0", "R1", "R2", "R3", "R4", "R5", "R6"):
         s.check(f"CHANGELOG 含 {batch}", batch in log, batch)
