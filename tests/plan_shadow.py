@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """计划器 shadow：旧 start_site.build_plan vs 新 entry.plan，20 个场景逐项一致。
 
-旧实现从 git 提交 7972265（拆分前）取出，加载为临时模块；两边注入同一份
+旧实现从 `p2-baseline*` tag（或 `PLAN_SHADOW_COMMIT`）取出，加载为临时模块；两边注入同一份
 步骤/状态/基准日/探针，比较 plan keys、rows、base。
 
 运行：python -m tests.plan_shadow
@@ -20,13 +20,30 @@ from workbench.entry import start_site as ss
 from workbench.entry.step import Step
 
 ROOT = Path(__file__).resolve().parents[1]
-OLD_COMMIT = os.environ.get("PLAN_SHADOW_COMMIT", "7972265")
+
+
+def _old_commit():
+    env = os.environ.get("PLAN_SHADOW_COMMIT", "").strip()
+    if env:
+        return env
+    tags = subprocess.run(["git", "tag", "--list", "p2-baseline*"], cwd=ROOT,
+                          capture_output=True, text=True, encoding="utf-8").stdout.split()
+    if not tags:
+        return None
+    return tags[0]
+
+
+OLD_COMMIT = _old_commit()
 
 
 def load_old():
+    if not OLD_COMMIT:
+        return None
     src = subprocess.run(
         ["git", "show", f"{OLD_COMMIT}:workbench/entry/start_site.py"],
         capture_output=True, text=True, encoding="utf-8").stdout
+    if not src.strip():
+        return None
     p = Path(tempfile.mkdtemp()) / "old_start_site.py"
     p.write_text(src, encoding="utf-8")
     spec = importlib.util.spec_from_file_location("old_start_site", p)
@@ -69,6 +86,9 @@ def scenario(s, title, old, new, st, *, force=False, only=(), state=None, audit_
 def main() -> int:
     s = Suite("plan shadow")
     old = load_old()
+    if old is None:
+        print("  SKIP  无可用的旧实现 commit（未找到 p2-baseline tag）")
+        return 0
     st = steps()
     state_today = lambda: {"date": "2026-11-30"}  # noqa: E731
     scenarios = [

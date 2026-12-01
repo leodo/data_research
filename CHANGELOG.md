@@ -5,6 +5,11 @@
 - PR 模板、`release_contract`、`BRANCH_AUDIT.md`；tag 指向/CHANGELOG 校验。
 - 分支未删（均已合并，审计写明批次完成后归档）；`r8-reviewer` PASS。
 
+## 2026-12-01 — P2 整改 R8-03：测试隔离/动态 baseline
+
+- `tests.plan_shadow` 不再硬编码 7972265，默认从 `p2-baseline*` tag 解析；找不到旧源码显式 SKIP exit0。
+- 20 场景 PASS；`sys.modules` 注入均 finally 恢复；`r8-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R7-01：build_mood 编排拆分
 
 - `build_mood.py` 仅保留 `main()` orchestrate；sources/panels/计算移至 `mood_core.py`。
