@@ -177,4 +177,3 @@ REGISTRY = [
          freq="D", start=None, step="futures", refetch=None, range=(0, 1000),
          source="CFFEX 前20会员派生：逐日回看快照覆盖索引"),
 ]
-

@@ -32,7 +32,7 @@ MANIFEST = DATA / "_manifest.json"
 # _trade_calendar 是交易日历缓存（非 REGISTRY 数据序列），已由 dag_contract 单独断言。
 MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
-    "option_live", "own_iv", "_trade_calendar",
+    "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。
