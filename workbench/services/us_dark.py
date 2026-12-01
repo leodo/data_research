@@ -879,11 +879,11 @@ class UsDarkFeed:
         for r in rows or []:
             if not isinstance(r, dict):
                 continue
-            t, o, h, l, c = (_ms(r.get("t")), _num(r.get("o")), _num(r.get("h")),
+            t, o, h, low, c = (_ms(r.get("t")), _num(r.get("o")), _num(r.get("h")),
                              _num(r.get("l")), _num(r.get("c")))
-            if None in (t, o, h, l, c):
+            if None in (t, o, h, low, c):
                 continue
-            out.append({"t": t, "o": o, "h": h, "l": l, "c": c,
+            out.append({"t": t, "o": o, "h": h, "l": low, "c": c,
                         "v": _num(r.get("v")), "n": _ms(r.get("n"))})
         payload = {"ok": True, "coin": coin, "interval": interval, "hours": hours,
                    "as_of_ms": now_ms(), "candles": out}

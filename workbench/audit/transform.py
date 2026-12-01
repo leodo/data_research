@@ -4,7 +4,8 @@
 输出 data/transform_audit.json。只读现有产物，不接 DAG、不改任何生产口径。
 所有变换均为 PIT（只使用 t 及之前的信息），前瞻收益按 T 日收盘理想化。
 """
-import json, math
+import json
+import math
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -385,7 +386,9 @@ for k in REP:
     thr = float(raw.loc[START:].quantile(0.8))
     for y in sorted(set(raw.loc[START:].index.year)):
         sl = raw.index.year == y
-        rv = raw[sl].to_numpy(float); pv = pe[sl].to_numpy(float); qv = r250[sl].to_numpy(float)
+        rv = raw[sl].to_numpy(float)
+        pv = pe[sl].to_numpy(float)
+        qv = r250[sl].to_numpy(float)
         rv, pv, qv = rv[np.isfinite(rv)], pv[np.isfinite(pv)], qv[np.isfinite(qv)]
         if len(rv) < 60:
             continue
@@ -399,7 +402,8 @@ R["year_path"] = rep_rows
 
 # ---------------- 7e. 多重检验：170 个评价单元的 BH-FDR ----------------
 ps = np.array([c["p"] for c in comp])
-o = np.argsort(ps); q = np.empty_like(ps)
+o = np.argsort(ps)
+q = np.empty_like(ps)
 for rank, i in enumerate(o, 1):
     q[i] = min(1.0, ps[i] * len(ps) / rank)
 srt = np.minimum.accumulate(q[o][::-1])[::-1]

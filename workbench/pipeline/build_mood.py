@@ -681,7 +681,8 @@ def calc_magic(src):
         hs300, bidx = src["hs300"], src["bidx"]
         if hs300 is not None and bidx is not None:
             j = hs300.index.intersection(bidx.index)
-            h = hs300.loc[j]; b = bidx.loc[j]
+            h = hs300.loc[j]
+            b = bidx.loc[j]
             ratio = (h / h.iloc[0]) / (b / b.iloc[0])
             ratio = ratio.dropna()
             ratio.name = "magic"

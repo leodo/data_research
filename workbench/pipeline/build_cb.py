@@ -165,7 +165,7 @@ def fetch_csi_csindex():
         if not d or c is None or c <= 0 or d.weekday() >= 5 or d in seen:
             continue
         # 中证接口偶尔带节假日占位行：无成交量且开高低收全等视为占位
-        o, h, l = num(r.get("open")), num(r.get("high")), num(r.get("low"))
+        o, h, low = num(r.get("open")), num(r.get("high")), num(r.get("low"))
         vol = num(r.get("tradingVol"))
         if vol is not None and vol <= 0:
             continue
@@ -174,7 +174,7 @@ def fetch_csi_csindex():
             "d": d.isoformat(),
             "o": round(o, 3) if o is not None else None,
             "h": round(h, 3) if h is not None else None,
-            "l": round(l, 3) if l is not None else None,
+            "l": round(low, 3) if low is not None else None,
             "c": round(c, 3),
             "chg": round(num(r.get("changePct")), 2) if num(r.get("changePct")) is not None else None,
             "amt": round(num(r.get("tradingValue")), 2) if num(r.get("tradingValue")) is not None else None,
@@ -197,10 +197,10 @@ def fetch_csi_tencent():
         if not x or len(x) < 5:
             continue
         d = parse_day(x[0])
-        o, c, h, l = num(x[1]), num(x[2]), num(x[3]), num(x[4])
+        o, c, h, low = num(x[1]), num(x[2]), num(x[3]), num(x[4])
         if not d or c is None or c <= 0:
             continue
-        rows.append({"d": d.isoformat(), "o": o, "h": h, "l": l, "c": round(c, 3),
+        rows.append({"d": d.isoformat(), "o": o, "h": h, "l": low, "c": round(c, 3),
                      "chg": None, "amt": None, "n": None})
     rows.sort(key=lambda x: x["d"])
     if len(rows) < 200:

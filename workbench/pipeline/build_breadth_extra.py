@@ -44,7 +44,8 @@ def compute():
     cal_iso = [f"{x[:4]}-{x[4:6]}-{x[6:]}" for x in cal]
     dmap = {d: i for i, d in enumerate(cal_iso)}
     n_days = len(cal_iso)
-    z = lambda: np.zeros(n_days, dtype="float64")
+    def z():
+        return np.zeros(n_days, dtype="float64")
     total, adv, dec, nh, nl, mom, bull = z(), z(), z(), z(), z(), z(), z()
 
     files = stockcache.codes()
@@ -74,7 +75,8 @@ def compute():
             codes = idx[ok].to_numpy(dtype="int64")
             s, prev, hi, lo, m20 = s[valid][ok], prev[valid][ok], hi[valid][ok], lo[valid][ok], m20[valid][ok]
             ma5, ma20, ma60 = ma5[valid][ok], ma20[valid][ok], ma60[valid][ok]
-            w = lambda x: x.to_numpy(dtype="float64")
+            def w(x):
+                return x.to_numpy(dtype="float64")
             total += np.bincount(codes, minlength=n_days)
             adv += np.bincount(codes, weights=w(s > prev), minlength=n_days)
             dec += np.bincount(codes, weights=w(s < prev), minlength=n_days)

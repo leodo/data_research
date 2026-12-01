@@ -12,7 +12,9 @@
 口径冻结于 trial_log T002（18 周期网格）与 T008（原生频率复核）。
 任何口径改动必须先登记 trial log，再改本文件的 SPEC；run log 会记录指纹变化。
 """
-import json, os, time
+import json
+import os
+import time
 import numpy as np
 import pandas as pd
 

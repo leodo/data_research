@@ -438,8 +438,10 @@ def beta_log(a, b):
 
 
 def beta_cdf(x, a, b, n=2000):
-    if x <= 0: return 0.0
-    if x >= 1: return 1.0
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
     t = np.linspace(1e-9, x, n)
     lp = (a - 1) * np.log(t) + (b - 1) * np.log1p(-t) - beta_log(a, b)
     w = np.full(n, (x - 1e-9) / (n - 1))
@@ -452,8 +454,10 @@ def beta_quantile(q, a, b):
     lo, hi = 0.0, 1.0
     for _ in range(60):
         mid = (lo + hi) / 2
-        if beta_cdf(mid, a, b) < q: lo = mid
-        else: hi = mid
+        if beta_cdf(mid, a, b) < q:
+            lo = mid
+        else:
+            hi = mid
     return round((lo + hi) / 2 * 100, 1)
 
 

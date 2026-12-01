@@ -66,7 +66,8 @@ def _scan_cross_section(cal_iso):
     """逐股对齐价格与成交额，按交易日桶做 bincount 向量化累加。"""
     dmap = {d: i for i, d in enumerate(cal_iso)}
     n = len(cal_iso)
-    z = lambda: np.zeros(n, dtype="float64")
+    def z():
+        return np.zeros(n, dtype="float64")
     n_adv, n_dec, a_adv, a_dec, v_adv, v_dec, total = z(), z(), z(), z(), z(), z(), z()
 
     codes = stockcache.codes()
@@ -99,7 +100,8 @@ def _scan_cross_section(cal_iso):
             dn = (close[m] < prev[m]).to_numpy(dtype="float64")
             av = amt[m].to_numpy(dtype="float64")
             vv = vol[m].to_numpy(dtype="float64")
-            w = lambda x: x
+            def w(x):
+                return x
             n_adv += np.bincount(c, weights=w(up), minlength=n)
             n_dec += np.bincount(c, weights=w(dn), minlength=n)
             a_adv += np.bincount(c, weights=w(av * up), minlength=n)
