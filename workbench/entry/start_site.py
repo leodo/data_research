@@ -448,12 +448,12 @@ def _stamp_step_outputs(s):
     try:
         from pathlib import Path
 
-        from workbench import verify as V
+        from workbench.registry import REGISTRY
         from workbench.core import stamp_manifest
         data_dir = Path(DATA)          # start_site.DATA 是 str，不能直接 / 拼接
         mp = data_dir / "_manifest.json"
         m = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
-        for e in V.REGISTRY:
+        for e in REGISTRY:
             if e.get("step") != s["key"] or not (data_dir / e["file"]).exists():
                 continue
             if (m.get(e["key"]) or {}).get("collector") not in (None, "unknown"):

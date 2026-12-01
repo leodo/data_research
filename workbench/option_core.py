@@ -764,9 +764,13 @@ def _czce_daily(date_s, force=False):
     stem = date_s.replace("-", "")
     url = (f"http://www.czce.com.cn/cn/DFSStaticFiles/Option/{date_s[:4]}/{stem}"
            "/OptionDataDaily.txt")
-    throttle()
-    r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
-    r.raise_for_status()
+    def pull():
+        throttle()
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        return r
+    r = retry(pull, attempts=2, base=0.5, factor=1.0,
+              on_retry=lambda i, e: log(f"[czce] {date_s} 第{i+1}次失败 {type(e).__name__}"))
     try:
         txt = r.content.decode("utf-8")
     except UnicodeDecodeError:
@@ -794,10 +798,14 @@ def _shfe_daily(date_s, force=False):
     import requests
     url = (f"https://www.shfe.com.cn/data/tradedata/option/dailydata/kx"
            f"{date_s.replace('-', '')}.dat")
-    throttle()
-    r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0",
-                                               "Referer": "https://www.shfe.com.cn/"})
-    r.raise_for_status()
+    def pull():
+        throttle()
+        resp = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0",
+                                                      "Referer": "https://www.shfe.com.cn/"})
+        resp.raise_for_status()
+        return resp
+    r = retry(pull, attempts=2, base=0.5, factor=1.0,
+              on_retry=lambda i, e: log(f"[shfe] {date_s} 第{i+1}次失败 {type(e).__name__}"))
     recs = [x for x in (r.json().get("o_curinstrument") or [])
             if str(x.get("INSTRUMENTID", "")).strip() not in ("", "小计", "合计")]
     write_json_day(p, recs)
@@ -816,13 +824,18 @@ def _gfex_daily(date_s, force=False):
         except Exception:
             pass
     import requests
-    throttle()
-    r = requests.post("http://www.gfex.com.cn/u/interfacesWebTiDayQuotes/loadList",
-                      data={"trade_date": date_s.replace("-", ""), "trade_type": "1"},
-                      headers={"User-Agent": "Mozilla/5.0",
-                               "Referer": "http://www.gfex.com.cn/gfex/rihq/hqsj_tjsj.shtml",
-                               "X-Requested-With": "XMLHttpRequest"}, timeout=30)
-    r.raise_for_status()
+
+    def pull():
+        throttle()
+        resp = requests.post("http://www.gfex.com.cn/u/interfacesWebTiDayQuotes/loadList",
+                             data={"trade_date": date_s.replace("-", ""), "trade_type": "1"},
+                             headers={"User-Agent": "Mozilla/5.0",
+                                      "Referer": "http://www.gfex.com.cn/gfex/rihq/hqsj_tjsj.shtml",
+                                      "X-Requested-With": "XMLHttpRequest"}, timeout=30)
+        resp.raise_for_status()
+        return resp
+    r = retry(pull, attempts=2, base=0.5, factor=1.0,
+              on_retry=lambda i, e: log(f"[gfex] {date_s} 第{i+1}次失败 {type(e).__name__}"))
     recs = r.json().get("data") or []
     write_json_day(p, recs)
     stamp_once("option_src_gfex", source="gfex loadList 官方日档",

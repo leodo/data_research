@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import shutil
@@ -31,12 +30,11 @@ REPAIR_LOG = DATA / "_repair_log.json"
 RETAIN_DAYS = 30
 
 
-def downstream_closure(keys):
+def downstream_closure(keys, steps):
     """沿 STEPS.depends 反向传递：上游重采，下游全部重算。"""
-    import workbench.entry.start_site as ss
     closure = set(keys)
     while True:
-        added = {s["key"] for s in ss.STEPS
+        added = {s["key"] for s in steps
                  if s["key"] not in closure
                  and any(k in closure for k in s.get("depends", ()))}
         if not added:
@@ -97,8 +95,8 @@ def _source_alive(e, memo):
     return memo["dead"]
 
 
-def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
-    import workbench.entry.start_site as ss
+def run_repair(deep=False, dry_run=False, sample=10, per_stock=20, *,
+               steps, run_steps_fn):
     pruned = 0 if dry_run else prune_quarantine()
     log(f"[repair] 清理过期隔离件 {pruned} 个；模式 {'deep 全量' if deep else ' targeted 定向'}"
         f"{'（dry-run 零数据写入）' if dry_run else ''}")
@@ -158,8 +156,8 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
     step_keys = {e["step"] for e, _ in targets if e.get("step")} | missing_steps
     if bad_stocks:
         step_keys |= {"breadth", "crowding"}
-    closure = downstream_closure(step_keys)
-    plan = [s for s in ss.STEPS if s["key"] in closure]
+    closure = downstream_closure(step_keys, steps)
+    plan = [s for s in steps if s["key"] in closure]
 
     log(f"[repair] 隔离目标 {len(targets)} 个产物 + {len(day_targets)} 个逐日源缓存 + "
         f"{len(bad_stocks)} 个逐股文件；重采步骤 {len(plan)}：{[s['key'] for s in plan]}")
@@ -202,7 +200,7 @@ def run_repair(deep=False, dry_run=False, sample=10, per_stock=20):
                                   "reason": "逐股抽样校验 FAIL", "quarantine": dst.name})
             log(f"  [隔离] {dirname}/{code}.csv → _quarantine/{dst.name}")
 
-    ok = ss.run_steps(plan, deep=deep) if plan else True
+    ok = run_steps_fn(plan, deep=deep) if plan else True
 
     rep2 = V.run_verify(keys=[e["key"] for e, _ in targets] or None,
                         sample=sample) if records else {"entries": {}}
@@ -297,18 +295,6 @@ def exit_code(out) -> int:
         r.get("rerun_verdict") == "PASS" for r in out.get("stock_records", [])) else 1
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="数据修复（设计见 docs/VERIFY_REPAIR_DESIGN.md）")
-    ap.add_argument("--deep", action="store_true", help="隔离全部注册源缓存并全量重采")
-    ap.add_argument("--dry-run", action="store_true", help="只打印计划，零写入")
-    ap.add_argument("--sample", type=int, default=10, help="L3 抽样日数")
-    ap.add_argument("--per-stock", type=int, default=20, help="逐股目录抽样只数")
-    a = ap.parse_args()
-    out = run_repair(deep=a.deep, dry_run=a.dry_run, sample=a.sample, per_stock=a.per_stock)
-    if a.dry_run:
-        return 0
-    return exit_code(out)
-
-
 if __name__ == "__main__":
+    from workbench.repair_cli import main
     raise SystemExit(main())

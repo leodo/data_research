@@ -32,6 +32,22 @@ def main() -> int:
     s.check("CFFEX zip 原子替换", "os.replace(tmp, path)" in own
             and "os.replace(tmp, path)" in (ROOT / "workbench/option_core.py").read_text(encoding="utf-8"))
 
+    repair = (ROOT / "workbench/repair.py").read_text(encoding="utf-8")
+    start = (ROOT / "workbench/entry/start_site.py").read_text(encoding="utf-8")
+    s.check("repair 不 import entry", "workbench.entry" not in repair)
+    s.check("start_site 不 import verify", "from workbench import verify" not in start)
+    s.check("REGISTRY 单一模块", (ROOT / "workbench/registry.py").exists()
+            and "from workbench.registry import REGISTRY" in start)
+    for f in ("build_fear_greed.py", "build_holder_change.py", "rebuild_turnover.py"):
+        txt = (ROOT / "workbench/pipeline" / f).read_text(encoding="utf-8")
+        s.check(f"{f} 用 core.retry", "retry(" in txt, f)
+    oc = (ROOT / "workbench/option_core.py").read_text(encoding="utf-8")
+    for fn in ("_czce_daily", "_shfe_daily", "_gfex_daily"):
+        i = oc.index(f"def {fn}")
+        seg = oc[i:i + 1800]
+        s.check(f"{fn} 用 retry", "retry(" in seg, fn)
+    s.check("own_iv SSE retry", "retry(lambda: sse_day" in own)
+
     # 行为：option_core 下载合法 zip 落盘、坏 zip 不落盘
     import workbench.option_core as oc
 

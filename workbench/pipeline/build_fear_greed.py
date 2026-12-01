@@ -475,24 +475,24 @@ def fetch_constituents(index_code: str) -> list[str]:
 
 def fetch_one_stock(args):
     code, start = args
-    for attempt in range(3):  # 新浪偶发 ReadTimeout，重试
-        try:
-            throttle()
-            df = ak.stock_zh_a_hist_sina(symbol=code)
-            df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
-            df = df[df["date"] >= start]
-            if df.empty:
-                return code, None
-            hi = df["high"].astype(float)
-            roll_max = hi.shift(1).rolling(250, min_periods=120).max()
-            newhigh = (hi >= roll_max) & roll_max.notna()
-            out = pd.DataFrame({"code": code, "date": df["date"].astype(str), "nh": newhigh.astype(int)})
-            return code, out
-        except Exception:
-            if attempt < 2:
-                time.sleep(0.5 * (attempt + 1))
-            else:
-                return code, None
+
+    def pull():
+        throttle()
+        df = ak.stock_zh_a_hist_sina(symbol=code)
+        df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+        df = df[df["date"] >= start]
+        if df.empty:
+            return code, None
+        hi = df["high"].astype(float)
+        roll_max = hi.shift(1).rolling(250, min_periods=120).max()
+        newhigh = (hi >= roll_max) & roll_max.notna()
+        out = pd.DataFrame({"code": code, "date": df["date"].astype(str), "nh": newhigh.astype(int)})
+        return code, out
+
+    try:
+        return retry(pull, attempts=3, base=0.5, factor=1.0, sleep=time.sleep)
+    except Exception:
+        return code, None
 
 
 def _fetch_strength_full(index_code: str, cache_path: str):

@@ -44,7 +44,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import akshare as ak
-from workbench.core import atomic_write_text, stamp_manifest, throttle
+from workbench.core import atomic_write_text, retry, stamp_manifest, throttle
 import numpy as np
 import pandas as pd
 
@@ -384,16 +384,13 @@ def _day_worker(ds, px):
         except Exception:
             pass
     out = {"sse": {}}
-    for attempt in range(2):
-        try:
-            out["sse"] = sse_day(ds, px)
-            break
-        except Exception as e:
-            if attempt == 1:
-                out["sse"] = {}
-                log(f"{ds} SSE 失败：{type(e).__name__} {str(e)[:80]}")
-            else:
-                time.sleep(0.5)
+    try:
+        out["sse"] = retry(lambda: sse_day(ds, px), attempts=2, base=0.5, factor=1.0,
+                           on_retry=lambda i, e: log(
+                               f"{ds} SSE 第{i+1}次失败：{type(e).__name__}"))
+    except Exception as e:
+        out["sse"] = {}
+        log(f"{ds} SSE 失败：{type(e).__name__} {str(e)[:80]}")
     if out["sse"]:   # 失败不落空缓存：否则缺口被永久冻结，下次运行永不重试
         try:
             atomic_write_text(path, json.dumps(out, ensure_ascii=False, separators=(",", ":")))

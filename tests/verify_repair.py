@@ -14,6 +14,12 @@ import numpy as np
 import pandas as pd
 
 
+def _repair(**kw):
+    from workbench import repair as R
+    from workbench.entry.start_site import STEPS, run_steps
+    return R.run_repair(steps=STEPS, run_steps_fn=run_steps, **kw)
+
+
 def main() -> int:
     failures = []
 
@@ -177,7 +183,7 @@ def main() -> int:
         ov, orun = V.run_verify, ss.run_steps
         V.run_verify, ss.run_steps = fake_verify, fake_run
         try:
-            out = R.run_repair(dry_run=True, sample=0, per_stock=0)
+            out = _repair(dry_run=True, sample=0, per_stock=0)
             check("dry-run 零写入", calls["n"] == 0 and not R.QUAR.exists()
                   and (tmp / "mood_turnover_rate.csv").exists(), str(out)[:100])
             check("dry-run 不 prune", not prune_calls)
@@ -188,7 +194,7 @@ def main() -> int:
                   (tmp / "mood_turnover_rate.csv").stat().st_mtime_ns == before_mtime)
             check("dry-run 闭包含下游", "mood" in out["plan"] and "daily_report" in out["plan"],
                   str(out["plan"]))
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             check("隔离非删除", R.QUAR.exists() and len(list(R.QUAR.iterdir())) == 1
                   and (tmp / "mood_turnover_rate.csv").exists())
             check("重采走 DAG", calls["n"] == 1 and "turnover" in calls["plan"]
@@ -275,20 +281,20 @@ def main() -> int:
             V.run_verify = lambda **k: {"entries": {"qvix": {"verdict": "FAIL", "reasons": ["硬缺口"]}},
                                         "per_stock": {}}
             fg.qvix_source_ok = lambda: False
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             check("死源不可达不隔离", out["skipped_dead"] == ["qvix"] and not R.QUAR.exists()
                   and (tmp / "mood_qvix.csv").exists() and calls["n"] == 0, str(out)[:120])
 
             V.run_verify = lambda **k: {"entries": {"hs300": {"verdict": "FAIL", "reasons": ["文件缺失"]}},
                                         "per_stock": {}}
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             check("缺失产物标脏重采", "mood" in out["plan"] and "daily_report" in out["plan"]
                   and not R.QUAR.exists() and calls["n"] == 1, str(out["plan"]))
 
             old.to_csv(tmp / "mood_turnover_rate.csv")
             V.run_verify = lambda **k: {"entries": {"turnover_rate": {"verdict": "FAIL", "reasons": ["硬缺口"]}},
                                         "per_stock": {}}
-            out = R.run_repair(sample=0, per_stock=0)   # spy 不重建文件 → 应回滚
+            out = _repair(sample=0, per_stock=0)   # spy 不重建文件 → 应回滚
             rec = out["records"][0]
             back = pd.read_csv(tmp / "mood_turnover_rate.csv")
             check("重采未产出回滚隔离件", rec["rerun_verdict"] == "RESTORED"
@@ -447,10 +453,10 @@ def main() -> int:
         try:
             reset()
             ss.run_steps = heal
-            out = R.run_repair(dry_run=True, sample=0, per_stock=0)
+            out = _repair(dry_run=True, sample=0, per_stock=0)
             check("dry-run 计划含逐日源缓存", out["day_targets"] == [dayrel]
                   and not R.QUAR.exists() and dayp.exists(), str(out)[:150])
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             rec = out["records"][0]
             dq = (rec.get("day_quarantine") or [{}])[0]
             check("不符日源缓存隔离", not dayp.exists() and dq.get("orig") == dayrel, str(rec)[:150])
@@ -463,7 +469,7 @@ def main() -> int:
 
             reset()
             rerun[0] = "FAIL"
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             rec = out["records"][0]
             check("未治愈回滚索引+源缓存", rec["rerun_verdict"] == "RESTORED"
                   and dayp.exists() and dayp.read_text(encoding="utf-8") == '[{"a":1}]'
@@ -472,7 +478,7 @@ def main() -> int:
 
             reset()
             ss.run_steps = noop
-            out = R.run_repair(sample=0, per_stock=0)
+            out = _repair(sample=0, per_stock=0)
             rec = out["records"][0]
             check("重采未产出也回滚源缓存", rec["rerun_verdict"] == "RESTORED"
                   and dayp.exists() and idxfile.exists() and not list(R.QUAR.iterdir()),

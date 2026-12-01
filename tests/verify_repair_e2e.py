@@ -16,6 +16,11 @@ from workbench import verify as V
 from workbench.entry import start_site as ss
 
 
+def _repair(**kw):
+    from workbench.entry.start_site import STEPS, run_steps
+    return R.run_repair(steps=STEPS, run_steps_fn=run_steps, **kw)
+
+
 def main() -> int:
     s = Suite("verify/repair e2e")
     with temp_dir("wb_r2_") as tmp:
@@ -54,7 +59,7 @@ def main() -> int:
                 patched(V, run_verify=fake_verify, check_stock=real_check, DATA=data), \
                 patched(stockcache, STOCK_DIR=data / "stock_daily"), \
                 patched(ss, run_steps=fake_steps):
-            out = R.run_repair(sample=0, per_stock=1)
+            out = _repair(sample=0, per_stock=1)
         rec = out["stock_records"][0]
         s.check("逐股记录存在", len(out["stock_records"]) == 1, str(out["stock_records"]))
         s.check("1 行半截被覆盖度判 FAIL", "覆盖度" in "；".join(rec["reasons"]), str(rec))
@@ -71,7 +76,7 @@ def main() -> int:
                 patched(V, run_verify=fake_verify, check_stock=real_check, DATA=data), \
                 patched(stockcache, STOCK_DIR=data / "stock_daily"), \
                 patched(ss, run_steps=fake_steps):
-            out2 = R.run_repair(deep=True, sample=0, per_stock=1)
+            out2 = _repair(deep=True, sample=0, per_stock=1)
         s.check("复检 PASS 保留新文件", out2["stock_records"][0]["rerun_verdict"] == "PASS",
                 str(out2["stock_records"]))
         s.check("成功退出码 0", R.exit_code(out2) == 0, str(R.exit_code(out2)))
