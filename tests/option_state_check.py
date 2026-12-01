@@ -48,9 +48,15 @@ def main() -> int:
     feed._poll_err = None
     feed._touch = lambda: None
     feed._latest_eod = lambda: last
-    filtered = feed.state(touch=False, codes=["000300"], expiry=last["rows"][0]["expiry"])
+    # 2026-12-01 修：原断言取 rows[0]["expiry"]，默认首行就是 000300 的合约。
+    # 实测首行是 510050（到期 2026-12-23），而 000300 的到期是 12-18/01-15/…，
+    # 用别的标的的到期日去过滤 000300 必然 0 行——是断言脆弱，不是过滤逻辑坏。
+    # 改为从 000300 自己的行里取到期日，断言口径不变。
+    exp300 = next((r["expiry"] for r in last["rows"] if r["underlying"] == "000300"), None)
+    s.check("存在 000300 合约", exp300 is not None, str(exp300))
+    filtered = feed.state(touch=False, codes=["000300"], expiry=exp300)
     s.check("codes/expiry 过滤", filtered["rows"] and all(
-        r["underlying"] == "000300" and r["expiry"] == last["rows"][0]["expiry"]
+        r["underlying"] == "000300" and r["expiry"] == exp300
         for r in filtered["rows"]), str(filtered.get("n")))
 
     h = _H({"Accept-Encoding": "gzip"})

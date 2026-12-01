@@ -40,6 +40,7 @@ data/
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
 ├─ mood_turnover_audit.json   换手率连续性审计（插值日/硬缺口/抓取失败）
+├─ mood_below_net_audit.json  破净率连续性审计（乐咕乐股源内 16 个发布日缺失，插值日逐日登记）
 ├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）
 ├─ mood_crowding_audit.json   交易拥挤度日期覆盖审计（presence-only）
 ├─ option_eod_audit.json     期权 eod 链连续性审计（硬缺口/插值登记，DAG 探针升级判脏用）
@@ -60,6 +61,7 @@ data/
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
+| 破净率审计 | `mood_below_net_audit.json` | 可重生成；登记乐咕乐股源内缺失的 16 个交易日的插值日期，重跑 `build_below_net` 即重建 |
 | 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |

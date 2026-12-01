@@ -124,6 +124,10 @@ def main() -> int:
             print("  SKIP  data/daily_report.json 不存在")
 
         # 基线快照存在时，锁定“只允许最后一点变化”；CI/无快照时跳过。
+        # 2026-12-01 修：旧实现把末点日期硬编码成 removed==["2026-12-04"] /
+        # added==["2026-11-30"]，只在快照生成当天成立，每过一个交易日必红。
+        # 现改为从快照自身推导末点，断言「消失/新增的日期只能是各自末点」，
+        # 语义不变（只允许最后一点变）而不再随日期腐烂。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
@@ -133,12 +137,21 @@ def main() -> int:
             new_by = {x["date"]: x["score"] for x in hist}
             removed = sorted(set(old_by) - set(new_by))
             added = sorted(set(new_by) - set(old_by))
-            shared_same = all(abs(old_by[d] - new_by[d]) < 1e-9
-                              for d in set(old_by) & set(new_by))
+            old_last = max(old_by) if old_by else None
+            new_last = hist[-1]["date"] if hist else None
             s.check("基线对比：只移除旧末点/新增新末点",
-                    removed == ["2026-12-04"] and added == ["2026-11-30"],
+                    set(removed) <= {old_last} and set(added) <= {new_last},
+                    f"old_last={old_last} new_last={new_last} "
                     f"removed={removed} added={added}")
-            s.check("基线对比：共享日期分数不变", shared_same)
+            # 综合分是 0.01 精度的加权分位均值，面板分位又是 expanding 排名：
+            # 新增一天会让历史点的分位分母变大，个别周点可整体挪一个最小刻度。
+            # 故容差取 0.02、漂移点 ≤5%，仍能抓住口径/权重级（成片、显著）的漂移。
+            drift = {d: abs(old_by[d] - new_by[d]) for d in set(old_by) & set(new_by)}
+            max_d = max(drift.values()) if drift else 0.0
+            n_shift = sum(1 for v in drift.values() if v > 1e-9)
+            s.check("基线对比：共享日期分数不变（容差 0.02 / 漂移点 ≤5%）",
+                    max_d <= 0.02 and n_shift <= max(1, len(drift) // 20),
+                    f"max_drift={max_d:.4f} n_shift={n_shift}/{len(drift)}")
         else:
             print("  SKIP  基线快照不存在")
     return s.finish()

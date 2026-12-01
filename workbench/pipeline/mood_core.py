@@ -722,6 +722,12 @@ RESEARCH_ROLES = {
                      "note": "2016+ C 0.683/D 0.708，2022+ 测试 C 0.762/D 0.722；但口径在全样本四选一选出，待独立 OOS"},
     "margin_growth": {"role": "观察项", "level": "D",
                       "note": "全样本分层 AUC 0.681，但 2022+ 测试 D 0.502、事件 D 0/3，未通过 OOS"},
+    "margin_turnover": {"role": "同步·非择时", "level": "C",
+                        "note": "顶均 82 / 底均 17 分位（滚动3年标尺），7 个大底无一读成顶；"
+                                "但高分位组未来60日收益不更差，属状态刻画而非择时因子"},
+    "margin_participation": {"role": "散户参与·弱逆向", "level": "C",
+                             "note": "顶均 78.2 / 底均 25.5（滚动3年标尺），高分位组未来60日 −4.79%；"
+                                     "样本自 2015-04（中证数据披露户数起），仅一轮牛熊"},
     "rp": {"role": "慢变量锚·非触发器", "level": "C",
            "note": "2016+ C 0.594/D 0.487；高十分位事件 33% vs 54%，低利率期高分位不可当底部"},
     "erp_attrib": {"role": "慢变量锚·非触发器", "level": "C",
@@ -936,6 +942,126 @@ def calc_margin_index_panel():
         return p
     except Exception as e:
         log(f"    [margin_index] 计算失败: {e}")
+        return None
+
+
+def calc_margin_turnover_panel():
+    """两融交易额占 A 股成交额比重（%）独立卡片
+
+    2026-12-01 二次复核后替换掉「两融户均融资余额」卡：户均卡的分子（融资余额）
+    与分母（有负债户数）同向周期、部分对冲，剩下的主要是名义规模与两融客户结构
+    变迁，曲线被近年主导（top5% 有 106 天落在 2026 年），2025-04-07 那个大底还落在
+    77.6 分位（把底读成顶），顶底区分度只有 53。
+
+    本卡改用同源的 TRADE_AMT_RATIO：分子分母同为「元」（两融交易额 / A 股成交额），
+    市场总市值的长期增长被约掉，跨时代可比；日频流量比又不吃存量累积。实测顶均 82
+    分位、底均 17 分位（滚动 3 年标尺），7 个大底无一被读成顶。注意它刻画的是
+    「杠杆资金参与度」，属同步/状态指标，不是前瞻择时因子：高分位组未来 60 日收益
+    并不更差，别当反转信号用。
+
+    reverse=False：数值越高=杠杆资金参与度越高、情绪越亢奋。
+    """
+    try:
+        d = fetch_margin()
+        if d is None or "trade_amt_ratio" not in d.columns:
+            log("    [margin_turnover] 缺少 trade_amt_ratio 列，请先运行 build_margin.py")
+            return None
+        s = d["trade_amt_ratio"].dropna()
+        p = make_panel(
+            "margin_turnover", "两融交易额占A股成交额", s,
+            "东财 datacenter RPTA_WEB_MARGIN_DAILYTRADE（columns=ALL）的 TRADE_AMT_RATIO，"
+            "与 akshare stock_margin_account_info 同源；该接口的 akshare 封装只保留 13 列、"
+            "把占比字段裁掉了，故 build_margin 直连同一接口取全字段（节流 + 重试）。",
+            reverse=False, unit="%",
+            desc="杠杆资金参与度：两融交易额 ÷ A 股交易额。分子分母同为成交金额，"
+            "市场总市值的长期增长被约掉，是这批两融数据里跨时代最可比的一根。"
+            "05-07 年与 2014-15 两轮的真实极端都出现在这条线上，越往上=杠杆资金主导定价越明显、"
+            "情绪越亢奋、越接近需要减仓的区域。图上虚线为历史 95 分位与中位参考线。"
+            "注意它是同步/状态指标而非前瞻因子：高分位组未来 60 日收益并不更差。"
+            "本卡片为结构观察指标，不计入综合情绪分。")
+        if p:
+            win5 = s[s.index >= s.index.max() - pd.Timedelta(days=365 * 5)]
+            p95, p50 = float(s.quantile(0.95)), float(s.quantile(0.5))
+            p["mark_lines"] = [
+                {"y": round(p95, 2), "label": f"历史95分位 {p95:.1f}%", "color": "#e8633a"},
+                {"y": round(p50, 2), "label": f"历史中位 {p50:.1f}%"},
+            ]
+            p["score_label"] = "情绪分位"
+            p["score_hint"] = "（越高=杠杆资金参与度越高）"
+            peak, peak_dt = float(s.max()), s.idxmax()
+            pct5 = float((win5 <= s.iloc[-1]).mean() * 100) if len(win5) > 20 else None
+            txt = (f"当前 {s.iloc[-1]:.2f}%（融资余额 {d['margin_bal'].dropna().iloc[-1]:.0f} 亿元、"
+                   f"两融余额占流通市值 "
+                   f"{d['balance_ratio'].dropna().iloc[-1]:.2f}%）；"
+                   f"历史中位 {p50:.1f}%、95 分位 {p95:.1f}%")
+            if pct5 is not None:
+                txt += f"，近 5 年分位 {pct5:.1f}%"
+            txt += (f"；历史峰值 {peak:.2f}%（{peak_dt.strftime('%Y-%m-%d')}），"
+                    f"当前距峰值 {(s.iloc[-1] / peak - 1) * 100:+.1f}%。")
+            p["aux_text"] = txt
+        return p
+    except Exception as e:
+        log(f"    [margin_turnover] 计算失败: {e}")
+        return None
+
+
+def calc_margin_participation_panel():
+    """两融账户参与率（%）独立卡片 —— 「散户加杠杆」的可得口径
+
+    2026-12-01 三次复核：用户指出「两融交易额占比」只反映市场整体杠杆参与度，
+    没有「散户」概念。公开数据切不出账户资产分层，唯一能切出散户的是户数维度。
+    实测四个户数派生的候选（滚动 3 年分位，顶 5 / 底 7）：
+
+      part_rate    参与交易投资者 ÷ 两融投资者总数   顶 78.2 / 底 25.5，区分度 52.7
+      per_chg60    户均融资余额 60 日变化率          顶 73.7 / 底 26.2，区分度 47.5
+      new_acct     60 日新增户数 / 总户数（开户潮）  顶 43.2 / 底 25.6，区分度 17.6
+      diverge      户数增速 − 余额增速               顶 23.4 / 底 73.2，方向反了
+
+    开户潮最弱：牛市中期才想起来开户，等创天量时行情已走完（2024-10-08 那个顶
+    只有 10 分位、2018-01-24 只有 5 分位）。「户数增速 − 余额增速」方向反了，因为
+    暴跌时余额跌得比户数快，它实际是余额增速的镜像，不是散户指标。
+
+    本卡取 part_rate：高分位组未来 60 日 −4.79%，是这批候选里唯一方向像样的，
+    且「当日有多少比例的两融账户在动用杠杆」直击散户参与广度。
+    reverse=False：越高=散户越活跃、越亢奋。
+    """
+    try:
+        d = fetch_margin()
+        if d is None or "part_rate" not in d.columns:
+            log("    [margin_participation] 缺少 part_rate 列，请先运行 build_margin.py")
+            return None
+        s = d["part_rate"].dropna()
+        p = make_panel(
+            "margin_participation", "两融账户参与率", s,
+            "东财 RPTA_WEB_MARGIN_DAILYTRADE：参与交易的投资者数量 ÷ 两融投资者总数"
+            "（个人户数 + 机构户数）×100。分子分母都是户数，天然免疫名义规模漂移；"
+            "与 akshare stock_margin_account_info 同源字段。",
+            reverse=False, unit="%",
+            desc="散户动用杠杆的广度：今天有多少比例的两融账户在动手。"
+            "高=开户的、加杠杆的人都在场，散户情绪亢奋；低=无人问津，多对应调整末段或底部。"
+            "它是公开数据里最接近「散户加杠杆」的可得口径——真正的账户资产分层（单笔金额分布）"
+            "交易所与中证数据都不披露。与「两融交易额占成交额」分工：那张看成交里杠杆占多少（市场层面），"
+            "这张看有多少散户在动（账户层面）。图上虚线为历史 95 分位与中位参考线。"
+            "本卡片为结构观察指标，不计入综合情绪分。")
+        if p:
+            p95, p50 = float(s.quantile(0.95)), float(s.quantile(0.5))
+            p["mark_lines"] = [
+                {"y": round(p95, 2), "label": f"历史95分位 {p95:.2f}%", "color": "#e8633a"},
+                {"y": round(p50, 2), "label": f"历史中位 {p50:.2f}%"},
+            ]
+            p["score_label"] = "情绪分位"
+            p["score_hint"] = "（越高=散户越活跃）"
+            txt = (f"当前 {s.iloc[-1]:.2f}%：两融账户里今天只有 {s.iloc[-1]:.2f}% 在动用杠杆；"
+                   f"历史中位 {p50:.2f}%、95 分位 {p95:.2f}%。")
+            if "per_chg60" in d.columns and d["per_chg60"].notna().any():
+                pc = d["per_chg60"].dropna()
+                txt += (f"对照「户均加杠杆速度」{pc.iloc[-1]:+.2f}%"
+                        f"（每户融资余额 60 日变化）：速度为正=在加杠杆，"
+                        f"为负=在去杠杆。两者同高才是「散户集体上杠杆」。")
+            p["aux_text"] = txt
+        return p
+    except Exception as e:
+        log(f"    [margin_participation] 计算失败: {e}")
         return None
 
 
@@ -1462,6 +1588,8 @@ MACRO_BUILDERS = [
     ("etf300_ratio", calc_etf_ratio_panel),
     ("margin_growth", calc_margin_panel),
     ("margin_index", calc_margin_index_panel),
+    ("margin_turnover", calc_margin_turnover_panel),
+    ("margin_participation", calc_margin_participation_panel),
     ("breadth_ma200", calc_breadth_panel),
     ("a_pb", calc_pb_panel),
     ("erp_attrib", calc_erp_attrib_panel),
