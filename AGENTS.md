@@ -31,6 +31,7 @@ python -m tests.data_governance
 python -m tests.cb_history_contract
 python -m tests.mood_split_contract
 python -m tests.verify_fixture
+python -m tests.smoke_static
 python -m tests.option_governance
 python -m tests.clock_check
 python -m tests.core_check

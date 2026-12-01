@@ -110,6 +110,8 @@ jobs:
         run: python -m tests.governance_gate
       - name: Verify no-network fixture
         run: python -m tests.verify_fixture
+      - name: Static smoke (no data)
+        run: python -m tests.smoke_static
       - name: Verify/repair suite
         run: python -m tests.verify_repair
       - name: Turnover gate suite
