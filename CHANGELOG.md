@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R7-04：ruff/import 副作用
+
+- `force_refresh` 不读 `sys.argv`，仅覆盖值/`WORKBENCH_FORCE_REFRESH`；`build_fear_greed` 自行解析 `--force`。
+- ruff 扩到 `F,E4,E7,E9,W`，全仓修复；option_core/build_own_iv 移除 import 期 mkdir，行为测试确认零目录副作用。
+- `r7-reviewer` PASS；tag `p2-R7-04-done`。
+
 ## 2026-12-01 — P2 整改 R7-03：架构语义收敛
 
 - `REGISTRY` 移至 `workbench/registry.py`；`start_site` 不再 import `verify`。

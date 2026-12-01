@@ -16,11 +16,11 @@
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
-| R7 架构/性能 | 6 | 2 | 模块拆分、语义收敛、产物一致 | ◐ |
+| R7 架构/性能 | 6 | 3 | 模块拆分、语义收敛、产物一致 | ◐ |
 | R8 测试/CI/发布 | 4 | 1 | CI 关键门禁、浏览器冒烟、发布模板 | ◐ |
-| **合计** | **38** | **31** | | |
+| **合计** | **38** | **32** | | |
 
-**当前批次**：R7（R7-03/06 完成；下一项 R7-04）  
+**当前批次**：R7（R7-03/04/06 完成；下一项 R7-01/02/05）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -277,7 +277,7 @@ R6-05: ☑
 | ☐ | R7-01 | P2 | `build_mood` 拆 sources/panels/orchestrate；注册表不变 | 产物除 generated_at 逐字节一致 | D8 | ☐ |
 | ☐ | R7-02 | P2 | `build_cb` 拆分；48MB history 追加写/原子替换 | 不再全表重写；产物一致 | D8 | ☐ |
 | ☑ | R7-03 | P2 | 15:30 收敛 clock；重试收敛 core；option_core 加重试；去 entry↔verify 反向依赖 | 全仓只 1 份收盘语义；verify/repair 不 import entry | D8 | ☑ |
-| ☐ | R7-04 | P2 | 直接写盘/print/类型/ruff 范围；`force_refresh` 去 sys.argv；去 import side effects | ruff 扩展通过；无 import 副作用 | D8 | ☐ |
+| ☑ | R7-04 | P2 | 直接写盘/print/类型/ruff 范围；`force_refresh` 去 sys.argv；去 import side effects | ruff 扩展通过；无 import 副作用 | D8 | ☑ |
 | ☐ | R7-05 | P2 | 性能/体积热点：pct_rank、futures 快照、mood 序列化两次、cb 全表、option_chain/us_dark/own_iv 体积；先测后改 | 基线/after 对比；口径不变；体积报告 | D8 | ☐ |
 | ☑ | R7-06 | P2 | k-chart 路径改环境变量；CFFEX zip 校验/原子写 | 无硬编码外仓；坏 zip 不落缓存 | D8 | ☑ |
 
@@ -289,7 +289,10 @@ R7-03: ☑
   code: CLOSE 单源；REGISTRY 移至 registry.py；start_site 不 import verify；repair 注入 steps/run_steps，repair_cli 唯一 entry 入口；option_core 三所/own_iv/stock retry
   test: r7_contract/verify_repair/e2e/option_governance exit 0；reviewer 实测 start_site 不加载 verify
   review: r7-reviewer PASS
-R7-04: ruff config/output; import side-effect test
+R7-04: ☑
+  code: force_refresh 仅 FORCE_REFRESH/env；build_fear_greed 自行解析 --force；ruff 扩 F/E4/E7/E9/W；option_core/own_iv import 期零 mkdir
+  test: ruff 全仓 exit 0；r7_contract 子进程空 WORKBENCH_DATA import 无目录副作用；core_check
+  review: r7-reviewer PASS（抓出 sys 未 import，已修）
 R7-05: timing before/after; data diff
 R7-06: ☑
   code: own_iv/option_core CFFEX is_zipfile 校验 + retry + tmp/os.replace + 清理；KCHART_DB/KCHART_BARS 环境变量；无硬编码路径
@@ -344,6 +347,7 @@ R8-04: tag list; PR template; branch prune report
 | R6-03 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：layout 未收敛、crumb 变体误删；已闭合 |
 | R7-06 | r7-reviewer | PASS | 2026-12-01 | 抓出 option_core 缺 os import；已修并行为测试 |
 | R7-03 | r7-reviewer | PASS | 2026-12-01 | 依赖/REGISTRY/retry 均实测通过 |
+| R7-04 | r7-reviewer | PASS | 2026-12-01 | 抓出 sys 未 import；ruff/import 副作用已闭合 |
 | R8-02 | r8-reviewer | PASS | 2026-12-01 | 修复后 console/response 可判 FAIL；SKIP 显式 |
 | ... |  |  |  |  |
 

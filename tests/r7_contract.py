@@ -6,6 +6,9 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -47,6 +50,13 @@ def main() -> int:
         seg = oc[i:i + 1800]
         s.check(f"{fn} 用 retry", "retry(" in seg, fn)
     s.check("own_iv SSE retry", "retry(lambda: sse_day" in own)
+
+    with temp_dir("wb_import_") as tmp:
+        env = dict(os.environ, WORKBENCH_DATA=str(tmp))
+        subprocess.run([sys.executable, "-c",
+                        "import workbench.option_core, workbench.pipeline.build_own_iv"],
+                       cwd=ROOT, env=env, check=True, capture_output=True)
+        s.check("import 无目录副作用", not any(tmp.iterdir()))
 
     # 行为：option_core 下载合法 zip 落盘、坏 zip 不落盘
     import workbench.option_core as oc

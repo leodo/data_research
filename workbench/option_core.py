@@ -40,8 +40,6 @@ CHAIN = DATA / "option_chain"
 EOD = CHAIN / "cache" / "eod"
 SSE_CACHE = CHAIN / "cache" / "sse"
 EM_CACHE = CHAIN / "cache" / "em"
-for _p in (CHAIN, EOD, SSE_CACHE, EM_CACHE):
-    _p.mkdir(parents=True, exist_ok=True)
 
 OWN_IV_CACHE = DATA / "own_iv" / "cache"
 
@@ -129,7 +127,6 @@ COMMODITY = {
 DEEP_HIST = {"cu", "al", "au", "ag", "SR", "CF", "TA", "MA", "si", "lc", "m", "c", "i"}
 TARGETS.update(COMMODITY)
 DCE_CACHE = CHAIN / "cache" / "dce"
-DCE_CACHE.mkdir(parents=True, exist_ok=True)
 
 
 def log(s):

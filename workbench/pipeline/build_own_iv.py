@@ -56,8 +56,6 @@ R = 0.02
 CACHE = DATA / "own_iv" / "cache"
 DAYS = CACHE / "days"
 CFFEX = CACHE / "cffex"
-for p in (CACHE, DAYS, CFFEX):
-    p.mkdir(parents=True, exist_ok=True)
 
 N = statistics.NormalDist()
 ETF = ("510050", "510300", "510500", "588000", "588080", "159915", "159919", "159922")
@@ -155,6 +153,7 @@ def load_px(code):
     的 000852 收盘价 5982 反推 IV（48.4%），而正确收盘 6265 对应约 33.9%。
     """
     path = CACHE / f"px_{code}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
     old = None
     if path.exists():
         try:

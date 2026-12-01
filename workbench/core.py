@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import threading
 import time
 import warnings
@@ -34,13 +33,11 @@ FORCE_REFRESH = None
 
 
 def force_refresh() -> bool:
-    """是否强制刷新：测试覆盖值 > 环境变量 > CLI 兼容 argv。"""
+    """是否强制刷新：测试覆盖值 > 环境变量；不读 sys.argv。"""
     if FORCE_REFRESH is not None:
         return FORCE_REFRESH
     env = os.environ.get("WORKBENCH_FORCE_REFRESH")
-    if env is not None:
-        return env.strip().lower() not in ("", "0", "false", "no")
-    return "--force" in sys.argv
+    return env is not None and env.strip().lower() not in ("", "0", "false", "no")
 
 
 # ---------------- 日志 ----------------

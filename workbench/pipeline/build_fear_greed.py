@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -798,6 +799,9 @@ def rv20_proxy(kind: str, spot: dict):
 
 def main():
     global QVIX_LIVE
+    if "--force" in sys.argv:
+        from workbench import core as _core
+        _core.FORCE_REFRESH = True
     QVIX_FALLBACK.clear()
     IV_SOURCE.clear()
     print("=" * 64)

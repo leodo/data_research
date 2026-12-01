@@ -65,14 +65,15 @@ def main() -> int:
         s.check("date 格式可读", list(core.read_series(out, "turnover_rate")) == [1.0, 2.0])
 
     s.section("5/6 force_refresh 动态判断")
-    import sys
+    import os
+    from unittest.mock import patch
 
     from tests._harness import patched
 
-    with patched(core, FORCE_REFRESH=None), patched(sys, argv=["x", "--force"]):
-        s.check("argv --force 为真", core.force_refresh() is True)
-    with patched(core, FORCE_REFRESH=None), patched(sys, argv=["x"]):
-        s.check("无 --force 为假", core.force_refresh() is False)
+    with patched(core, FORCE_REFRESH=None), patch.dict(os.environ, {"WORKBENCH_FORCE_REFRESH": "1"}):
+        s.check("env 1 为真", core.force_refresh() is True)
+    with patched(core, FORCE_REFRESH=None), patch.dict(os.environ, {"WORKBENCH_FORCE_REFRESH": "0"}):
+        s.check("env 0 为假", core.force_refresh() is False)
     with patched(core, FORCE_REFRESH=True):
         s.check("测试覆盖优先", core.force_refresh() is True)
 
