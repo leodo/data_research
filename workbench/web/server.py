@@ -18,6 +18,7 @@ PAGE_MAP = {
     "/favicon.ico": "/web/favicon.ico",
     "/apple-touch-icon.png": "/web/assets/brand/apple-touch-icon.png",
     "/index.html": "/web/index.html",
+    "/refresh.html": "/web/refresh.html",
     "/indicators.html": "/web/indicators.html",
     "/mood.html": "/web/mood.html",
     "/daily.html": "/web/daily.html",
@@ -182,11 +183,16 @@ class SiteHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # 静态资源用 no-cache：保留 Last-Modified/304 重校验，避免每次跳页重下 5MB 数据；
         # API 仍 no-store（实时行情不应被缓存）。
-        if self.path.startswith("/api/"):
-            self.send_header("Cache-Control", "no-store")
-        else:
-            self.send_header("Cache-Control", "no-cache")
-        super().end_headers()
+        # 客户端提前断开（刷新/关闭标签）时 Windows 会抛 ConnectionAbortedError，
+        # 只关闭连接，不要让 traceback 刷屏或影响其他请求线程。
+        try:
+            if self.path.startswith("/api/"):
+                self.send_header("Cache-Control", "no-store")
+            else:
+                self.send_header("Cache-Control", "no-cache")
+            super().end_headers()
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            self.close_connection = True
 
     def log_message(self, fmt, *args):
         # 静默访问日志，保持控制台干净
