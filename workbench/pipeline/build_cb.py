@@ -31,7 +31,8 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from workbench.paths import ROOT as BASE, DATA
-from workbench.core import throttle, write_json_js
+from workbench.core import stamp_manifest, throttle, write_json_js
+from workbench.pipeline import cb_history
 CACHE = DATA / "cb_cache"
 CACHE.mkdir(parents=True, exist_ok=True)
 
@@ -414,105 +415,6 @@ def fetch_history_batch(codes, since=None):
     return rows
 
 
-def load_history_cache():
-    if not HIST_CACHE.exists():
-        return pd.DataFrame(columns=HIST_COLS)
-    try:
-        df = pd.read_csv(HIST_CACHE, dtype={"code": str}, parse_dates=["date"])
-    except Exception:
-        return pd.DataFrame(columns=HIST_COLS)
-    for c in HIST_COLS:
-        if c not in df.columns:
-            df[c] = None
-    df = df[HIST_COLS].copy()
-    df["code"] = df["code"].astype(str)
-    df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    for c in ["price", "premium", "pure_bond", "pure_prem"]:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
-    df = df.dropna(subset=["date", "price"])
-    return df
-
-
-def update_history(em_rows, trade_day):
-    """全量补历史 + 活跃券增量；返回合并后的 DataFrame，并写缓存。"""
-    cache = load_history_cache()
-    cached = set(cache["code"].astype(str)) if len(cache) else set()
-    last_map = cache.groupby("code")["date"].max().to_dict() if len(cache) else {}
-
-    eligible = [r for r in em_rows if r.get("SECURITY_CODE") and history_eligible(r)]
-    all_codes = list(dict.fromkeys(str(r.get("SECURITY_CODE")) for r in eligible))
-    active_codes = [str(r.get("SECURITY_CODE")) for r in eligible
-                    if not r.get("DELIST_DATE") and r.get("SECURITY_CODE")]
-    active_set = set(active_codes)
-    trade_ts = pd.Timestamp(trade_day)
-    recent_cut = trade_ts - pd.Timedelta(days=30)
-
-    full_codes, recent_codes = [], []
-    for c in all_codes:
-        if c not in cached:
-            full_codes.append(c)
-        elif c in active_set:
-            last = last_map.get(c)
-            if last is None or pd.isna(last) or last < recent_cut:
-                full_codes.append(c)
-            else:
-                recent_codes.append(c)
-    if FORCE:
-        full_codes, recent_codes = all_codes, []
-    else:
-        recent_codes = [c for c in recent_codes
-                        if last_map.get(c) is None or pd.isna(last_map.get(c)) or last_map.get(c) < trade_ts]
-
-    log(f"      历史缓存 {len(cache)} 行 / 全量 {len(full_codes)} 只 / 增量 {len(recent_codes)} 只")
-    fetched = []
-    if full_codes:
-        fetched += fetch_history_batch(full_codes, None)
-    if recent_codes:
-        last_dates = [last_map.get(c) for c in recent_codes
-                      if last_map.get(c) is not None and not pd.isna(last_map.get(c))]
-        min_last = min(last_dates) if last_dates else (trade_ts - pd.Timedelta(days=30))
-        since = (min_last - pd.Timedelta(days=3)).strftime("%Y-%m-%d")
-        fetched += fetch_history_batch(recent_codes, since)
-
-    if not fetched and len(cache):
-        return cache
-    new = pd.DataFrame(fetched, columns=["code", "date", "price", "premium", "pure_bond", "pure_prem"])
-    if len(new):
-        new["date"] = pd.to_datetime(new["date"])
-    # 无全量券时增量追加：48MB 缓存不整表重写；有全量券才重写。
-    append_only = bool(len(cache) and not full_codes)
-    if append_only and len(new):
-        known = cache[["code", "date"]].drop_duplicates()
-        add = new.merge(known, on=["code", "date"], how="left", indicator=True)
-        add = add[add["_merge"] == "left_only"].drop(columns=["_merge"])
-        add = add[(add["date"] >= LONG_START) & (add["date"] <= pd.Timestamp(trade_day))]
-        add = add[add["price"] > 0].drop_duplicates(["code", "date"], keep="last")
-        if len(add):
-            add.sort_values(["date", "code"]).to_csv(
-                HIST_CACHE, mode="a", header=False, index=False, date_format="%Y-%m-%d")
-        hist = pd.concat([cache, add], ignore_index=True) if len(add) else cache
-    else:
-        # 全量券替换旧记录；增量券保留旧历史再追加
-        keep = cache[~cache["code"].isin(set(full_codes))] if len(cache) else cache
-        if len(new) and len(keep):
-            hist = pd.concat([keep, new], ignore_index=True)
-        elif len(new):
-            hist = new
-        else:
-            hist = keep
-        hist = hist[(hist["date"] >= LONG_START) & (hist["date"] <= pd.Timestamp(trade_day))]
-        hist = hist.drop_duplicates(["code", "date"], keep="last")
-        hist = hist[hist["price"] > 0].sort_values(["date", "code"])
-        if len(hist):
-            hist.to_csv(HIST_CACHE, index=False, date_format="%Y-%m-%d")
-    if len(hist):
-        from workbench.core import stamp_manifest
-        stamp_manifest("cb_history", source="em RPTA_WEB_KZZ_LS 逐券（含退市券）",
-                       collector="workbench.pipeline.build_cb", freq="D",
-                       start=str(hist["date"].min().date()))
-    return hist
-
-
 def build_long(hist, csi, jsl, trade_day):
     """用逐券历史构造长周期横截面指标 + 自算等权指数 + 温度代理。"""
     if hist is None or len(hist) < 1000:
@@ -860,7 +762,10 @@ def main():
 
     log("[6/7] 逐券长历史 / 2017 起横截面...")
     try:
-        hist = update_history(em, trade_day)
+        hist = cb_history.update(
+        HIST_CACHE, em, trade_day, eligible=history_eligible,
+        fetch_batch=fetch_history_batch, log=log, stamp=stamp_manifest,
+        force=FORCE, long_start=LONG_START, cols=HIST_COLS)
         long_rows, long_meta = build_long(hist, csi, jsl, trade_day)
     except Exception as e:
         log(f"    [降级] 长历史构建失败：{type(e).__name__}: {e}")

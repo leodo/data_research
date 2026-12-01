@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R7-02：可转债历史缓存拆分
+
+- 逐券历史 I/O/合并拆到 `workbench/pipeline/cb_history.py`，依赖注入无循环引用。
+- 无全量券时 `mode="a"` 追加，不重写 48MB；全量券走 tmp+`os.replace`，旧券保留、无 tmp。
+- 新增 `tests.cb_history_contract.py` 进 CI；`r7-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R7-04：ruff/import 副作用
 
 - `force_refresh` 不读 `sys.argv`，仅覆盖值/`WORKBENCH_FORCE_REFRESH`；`build_fear_greed` 自行解析 `--force`。
