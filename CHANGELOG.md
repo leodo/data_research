@@ -5,6 +5,12 @@
 - PR 模板、`release_contract`、`BRANCH_AUDIT.md`；tag 指向/CHANGELOG 校验。
 - 分支未删（均已合并，审计写明批次完成后归档）；`r8-reviewer` PASS。
 
+## 2026-12-01 — P2 整改 R7-01：build_mood 编排拆分
+
+- `build_mood.py` 仅保留 `main()` orchestrate；sources/panels/计算移至 `mood_core.py`。
+- REGISTRY refetch 全部指向 mood_core；data_governance/verify_repair/composite_contract 引用同步。
+- 新增 `tests/mood_split_contract.py`；`r7-reviewer` PASS。
+
 ## 2026-12-01 — P2 整改 R7-02：可转债历史缓存拆分
 
 - 逐券历史 I/O/合并拆到 `workbench/pipeline/cb_history.py`，依赖注入无循环引用。

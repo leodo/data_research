@@ -52,7 +52,7 @@ def main() -> int:
               full.loc[full_idx.difference(window_idx)]).all())
 
     print("[2/5] PCR 逐日节流与连续失败退出")
-    import workbench.pipeline.build_mood as bm
+    import workbench.pipeline.mood_core as bm
     import workbench.core as core
 
     cal = [d.strftime("%Y%m%d") for d in pd.bdate_range("2026-01-05", "2026-03-20")]

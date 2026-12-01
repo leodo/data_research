@@ -118,6 +118,8 @@ jobs:
         run: python -m tests.data_governance
       - name: CB history contract
         run: python -m tests.cb_history_contract
+      - name: Mood split contract
+        run: python -m tests.mood_split_contract
       - name: Option governance suite
         run: python -m tests.option_governance
       - name: Ruff (blocking)

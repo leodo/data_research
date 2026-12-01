@@ -86,7 +86,7 @@ def main() -> int:
     check("预热 NaN 不算日期缺口", v == "PASS", f"{v} {r}")
 
     print("[3/7] L3 full 型出处比对")
-    import workbench.pipeline.build_mood as bm
+    import workbench.pipeline.mood_core as bm
     eh = V.BY_KEY["hs300"]
     local = pd.Series(np.arange(60, dtype=float) + 1000, index=idx, name="hs300")
     orig = bm.fetch_hs300

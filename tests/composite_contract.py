@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from tests._harness import Suite
-from workbench.pipeline.build_mood import weekly_view
+from workbench.pipeline.mood_core import weekly_view
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"

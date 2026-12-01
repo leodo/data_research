@@ -29,6 +29,7 @@ python -m tests.verify_repair
 python -m tests.turnover_gate
 python -m tests.data_governance
 python -m tests.cb_history_contract
+python -m tests.mood_split_contract
 python -m tests.verify_fixture
 python -m tests.option_governance
 python -m tests.clock_check
