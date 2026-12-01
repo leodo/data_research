@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""R8-02 可选浏览器冒烟：9 页 × 390/1440，控制台错误 + 截图。
+"""R8-02 可选浏览器冒烟：10 页 × 390/1440，控制台错误 + 截图。
 
 运行：python -m tests.browser_smoke
 无 playwright / 无 data 时 SKIP（CI 不强制）。
@@ -13,7 +13,7 @@ from tests._harness import Suite
 from tests.frontend_budget import _Server
 from workbench.web.server import SiteHandler
 
-PAGES = ("index", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
+PAGES = ("index", "refresh", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
 OUT = Path(__file__).resolve().parents[1] / "reports" / "_browser_smoke"
 # 无后端/无历史 eod 的预期 404；其余 console/网络错误视为失败
 ALLOW = ("/api/option/state", "/api/usdark/state", "option_chain/cache/eod/")

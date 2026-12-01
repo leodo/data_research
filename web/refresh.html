@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){void e;}})();</script>
+<title>数据更新说明 · 投研工作台</title>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<script src="nav.js"></script>
+<style>
+*{box-sizing:border-box}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 26px 64px}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 18px;flex-wrap:wrap}
+.page-head h1{font-size:25px;font-weight:800;margin:0;letter-spacing:-.4px}
+.page-head h1 span{font-size:12px;font-weight:400;color:var(--text-3);margin-left:10px}
+.page-sub{color:var(--text-3);font-size:11.5px;line-height:1.7;text-align:right}
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.theme-toggle:hover{border-color:var(--brand);color:var(--brand)}
+.theme-toggle .tt-ico{font-size:14px;line-height:1}
+.card{background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:16px;font-weight:800;color:var(--ink);margin:0 0 6px;padding-left:10px;border-left:4px solid var(--brand)}
+.card h3{font-size:13px;font-weight:700;color:var(--ink);margin:18px 0 7px}
+.sub{font-size:11.5px;color:var(--text-3);line-height:1.75;margin:0 0 12px;padding-left:14px}
+.lead{background:var(--brand-soft);border:1px solid var(--brand);border-left:4px solid var(--brand);border-radius:8px;padding:12px 15px;font-size:12.5px;line-height:1.8;color:var(--text-2);margin-bottom:18px}
+.lead b{color:var(--brand-deep)}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.6}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--bg-soft);color:var(--text-3);font-size:11px;font-weight:700;white-space:nowrap;z-index:1}
+td code{background:var(--srcbg);border-radius:4px;padding:1px 5px;font-size:11px;color:var(--text-2)}
+.tag{display:inline-block;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:700;white-space:nowrap}
+.tag.d0{background:var(--pos-bg);color:var(--pos)}
+.tag.d1{background:var(--neu-bg);color:var(--neu)}
+.tag.d5{background:rgba(227,179,65,.14);color:#a86400}
+[data-theme="dark"] .tag.d5{color:#e3b341}
+.tag.off{background:var(--bg-soft);color:var(--text-3)}
+ul{margin:6px 0 0;padding-left:22px}
+li{font-size:12.5px;line-height:1.85;color:var(--text-2);margin-bottom:5px}
+li b{color:var(--ink)}
+.note{font-size:11.5px;color:var(--text-3);line-height:1.8;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.flag{background:rgba(255,37,37,.10);border-left:4px solid var(--cau);border-radius:6px;padding:10px 14px;margin:10px 0;font-size:12.5px;line-height:1.8;color:var(--text-2)}
+.flag b{color:var(--cau)}
+@media(max-width:820px){.sidebar{display:none}.wrap{padding:14px}.page-head h1{font-size:21px}.topbar{padding:0 14px}.page-sub{text-align:left}}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group">
+      <div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+      <a class="nav-item active" href="refresh.html"><span class="ico">◷</span> 更新说明</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">市场数据</div>
+      <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a>
+    </div>
+  </aside>
+
+  <div class="main" id="main" role="main" tabindex="-1">
+    <div class="topbar">
+      <div class="crumb crumb-flex">工作台 / <b>更新说明</b></div>
+      <div class="right"><span>启动增量 · 定时增量 · 失败重试</span><button class="theme-toggle" id="themeToggle" title="切换主题"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
+    </div>
+
+    <div class="wrap">
+      <div class="page-head">
+        <h1>数据什么时候自动补 <span>启动器 / 定时任务 / 28 步 DAG</span></h1>
+        <div class="page-sub">本页只解释机制，不触发任何更新。<br />口径以 <code>workbench/entry/start_site.py</code> 的 <code>STEPS</code> 为准。</div>
+      </div>
+
+      <div class="lead"><b>一句话</b>：每次启动先做一次全量探针检查，只补"数据日期落后"的步骤；进程不关则由内置定时器在 <b>交易日 16:10 / 18:10 / 21:10</b> 和 <b>周六 10:10</b> 再查三次/一次。四个时点都检查全部 28 步，并不是"16:10 只跑行情、18:10 只跑两融"——时点只是经验上的数据就绪窗口，真正决定跑不跑的是每步自己的产物日期与 <code>lag</code>。</div>
+
+      <section class="card" id="clocks" data-toc="补数时间线" data-toc-group="机制">
+        <h2>一、补数时间线</h2>
+        <p class="sub">所有时点都先读探针日期（约 1 秒），全部最新时一步不跑、不联网。</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>时点</th><th>通常补齐的内容</th><th>判定基准</th></tr></thead>
+            <tbody>
+              <tr><td><b>双击启动器</b><br /><span class="tag off">立即一次</span></td><td>所有探针落后于"应到日期"的步骤；上游本次跑了，依赖它的下游一起跑</td><td>最近已收盘交易日为基准；15:30 后算当日，盘前/盘中算上一交易日</td></tr>
+              <tr><td><b>交易日 16:10</b><br /><span class="tag d0">lag 0</span></td><td>收盘后当日可取的行情与派生层：换手率、拥挤度、市场宽度、宽度扩展包、阿姆氏、自建 IV、恐贪指数、VIX 面板、可转债、期权链、情绪面板、拐点确认、L0–L4、每日报告、首页摘要</td><td>应到 = 最近已收盘交易日（收盘后即当日）</td></tr>
+              <tr><td><b>交易日 18:10</b><br /><span class="tag d1">lag 1</span></td><td>上一交易日才发布的 T+1 数据：300ETF 占比、两融余额增速、破净率；以及 16:10 之后才到货的晚到数据（含期指持仓）</td><td>应到 = 最近已收盘交易日回退 1 个交易日</td></tr>
+              <tr><td><b>交易日 21:10</b><br /><span class="tag off">兜底档</span></td><td>再次全量检查，补傍晚才披露的<b>期指持仓</b>与当日失败重试（定时任务不受"当日最多 2 次"限制）</td><td>同上，按各步自己的 lag</td></tr>
+              <tr><td><b>周六 10:10</b><br /><span class="tag d5">lag 5 / 45</span></td><td>周频与月频：公募基金仓位、M1-M2 剪刀差、A 股回购规模、重要股东增减持；以及一周内遗漏的日频步骤</td><td>以周五为最近已收盘交易日，再回退 5 / 45 个交易日</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">机器休眠错过时点后，醒来只会补触发一次（按时间点去重），不会因为错过几分钟就整天不刷新。加 <code>--no-schedule</code> 可关闭所有定时档；加 <code>--only=cb,mood</code> 则启动与定时都只处理指定分组。若用 <code>--no-schedule --only=__none__</code> 启动，则是"只服务、不补数"模式：页面能看，但启动与定时都不会更新任何数据——需要恢复自动补数时，去掉这两个参数重新运行启动器即可。</p>
+      </section>
+
+      <section class="card" id="kinds" data-toc="各类数据补数时点" data-toc-group="机制">
+        <h2>二、各类数据分别什么时候补</h2>
+        <p class="sub">lag = 允许落后多少个交易日；"应到日期" = 最近已收盘交易日回退 lag 个交易日。只有产物日期 &lt; 应到日期才算落后。</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>类别</th><th>代表步骤</th><th>lag</th><th>通常补齐时点</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td>日频 · 收盘即可用</td><td>全市场换手率、交易拥挤度、市场宽度、宽度扩展包、阿姆氏指标、自建 IV、恐贪指数、VIX 面板、可转债、期权合约链、情绪面板、拐点确认层、L0–L4、每日报告、首页摘要</td><td><span class="tag d0">0</span></td><td>交易日 16:10 起</td><td>拥挤度/宽度只差 1 天时走全市场快照快路径（约 1 分钟），否则逐股增量（约 28 分钟/步）</td></tr>
+              <tr><td>日频 · 傍晚披露</td><td>期指持仓（中金所前 20 会员净多空 + 回看）</td><td><span class="tag d0">0</span></td><td>交易日 <b>18:10 尝试 / 21:10 兜底</b>；错过则下一次启动</td><td>中金所成交持仓排名通常收盘后傍晚才挂网，16:10 常抓不到；探针校验 payload／回看索引／当日快照三者日期一致，缺一不落库</td></tr>
+              <tr><td>T+1 发布</td><td>头部 300ETF 占比、两融余额 60 日增速、破净率</td><td><span class="tag d1">1</span></td><td>交易日 18:10 起</td><td>16:10 也会检查，但源未发布时探针不会前进，不算失败</td></tr>
+              <tr><td>周频</td><td>公募基金股票仓位</td><td><span class="tag d5">5</span></td><td>周六 10:10 或下一次启动</td><td>源按周发布，允许落后 5 个交易日</td></tr>
+              <tr><td>月频 / 事件型</td><td>M1-M2 剪刀差、A 股回购规模、重要股东增减持</td><td><span class="tag d5">45</span></td><td>周六 10:10 或下一次启动</td><td>允许落后 45 个交易日；源发布节奏本身更慢</td></tr>
+              <tr><td>月频源 · 日频探针</td><td>全 A PB 中位数</td><td><span class="tag d0">0</span></td><td>每个交易日检查</td><td>源本身低频但探针按日频要求；源未出新版时可能重复重抓（已知不足）</td></tr>
+              <tr><td>死源缓存</td><td>QVIX / 恐贪指数隐波成分</td><td><span class="tag off">守卫</span></td><td>源恢复后自动补</td><td>optbbs 不可达时跳过该链、缓存只增不减，不覆盖历史</td></tr>
+              <tr><td>实时行情</td><td>暗盘行情、期权盘中快照</td><td><span class="tag off">非 DAG</span></td><td>页面可见时按需连接</td><td>不在 28 步内；页面隐藏即断开，不参与启动补数</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="rules" data-toc="判定与执行规则" data-toc-group="机制">
+        <h2>三、决定"跑不跑"的六条规则</h2>
+        <ul>
+          <li><b>逐步骤探针</b>：每步从自己的产物里读最后数据日期（CSV 末行 / JSON 字段 / 派生层文件修改时间），与应到日期比较。</li>
+          <li><b>依赖传播</b>：某步本次进入计划，<code>depends</code> 登记的下游也会一起跑，避免汇总层吃到旧缓存；只对本次计划内实际跑了的上游生效。</li>
+          <li><b>上游前置守卫</b>：隐波源不可达时恐贪链直接跳过；上游失败的下游标为"上游失败"并跳过，不半成品落库。</li>
+          <li><b>产物校验</b>：换手率、拥挤度、300ETF 占比、市场宽度、期权、期指的审计 JSON 若记录硬缺口，强制重跑；跑了但探针没前进的源步骤判失败。</li>
+          <li><b>失败节流</b>：同一自然日单步最多自动尝试 2 次（<code>data/step_state.json</code>），避免死源每次启动都白等超时；失败写 <code>data/_alerts.log</code>。</li>
+          <li><b>串行执行</b>：默认一次一步；指定 <code>--workers=N</code> 还需显式加 <code>--unsafe-parallel</code>，跨进程节流尚未验证，不建议日常使用。</li>
+        </ul>
+        <h3>常用命令</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>命令</th><th>作用</th></tr></thead>
+            <tbody>
+              <tr><td><code>python start_site.py --dry-run</code></td><td>只打印每步的产物日期、应到日期与执行计划，不动数据、不起服务</td></tr>
+              <tr><td><code>python start_site.py --force</code></td><td>忽略新鲜度，把范围内所有步骤按增量口径重跑；用来突破当日失败节流</td></tr>
+              <tr><td><code>python start_site.py --force --only=margin</code></td><td>只强制重跑单步，不牵动其他步骤</td></tr>
+              <tr><td><code>python start_site.py --force --deep</code></td><td>向子脚本透传 <code>--force</code> 做全历史重算，很慢，慎用</td></tr>
+              <tr><td><code>python serve.py</code></td><td>只起静态服务、不更新数据，用于调页面</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="cost" data-toc="耗时与排障" data-toc-group="机制">
+        <h2>四、耗时与排障</h2>
+        <ul>
+          <li>全部最新时：只读探针，约 1 秒，不联网。</li>
+          <li>只差 1 个交易日：拥挤度与市场宽度走快照快路径，各约 1 分钟。</li>
+          <li>落后多天（长假后、首次构建）：回落逐股抓取，拥挤度与宽度各约 28 分钟；首次全量 2–3 小时。全局节流 0.35s/请求是防封禁下限，不要为提速去掉。</li>
+          <li>启动器先跑完更新计划，再监听 8040；长时间补数期间页面暂时打不开，可用 <code>serve.py</code> 先看已有数据。</li>
+        </ul>
+        <h3>排障文件</h3>
+        <ul>
+          <li><code>data/last_update.json</code>：最近一次启动/定时的尝试时间与成败摘要。</li>
+          <li><code>data/step_state.json</code>：每步当日的尝试次数、成败与备注。</li>
+          <li><code>data/_runs/*.jsonl</code>：逐次执行的耗时、退出码、探针前后值（保留 30 天）。</li>
+          <li><code>data/_alerts.log</code>：失败告警。</li>
+        </ul>
+        <p class="note">页面在步骤失败时继续显示该步已有的旧数据，不会清空；卡片日期是最直观的新鲜度提示。</p>
+      </section>
+
+      <section class="card" id="limits" data-toc="机制边界与改进项" data-toc-group="评估">
+        <h2>五、当前机制的边界（评估）</h2>
+        <p class="sub">以下为对本机代码的静态核查结论，未改动任何数据逻辑；按影响从高到低排列。</p>
+        <div class="flag"><b>1 · 低频源的 lag 过宽</b>　周频 lag=5、月频 lag=45 意味着源停更 5 / 45 个交易日仍被判"最新"。实测 <code>mood_fund_position.csv</code> 停在 11-27、<code>mood_m1m2.csv</code> 停在 10-01、回购与增减持停在 11-01，启动器仍不补。反过来月频源的全 A PB 用 lag=0，源未出新版时每个交易日都会重抓。建议按源的实际发布频率分别设 lag，而不是按"周/月"统一给宽限值。</div>
+        <div class="flag"><b>2 · 单点失败级联阻断全部下游</b>　任一步失败，其 <code>depends</code> 下游即使数据允许滞后也被标"上游失败"跳过。11-30 的 <code>step_state.json</code> 可见两融失败后，情绪面板、拐点确认、L0–L4、每日报告、首页摘要一起跳过。建议把"硬依赖"与"软依赖"分开，允许低频/可选因子缺位时照常出汇总层。</div>
+        <div class="flag"><b>3 · 依赖不跨时点、不跨进程</b>　依赖传播只看本次计划里实际跑过的步骤。若某步在 16:10 已跑完，18:10 才由外部脚本或修复器改动它的产物，下游不会感知。建议把"上游产物本次 mtime/日期变化"也作为下游触发条件。</div>
+        <div class="flag"><b>4 · 定时档忽略失败节流</b>　启动器单日单步最多 2 次，但 <code>scheduled_refresh</code> 用 <code>ignore_attempts=True</code>，16:10/18:10/21:10 都会重试长期失败步骤；<code>step_state.json</code> 里 confirm 5 次、daily_confidence 6 次、rsi_breadth 7 次。建议定时任务沿用节流，或只对已登记死源的链做豁免。</div>
+        <div class="flag"><b>5 · 探针只看日期，不看值与覆盖</b>　日期前进就算新鲜；硬缺口审计只覆盖换手率、拥挤度、300ETF 占比、宽度、期权、期指 6 步。L2/L3 用文件修改时间当探针，内容可能仍基于更早的基准日。建议给派生层写入 <code>base_date</code> 并纳入探针。</div>
+        <div class="flag"><b>6 · 多日落后没有快路径</b>　快照快路径要求"缓存末日正好是上一交易日且当日已收盘"，跨周末/长假落后多天仍逐股抓，两步合计近 1 小时（11-28 实测 53.3 分钟）。并行需 <code>--unsafe-parallel</code>，跨进程节流未验证。建议把每日快照按日留档，供多日补齐回放。</div>
+        <div class="flag"><b>7 · 更新阻塞服务、日历有降级</b>　启动器先更新后监听 8040，长时间补数期间页面不可访问；交易日历联网失败时 8 秒超时后回退工作日近似，节假日可能算错应到日期。建议先起服务、后台补数，并把日历缓存有效期与失败告警显式化。</div>
+        <p class="note">以上编号为评估意见，不是已实施改动。数据补齐/修复必须遵循 <code>docs/DATA_REPAIR_SPEC.md</code>：统一采集核心、缺口显式、缓存只增不减、补后门禁验收。</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById('themeToggle').addEventListener('click', function () {
+  var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  var nxt = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', nxt);
+  try { localStorage.setItem('fg_theme', nxt); } catch (e) { void e; }
+  document.querySelector('.tt-label').textContent = cur === 'dark' ? '暗色' : '浅色';
+});
+document.querySelector('.tt-label').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '浅色' : '暗色';
+</script>
+</body>
+</html>

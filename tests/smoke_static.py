@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""R8-01 CI 无 data 也能跑的静态冒烟：9 页 302/200 + app.css/js/nav.js。
+"""R8-01 CI 无 data 也能跑的静态冒烟：10 页 302/200 + app.css/js/nav.js。
 
 运行：python -m tests.smoke_static
 """
@@ -12,7 +12,7 @@ import threading
 from tests._harness import Suite
 from workbench.web.server import SiteHandler
 
-PAGES = ("index", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
+PAGES = ("index", "refresh", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):

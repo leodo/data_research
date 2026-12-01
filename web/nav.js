@@ -1,8 +1,8 @@
-/* 侧栏唯一来源：9 页共用；HTML 里的旧侧栏只作无 JS 兜底。 */
+/* 侧栏唯一来源：10 页共用；HTML 里的旧侧栏只作无 JS 兜底。 */
 (function () {
   "use strict";
   var NAV = [
-    { title: "工作台", items: [["index.html", "◈", "首页"]] },
+    { title: "工作台", items: [["index.html", "◈", "首页"], ["refresh.html", "◷", "更新说明"]] },
     { title: "工具指标", items: [
       ["indicators.html", "⚑", "恐贪指数"],
       ["mood.html", "◉", "情绪面板"],

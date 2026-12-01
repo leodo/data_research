@@ -5,6 +5,7 @@
 | 页面 | 地址 | 内容 |
 |---|---|---|
 | 首页 | `http://localhost:8040/index.html` | 导航与概览 |
+| 更新说明 | `http://localhost:8040/refresh.html` | 启动时各类数据的自动补充时点、lag/依赖/失败重试规则与机制边界 |
 | 恐贪指数 | `http://localhost:8040/indicators.html` | 7 指数恐贪值、区间切换、因子拆解 |
 | 情绪面板 | `http://localhost:8040/mood.html` | 8 项综合情绪指标 + 交易拥挤度 + 10 张结构观察卡片 + 顶底共振信号板与 7 张顶底信号卡 |
 | 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
@@ -28,7 +29,7 @@
 | 项 | 值 |
 |---|---|
 | Python | 3.12 |
-| 页面 | 9 个（含首页） |
+| 页面 | 10 个（含首页） |
 | DAG | 28 步 |
 | REGISTRY | 51 条序列 |
 | 页面产物 | 16 个 |
@@ -80,7 +81,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
 │  └─ audit/transform.py                   原 audit_transform.py
-├─ web/                                    9 个页面 + app.css/app.js/nav.js + 渲染器
+├─ web/                                    10 个页面 + app.css/app.js/nav.js + 渲染器
 ├─ data/                                   派生数据（gitignore，不入库）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告（HTML）+ 1 份研究备忘（Markdown）
@@ -130,9 +131,9 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          9 页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          10 页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
-展示层   index.html / indicators.html / mood.html / daily.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
+展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
          daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）
          us.js                            暗盘行情渲染器（5 秒轮询 + 可见性门控 + 迷你走势/盘口/K 线）
@@ -173,7 +174,7 @@ archive/                                治理前旧版脚本与备份（backups
 - **数据日期不齐**：正常现象，卡片上的"数据至 YYYY-MM-DD"才是真实截止日。
 - **想强制刷新**：`python start_site.py --force`（全部步骤按增量口径重跑，不向子脚本透传 `--force`）；确实要全历史重算再加 `--deep`。只想看哪些步骤落后而不跑数据，用 `--dry-run`。
 - **改错了想回滚**：`git log` / `git diff` 可用；`archive/` 保存了治理前的旧版脚本快照。
-- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，9 页共用。
+- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，10 页共用。
 - **新增卡片没进目录**：确认元素上有 `data-toc` / `data-toc-group`，且 `mountToc()` 在 `innerHTML` 赋值之后调用。
 - **目录挡住卡片标题**：目录条吸顶偏移是动态计算的；若调整了 `.topbar` 高度，检查 `app.js` 的 `offset()`。
 

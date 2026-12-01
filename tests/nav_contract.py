@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""R6-01 导航单一来源：9 页都加载 nav.js；nav.js 含全部栏目且 option 在列。
+"""R6-01 导航单一来源：10 页都加载 nav.js；nav.js 含全部栏目且 option 在列。
 
 运行：python -m tests.nav_contract
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 from tests._harness import Suite
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-PAGES = ("index", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
+PAGES = ("index", "refresh", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
 
 
 def main() -> int:
@@ -21,7 +21,7 @@ def main() -> int:
         txt = p.read_text(encoding="utf-8")
         s.check(f"{name} 加载 nav.js", '<script src="nav.js"></script>' in txt, name)
         s.check(f"{name} 有 sidebar", 'class="sidebar"' in txt, name)
-    for href in ("index.html", "indicators.html", "mood.html", "daily.html",
+    for href in ("index.html", "refresh.html", "indicators.html", "mood.html", "daily.html",
                  "vix.html", "option.html", "futures.html", "us.html", "cb.html"):
         s.check(f"nav 含 {href}", f'"{href}"' in nav, href)
     s.check("nav 顺序：工具指标在期权前",
