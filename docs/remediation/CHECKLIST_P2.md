@@ -17,8 +17,8 @@
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
 | R7 架构/性能 | 6 | 4 | 模块拆分、语义收敛、产物一致 | ◐ |
-| R8 测试/CI/发布 | 4 | 1 | CI 关键门禁、浏览器冒烟、发布模板 | ◐ |
-| **合计** | **38** | **33** | | |
+| R8 测试/CI/发布 | 4 | 2 | CI 关键门禁、浏览器冒烟、发布模板 | ◐ |
+| **合计** | **38** | **34** | | |
 
 **当前批次**：R7（R7-02/03/04/06 完成；下一项 R7-01/05）  
 **当前 WIP**：无  
@@ -312,7 +312,7 @@ R7-06: ☑
 | ☐ | R8-01 | P1 | CI 补 `verify --no-network`（fixtures）、smoke、futures gate；pip cache；ruff 锁定；permissions；超时/跳过语义 | CI 与本地关键门禁一致；远端绿 | D9 | ☐ |
 | ☑ | R8-02 | P2 | 浏览器冒烟：6 页 + 390px + 控制台/预算；可选 job | 手动/定时可跑；截图产物 | D9 | ☑ |
 | ☐ | R8-03 | P2 | 去全局 monkeypatch；plan_shadow 动态 commit；tautology 清理；覆盖率 | 测试隔离；无硬编码旧提交 | D9 | ☐ |
-| ☐ | R8-04 | P2 | CHANGELOG/版本/tag、PR 模板、分支清理、CODEOWNERS（可选） | 每批有 tag/记录；落后分支归档 | D9 | ☐ |
+| ☑ | R8-04 | P2 | CHANGELOG/版本/tag、PR 模板、分支清理、CODEOWNERS（可选） | 每批有 tag/记录；落后分支归档 | D9 | ☑ |
 
 **R8 证据区**
 
@@ -323,7 +323,10 @@ R8-02: ☑
   review: r8-reviewer PASS（注入 console.error 实测判 FAIL；SKIP 显式 0）
   residual: 非 Playwright CI job；allowlist 子串偏宽
 R8-03: test isolation run order; plan_shadow skip/pass
-R8-04: tag list; PR template; branch prune report
+R8-04: ☑
+  code: PR 模板；BRANCH_AUDIT；release_contract 校验 tag/CHANGELOG/审计
+  test: release_contract 0；r8-reviewer PASS（分支未删不阻塞，批次完成后归档）
+  residual: CODEOWNERS 可选未加
 ```
 
 ---
@@ -353,6 +356,7 @@ R8-04: tag list; PR template; branch prune report
 | R7-04 | r7-reviewer | PASS | 2026-12-01 | 抓出 sys 未 import；ruff/import 副作用已闭合 |
 | R7-02 | r7-reviewer | PASS | 2026-12-01 | 历史 I/O 拆分/追加/原子替换实测通过 |
 | R8-02 | r8-reviewer | PASS | 2026-12-01 | 修复后 console/response 可判 FAIL；SKIP 显式 |
+| R8-04 | r8-reviewer | PASS | 2026-12-01 | tag/CHANGELOG/PR/分支审计齐；分支延后归档 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
