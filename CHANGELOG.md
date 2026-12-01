@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改完成：R7-05 + R8-01
+
+- R7-05：只读性能/体积基线覆盖 breadth/option/own_iv/us_dark/futures/mood dump；CB 追加写与 R5 summary/gzip 已消除主要热点。
+- R8-01：CI 增 verify_fixture（真实 L1/L2，可判 FAIL）、smoke_static、futures 1 日生产快照夹具（provenance/sha256/生成器）；ruff/pip cache/permissions/超时齐。
+- `r7-reviewer`/`r8-reviewer` PASS；P2 38/38。
+
 ## 2026-12-01 — P2 整改 R8-04：发布/分支审计
 
 - PR 模板、`release_contract`、`BRANCH_AUDIT.md`；tag 指向/CHANGELOG 校验。

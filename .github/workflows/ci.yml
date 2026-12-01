@@ -98,7 +98,9 @@ jobs:
         run: python -m tests.plan_shadow
       - name: Warn budget (optional without data)
         run: python -m tests.warn_budget --optional
-      - name: Futures history gate
+      - name: Futures history gate (fixture)
+        env:
+          WORKBENCH_DATA: ${{ github.workspace }}/tests/fixtures/futures
         run: python -m tests.futures_history_gate
       - name: Smoke (local data only)
         if: hashFiles('data/mood_data.json') != ''

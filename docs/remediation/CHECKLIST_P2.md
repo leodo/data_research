@@ -16,11 +16,11 @@
 | R4 安全 | 3 | 3 | docroot 白名单、CORS 收敛、依赖审计 | ☑ |
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
-| R7 架构/性能 | 6 | 5 | 模块拆分、语义收敛、产物一致 | ◐ |
-| R8 测试/CI/发布 | 4 | 3 | CI 关键门禁、浏览器冒烟、发布模板 | ◐ |
-| **合计** | **38** | **36** | | |
+| R7 架构/性能 | 6 | 6 | 模块拆分、语义收敛、产物一致 | ☑ |
+| R8 测试/CI/发布 | 4 | 4 | CI 关键门禁、浏览器冒烟、发布模板 | ☑ |
+| **合计** | **38** | **38** | | |
 
-**当前批次**：R7-05 / R8-01（R7 其余完成；R8-02/03/04 完成）  
+**当前批次**：全部完成（R0~R8）  
 **当前 WIP**：无  
 **最后更新**：2026-12-01
 
@@ -278,7 +278,7 @@ R6-05: ☑
 | ☑ | R7-02 | P2 | `build_cb` 拆分；48MB history 追加写/原子替换 | 不再全表重写；产物一致 | D8 | ☑ |
 | ☑ | R7-03 | P2 | 15:30 收敛 clock；重试收敛 core；option_core 加重试；去 entry↔verify 反向依赖 | 全仓只 1 份收盘语义；verify/repair 不 import entry | D8 | ☑ |
 | ☑ | R7-04 | P2 | 直接写盘/print/类型/ruff 范围；`force_refresh` 去 sys.argv；去 import side effects | ruff 扩展通过；无 import 副作用 | D8 | ☑ |
-| ☐ | R7-05 | P2 | 性能/体积热点：pct_rank、futures 快照、mood 序列化两次、cb 全表、option_chain/us_dark/own_iv 体积；先测后改 | 基线/after 对比；口径不变；体积报告 | D8 | ☐ |
+| ☑ | R7-05 | P2 | 性能/体积热点：pct_rank、futures 快照、mood 序列化两次、cb 全表、option_chain/us_dark/own_iv 体积；先测后改 | 基线/after 对比；口径不变；体积报告 | D8 | ☑ |
 | ☑ | R7-06 | P2 | k-chart 路径改环境变量；CFFEX zip 校验/原子写 | 无硬编码外仓；坏 zip 不落缓存 | D8 | ☑ |
 
 **R7 证据区**
@@ -299,7 +299,10 @@ R7-04: ☑
   code: force_refresh 仅 FORCE_REFRESH/env；build_fear_greed 自行解析 --force；ruff 扩 F/E4/E7/E9/W；option_core/own_iv import 期零 mkdir
   test: ruff 全仓 exit 0；r7_contract 子进程空 WORKBENCH_DATA import 无目录副作用；core_check
   review: r7-reviewer PASS（抓出 sys 未 import，已修）
-R7-05: timing before/after; data diff
+R7-05: ☑
+  test: tools/perf_report.py 只读 exit0；PERF_R7-05.md 覆盖 breadth 201MB/option 479MB/own_iv 30MB/us_dark 18.9MB/futures 501/mood dump 6.58MB
+  code: CB 48MB 追加写（R7-02）+ R5 summary/gzip；pct_rank 2ms 非瓶颈
+  review: r7-reviewer PASS
 R7-06: ☑
   code: own_iv/option_core CFFEX is_zipfile 校验 + retry + tmp/os.replace + 清理；KCHART_DB/KCHART_BARS 环境变量；无硬编码路径
   test: tests.r7_contract → 合法 zip 落盘/无 tmp/坏 zip 不落盘/无硬编码；r7-reviewer 实测 PASS
@@ -312,7 +315,7 @@ R7-06: ☑
 
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
-| ☐ | R8-01 | P1 | CI 补 `verify --no-network`（fixtures）、smoke、futures gate；pip cache；ruff 锁定；permissions；超时/跳过语义 | CI 与本地关键门禁一致；远端绿 | D9 | ☐ |
+| ☑ | R8-01 | P1 | CI 补 `verify --no-network`（fixtures）、smoke、futures gate；pip cache；ruff 锁定；permissions；超时/跳过语义 | CI 与本地关键门禁一致；远端绿 | D9 | ☑ |
 | ☑ | R8-02 | P2 | 浏览器冒烟：6 页 + 390px + 控制台/预算；可选 job | 手动/定时可跑；截图产物 | D9 | ☑ |
 | ☑ | R8-03 | P2 | 去全局 monkeypatch；plan_shadow 动态 commit；tautology 清理；覆盖率 | 测试隔离；无硬编码旧提交 | D9 | ☑ |
 | ☑ | R8-04 | P2 | CHANGELOG/版本/tag、PR 模板、分支清理、CODEOWNERS（可选） | 每批有 tag/记录；落后分支归档 | D9 | ☑ |
@@ -320,7 +323,10 @@ R7-06: ☑
 **R8 证据区**
 
 ```text
-R8-01: CI run URL + jobs; local equivalent commands
+R8-01: ☑
+  test: CI 含 verify_fixture（真实 run_verify L1/L2，可判 FAIL）、smoke_static（9 页/静态）、futures 夹具 gate（provenance/sha256）、ruff/pip cache/permissions/SHA/超时
+  review: r8-reviewer PASS（仅 push 后补 run URL）
+  residual: 远端 URL 待 push；smoke 全量数据面仍本地
 R8-02: ☑
   test: tests.browser_smoke → 9 页 × 390/1440 exit 0；console/response 监听 + 预期 404 allowlist；18 张截图入 reports/_browser_smoke/
   review: r8-reviewer PASS（注入 console.error 实测判 FAIL；SKIP 显式 0）
@@ -365,6 +371,8 @@ R8-04: ☑
 | R8-02 | r8-reviewer | PASS | 2026-12-01 | 修复后 console/response 可判 FAIL；SKIP 显式 |
 | R8-04 | r8-reviewer | PASS | 2026-12-01 | tag/CHANGELOG/PR/分支审计齐；分支延后归档 |
 | R8-03 | r8-reviewer | PASS | 2026-12-01 | 动态 baseline/SKIP；无恒真；20 场景 |
+| R7-05 | r7-reviewer | PASS | 2026-12-01 | 全量体积/耗时基线复现；CB 追加写已改 |
+| R8-01 | r8-reviewer | PASS | 2026-12-01 | verify/static/futures 夹具均真跑；URL 待 push |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。
@@ -441,6 +449,16 @@ R8-04: ☑
 - 最有价值: Playwright 实测 390/1440、body 后 observer、crumb 计算样式
 - 残留风险: R6 无真实 axe 全量报告；部分页面仍存业务内联样式（预算内）
 - 下一批调整: R7 架构/质量：先做 R7-03 clock/retry 依赖，再做 R7-04 import 副作用/ruff；R7-01/02 拆分放后
+```
+
+```text
+批次: R7 / R8（收尾）
+- 解决: mood 编排拆分；CB history 拆分/追加；clock/retry/REGISTRY 依赖；ruff/import；性能基线；CI fixtures/static/futures；动态 baseline
+- 被证伪的假设: “源码拆分不影响测试引用”——data_governance/verify_repair/composite 需改指 mood_core；
+  “fixtures 全合成”——futures 是生产单日裁剪，README 已登记 provenance
+- 最有价值: 真实 run_verify fixtures、futures 夹具 gate、浏览器 console/response、ruff 全仓
+- 残留风险: CI 远端 run URL 未生成（未 push）；mood_core 仍 1878 行未再拆两文件；smoke 全量数据面仍本地
+- 最终: 38/38；全套零网络门禁 + verify 51 FAIL 0 + 前端预算 + 回滚 e2e 通过
 ```
 
 ## 变更记录

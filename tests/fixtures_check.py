@@ -54,6 +54,18 @@ def main() -> int:
         s.check(f"{name} 可 JSON 序列化",
                 bool(json.dumps(obj, ensure_ascii=False, allow_nan=False)))
 
+    s.section("3b/4 期指夹具 provenance")
+    fdir = HERE / "futures"
+    prov = json.loads((fdir / "_provenance.json").read_text(encoding="utf-8"))
+    import hashlib
+    for rel, want in prov["sha256"].items():
+        got = hashlib.sha256((fdir / rel).read_bytes()).hexdigest()
+        s.check(f"futures {rel} 校验和", got == want, rel)
+    fpay = json.loads((fdir / "futures_data.json").read_text(encoding="utf-8"))
+    s.check("futures n_dates 与 history 一致",
+            fpay["meta"]["n_dates"] == len(fpay["history"]["date"]),
+            f"{fpay['meta']['n_dates']} vs {len(fpay['history']['date'])}")
+
     s.section("4/4 确定性")
     a = (HERE / "products" / "mood_data.json").read_bytes()
     b = (HERE / "products" / "mood_data.json").read_bytes()

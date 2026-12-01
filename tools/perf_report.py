@@ -41,9 +41,10 @@ def main() -> int:
         if p.exists():
             ms, _ = timed(lambda: json.loads(p.read_text(encoding="utf-8").split("=", 1)[1].rstrip(";")))
             out[f"json_{name}_ms"] = ms
-    for key, path in (("strength_cache", DATA / "strength"),
+    for key, path in (("breadth_prices", DATA / "breadth_prices"),
                       ("option_chain_cache", DATA / "option_chain"),
                       ("own_iv_cache", DATA / "own_iv"),
+                      ("us_dark_cache", DATA / "us_dark"),
                       ("futures_history", DATA / "futures_history")):
         if path.exists():
             files = [p for p in path.rglob("*") if p.is_file()]
@@ -51,6 +52,13 @@ def main() -> int:
     fh = DATA / "futures_history"
     if fh.exists():
         out["futures_snapshots"] = len(list(fh.glob("*.json")))
+    mood = DATA / "mood_data.js"
+    if mood.exists():
+        def _dump():
+            obj = json.loads(mood.read_text(encoding="utf-8").split("=", 1)[1].rstrip(";"))
+            return len(json.dumps(obj, ensure_ascii=False))
+        ms, n = timed(_dump)
+        out["mood_full_json_dump_ms"] = {"ms": ms, "chars": n}
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 

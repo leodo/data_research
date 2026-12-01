@@ -1,0 +1,12 @@
+{
+ "source": "data/futures_data.json + data/futures_net.csv + data/futures_history/2026-11-30.json",
+ "source_date": "2026-11-30",
+ "generator": "tests/fixtures/_make_futures.py",
+ "note": "one-day subset derived from production; no hand-written values; PIT skipped when history <20",
+ "sha256": {
+  "futures_data.json": "39d297597410ab341d972c305e56590e4e9e43766218ce79ac1ba5531293eb6a",
+  "futures_net.csv": "36dd4d052b24f7c54535be5eb81cb28ee4e5074482d19f0777340e919362e276",
+  "futures_history/index.csv": "eb3dbb051f4ee595d6c867e93bad32ca33d0f6fc5ce7f766818353aba474e7de",
+  "futures_history/2026-11-30.json": "505a508aa490774185291879b1b5f5bbaa97c31ee6091333c89d4f6026a6d311"
+ }
+}

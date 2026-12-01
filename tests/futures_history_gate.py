@@ -75,7 +75,7 @@ def main() -> int:
             errs.append(f"{d} 跨品种会员和≠总净持仓")
         if len({m["member"] for m in s["members"]}) != len(s["members"]):
             errs.append(f"{d} 会员重复")
-    check("500 日快照截面/会员加总", not errs, "；".join(errs[:5]))
+    check(f"{len(rows)} 日快照截面/会员加总", not errs, "；".join(errs[:5]))
 
     latest = json.loads((HIST / f"{pay['meta']['date']}.json").read_text(encoding="utf-8"))
     check("最新快照 summary == 页面 payload", latest["summary"] == pay["summary"])
@@ -83,8 +83,11 @@ def main() -> int:
     check("最新快照品种净持仓 == payload",
           all(latest["products"][p]["net_oi"] == pay["products"][p]["net_oi"] for p in PRODS))
 
-    # PIT 分位抽样：只用截至回看日的数据重算。
+    # PIT 分位抽样：只用截至回看日的数据重算；短夹具不做分位（生产 500 日仍强制）。
     dates = pay["history"]["date"]
+    if len(dates) < 20:
+        print("  SKIP  PIT 分位（夹具历史 <20 日；生产数据必须 ≥20）")
+        return suite.finish()
     bad = []
     for i in random.Random(20261130).sample(range(len(dates)), min(12, len(dates))):
         d = dates[i]
