@@ -1211,7 +1211,6 @@
   // 副图才不会失去时间参照系；主图 xAxis[0] 同时供回放按日期定位。
   function renderMarginIndexChart(p, el){
     var aux = rangeData(p.auxiliary||[]);
-    var hist = rangeData(p.history||[]);
     var sub = document.getElementById("pc_margin_index_sub");
     if(!aux.length) return;
     var axisLabel = cssVar("--chart-axis-label")||"#8c8c8c";
@@ -1224,12 +1223,10 @@
     var mnt = aux.map(function(x){return x.mnt;});
     var sh  = aux.map(function(x){return x.sh;});
     var startPct = recentYearsStart(dates,2);
-    // 副图与主图必须用完全相同的类目序列，否则同一 start/end 百分比会落在不同的交易日上，
-    // 联动后反而错位。压力度因 750 日滚动回归预热，起点比 auxiliary 晚约 293 个交易日，
-    // 故按日期映射到主图轴上、缺失处留 null。
-    var valByDate = {};
-    hist.forEach(function(x){ valByDate[x.date] = x.value; });
-    var subVals = dates.map(function(dt){ return valByDate[dt]==null ? null : valByDate[dt]; });
+    // 副图必须用 auxiliary 的完整 gap 序列：summary 的 history 会降采样，
+    // 若再按日期映射到 history，少量孤立点会被 connectNulls:false 吞掉（只剩最近逐日段）。
+    // auxiliary 自带逐日 gap，与主图 dates 完全同源，缩放/准星天然对齐。
+    var subVals = aux.map(function(x){ return x.gap==null ? null : Number(x.gap); });
     var mntC="#d98a2b", shC="#4a90d9", warnC="#d94a3d", WARN=240;
     // 维保比例低于 240% 的时段，把上证综指线段单独拆成红色序列。
     // 临界点前一个点同时保留在两条序列里，换色处才不会断线。

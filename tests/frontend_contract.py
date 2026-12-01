@@ -42,6 +42,15 @@ def main() -> int:
     s.check("mood 单卡 try", "mood chart failed" in moodjs)
     s.check("option 单卡 try", "option card failed" in optjs)
     s.check("option 15s", "15000" in optjs)
+    margin = m.get("macro_panels", {}).get("margin_index", {})
+    aux = margin.get("auxiliary") or []
+    gaps = [x for x in aux if x.get("gap") is not None]
+    s.check("margin 副图 gap 逐日完整", len(gaps) > 1000 and len(aux) > len(margin.get("history", [])),
+            f"aux={len(aux)} gap={len(gaps)}")
+    s.check("margin 副图用 auxiliary.gap", "aux.map(function(x){ return x.gap" in moodjs)
+    start = moodjs.find("function renderMarginIndexChart")
+    body = moodjs[start:start + 2200] if start >= 0 else ""
+    s.check("margin 副图不按降采样 history 映射", "valByDate" not in body)
     return s.finish()
 
 
