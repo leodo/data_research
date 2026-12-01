@@ -69,6 +69,9 @@ def main() -> int:
     s.check("会员行用 changePhrase", "changePhrase(net, chg)" in fut)
     s.check("表格净变化用 changePhrase",
             "changePhrase(o.net_oi, o.net_chg)" in fut and "changePhrase(x.net_oi, x.net_chg)" in fut)
+    s.check("当日净变化大数字不带正负号",
+            "futuresNum(Math.abs(s.total_net_chg))" in fut
+            and "sgn(s.total_net_chg) + '<small>手</small>'" not in fut)
     return s.finish()
 
 

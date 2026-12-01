@@ -177,7 +177,7 @@
       '</div>' +
       '<div class="box">' +
         '<div class="k">当日净变化 ' + chgTag(s.total_net, s.total_net_chg) + '</div>' +
-        '<div class="v ' + futuresCls(s.total_net_chg) + '">' + sgn(s.total_net_chg) + '<small>手</small></div>' +
+        '<div class="v ' + futuresCls(s.total_net_chg) + '">' + (isNum(s.total_net_chg) ? futuresNum(Math.abs(s.total_net_chg)) : "—") + '<small>手</small></div>' +
         '<div class="s">多单变化 <b class="up">' + sgn(s.total_long_chg) + '</b> / 空单变化 <b class="down">' +
           sgn(s.total_short_chg) + '</b>（四品种合计）</div>' +
         '<div class="s">净变化 = 多单变化 − 空单变化 → <b class="' + futuresCls(s.total_net_chg) + '">' +
@@ -213,7 +213,8 @@
       '<div class="prod-net"><span class="n ' + futuresCls(x.net_oi) + '" title="净持仓 ' + sgn(x.net_oi) + ' 手' +
         (grossPair(x) ? '（' + esc(grossPair(x)) + '）' : '') + '">' + esc(netLevel(x.net_oi)) + '<small>手</small></span>' +
         '<span class="amt">' + amt(x.net_amt) + '</span></div>' +
-      '<div class="prod-chg"><span>日变化 <b class="' + futuresCls(x.net_chg) + '">' + sgn(x.net_chg) + '</b> ' +
+      '<div class="prod-chg"><span>日变化 <b class="' + futuresCls(x.net_chg) + '">' +
+        (isNum(x.net_chg) ? futuresNum(Math.abs(x.net_chg)) : "—") + ' 手</b> ' +
         chgTag(x.net_oi, x.net_chg) + '</span><span class="sub2">多单 <b class="up">' + sgn(x.long_chg) +
         '</b> / 空单 <b class="down">' + sgn(x.short_chg) + '</b></span></div>' +
       '<div class="prod-mid">' +
@@ -316,7 +317,7 @@
           return "<b>" + p + " " + esc(x.name) + "</b><br>" +
             "多单变化：<span style='color:" + c.up + "'>" + sgn(x.long_chg) + "</span> 手<br>" +
             "空单变化：<span style='color:" + c.down + "'>" + sgn(x.short_chg) + "</span> 手<br>" +
-            "净变化：<b>" + sgn(x.net_chg) + "</b> 手（" + esc(shiftWord(x.net_oi, x.net_chg)) + "）<br>" +
+            "净变化：<b>" + esc(changePhrase(x.net_oi, x.net_chg)) + "</b><br>" +
             "净持仓：" + esc(netLevelHand(x.net_oi)) + "（" + esc(grossPair(x)) + "）";
         }
       },
@@ -450,7 +451,7 @@
     var chg = state.trend === "TOTAL" ? A.summary.total_net_chg : A.products[state.trend].net_chg;
     var label = REVIEW.idx != null ? "回看" : "最新";
     var txt = label + " " + (dates[last] || "") + "：" + pname + " " + netLevelHand(t.net[last]) +
-      "，日变化 " + (isNum(chg) ? sgn(chg) + " 手（" + shiftWord(t.net[last], chg) + "）" : "—");
+      "，日变化 " + (isNum(chg) ? esc(changePhrase(t.net[last], chg)) : "—");
     if (state.trend !== "TOTAL") txt += "；中信 " + netLevelHand(t.citic[last]) + "，国君 " + netLevelHand(t.gtja[last]);
     if (REVIEW.idx != null) txt += "。已截断至回看日，不引入之后的数据";
     $("trendNote").textContent = txt + "。拖动下方滑块可看更长历史；价格指数用主力合约日收益连乘，避免换月跳空。";
@@ -527,7 +528,8 @@
       var top = topProducts(x.by_product, 2);
       return '<div class="mover"><div class="rk">' + (i + 1) + "</div>" +
         '<div class="nm">' + esc(x.member) + (top ? "<small>" + esc(top) + "</small>" : "") + "</div>" +
-        '<div class="vv ' + (dir > 0 ? "up" : "down") + '">' + sgn(x.net_chg) +
+        '<div class="vv ' + (dir > 0 ? "up" : "down") + '">' +
+        (isNum(x.net_chg) ? futuresNum(Math.abs(x.net_chg)) : "—") +
         "<small>" + esc(chgWord(x.net_oi, x.net_chg)) + " · 净持仓 " +
         esc(netLevelHand(x.net_oi)) + "</small></div></div>";
     }).join("");
@@ -576,7 +578,8 @@
         backgroundColor: c.card, borderColor: c.line, textStyle: { color: c.ink, fontSize: 12 },
         formatter: function (x) {
           var d = x.data;
-          return "<b>" + esc(d[2] || "") + "</b><br>主力涨跌：" + futuresPct(d[0]) + "<br>净变化：" + sgn(d[1]) + " 手";
+          return "<b>" + esc(d[2] || "") + "</b><br>主力涨跌：" + futuresPct(d[0]) + "<br>净变化：" +
+            (isNum(d[1]) ? (Number(d[1]) >= 0 ? "偏多 " : "偏空 ") + futuresNum(Math.abs(d[1])) + " 手" : "—");
         }
       },
       xAxis: {
