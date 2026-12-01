@@ -17,8 +17,8 @@
 | R5 前端性能 | 4 | 4 | mood/option ≤3MB、state ≤300KB | ☑ |
 | R6 导航/A11y/文档 | 5 | 5 | 导航单源、AA 关键项、数字可生成 | ☑ |
 | R7 架构/性能 | 6 | 1 | 模块拆分、语义收敛、产物一致 | ◐ |
-| R8 测试/CI/发布 | 4 | 0 | CI 关键门禁、浏览器冒烟、发布模板 | ☐ |
-| **合计** | **38** | **29** | | |
+| R8 测试/CI/发布 | 4 | 1 | CI 关键门禁、浏览器冒烟、发布模板 | ◐ |
+| **合计** | **38** | **30** | | |
 
 **当前批次**：R7（R7-06 完成；下一项 R7-03）  
 **当前 WIP**：无  
@@ -301,7 +301,7 @@ R7-06: ☑
 | 状态 | ID | 级别 | 动作 | 验收 | 设计 | 审查 |
 |---|---|---|---|---|---|---|
 | ☐ | R8-01 | P1 | CI 补 `verify --no-network`（fixtures）、smoke、futures gate；pip cache；ruff 锁定；permissions；超时/跳过语义 | CI 与本地关键门禁一致；远端绿 | D9 | ☐ |
-| ☐ | R8-02 | P2 | 浏览器冒烟：6 页 + 390px + 控制台/预算；可选 job | 手动/定时可跑；截图产物 | D9 | ☐ |
+| ☑ | R8-02 | P2 | 浏览器冒烟：6 页 + 390px + 控制台/预算；可选 job | 手动/定时可跑；截图产物 | D9 | ☑ |
 | ☐ | R8-03 | P2 | 去全局 monkeypatch；plan_shadow 动态 commit；tautology 清理；覆盖率 | 测试隔离；无硬编码旧提交 | D9 | ☐ |
 | ☐ | R8-04 | P2 | CHANGELOG/版本/tag、PR 模板、分支清理、CODEOWNERS（可选） | 每批有 tag/记录；落后分支归档 | D9 | ☐ |
 
@@ -309,7 +309,10 @@ R7-06: ☑
 
 ```text
 R8-01: CI run URL + jobs; local equivalent commands
-R8-02: Playwright report/screenshots
+R8-02: ☑
+  test: tests.browser_smoke → 9 页 × 390/1440 exit 0；console/response 监听 + 预期 404 allowlist；18 张截图入 reports/_browser_smoke/
+  review: r8-reviewer PASS（注入 console.error 实测判 FAIL；SKIP 显式 0）
+  residual: 非 Playwright CI job；allowlist 子串偏宽
 R8-03: test isolation run order; plan_shadow skip/pass
 R8-04: tag list; PR template; branch prune report
 ```
@@ -337,6 +340,7 @@ R8-04: tag list; PR template; branch prune report
 | R6-02/05 | r6-a11y-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：观察器 body/skip 目标/US 时区/综合分折叠；已闭合 |
 | R6-03 | r6-reviewer | PASS | 2026-12-01 | 两轮 BLOCKING：layout 未收敛、crumb 变体误删；已闭合 |
 | R7-06 | r7-reviewer | PASS | 2026-12-01 | 抓出 option_core 缺 os import；已修并行为测试 |
+| R8-02 | r8-reviewer | PASS | 2026-12-01 | 修复后 console/response 可判 FAIL；SKIP 显式 |
 | ... |  |  |  |  |
 
 **填表规则**：P0/P1 必须有 reviewer 与结论；BLOCKED 要写复验命令；PASS 才能勾选对应项。

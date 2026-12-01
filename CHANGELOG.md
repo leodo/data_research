@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R8-02：浏览器冒烟
+
+- 新增 `tests/browser_smoke.py`：9 页 × 390/1440 Playwright，监听 pageerror/console/response，预期 404 allowlist；截图 18 张。
+- `r8-reviewer` PASS；tag `p2-R8-02-done`。
+
 ## 2026-12-01 — P2 整改 R7-06：CFFEX/k-chart
 
 - `build_own_iv`/`option_core` 的 CFFEX zip：`is_zipfile` 校验、retry、tmp+`os.replace`、失败清理；坏 zip 不落缓存。
