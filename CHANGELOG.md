@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — P2 整改 R7-03：架构语义收敛
+
+- `REGISTRY` 移至 `workbench/registry.py`；`start_site` 不再 import `verify`。
+- `repair` 改为注入 `steps/run_steps`，`repair_cli` 是唯一 entry 入口；`verify/repair` 不 import entry。
+- QVIX/holder/turnover/option_core 三所/own_iv/stock 抓取统一 `core.retry`。
+- `r7-reviewer` PASS；tag `p2-R7-03-done`。
+
 ## 2026-12-01 — P2 整改 R8-02：浏览器冒烟
 
 - 新增 `tests/browser_smoke.py`：9 页 × 390/1440 Playwright，监听 pageerror/console/response，预期 404 allowlist；截图 18 张。
