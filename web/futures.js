@@ -32,13 +32,13 @@
 
   function chgWord(net, chg) {
     if (!isNum(chg) || Number(chg) === 0) return "持平";
-    if (Number(net) < 0) return Number(chg) < 0 ? "加空" : "减空";
-    if (Number(net) > 0) return Number(chg) > 0 ? "加多" : "减多";
-    return Number(chg) > 0 ? "转多" : "转空";
+    if (Number(net) < 0) return Number(chg) < 0 ? "净空扩大" : "净空收窄";
+    if (Number(net) > 0) return Number(chg) > 0 ? "净多扩大" : "净多收窄";
+    return Number(chg) > 0 ? "转为净多" : "转为净空";
   }
   function chgTag(net, chg, text) {
     var w = text || chgWord(net, chg);
-    var c = /加多|转多|减空/.test(w) ? "bull" : /加空|转空|减多/.test(w) ? "bear" : "mute";
+    var c = /净多扩大|净空收窄|转为净多/.test(w) ? "bull" : /净空扩大|净多收窄|转为净空/.test(w) ? "bear" : "mute";
     return '<span class="tag ' + c + '">' + esc(w) + "</span>";
   }
   function actionTag(a) {
@@ -154,9 +154,10 @@
 
     var hasGross = isNum(s.total_long) && isNum(s.total_short);
     function memberRow(name, net, chg) {
+      var chgTxt = changePhrase(net, chg);
       return '<div class="row"><span class="nm">' + esc(name) + '</span><span>' +
         '<span class="num ' + futuresCls(net) + '">' + esc(netLevel(net)) + '</span>' +
-        '<span class="chg ' + futuresCls(chg) + '" title="较上一披露日 ' + sgn(chg) + ' 手">较上日 ' + sgn(chg) + '</span>' +
+        '<span class="chg ' + futuresCls(chg) + '" title="较上一披露日 ' + esc(chgTxt) + '">较上日 ' + esc(chgTxt) + '</span>' +
         '</span></div>';
     }
     $("summary").innerHTML =
@@ -186,7 +187,7 @@
         '<div class="s">' + divTag(s.price_net_div) + ' IF 主力 ' + futuresPct(ifp) + '</div>' +
       '</div>' +
       '<div class="box">' +
-        '<div class="rows-h"><span>会员</span><span>净持仓（手） / 较上日</span></div>' +
+        '<div class="rows-h"><span>会员</span><span>净持仓（手） / 较上日变化</span></div>' +
         '<div class="rows">' +
           memberRow("中信期货", s.citic_net, s.citic_net_chg) +
           memberRow("国泰君安", s.gtja_net, s.gtja_net_chg) +
@@ -223,9 +224,9 @@
       '</div>' +
       '<div class="prod-foot"><div class="foot-net">' +
         '中信 ' + esc(netLevel(x.citic.net_oi)) + ' <span class="' + futuresCls(x.citic.net_chg) + '">较上日 ' +
-        sgn(x.citic.net_chg) + '</span><br>' +
+        esc(changePhrase(x.citic.net_oi, x.citic.net_chg)) + '</span><br>' +
         '国君 ' + esc(netLevel(x.gtja.net_oi)) + ' <span class="' + futuresCls(x.gtja.net_chg) + '">较上日 ' +
-        sgn(x.gtja.net_chg) + '</span></div>' +
+        esc(changePhrase(x.gtja.net_oi, x.gtja.net_chg)) + '</span></div>' +
         '<div class="tags">' + divTag(x.price_net_div) + (streakTxt ? '<span class="pill neutral">' + esc(streakTxt) + "</span>" : "") +
         '</div></div>' +
       futuresSpark(productSpark(p), x.color) +
@@ -254,7 +255,7 @@
           '<td class="mem">' + esc(name) + "</td>" +
           '<td class="up">' + sgn(o.long_chg) + "</td>" +
           '<td class="down">' + sgn(o.short_chg) + "</td>" +
-          '<td class="' + futuresCls(o.net_chg) + '"><b>' + sgn(o.net_chg) + "</b></td>" +
+          '<td class="' + futuresCls(o.net_chg) + '"><b>' + esc(changePhrase(o.net_oi, o.net_chg)) + "</b></td>" +
           '<td class="' + futuresCls(o.net_oi) + '"><b>' + esc(netLevel(o.net_oi)) + "</b></td>" +
           '<td class="' + futuresCls(nr) + '">' + futuresPct(nr) + "</td>" +
           "<td>" + actionTag(o.action || (o.long_chg >= 0 && o.short_chg >= 0 ? "双增" : "双减")) + "</td></tr>";
@@ -262,7 +263,7 @@
     });
     $("flowTable").innerHTML =
       "<thead><tr><th>品种</th><th>席位</th><th>多单变化</th><th>空单变化</th>" +
-      '<th>净变化<div class="th-sub">＋偏多 / −偏空</div></th>' +
+      '<th>净变化<div class="th-sub">净空/净多 扩大/收窄</div></th>' +
       '<th>净持仓<div class="th-sub">净空 / 净多（手）</div></th>' +
       '<th>净持仓占比<div class="th-sub">负=偏空</div></th><th>动作</th></tr></thead><tbody>' + rows + "</tbody>";
   }
@@ -499,7 +500,7 @@
       '<th>净持仓<div class="th-sub">净空 / 净多（手）</div></th>' +
       '<th>净持仓占比<div class="th-sub">负=偏空</div></th>' +
       "<th>多单变化</th><th>空单变化</th>" +
-      '<th>净变化<div class="th-sub">＋偏多 / −偏空</div></th><th>动作</th></tr></thead>';
+      '<th>净变化<div class="th-sub">净空/净多 扩大/收窄</div></th><th>动作</th></tr></thead>';
     var body = rows.map(function (x, i) {
       var hl = /^(中信期货|国泰君安)/.test(x.member);
       var nr = x.net_ratio != null ? x.net_ratio : (x.net_oi / ((x.long_oi + x.short_oi) || 1) * 100);
@@ -513,7 +514,7 @@
         '<td class="' + futuresCls(nr) + '">' + futuresPct(nr) + "</td>" +
         '<td class="up">' + sgn(x.long_chg) + "</td>" +
         '<td class="down">' + sgn(x.short_chg) + "</td>" +
-        '<td class="' + futuresCls(x.net_chg) + '"><b>' + sgn(x.net_chg) + "</b></td>" +
+        '<td class="' + futuresCls(x.net_chg) + '"><b>' + esc(changePhrase(x.net_oi, x.net_chg)) + "</b></td>" +
         "<td>" + actionTag(x.action) + "</td></tr>";
     }).join("");
     $("seatTable").innerHTML = head + "<tbody>" + body + "</tbody>";
@@ -527,7 +528,8 @@
       return '<div class="mover"><div class="rk">' + (i + 1) + "</div>" +
         '<div class="nm">' + esc(x.member) + (top ? "<small>" + esc(top) + "</small>" : "") + "</div>" +
         '<div class="vv ' + (dir > 0 ? "up" : "down") + '">' + sgn(x.net_chg) +
-        "<small>净持仓 " + esc(netLevelHand(x.net_oi)) + "</small></div></div>";
+        "<small>" + esc(chgWord(x.net_oi, x.net_chg)) + " · 净持仓 " +
+        esc(netLevelHand(x.net_oi)) + "</small></div></div>";
     }).join("");
   }
 

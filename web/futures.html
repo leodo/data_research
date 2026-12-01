@@ -211,7 +211,7 @@
       <div class="hero">
         <div>
           <h1>每日期指持仓统计</h1>
-          <div class="sub">先看「净持仓」判断是多还是空（净持仓 = 多单 − 空单，负数=净空、正数=净多），再看「净变化」判断在加仓还是减仓，最后看「价仓关系」判断是否背离。中金所前 20 名会员、逐合约加总；中信期货与国泰君安单列；支持按交易日回看。</div>
+          <div class="sub">先看「净持仓」判断是多还是空（净持仓 = 多单 − 空单，负数=净空、正数=净多），再看「净变化」判断在扩大还是收窄，最后看「价仓关系」判断是否背离。页面直接写“净空扩大/净空收窄/净多扩大/净多收窄”，不再只给一个正负号。中金所前 20 名会员、逐合约加总；中信期货与国泰君安单列；支持按交易日回看。</div>
         </div>
         <div class="stamp">
           <div>数据日 <b id="heroDate">—</b></div>
@@ -265,7 +265,7 @@
       <div class="card">
         <div class="sec-head">
           <div><div class="sec-title">多空变化拆解：当日是加多、加空，还是双减？</div>
-            <div class="sec-sub">红柱=多单变化，绿柱=空单变化（均为有符号）；两柱同向下=双减，一上一下=多空转换；虚线=净变化。下表净持仓写作「净空 / 净多 + 手数」，净变化保留正负号（＋偏多 / −偏空）。</div></div>
+            <div class="sec-sub">红柱=多单变化，绿柱=空单变化（均为有符号）；两柱同向下=双减，一上一下=多空转换；虚线=净变化。下表净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 扩大/收窄 + 手数」。</div></div>
           <div class="pill neutral">单位：手</div>
         </div>
         <div id="flowChart" class="chart"></div>
@@ -288,7 +288,7 @@
       <div class="card">
         <div class="sec-head">
           <div><div class="sec-title">席位明细：谁在加多、谁在加空</div>
-            <div class="sec-sub">按品种过滤；默认按净持仓从最空到最多排序。中信 / 国泰君安高亮。净持仓写作「净空 / 净多 + 手数」，净变化保留正负号。</div></div>
+            <div class="sec-sub">按品种过滤；默认按净持仓从最空到最多排序。中信 / 国泰君安高亮。净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 扩大/收窄 + 手数」。</div></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <div class="ftabs" id="seatTabs"></div>
             <select class="search" id="seatSort" style="min-width:150px">
@@ -311,11 +311,11 @@
 
       <div class="two">
         <div class="card">
-          <div class="sec-head"><div><div class="sec-title">当日净增多 / 净增空 Top</div>
-            <div class="sec-sub">跨品种按会员加总；看的是「净变化」，不是净持仓绝对值。</div></div></div>
+          <div class="sec-head"><div><div class="sec-title">当日净变化 Top（偏多 / 偏空）</div>
+            <div class="sec-sub">跨品种按会员加总；看的是「净变化」，不是净持仓绝对值。每行同时标出是净空/净多扩大还是收窄。</div></div></div>
           <div class="two" style="gap:12px">
-            <div><div class="sec-sub" style="margin-bottom:6px">净增多</div><div class="list" id="moversLong"></div></div>
-            <div><div class="sec-sub" style="margin-bottom:6px">净增空</div><div class="list" id="moversShort"></div></div>
+            <div><div class="sec-sub" style="margin-bottom:6px">净变化偏多</div><div class="list" id="moversLong"></div></div>
+            <div><div class="sec-sub" style="margin-bottom:6px">净变化偏空</div><div class="list" id="moversShort"></div></div>
           </div>
         </div>
         <div class="card">

@@ -65,6 +65,10 @@ def main() -> int:
     s.check("总览有多空总量拆解", "function grossPair(" in fut and "balanceBar(s.total_long, s.total_short)" in fut)
     s.check("表格净持仓不再直接写有符号数", 'esc(netLevel(o.net_oi))' in fut and 'esc(netLevel(x.net_oi))' in fut)
     s.check("多空拆解图 y 轴显示符号", "formatter: function (v) { return sgn(v); }" in fut)
+    s.check("净变化四种方向明示", all(x in fut for x in ("净空扩大", "净空收窄", "净多扩大", "净多收窄")))
+    s.check("会员行用 changePhrase", "changePhrase(net, chg)" in fut)
+    s.check("表格净变化用 changePhrase",
+            "changePhrase(o.net_oi, o.net_chg)" in fut and "changePhrase(x.net_oi, x.net_chg)" in fut)
     return s.finish()
 
 
