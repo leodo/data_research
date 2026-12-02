@@ -16,3 +16,4 @@
 | [REMEDIATION_PROCESS_P2](REMEDIATION_PROCESS_P2.md) | P2 执行流程、独立审查清单、证据包、回滚与停止条件 |
 | [remediation/CHECKLIST_P2](remediation/CHECKLIST_P2.md) | P2 逐项勾选、验收命令、审查记录与批次复盘 |
 | [CHANGELOG](../CHANGELOG.md) | 版本/批次变更记录 |
+| [research/negative_results_backlog](../research/negative_results_backlog.md) | 研究待办：效果不显著、暂未成卡的研究与复活条件 |
