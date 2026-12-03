@@ -58,7 +58,7 @@ from workbench.clock import clock as market_clock
 # symbol 参数在 akshare 1.20.65 已失效，三个取值都返回同一份科创板日频数据
 # (1778行、最新PE 90.51)。以此为分子会把 1/PE 压到 1.1%，ERP 算出负值，
 # 占综合分 1/8 权重却严重失真。改用无参接口的全A「平均市盈率」(月频、
-# 1997-12 起、最新 24.09)，由 calc_rp 按交易日 ffill 对齐国债。
+# 1997-12 起，数值随数据更新），由 calc_rp 按交易日 ffill 对齐国债。
 # 缓存 key 用 all_pe_lg，确保不会复用旧的坏缓存 mood_all_pe.csv。
 def fetch_all_pe():
     d = ak.stock_market_pe_lg()
@@ -1177,7 +1177,7 @@ def calc_margin_turnover_panel():
             reverse=False, unit="%",
             desc="杠杆资金参与度：两融交易额 ÷ A 股交易额。分子分母同为成交金额，"
             "市场总市值的长期增长被约掉，是这批两融数据里跨时代最可比的一根。"
-            "05-07 年与 2014-15 两轮的真实极端都出现在这条线上，越往上=杠杆资金主导定价越明显、"
+            "样本内 2014-15 那轮真实极端出现在这条线上（数据自 2012-09 起，不含 2007 那轮），越往上=杠杆资金主导定价越明显、"
             "情绪越亢奋、越接近需要减仓的区域。图上虚线为历史 95 分位与中位参考线。"
             "注意它是同步/状态指标而非前瞻因子：高分位组未来 60 日收益并不更差。"
             "本卡片为结构观察指标，不计入综合情绪分。")
@@ -1601,7 +1601,7 @@ def calc_holder_change_panel():
             return None
         p = make_panel("holder_change", f"重要股东增减持（滚动{HOLDER_CHANGE_ROLL}月净额）",
                        d[col].dropna(),
-                       "东方财富「股东增减持」公告 RPT_SHARE_HOLDER_INCREASE，按<b>公告日</b>归档（PIT 可见）；"
+                       "东方财富「股东增减持」公告 RPT_SHARE_HOLDER_INCREASE，按公告日归档（PIT 可见）；"
                        f"金额 = |变动股数|(万股) × 变动时收盘价 / 10000 估算（亿元），滚动 {HOLDER_CHANGE_ROLL} 月合计。"
                        "辅助线为增持/减持总额；接口含大宗交易与协议划转，并非全部为二级市场买卖。",
                        reverse=False, unit="亿元",
@@ -1624,7 +1624,7 @@ def calc_holder_change_panel():
             p["aux_text"] = (
                 f"当前滚动 {HOLDER_CHANGE_ROLL} 月净增持 {r[col]:.1f} 亿"
                 f"（增持 {r[inc_col]:.1f} / 减持 {r[dec_col]:.1f} 亿），"
-                f"其中<b>仅二级市场</b>成交约占 {sec_pct:.0f}%，其余为大宗交易与协议划转/内部转让；"
+                f"其中仅二级市场成交约占 {sec_pct:.0f}%，其余为大宗交易与协议划转/内部转让；"
                 f"当月已披露 {int(r['n_records'])} 笔（未完结月，滚动值会继续抬升）。"
                 f"历史区间 {d[col].min():.1f} ~ {d[col].max():.1f} 亿，区间切换按数据点计（月频）。"
             )

@@ -137,7 +137,7 @@
       return [t.key, t.formula, t.window === null ? "全历史" : t.window, t.role, f(ksMap[t.key])];
     }), ["pct_exp", "pct_r126"]);
   html += '<div class="fa-good"><b>双轨原则：</b><code>pct_exp</code> 就是卡片现用的全历史 expanding 分位，' +
-    '原样保留以保证综合分 34.65(8/8) 与已交付报告的历史可比性；' +
+    '原样保留以保证 2026-11-20 历史留档综合分 34.65(8/8) 与已交付报告的可比性（该数字非当前值）；' +
     '其它 11 种变换并列生成，只写进独立因子矩阵，<b>绝不替换、绝不回写 mood_data.json</b>。' +
     'PIT 自检做法：对代表因子用「截至 t 的子样本」重算 rolling 变换末值，与全量序列在 t 处比对，' +
     '本次 ' + f(PIT.n) + ' 次回放最大差 ' + f(PIT.max_abs_diff) + '。</div>';
@@ -147,7 +147,7 @@
   /* ---------------- 卡片 2：元数据与漂移 ---------------- */
   html += '<div class="card fa-card" data-toc="因子元数据与量纲漂移" data-toc-group="因子研究" id="toc_fa_meta">';
   html += '<div class="fa-sec-head"><span class="fa-name">② 因子元数据 · 量纲漂移与处理清单</span>' +
-    '<span class="fa-badge">25 因子登记 / 17 入模</span></div>';
+    '<span class="fa-badge">' + f(MA.n_total != null ? MA.n_total : 25) + ' 因子登记 / ' + f(M.n_in_matrix != null ? M.n_in_matrix : 17) + ' 入模</span></div>';
   html += '<p class="fa-meta">publish_date 源端未提供，L0 如实写 null；' +
     '用 as_of + stale_days（交易日）近似。发布滞后 ' + f(MA.max_stale_days) +
     ' 日内 · 无滞后 ' + f(MA.stale_distribution && MA.stale_distribution["0"]) + ' 个 · ' +
@@ -220,7 +220,7 @@
           "[" + f(t.ci && t.ci[0]) + ", " + f(t.ci && t.ci[1]) + "]",
           t.n, f(t.q_cond), f(t.q_joint)];
       }));
-    html += '<div class="fa-good"><b>校正后的正面结果：</b>主检验 51 次全不显著，' +
+    html += '<div class="fa-good"><b>校正后的正面结果：</b>主检验 ' + f(S.n_tests) + ' 次全不显著，' +
       '但条件 IC 在联合族系 ' + f(JF.n_tests) + ' 次校正后仍有 ' + sigCells.length +
       ' 个格子显著，且方向一致（高波动状态下宽度类因子分位越高、未来 60 日收益越低）。' +
       '这正是「信息集中在特定状态而非全样本线性相关」的证据，也说明只做单因子 IC 会漏掉它。</div>';
@@ -243,10 +243,10 @@
   html += '<div class="fa-warn"><b>反面证据与边界（必须保留）：</b>' +
     esc(CF.note) + ' ' + esc(TR.note) +
     ' 当前主检验在 FDR 后仍为 ' + f(S.n_sig_fdr) + ' 个显著；' +
-    '「51/51 不显著」是<b>线性 IC 设定下的结论</b>，不是对指标的终审——' +
+    '「' + f(S.n_sig_fdr) + '/' + f(S.n_tests) + ' 不显著」是<b>线性 IC 设定下的结论</b>，不是对指标的终审——' +
     '分层单调性与条件 IC 显示信息集中在尾部档位与特定状态。' +
     '相关矩阵中 ERP 与 ERP 股债归因 r=1.000（重复卡片），PCA 前 3 主成分 ' + f(S.cum3, "%") +
-    ' / 前 5 ' + f(S.cum5, "%") + '，说明 17 因子只有约 4~5 个独立维度，' +
+    ' / 前 5 ' + f(S.cum5, "%") + '，说明入模因子实际只有少数几个独立维度，' +
     '有效检验数远小于名义次数。</div>';
   html += '</div>';
 
@@ -271,7 +271,7 @@
     '阈值与窗口未经严格样本外检验，过往表现不预示未来收益。市场有风险，投资需谨慎，' +
     '任何投资决策应结合个人风险承受能力独立判断，必要时咨询持牌专业机构。<br>' +
     '数据来源：项目本地指标库自算 · L0 ' + esc(M.base_date) + ' · 在 walk-forward 样本外证明' +
-    '有稳定增量之前，绝不改 8 指标等权。</div>';
+    '有稳定增量之前，绝不改 8 指标等权。<span style="color:var(--text-3)">（2026-11-21 研究立场句，不代表当前口径；现行综合分为加权，见情绪面板说明）</span></div>';
   html += '</div></div>';
 
   root.innerHTML = html;
