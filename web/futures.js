@@ -423,7 +423,7 @@
           splitLine: { show: false }
         }
       ],
-      dataZoom: [{ type: "inside", start: start, end: 100 },
+      dataZoom: [{ type: "inside", start: start, end: 100, zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
         { type: "slider", height: 16, bottom: 8, start: start, end: 100,
           borderColor: c.line, fillerColor: "rgba(128,128,128,.12)",
           handleStyle: { color: c.muted }, textStyle: { color: c.muted, fontSize: 9 } }],

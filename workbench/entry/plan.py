@@ -77,10 +77,12 @@ def audit_hard_gaps(s, data_dir) -> int:
         return 0
 
 
-def print_plan(rows, base, plan) -> None:
+def print_plan(rows, base, plan, terse=False) -> None:
+    """terse=True 供每小时定时档使用：只列落后步骤，已到位的行数不刷屏。"""
     print(f"[检查] 基准交易日 {base}（最近已收盘交易日）；逐步骤核对产物日期", flush=True)
-    width = max(len(r["label"]) for r in rows) if rows else 10
-    for r in rows:
+    show = [r for r in rows if r["run"]] if terse else rows
+    width = max((len(r["label"]) for r in show), default=10)
+    for r in show:
         flag = "更新" if r["run"] else "最新"
         detail = r["why"] if not r["run"] else (r["why"] or "已最新")
         if r["note"]:

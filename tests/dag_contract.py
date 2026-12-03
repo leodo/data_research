@@ -30,6 +30,21 @@ def main() -> int:
     s.check("option_chain 依赖 own_iv", "own_iv" in dep, str(dep))
     s.check("依赖键都存在", all(k in steps for k in dep), str(dep))
 
+    s.section("1b/4 cn_stress 依赖/探针/审计")
+    cs = steps["cn_stress"]
+    dep = tuple(getattr(cs, "depends", ()))
+    s.check("cn_stress 依赖 mood", "mood" in dep, str(dep))
+    s.check("cn_stress 依赖 confirm", "confirm" in dep, str(dep))
+    s.check("cn_stress 依赖 own_iv", "own_iv" in dep, str(dep))
+    s.check("cn_stress 依赖 margin/breadth/below_net",
+            {"margin", "breadth", "below_net"} <= set(dep), str(dep))
+    s.check("cn_stress 审计文件已登记", getattr(cs, "audit", None) == "cn_stress_audit.json",
+            str(getattr(cs, "audit", None)))
+    import importlib
+    mod = importlib.import_module(cs["module"])
+    s.check("cn_stress 模块可导入", bool(mod))
+    s.check("cn_stress 探针可调用", callable(cs["probe"]))
+
     s.section("2/4 trade_dates 节流/真实 stamp/调用时日期")
     with temp_dir("wb_dag_") as tmp:
         cal = tmp / "_trade_calendar.csv"

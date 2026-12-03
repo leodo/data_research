@@ -31,7 +31,10 @@ def rsi14(close: pd.Series, n=14) -> pd.Series:
     d = close.diff()
     up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False).mean()
     dn = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False).mean()
-    return 100 - 100 / (1 + up / dn.replace(0, np.nan))
+    out = 100 - 100 / (1 + up / dn.replace(0, np.nan))
+    # 纯上涨窗口 dn=0 时数学极限为 100、完全无波动为中性 50；
+    # 不处理会留下 NaN，被下游 ffill / last_valid_index() 静默沿用旧值。
+    return out.mask((dn == 0) & (up > 0), 100.0).mask((dn == 0) & (up == 0), 50.0)
 
 
 def board_of(code: str) -> str:
@@ -111,12 +114,17 @@ def main():
     sp = pd.Series(spread)
     pct = sp.rolling(WIN, min_periods=250).apply(lambda w: float((w <= w[-1]).mean() * 100), raw=True).values
 
+    # 输出前统一做有限值检查：NaN 写进 JSON 会被 write_json_js(allow_nan=False)
+    # 直接抛 ValueError 让整张卡构建失败；标记 null 由前端显示「—」更安全。
+    def _r1(x):
+        return None if x is None or not np.isfinite(x) else round(float(x), 1)
+
     today = dict(
         date=str(cal[-1].date()),
-        hs300=round(float(hsr[-1]), 1), median=round(float(med[-1]), 1),
-        spread=round(float(spread[-1]), 1),
-        spread_pct=None if not np.isfinite(pct[-1]) else round(float(pct[-1]), 1),
-        boards={k: round(float(v[-1]), 1) for k, v in bset.items()},
+        hs300=_r1(hsr[-1]), median=_r1(med[-1]),
+        spread=_r1(spread[-1]),
+        spread_pct=_r1(pct[-1]),
+        boards={k: _r1(v[-1]) for k, v in bset.items()},
         n_stocks=int(np.sum(~np.isnan(mat[-1]))),
     )
 

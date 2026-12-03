@@ -26,7 +26,7 @@
     python start_site.py --deep      # 与 --force 同时用：向子脚本传 --force 做全历史重算（很慢）
     python start_site.py --only=cb,mood   # 只允许指定分组（或步骤名）参与更新
     python start_site.py --workers=2      # 按 depends 分层并行（默认 1；需已修跨进程节流）
-    python start_site.py --no-schedule    # 关闭每日 16:10/18:10/21:10 + 周六 10:10 的定时增量
+    python start_site.py --no-schedule    # 关闭每日 16:10–23:10 每小时 + 周六 10:10 的定时增量
 """
 from __future__ import annotations
 
@@ -226,6 +226,19 @@ def _p_index_min():
         return None
 
 
+def _p_mood():
+    """情绪面板：主产物与三个 PCR 源都要到位，任一落后就带动重跑补齐。"""
+    d = _json_date(os.path.join(DATA, "mood_data.json"), "data_date")
+    days = [x for x in (
+        _csv_last(os.path.join(DATA, "mood_pcr.csv")),
+        _csv_last(os.path.join(DATA, "mood_pcr_hs300.csv")),
+        _csv_last(os.path.join(DATA, "mood_pcr_zz1000.csv")),
+    ) if x]
+    if not d or not days:
+        return None
+    return min([d] + days)
+
+
 # lag = 允许落后的交易日数：0 日频当日可获取，1 为 T+1 发布，5 周频，45 月频。
 # depends = 该步读了哪些步骤的产物；上游本次跑了，本步也必须重算，避免吃旧缓存。
 STEPS_RAW = [
@@ -274,13 +287,18 @@ STEPS_RAW = [
 
     # ---- 汇总层：只读上游产物，上游一动就必须重算 ----
     dict(key="mood", group="mood", label="情绪面板(综合)",
-         module="workbench.pipeline.build_mood", probe=_p_json("mood_data.json", "data_date"), lag=0,
+         module="workbench.pipeline.build_mood", probe=_p_mood, lag=0,
          depends=("turnover", "crowding", "etf_ratio", "margin", "pb", "breadth", "below_net",
                   "breadth_extra", "arms", "fund_position", "money_supply", "repurchase",
                   "holder_change")),
     dict(key="confirm", group="mood", label="拐点确认层(背离/涨跌停/VRP)",
          module="workbench.pipeline.build_confirm", probe=_p_json("confirm_data.json", "data_date"), lag=0,
          depends=("mood", "fg")),
+    dict(key="cn_stress", group="mood", label="A股压力面板(SHIBOR/信用利差)",
+         module="workbench.pipeline.build_cn_stress",
+         probe=_p_json("cn_stress.json", "meta.data_date"), lag=0,
+         audit="cn_stress_audit.json",
+         depends=("mood", "confirm", "own_iv", "margin", "breadth", "below_net")),
 
     # ---- L0→L4：全部读上游产物，L0 落后或其上游动了才跑 ----
     dict(key="factor_matrix", group="mood", label="L0 因子变换矩阵(双轨PIT)",
@@ -435,10 +453,10 @@ def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, l
                             ignore_attempts=ignore_attempts)
 
 
-def print_plan(rows, base, plan) -> None:
+def print_plan(rows, base, plan, terse=False) -> None:
     from workbench.entry import plan as _plan
 
-    _plan.print_plan(rows, base, plan)
+    _plan.print_plan(rows, base, plan, terse=terse)
 
 
 # ---------------------------------------------------------------- 执行
@@ -485,12 +503,21 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
 
 
 # ---------------------------------------------------------------- 定时增量
-# 数据不是同一时点就绪：16:10 多数日频/期权；18:10 两融、ETF 份额等 T+1；
-# 21:10 晚到数据；周六 10:10 周频/月频。每次只跑探针落后的步骤。
+# 数据不是同一时点就绪：日频约 16 点后、T+1 傍晚、周/月频更慢，且个别源会
+# 到晚上才补发。因此收盘后 16:10–23:10 每小时检查一次，只跑探针落后的步骤；
+# 已到位的步骤跳过，不再重复抓。周六另有 10:10 的周频档。
+# 长驻进程里若上一轮补数还没结束，下一时点直接跳过，避免重叠抓取同一批源。
+
+_REFRESH_BUSY = False
 
 
 def scheduled_refresh(only=()):
     """到点检查一次新鲜度；只重算落后/上游已更新的步骤。"""
+    global _REFRESH_BUSY
+    if _REFRESH_BUSY:
+        print("[定时] 上一轮补数尚未结束，本次跳过（下一时点再检查）。", flush=True)
+        return
+    _REFRESH_BUSY = True
     now = datetime.datetime.now()
     print(f"\n[定时 {now:%Y-%m-%d %H:%M}] 检查增量数据…", flush=True)
     try:
@@ -500,23 +527,25 @@ def scheduled_refresh(only=()):
         pass
     try:
         plan, rows, base = build_plan(only=only, ignore_attempts=True)
-        print_plan(rows, base, plan)
         if not plan:
-            print("[定时] 全部最新，无需更新。", flush=True)
+            print(f"[定时] 全部最新（{len(rows)} 步均已到位），本次不抓。", flush=True)
             return
+        print_plan(rows, base, plan, terse=True)
         deps_ok, deps_msg = check_deps()
         if not deps_ok:
             print(f"[定时] 依赖不满足，跳过：{deps_msg}", flush=True)
             return
         ok = run_steps(plan)
         _write_stamp(ok, f"定时增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
-        print(f"[定时] {'完成' if ok else '部分失败'}；页面刷新后可见最新数据。", flush=True)
+        print(f"[定时] {'完成' if ok else '部分失败'}；下一小时只补仍未到位的步骤。", flush=True)
     except Exception as e:  # noqa: BLE001
         print(f"[定时] 检查/更新异常：{type(e).__name__}: {e}", flush=True)
+    finally:
+        _REFRESH_BUSY = False
 
 
 def start_scheduler(only=()):
-    """守护线程：按 next_fire 计算下一次 16:10/18:10/21:10 或周六 10:10。"""
+    """守护线程：按 next_fire 计算下一次每小时检查点（16:10–23:10，周六加 10:10）。"""
     done = set()
 
     def loop():
@@ -534,8 +563,8 @@ def start_scheduler(only=()):
                 time.sleep(1)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
-    print("[定时] 已启用：交易日 16:10 / 18:10 / 21:10，周六 10:10 检查增量；--no-schedule 可关闭",
-          flush=True)
+    print("[定时] 已启用：每日 16:10–23:10 每小时检查一次（只补落后步骤），周六 10:10 加查周频；"
+          "--no-schedule 可关闭", flush=True)
 
 
 FEED = None

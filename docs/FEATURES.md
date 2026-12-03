@@ -71,6 +71,50 @@ python -m workbench.pipeline.build_vix_panel   # 只读本地数据，约 0.05 �
 
 DAG 在 `build_fear_greed` 后插 `build_vix_panel`；产物 `data/vix_panel.json/js`（约 287KB）。
 
+## A 股压力面板（2026-12-02 新增）
+
+`vix.html` 页首 + `vix.js` + `workbench/pipeline/build_cn_stress.py`：把 BofA GFSI/CSS 的“压力广度”构造本土化，做一个**压力状态/确认层**，不是抄底信号。
+
+**11 项、3 类**（每项按压力方向取正，滚动 504 日 z，winsor ±3）：
+
+| 类别 | 分项 |
+|---|---|
+| 权益 | HS300 回撤、HS300 RV20、50ETF 自建 IV |
+| 宽度/杠杆 | >MA200 占比、跌停占比、NH–NL、破净率、两融 20 日变化 |
+| 信用/利率 | AAA5Y–国债5Y、SHIBOR 3M、国债 10Y–1Y |
+
+**三个读数**：
+
+- `level`：三个类别分（类内 z 均值）等权，避免 5 个宽度杠杆分项把水平拉偏；
+- `fast`：10 日 Δz>0.5 的分项数（0–11）；`slow`：60 日 Δz>0.5 的分项数；
+- `state`：`calm / watch / stress / capitulation`，阈值 `level≥0.5/1.0/1.25`、`fast≥5/7`、`slow≥6/8`，见 `STATE_THRESHOLDS`。
+
+**数据源**：
+
+- 本地：`mood_hs300.csv`、`mood_breadth.csv`、`mood_confirm_limits.csv`、`mood_breadth_extra.csv`、`mood_below_net.csv`、`mood_margin.csv`、`own_iv/50.csv`；
+- 新增：`mood_shibor_3m.csv`（EM，2006-10 起）、`mood_aaa_spread.csv` / `mood_term_spread.csv`（中债 2015 起）；
+- 中债原始长表缓存在 `data/cn_stress/cbond_yield.csv`（固定文件名，按年抓取、只增不减）。
+
+**产物**：
+
+| 文件 | 说明 |
+|---|---|
+| `data/mood_cn_stress.csv` | 日频：`level/equity/breadth/credit/fast/slow/state/...`（REGISTRY `cn_stress`，2016-07 起） |
+| `data/cn_stress.json/js` | 页面数据（`window.CN_STRESS`）：最新值、分项 z/Δz、历史、触发事件 |
+| `data/cn_stress_audit.json` | 连续性审计（短缺口插值逐日登记；当前 0 硬缺口） |
+
+页面卡片为 KPI + 上下双 panel 图：上 `level`（5 日均线 + watch/stress 阈值线），下 `fast` 柱 / `slow` 线（0–11 项）；默认最近 2 年，底部滑块 + 滚轮缩放/拖拽平移。
+
+```bash
+python -m workbench.pipeline.build_cn_stress   # 约 10–20 秒（中债 12 次请求 + SHIBOR 1 次）
+```
+
+DAG 在 `build_confirm` 后插 `build_cn_stress`，`depends=("mood","confirm","own_iv","margin","breadth","below_net")`。
+
+**Phase 0 证据**（详见 [research/cn_stress_phase0.md](../research/cn_stress_phase0.md)）：fast≥7 对 HS300 局部底（回撤≤-10%）5% 内 54.5%、10% 内 86.4%，中位领先 3 日；但深底（回撤≤-20%）5% 内仅 18.2%，2015-2020 分样本 5% 率仅 30%、2021-2026 为 75%。因此页面明确标注“压力状态，不是抄底信号”；15/16 不可直接移植。
+
+**边界**：信用只有 AAA，没有 AA/城投/高收益；期限利差的压力方向在 A 股不稳健；2016-07 ~ 2017-10 的 504 日 z 窗口未满；2026-11 的低点尚未完成 ±20 日确认。Phase 1 的 walk-forward、分层计数与更多分项见 Phase 0 报告。
+
 ## 期指持仓（2026-11-30 新增）
 
 `futures.html` + `futures.js` + `workbench/pipeline/build_futures.py`：把中金所每日「成交持仓排名」做成一张能直接回答「现在是净多还是净空、今天在加仓还是减仓」的页面。设计与口径详见 [docs/FUTURES_SECTION_DESIGN.md](docs/FUTURES_SECTION_DESIGN.md)。
@@ -181,7 +225,7 @@ python -m tests.futures_history_gate                    # 回看快照/会员加
 
 数据源发布时间不一致是常态（盘后当日并非所有源都出数），因此按三类区别处理，不做"一刀切"增量：
 
-- **A 类 · 真增量**：PCR 用按日接口，读缓存末日、回溯 3 天重叠、只补后续交易日（`build_mood.py --pcr-full` 可全量重建）。
+- **A 类 · 真增量**：主线 PCR（上交所 ETF 期权）用按日接口，读缓存末日、回溯 3 天重叠、只补后续交易日（`build_mood.py --pcr-full` 可全量重建）。2026-12-02 起新增两条风格 PCR（中金所 IO 沪深300 / MO 中证1000），同样真增量：优先复用 `option_chain` 日缓存，最新日直连中金所日行情 CSV 补齐，落在 `mood_pcr_hs300.csv` / `mood_pcr_zz1000.csv`，并纳入情绪步探针。
 - **B 类 · 整抓即最新**：申万行业、基金指数、两融账户统计、全 A PB、基金股票仓位(`fund_stock_position_lg`)、货币供应量(`macro_china_money_supply_em`)、回购方案(`stock_repurchase_em`)等接口一次返回全历史，重抓就自动吸收新数据，无需增量。申万额外做了 31 个行业独立 CSV 缓存 + 拒绝数据倒退保护；三个 2026-11-20 新增的 B 类接口抓取失败时会沿用已有缓存，不让启动链中断。
 - **C 类 · 昂贵/不稳定**：成分股强度需全量重抓（约 771 秒），按官方交易日历容忍 3 个交易日滞后，用 `*_stamp.txt` 保证同一自然日最多刷一次，失败降级沿用旧缓存。拥挤度与市场宽度按个股独立 CSV 断点续抓，已有缓存只补最近几个交易日；**且「只差最新一个交易日」时走全市场快照快路径**（`workbench/snapshot.py`，一次 `stock_zh_a_spot_sina` 请求给出 5500+ 只个股当日收盘价与成交额，逐只缓存只追加一行），把这一步从约 28 分钟降到约 1 分钟。快照仅在「今日已收盘 + 缓存末日正好是上一交易日 + 该股当日有成交」时生效，否则该股回落逐只增量（停牌股不会落行）。
 - **D 类 · 纯本地派生**：宽度扩展包（NH-NL / 涨跌家数 / 动量广度）、阿姆氏指标与市场宽广度体系（`build_arms.py`，约 22 秒）、共振信号板、ERP 股债归因都复用已落盘的 CSV 与 `data/breadth_prices/` + `data/crowding_amounts/` 逐股缓存，**零个股请求**，每次运行整算一遍，不做增量以保证横截面一致性。ERP 归因直接在 `build_mood.py` 内用已加载的 PE / 国债序列计算，连文件回读都省了。
@@ -198,10 +242,12 @@ python -m tests.futures_history_gate                    # 回看快照/会员加
 
 - **全市场换手率**是分段近似：深交所官方接口 2015-01~2021-12 逐日可用（2026-11-29 实测；旧文档「2021-07 后返回坏档」已过时），2022 起改用沪市口径。深市×`0.72`、沪市×`1.36` 换算到全市场量级，绝对值有约 10–20% 误差，分位走势可靠。沪市 2022-02-25 前「股票」汇总列为 NaN，按主板A+主板B+科创板求和回退（与汇总列在近期日期逐项相等，差 0.0）。采集逐日节流 0.35s + 失败指数退避 + DONE/RAW 断点续抓；产出对照官方交易日历做连续性门禁：≤7 日短缺口插值并逐日登记、长缺口/边界缺口直接报错，审计写 `mood_turnover_audit.json`，绝不静默丢缺口。主图叠加"历史水位（分位）"线，下方另有全程同一口径的上交所官方对比图，用于跨时代比较。2024-09 后的换手率台阶是"924 行情"真实放量，非拼接错误。`rebuild_turnover.py` 一次运行同时产出主图与「上交所官方口径」对比图（后者由 2022 起沪市结果÷`1.36` 精确还原、零额外请求），两图日期严格对齐；2026-11-20 复核后主图已截断到最后一个有真实数据的交易日，避免把上一日数值插值成当天的「幽灵数据点」（官方交易日历含当天，但盘后数据可能尚未发布）。
 - **PCR 方向**：A 股持仓 PCR 是顺周期指标（与沪深300 价格正相关约 +0.45），低 PCR 对应市场底部、是布局机会，与美股教科书结论相反，已用本地 1422 日样本验证。
+- **PCR 卡片标签（2026-12-02）**：卡片内可切「综合（上交所 5 只 ETF 期权，综合分采用值）/ 沪深300（中金所 IO）/ 中证1000（中金所 MO）」。两条风格序列都由全部未到期合约的认沽持仓÷认购持仓逐日汇总，同一交易所、同一算法，适合大/小盘风格对照；标签只改展示，不改综合情绪分。上交所 ETF 期权没有中证1000标的、深交所 ETF 期权也没有，因此小盘端使用中金所股指期权；不同标的池的绝对数值不可跨标签直接比较，请看各自历史分位。
 - **A 股风险溢价 rp（2026-11-20 已修复）**：`stock_market_pe_lg(symbol=...)` 参数在 akshare 1.20.65 失效，曾误用科创板 PE(90.51) 使 ERP 为负值。现改用无参接口的全 A 平均市盈率（月频，最新 24.09），按交易日 ffill 对齐 10 年国债；历史起点由 2019 延至 2010，综合分因此由 40.2 变为 35.34（其余 7 指标零变化；2026-11-20 二次复核后为 35.32）。**注意低利率可能造成「便宜错觉」**：ERP 抬升也可能来自债券收益率下行而非股票变便宜。
 - **恐贪指数隐波降级（2026-11-22，2026-11-29 扩展）**：隐波优先用 `build_own_iv.py` 的 **自建IV**（沪深300/中证1000/上证50 用 CFFEX 官方期权，500/科创50 用上交所官方 IV；约 2022-07 起），`iv_source=own`；创业板/中证2000 无官方 IV，用 RV20。自建 IV 缺失时才退回 QVIX 缓存：脚本先 5 秒探测 optbbs，源不可用时按「截止日最新的本地缓存 → `mood_qvix.csv` → 上一版 `index_data.json`」降级，并在 `source_note` / `qvix_fallback` 标注。页面顶部会显示「RV20 代理 / 缓存 QVIX」，当前指数标「自建IV 交易所期权」；不同口径历史分位不可直接比较。
 - **外部参考：k-chart 的隐波实现（2026-11-29 调研）**：`D:\project\develop\k-chart` 用 **通达信 7727 扩展行情 + Black-76** 自算近似 VIX：CFFEX 期权取 IO/MO/HO（300/1000/50），近月/次近月 ATM 附近 5 档、按日历天把两组方差插值到 30 天。`data/bars.sqlite3` 的 `vix_daily` 覆盖 IFL9/IHL9 146 天、IML9 27 天（截至 2026-11-23），只覆盖 300/1000/50，**不含 500/2000/创业板/科创50 的 ETF 期权**，且依赖本机通达信终端，不能作为 7 指数主源；适合做交叉验证/方法参考。对比：11-18 IF 近似 VIX 18.45 vs 300ETF QVIX 20.46（差约 2pp）；11-23 IM 近似 VIX 38.91 vs 中证1000 RV20 47.56（RV 偏高）。
 - **RV20 代理的数据修正（2026-11-29）**：中证2000 不再用 512220 ETF 的不复权 Sina 序列（2026-11-06 份额折算造成约 +68% 单日跳变，RV 曾算到 397%），改用 **中证2000 指数 932000**（东财日线，缓存 `data/zz2000_index_cache.csv`）；所有 RV 的日收益统一裁剪到 ±10% 以剔除数据跳变。
+- **恐贪主价格源的折算对齐（2026-12-02）**：上条修复只覆盖 RV20 支路，`build_index()` 的 `spot` 仍走 `fetch_etf("sh512220")` 未复权价，造成 bias −72.35%、综合分 5.93，并被首页选为「最悲观指数」。现于 `fetch_etf()` 内加通用跳变检测与历史价格回溯缩放（不依赖东财接口，可覆盖到最新交易日），中证2000 恢复为 13.32「恐惧」；同时给 `home_summary` 的「最悲观指数」加覆盖率（≥0.80）与新鲜度（≤5 天）门禁，低覆盖指数只保留在恐贪页并标注 `degraded`。注：ETF 代理与 932000 指数的日收益仍存在跟踪偏差，待东财接口稳定后再评估切换为真实指数。
 - **交易拥挤度 / 市场宽度**：股票池为当前在市 A 股，存在幸存者偏差；收盘价为未复权口径，除权跳空对横截面统计影响有限；市场宽度要求个股上市满 200 个交易日才纳入。
 - **全 A PB** 为月频（约 263 个月点），与日频指标不同频，区间切换按数据点计；卡片已标注"月频"。
 - **破净率**：接口偶发重复日期（实测 5 条）已按日期去重；外部口径（如东财财富号）因剔除规则不同可能与本序列有 1~2 个百分点差异。
@@ -247,7 +293,7 @@ python -m workbench.pipeline.build_confirm --qvix-full  # 可选：一次性抓 
 python -m workbench.pipeline.build_confirm --force      # 强制重算逐股矩阵（约 24 秒），日常增量直接复用缓存
 ```
 
-输出 `data/confirm_data.json` / `.js`（`window.CONFIRM_DATA`）与 `data/mood_confirm.csv`（日频留档）。`mood.html` 只加了一个 `#confirmRoot` 占位、两个 script 引用和一条口径说明，由独立的 `confirm_cards.js` 渲染，不复用主页面的 `render()`；卡片带 `data-toc` 并在填充后重扫目录，浅/暗主题通过 `MutationObserver` 监听 `data-theme` 重绘图表。
+输出 `data/confirm_data.json` / `.js`（`window.CONFIRM_DATA`）与 `data/mood_confirm.csv`（日频留档）。`mood.html` 只加了一个 `#confirmRoot` 占位、两个 script 引用和一条口径说明，由独立的 `confirm_cards.js` 渲染，不复用主页面的 `render()`；卡片带 `data-toc` 并在填充后重扫目录，浅/暗主题通过 `MutationObserver` 监听 `data-theme` 重绘图表。三张图统一为 272px 高、默认最近 2 年、底部滑块 + 滚轮缩放/拖拽平移，和情绪面板主卡一致。
 
 **口径取舍（实测）**
 

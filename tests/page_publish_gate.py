@@ -17,7 +17,7 @@ PAGE_NAMES = (
     "mood_data", "cb_data", "index_data", "confirm_data", "confidence_data",
     "rsi_breadth", "horizon_profile", "daily_report", "futures_data",
     "option_chain", "own_iv", "vix_panel", "factor_matrix", "efficacy_audit",
-    "home_summary", "composite_v2",
+    "home_summary", "composite_v2", "cn_stress",
 )
 
 

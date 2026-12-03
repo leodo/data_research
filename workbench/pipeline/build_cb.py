@@ -694,7 +694,15 @@ def main():
         price = num(r.get("CURRENT_BOND_PRICE"))
         if not code or price is None or price <= 0:
             continue
-        if r.get("DELIST_DATE"):
+        rd = redeem_map.get(code, {})
+        ri = redeem_info(rd) if rd else {"kind": "", "status": "", "counter": "",
+                                         "event": None, "last_convert": None, "last_trade": None}
+        # DELIST_DATE 多为「预计到期日」：未来才退市、当前仍有报价的券仍在交易，
+        # 不能提前剔除。优先用集思录最后交易日，缺失时退回按退市日比较。
+        # 2026-12-02 曾因无条件 `if DELIST_DATE: continue` 误删 4 只在交易券。
+        last_trade = ri["last_trade"]
+        delist = parse_day(r.get("DELIST_DATE"))
+        if (last_trade and last_trade < trade_day) or (not last_trade and delist and delist <= trade_day):
             continue
         premium = num(r.get("TRANSFER_PREMIUM_RATIO"))
         conv_price = num(r.get("TRANSFER_PRICE"))
@@ -702,9 +710,6 @@ def main():
         dblow = (price + premium) if premium is not None else None
         maturity = parse_day(r.get("EXPIRE_DATE"))
         year_left = ((maturity - trade_day).days / 365.25) if maturity else None
-        rd = redeem_map.get(code, {})
-        ri = redeem_info(rd) if rd else {"kind": "", "status": "", "counter": "",
-                                         "event": None, "last_convert": None, "last_trade": None}
         b = {
             "code": code,
             "name": str(r.get("SECURITY_NAME_ABBR") or ""),

@@ -39,7 +39,7 @@
     '.cfm-kv>div{background:var(--bg-soft);border:1px solid var(--line);border-radius:8px;padding:9px 11px}',
     '.cfm-kv .k{font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.cfm-kv .v{font-size:17px;font-weight:700;margin-top:2px;color:var(--ink);font-variant-numeric:tabular-nums}',
-    '.cfm-chart{width:100%;height:252px;margin:8px 0 4px}',
+    '.cfm-chart{width:100%;height:272px;margin:8px 0 4px}',
     '.cfm-h3{font-size:12.5px;font-weight:700;color:var(--text-2);margin:16px 0 6px}',
     '.cfm-tbl{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}',
     '.cfm-tbl th,.cfm-tbl td{border:1px solid var(--line);padding:6px 9px;text-align:left;white-space:nowrap}',
@@ -103,7 +103,7 @@
     html += '<div class="card cfm-card" data-toc="情绪-价格底背离" data-toc-group="拐点确认" id="toc_cfm_div">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">① 情绪-价格底背离 · 周频</span>' +
       '<span class="cfm-badge ' + confirmcardsCls(a.level) + '">' + esc(a.state) + '</span></div>';
-    html += '<p class="cfm-meta">数据 ' + esc(a.last_date) + ' · ' + esc(a.source) + '</p>';
+    html += '<p class="cfm-meta">数据 ' + esc(a.last_date) + ' · ' + esc(a.source) + ' · 默认显示全部历史 · 图表支持滚轮缩放 / 拖拽平移</p>';
     html += confirmcardsKv([
       ["综合情绪分", d.mood_now], ["近4周情绪变化", d.mood_chg4, " 分"],
       ["近4周沪深300", d.price_ret4, "%"], ["近8周情绪最低", d.pessim_last8_min],
@@ -138,7 +138,7 @@
     html += '<div class="card cfm-card" data-toc="涨跌停家数 · 缩量止跌" data-toc-group="拐点确认" id="toc_cfm_lim">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">② 涨跌停家数 · 缩量止跌 · 日频</span>' +
       '<span class="cfm-badge ' + confirmcardsCls(b.level) + '">' + esc(b.state) + '</span></div>';
-    html += '<p class="cfm-meta">数据 ' + esc(b.last_date) + ' · ' + esc(b.source) + '</p>';
+    html += '<p class="cfm-meta">数据 ' + esc(b.last_date) + ' · ' + esc(b.source) + ' · 默认最近 2 年 · 图表支持滚轮缩放 / 拖拽平移</p>';
     html += confirmcardsKv([
       ["有效股票", q.n_valid, " 只"], ["涨停", q.n_limit_up, " 只"], ["跌停", q.n_limit_down, " 只"],
       ["跌停占比", q.down_ratio, "%"], ["5日前跌停占比", q.down_ratio_5d_ago, "%"],
@@ -169,7 +169,7 @@
     html += '<div class="card cfm-card" data-toc="波动率风险溢价 VRP" data-toc-group="拐点确认" id="toc_cfm_vrp">';
     html += '<div class="cfm-sec-head"><span class="cfm-name">③ 波动率风险溢价 VRP · 日频</span>' +
       '<span class="cfm-badge ' + confirmcardsCls(c.level) + '">' + esc(c.state) + '</span></div>';
-    html += '<p class="cfm-meta">数据 ' + esc(c.last_date) + ' · 隐波源 ' + esc(c.source) + '</p>';
+    html += '<p class="cfm-meta">数据 ' + esc(c.last_date) + ' · 隐波源 ' + esc(c.source) + ' · 默认最近 2 年 · 图表支持滚轮缩放 / 拖拽平移</p>';
     html += confirmcardsKv([
       ["QVIX 隐波(300ETF)", v.qvix, "%"], ["50ETF QVIX 对照", v.qvix_50etf_ref, "%"],
       ["RV20 已实现波动", v.rv20, "%"], ["VRP 价差", v.vrp, "pp"],
@@ -232,6 +232,37 @@
     return { trigger: "axis", axisPointer: { type: "cross" },
       backgroundColor: t.tipBg, borderColor: t.line, textStyle: { color: t.tipFg, fontSize: 11 } };
   }
+  /* 默认窗口：最近 2 年，与情绪面板主卡一致；不足 2 年保持全显。
+     years === 0 表示显示全部历史（① 情绪-价格底背离卡使用，周频仅数百点）。 */
+  function cfmStart(dates, years) {
+    if (years === 0) return 0;
+    if (!dates || dates.length < 2) return 0;
+    if (years === undefined || years === null) years = 2;
+    var last = new Date(dates[dates.length - 1] + "T00:00:00");
+    if (isNaN(last.getTime())) return 0;
+    var cut = new Date(last.getTime());
+    cut.setFullYear(cut.getFullYear() - years);
+    var cutStr = cut.getFullYear() + "-" + ("0" + (cut.getMonth() + 1)).slice(-2) + "-" + ("0" + cut.getDate()).slice(-2);
+    var i = 0;
+    while (i < dates.length && dates[i] < cutStr) i++;
+    if (i <= 0) return 0;
+    if (i >= dates.length - 1) i = dates.length - 2;
+    return i / dates.length * 100;
+  }
+  /* 与情绪面板一致的缩放：滚轮缩放 + 拖拽平移 + 底部滑块 */
+  function cfmZoom(t, start) {
+    start = start || 0;
+    return [
+      { type: "inside", xAxisIndex: 0, filterMode: "filter", start: start, end: 100,
+        zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
+      { type: "slider", xAxisIndex: 0, filterMode: "filter", start: start, end: 100,
+        height: 16, bottom: 6, borderColor: t.line, backgroundColor: "transparent",
+        fillerColor: "rgba(255,71,19,.12)", handleStyle: { color: t.brand },
+        dataBackground: { lineStyle: { color: t.line, opacity: .6 }, areaStyle: { color: t.line, opacity: .15 } },
+        selectedDataBackground: { lineStyle: { color: t.brand }, areaStyle: { color: t.brand + "33" } },
+        textStyle: { color: t.t3, fontSize: 9 }, brushSelect: false }
+    ];
+  }
   function confirmcardsDraw() {
     charts.forEach(function (x) { try { x.ch.dispose(); } catch (e) {} });
     charts.clear();
@@ -246,7 +277,8 @@
       var pv = p.map(function (x) { return x.value; });
       var sigs = (ch.signals || []);
       confirmcardsMk("cfmChartDiv", {
-        grid: { left: 46, right: 58, top: 30, bottom: 26 },
+        grid: { left: 46, right: 58, top: 30, bottom: 42 },
+        dataZoom: cfmZoom(t, cfmStart(md, 0)),
         legend: { data: ["综合情绪分", "沪深300"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
         xAxis: axis(t, { type: "category", data: md, boundaryGap: false,
@@ -279,7 +311,8 @@
       var b = cards.limits, g = b.charts || {};
       var ds = g.dates || [];
       confirmcardsMk("cfmChartLim", {
-        grid: { left: 46, right: 58, top: 30, bottom: 26 },
+        grid: { left: 46, right: 58, top: 30, bottom: 42 },
+        dataZoom: cfmZoom(t, cfmStart(ds, 2)),
         legend: { data: ["涨停家数", "跌停家数", "成交额(亿)"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
         xAxis: axis(t, { type: "category", data: ds, boundaryGap: true,
@@ -308,7 +341,8 @@
       var rv = (v.rv || []).map(function (x) { return x.value; });
       var vp = (v.vrp || []).map(function (x) { return x.value; });
       confirmcardsMk("cfmChartVrp", {
-        grid: { left: 46, right: 54, top: 30, bottom: 26 },
+        grid: { left: 46, right: 58, top: 30, bottom: 42 },
+        dataZoom: cfmZoom(t, cfmStart(qd, 2)),
         legend: { data: ["QVIX 隐波", "RV20 已实现", "VRP 价差"], textStyle: { color: t.t2, fontSize: 10 }, top: 0 },
         tooltip: tip(t),
         xAxis: axis(t, { type: "category", data: qd, boundaryGap: false,
@@ -317,7 +351,7 @@
         yAxis: [
           axis(t, { type: "value", name: "波动率%", nameTextStyle: { color: t.t3, fontSize: 10 } }),
           axis(t, { type: "value", name: "VRP pp", nameTextStyle: { color: t.t3, fontSize: 10 },
-            splitLine: { show: false } })
+            scale: true, splitLine: { show: false } })
         ],
         series: [
           { name: "QVIX 隐波", type: "line", data: qv, showSymbol: false, smooth: false,

@@ -304,6 +304,50 @@ def main() -> int:
         finally:
             bf.CACHE, bf._http_get, bf.throttle, core._MANIFEST = orig
 
+    print("[cn_stress] 面板 / 状态 / 中债合并")
+    import workbench.pipeline.build_cn_stress as cs
+
+    check("状态 calm", cs.state_of(0.0, 0, 0, -0.05) == "calm")
+    check("状态 watch", cs.state_of(0.6, 0, 0, -0.05) == "watch")
+    check("状态 stress(fast)", cs.state_of(0.0, 7, 0, -0.05) == "stress")
+    check("状态 capitulation", cs.state_of(1.3, 0, 0, -0.25) == "capitulation")
+
+    n = 700
+    idx = pd.bdate_range("2020-01-01", periods=n)
+    rng = np.random.default_rng(20261202)
+    base = rng.normal(0, 0.1, n)
+    base[-5:] += 3.0
+    raw = pd.DataFrame(index=idx)
+    for c in cs.COMPONENTS:
+        raw[c["key"]] = base * (1 if c["direction"] == 1 else -1)
+    raw["hs300"] = np.linspace(4000, 3500, n)
+    dd = raw["hs300"] / np.maximum.accumulate(raw["hs300"]) * 100 - 100
+    raw["hs300_dd"] = dd - base * 5
+    panel = cs.compute_panel(raw)
+    last = panel.iloc[-1]
+    check("面板末行 level/fast/slow 有效",
+          pd.notna(last["level"]) and last["fast"] == 11 and last["slow"] == 11,
+          f"level={last['level']} fast={last['fast']} slow={last['slow']}")
+    check("压力加速时 level 上行", last["level"] > panel["level"].iloc[-40],
+          f"{panel['level'].iloc[-40]:.3f} -> {last['level']:.3f}")
+    check("三类类别分都在", all(pd.notna(last[k]) for k in ("equity", "breadth", "credit")),
+          str((last["equity"], last["breadth"], last["credit"])))
+
+    # 无前视：截断到 600 行后，第 600 行的 level 必须与全样本同一点一致
+    p2 = cs.compute_panel(raw.iloc[:600])
+    check("无前视：截断前后同点 level 一致",
+          abs(float(p2["level"].iloc[-1]) - float(panel["level"].iloc[599])) < 1e-9,
+          f"{p2['level'].iloc[-1]} vs {panel['level'].iloc[599]}")
+
+    old = pd.DataFrame({"date": pd.to_datetime(["2020-01-01", "2020-01-02"]),
+                        "曲线名称": ["x", "x"], "5年": [1.0, 2.0]})
+    new = pd.DataFrame({"date": pd.to_datetime(["2020-01-02", "2020-01-03"]),
+                        "曲线名称": ["x", "x"], "5年": [9.0, 3.0]})
+    merged = cs.merge_cbond_frames(old, new)
+    check("中债合并只增不减/同日覆盖",
+          len(merged) == 3 and float(merged.loc[merged.date == "2020-01-02", "5年"].iloc[0]) == 9.0,
+          f"len={len(merged)}")
+
     print()
     if failures:
         print("FAILED:", ", ".join(failures))

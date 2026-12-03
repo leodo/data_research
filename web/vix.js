@@ -3,6 +3,7 @@
   "use strict";
   var app=document.getElementById("app");
   var D=window.VIX_PANEL;
+  var CS=window.CN_STRESS||null;
   if(!D){ app.innerHTML='<div class="loading">未找到 data/vix_panel.js，请先运行 python -m workbench.pipeline.build_vix_panel</div>'; return; }
 
   var theme=(function(){try{return localStorage.getItem("fg_theme")||"light";}catch(e){return "light";}})();
@@ -81,14 +82,122 @@
       '<br><b>关联：</b><a href="indicators.html" style="color:var(--brand-deep)">恐贪指数</a> · <a href="daily.html" style="color:var(--brand-deep)">每日报告</a></div>';
   }
 
+  function cnStateText(s){return {calm:"平静",watch:"观察",stress:"压力",capitulation:"极值"}[s]||s;}
+  function cnCat(c){return {equity:"权益",breadth:"宽度杠杆",credit:"信用利率"}[c]||c;}
+  function cnUnit(c,v){
+    if(v===null||v===undefined) return "—";
+    var x=Number(v); if(!isFinite(x)) return "—";
+    if(c.key==="aaa_spread"||c.key==="term_spread") return (x*100).toFixed(0)+"bp";
+    if(c.unit==="%") return x.toFixed(2)+"%";
+    return x.toFixed(2);
+  }
+  function cnFlag(on){return '<span class="cn-flag '+(on?"on":"off")+'">'+(on?"●":"—")+'</span>';}
+  function cnStressCard(){
+    if(!CS||!CS.latest) return "";
+    var L=CS.latest, st=L.state||"unknown";
+    var N=(CS.meta&&CS.meta.n_components)||11;
+    var th=(CS.meta&&CS.meta.thresholds)||{};
+    var rows=(CS.components||[]).map(function(c){
+      return '<tr><td>'+esc(c.name)+'</td><td>'+esc(cnCat(c.category))+'</td><td>'+cnUnit(c,c.value)+'</td>'+
+        '<td class="'+(c.z>=0.5?"neg":"")+'">'+vixSigned(c.z,2)+'</td>'+
+        '<td class="'+(c.dz10>=0.5?"neg":"")+'">'+vixSigned(c.dz10,2)+'</td>'+
+        '<td class="'+(c.dz60>=0.5?"neg":"")+'">'+vixSigned(c.dz60,2)+'</td>'+
+        '<td>'+cnFlag(c.flag_fast)+'</td><td>'+cnFlag(c.flag_slow)+'</td></tr>';
+    }).join("");
+    return '<section class="card cn-stress" id="cnStress">'+
+      '<div class="sec-head"><div><div class="sec-title">A 股压力面板 · '+N+' 项</div>'+
+      '<div class="sec-sub">权益 / 宽度杠杆 / 信用利率三类等权；fast/slow = 10/60 日 Δz&gt;0.5 的分项数</div></div>'+
+      '<div class="sec-sub">数据至 <b>'+esc(L.date)+'</b> · 门槛 watch '+vixFmt(th.watch_level,2)+' / stress '+vixFmt(th.stress_level,2)+'</div></div>'+
+      '<div class="kpi-grid">'+
+        '<div class="kpi"><div class="k">状态</div><div class="v cn-state '+esc(st)+'">'+esc(cnStateText(st))+'</div><div class="d">level '+vixFmt(L.level,2)+' · dd '+vixSigned(L.dd*100,1)+'%</div></div>'+
+        '<div class="kpi"><div class="k">水平 level</div><div class="v">'+vixFmt(L.level,2)+'</div><div class="d">权益 '+vixSigned(L.equity,2)+' · 宽度 '+vixSigned(L.breadth,2)+' · 信用 '+vixSigned(L.credit,2)+'</div></div>'+
+        '<div class="kpi"><div class="k">快广度 fast</div><div class="v">'+vixFmt(L.fast,0)+' / '+N+'</div><div class="d">10 日 Δz&gt;0.5 · 类别覆盖 '+vixFmt(L.fast_cat,0)+'/3</div></div>'+
+        '<div class="kpi"><div class="k">慢广度 slow</div><div class="v">'+vixFmt(L.slow,0)+' / '+N+'</div><div class="d">60 日 Δz&gt;0.5 · 类别覆盖 '+vixFmt(L.slow_cat,0)+'/3</div></div>'+
+      '</div>'+
+      '<div class="cn-chart" id="cnStressChart"></div>'+
+      '<div class="table-wrap" style="margin-top:12px"><table class="vix"><thead><tr><th>分项</th><th>类别</th><th>当前值</th><th>z</th><th>10日Δz</th><th>60日Δz</th><th>快</th><th>慢</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div class="cn-note"><b>读法：</b>上图 level（压力水平，5 日均线）；下图 fast（柱）/ slow（线），10/60 日广度（项数）；默认最近 2 年，滚轮缩放/拖拽平移；KPI 为当日值。深底检验显示 fast≥7 对回撤≤-20% 的深底 5% 内仅约 18%，因此这是“压力状态/确认层”，不是抄底信号。'+
+      '<br><b>来源：</b>HS300/宽度/两融/破净/50ETF IV + SHIBOR 3M + 中债 AAA-国债、10Y-1Y；口径见 docs/FEATURES.md。</div>'+
+      '</section>';
+  }
+  function cnStart(dates, years){
+    if(!dates||dates.length<2) return 0;
+    years=years||2;
+    var last=new Date(dates[dates.length-1]+"T00:00:00");
+    if(isNaN(last.getTime())) return 0;
+    var cut=new Date(last.getTime()); cut.setFullYear(cut.getFullYear()-years);
+    var cutStr=cut.getFullYear()+"-"+("0"+(cut.getMonth()+1)).slice(-2)+"-"+("0"+cut.getDate()).slice(-2);
+    var i=0; while(i<dates.length&&dates[i]<cutStr) i++;
+    if(i<=0) return 0;
+    if(i>=dates.length-1) i=dates.length-2;
+    return i/dates.length*100;
+  }
+  function cnStressRenderChart(){
+    var el=document.getElementById("cnStressChart");
+    if(!el||!window.echarts||!CS) return;
+    var h=CS.history||[]; if(!h.length) return;
+    var th=(CS.meta&&CS.meta.thresholds)||{};
+    var ch=echarts.init(el); charts.push(ch);
+    var dates=h.map(function(x){return x.date;});
+    var level=h.map(function(x){return x.level;});
+    var level5=level.map(function(_,i){if(i<4)return null;var t=0;for(var j=i-4;j<=i;j++)t+=level[j];return +(t/5).toFixed(3);});
+    var fast=h.map(function(x){return x.fast;});
+    var slow=h.map(function(x){return x.slow;});
+    var start=cnStart(dates,2);
+    var ax=cssVar("--text-3"), line=cssVar("--line");
+    ch.setOption({
+      animation:false,
+      color:["#0f766e","#2563eb","#7c3aed"],
+      legend:{data:["level(5d)","fast","slow"],textStyle:{color:ax,fontSize:10},top:2},
+      tooltip:{trigger:"axis",axisPointer:{type:"cross"}},
+      axisPointer:{link:[{xAxisIndex:"all"}]},
+      grid:[
+        {left:50,right:24,top:34,height:"42%"},
+        {left:50,right:24,top:"60%",height:"20%"}
+      ],
+      xAxis:[
+        {type:"category",data:dates,gridIndex:0,boundaryGap:false,
+         axisLabel:{show:false},axisLine:{lineStyle:{color:line}},axisTick:{show:false},splitLine:{show:false}},
+        {type:"category",data:dates,gridIndex:1,boundaryGap:false,
+         axisLabel:{color:ax,fontSize:9,hideOverlap:true},
+         axisLine:{lineStyle:{color:line}},axisTick:{show:false},splitLine:{show:false}}
+      ],
+      yAxis:[
+        {type:"value",gridIndex:0,name:"level",nameTextStyle:{color:ax,fontSize:9},min:-1.5,max:2,
+         axisLabel:{color:ax,fontSize:9},splitLine:{lineStyle:{color:line}}},
+        {type:"value",gridIndex:1,name:"count",nameTextStyle:{color:ax,fontSize:9},min:0,max:11,
+         axisLabel:{color:ax,fontSize:9},splitLine:{show:false}}
+      ],
+      dataZoom:[
+        {type:"inside",xAxisIndex:[0,1],start:start,end:100,zoomOnMouseWheel:true,moveOnMouseMove:true,moveOnMouseWheel:false},
+        {type:"slider",xAxisIndex:[0,1],start:start,end:100,height:16,bottom:4,borderColor:line,
+         fillerColor:"rgba(15,118,110,.12)",handleStyle:{color:"#0f766e"},
+         dataBackground:{lineStyle:{color:line,opacity:.6},areaStyle:{color:line,opacity:.15}},
+         textStyle:{color:ax,fontSize:9},brushSelect:false}
+      ],
+      series:[
+        {name:"level(5d)",type:"line",xAxisIndex:0,yAxisIndex:0,data:level5,symbol:"none",smooth:true,
+         lineStyle:{width:2,color:"#0f766e"},itemStyle:{color:"#0f766e"},areaStyle:{color:"rgba(15,118,110,.08)"},
+         markLine:{silent:true,symbol:"none",lineStyle:{type:"dashed",width:1,color:"#dc2626"},
+           label:{fontSize:9,color:ax},
+           data:[{yAxis:th.watch_level,name:"watch"},{yAxis:th.stress_level,name:"stress"}]}},
+        {name:"fast",type:"bar",xAxisIndex:1,yAxisIndex:1,data:fast,
+         itemStyle:{color:"#2563eb",opacity:.55},barMaxWidth:6},
+        {name:"slow",type:"line",xAxisIndex:1,yAxisIndex:1,data:slow,symbol:"none",
+         lineStyle:{width:1.4,color:"#7c3aed"},itemStyle:{color:"#7c3aed"}}
+      ]
+    });
+  }
+
   function vixRender(){
     var cards=(D.cards||[]).slice().sort(function(a,b){return b.latest-a.latest;});
     var stack='<div class="chart-stack">'+rangeBar()+cards.map(idxCard).join("")+'</div>';
     app.className="";
-    app.innerHTML=vixHero()+'<div class="vix-layout">'+stack+vixQuickNav()+'</div>'+validation()+method();
+    app.innerHTML=cnStressCard()+vixHero()+'<div class="vix-layout">'+stack+vixQuickNav()+'</div>'+validation()+method();
     document.getElementById("topDate").textContent="数据至 "+(D.meta.data_date||"—");
     vixBind();
     vixRenderCharts();
+    cnStressRenderChart();
     setupSpy();
   }
 

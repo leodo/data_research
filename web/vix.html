@@ -67,7 +67,7 @@
 .idx-chart{width:100%;height:258px;margin-top:4px}
 .idx-foot{font-size:10.5px;color:var(--text-3);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:1100px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.vix-layout{grid-template-columns:1fr}.quick{position:sticky;top:56px;order:-1;display:flex;gap:6px;overflow-x:auto;padding:8px;align-items:center}.quick h3{display:none}.qitem{width:auto;flex:0 0 auto;border:1px solid var(--line);padding:5px 9px}.qitem .vv{font-size:11px}.totop{display:none}}
-@media(max-width:820px){.sidebar{display:none}.wrap{padding:16px}.chart{height:420px}.hero h1{font-size:22px}.val-grid{grid-template-columns:1fr}.idx-chart{height:220px}}
+@media(max-width:820px){.sidebar{display:none}.wrap{padding:16px}.chart{height:420px}.hero h1{font-size:22px}.val-grid{grid-template-columns:1fr}}
 .table-wrap{overflow:auto}
 .vix{width:100%;border-collapse:collapse;font-size:12.5px;min-width:820px}
 .vix th,.vix td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -84,6 +84,20 @@
 .val-item{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--bg-soft);font-size:11.5px;line-height:1.7;color:var(--text-2)}
 .val-item b{color:var(--ink)}
 .loading{padding:60px;text-align:center;color:var(--text-3)}
+.cn-stress .kpi-grid{grid-template-columns:repeat(4,1fr)}
+.cn-stress .kpi .v{font-size:24px}
+.cn-state{font-weight:800}
+.cn-state.calm{color:var(--pos)}
+.cn-state.watch{color:var(--brand-deep)}
+.cn-state.stress{color:var(--cau)}
+.cn-state.capitulation{color:#b91c1c}
+.cn-chart{width:100%;height:320px}
+.cn-note{font-size:11.5px;color:var(--text-3);line-height:1.8;margin-top:8px}
+.cn-note b{color:var(--text-2)}
+@media(max-width:900px){.cn-stress .kpi-grid{grid-template-columns:repeat(2,1fr)}}
+.cn-flag{display:inline-block;min-width:26px;text-align:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:700}
+.cn-flag.on{background:var(--cau);color:#fff}
+.cn-flag.off{background:var(--bg-soft);color:var(--text-3)}
 @media(max-width:1100px){.kpi-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:820px){.sidebar{display:none}.wrap{padding:16px}.chart{height:420px}.hero h1{font-size:22px}.val-grid{grid-template-columns:1fr}}
 </style>
@@ -128,6 +142,7 @@
 </div>
 
 <script src="../data/vix_panel.js"></script>
+<script src="../data/cn_stress.js"></script>
 <script src="vix.js"></script>
 </body>
 </html>

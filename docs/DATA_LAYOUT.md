@@ -44,6 +44,8 @@ data/
 ├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）
 ├─ mood_crowding_audit.json   交易拥挤度日期覆盖审计（presence-only）
 ├─ option_eod_audit.json     期权 eod 链连续性审计（硬缺口/插值登记，DAG 探针升级判脏用）
+├─ cn_stress/                中债收益率曲线原始长表（cbond_yield.csv，按年抓取、只增不减）
+├─ cn_stress_audit.json      A 股压力面板连续性审计（短缺口插值逐日登记）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```
 
@@ -55,6 +57,7 @@ data/
 | 每日报告历史 | `daily_reports/YYYY-MM-DD.json` + `index.json` | 可重生成；删掉会丢历史日期，页面只保留最新 |
 | 自建IV | `own_iv.json/js`、`own_iv/*.csv`、`own_iv/cache/` | 可重生成；缓存删后首次约 16–20 分钟（逐日节流） |
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
+| A 股压力面板 | `mood_cn_stress.csv`、`cn_stress.json/js`、`cn_stress_audit.json`、`cn_stress/cbond_yield.csv`、`mood_shibor_3m.csv`、`mood_aaa_spread.csv`、`mood_term_spread.csv` | 全部可重生成；中债原始表删后重抓约 12 次请求（~10 秒），SHIBOR/AAA/期限利差由 `get_or_fetch` 重建；`mood_qvix` 等死源缓存不在此列 |
 | 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所**代表品种**历史用 `--backfill`（clone 首跑无窗口前历史时自动回填）；非代表品种仅最近 120 日窗口（分层历史，随窗口滚动清理）；cache/dce 删后日增从首日起重新积累 |
 | 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次补最近 500 个交易日约 15–25 分钟（逐日节流），回看快照约 50 秒（约 27MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
@@ -73,6 +76,7 @@ data/
 
 - **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期指、期权）；
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
+- **压力面板**：`mood_cn_stress.csv` + `cn_stress.json/js`；中债原始长表 `cn_stress/cbond_yield.csv`（固定文件名，不按日分文件）；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
 - **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl`，一行一次 5 秒快照；
 - **临时探针输出**：以 `_` 开头（如 `_conditional_probe.json`），便于和正式产物区分。

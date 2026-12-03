@@ -56,6 +56,8 @@ PRODUCTS: tuple[Product, ...] = (
     Product("index", "index_data.json", "fg", ("indices",), _index_date),
     Product("confirm", "confirm_data.json", "confirm", ("data_date", "cards"),
             _top("data_date")),
+    Product("cn_stress", "cn_stress.json", "cn_stress",
+            ("meta", "latest", "history", "components"), _meta("data_date")),
     Product("factor_matrix", "factor_matrix.json", "factor_matrix",
             ("meta", "transforms", "factors"), _meta("base_date")),
     Product("horizon_profile", "horizon_profile.json", "horizon_profile",

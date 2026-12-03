@@ -1,10 +1,70 @@
 # CHANGELOG
 
+## 2026-12-02 — 修：按外部评审报告核验结论批量修复（P0 / P1 / 文案）
+
+> 依据 `reports/卡片指标计算检查报告-20261202.md` 的逐条核验结果。评审报告事实核查扎实，但部分结论被夸大或处方开偏；本批只修「核验后确认成立」的项，未照单全收。
+
+**P0 · 中证2000 恐贪与首页传播链**
+- `workbench/pipeline/build_fear_greed.py`：`fetch_etf()` 原先只在返回列含 `adj_close` 时用复权价，新浪 ETF 无此列 → 用未复权 `close`；512220 在 2026-11-06 份额折算（2.749 → 0.872）造成 150 日乖离/20 日收益整段污染。新增通用 `_align_split()`：检测单日 |收益| > 30% 的跳变，用「跳变日开盘 / 前收」估折算比例，把跳变前价格统一回溯缩放（相对指标对整体乘常数不敏感，历史分位口径不变）。用真实指数 932000 直接替换会因东财 push2 限流让数据停在 11-27，故未采用。
+- 配置 `note` 去掉过时的「复权价代理 / 股指行情接口不可用」；产物新增 `degraded` 标志与覆盖率提示。
+- `workbench/pipeline/build_home_summary.py`：「最悲观指数」加 `MIN_FG_COVERAGE=0.80` / `MAX_FG_LAG_DAYS=5` 质量门禁，低覆盖率或停更的指数不再进 headline，输出 `worst_date` 与 `excluded`。
+- **结果**：中证2000 `5.93 极度恐惧` → `13.32 恐惧`，其余 6 个指数数值一字未变；首页「最悲观指数」由中证2000 改为创业板指 6.7，zz2000 以 `low_coverage(0.5166)` 被排除。
+
+**P1 · 计算类边界**
+- `build_cb.py`：`DELIST_DATE` 从「非空即剔除」改为按集思录 `last_trade` / 退市日与交易日比较，修复「未来退市但仍在交易」的 4 只券被提前误删；有效转债 **307 → 311**。
+- `build_crowding.py`：`TODAY`(YYYYMMDD) 与 `date`(YYYY-MM-DD) 的字符串比较恒真，改为统一 `pd.Timestamp` 后过滤。
+- `mood_core.calc_dgz`：`NaN < 30` 被 `astype(int)` 记成 0，改为 `.where(pr.notna())` + `sum(min_count=1)`，不再把 expanding 预热期伪记为「0 个低估行业」。
+- `build_rsi_breadth.py` / `build_turning.py`：纯上涨窗口 `dn=0` 时 RSI 返回 100（无波动 50），不再留 NaN 被下游 ffill 静默沿用旧值；`today` 输出统一做有限值检查，避免 NaN 触发 `write_json_js(allow_nan=False)` 抛错。
+- `build_etf_ratio.py`：`compute_ratio()` 缺列时置 NaN（不再 KeyError），`sum(min_count=len(ETFS))` 要求三只齐全，缺一只不再按剩余 2 只求和。
+
+**文案 / 展示一致性**
+- `web/mood.js` 与 `mood.html`、`confidence_card.js`、`config.py`、`build_factor_matrix.py`：4 处「8 项等权 / 8 指标等权」改为**加权**（现行 `meta.note` 明写 rp/magic 0.7、zzpgnh 0.8、其余 1.0），消除同一说明框里「显示 meta.note 说加权、下一行又说等权」的自相矛盾。
+- `DETAIL.magic.caveat` 与 `mood.html` 改回「正向指标」（2026-11-24 已由反向纠正）；「两融余额60日增速」改名「融资余额60日增速」并标注不含融券；`FACTOR_NAME["wz"]` 统一为「两市成交量偏离20日均线」。
+- 四个分位格增加 hover 提示（前三是情绪分窗口分位、第四是原始值全历史 expanding 分位，反向指标方向相反）；`mood.html` 增「历史统计快照」条目，给 TRIN 96 日、8 大底 6 次、Zweig 14 次、34.65(8/8)、「绝不改等权」等历史数字加日期与口径标注。
+
+**验证**：9 组静态契约测试全过；RSI 纯上涨=100、无波动=50，ETF 缺一只=NaN / 三只齐全=7.5%，未来日期被正确过滤。重跑产物：`index_data` / `home_summary` / `mood_data`（综合分 35.55 → 35.68，来自 dgz 历史分位重算）/ `cb_data` / `rsi_breadth` / `turning` / `factor_matrix`。
+
+## 2026-12-02 — 改：情绪面板走势图统一默认全历史
+
+- 应用户逐项要求，综合情绪分走势，以及 A股风险溢价、低估指数行业、新基金发行、正收益偏股基金占比、股基滚动年化收益、神奇指标、破净率、头部300ETF占比、两融余额60日增速、全A市净率中位数、ERP股债归因、公募基金股票仓位、M1-M2、A股回购规模等卡片，统一改为**默认显示 0%–100% 全历史**。
+- `web/mood.js` 用 `isAllHistoryKey()` 自动覆盖分项、结构观察、顶底信号卡与两融担保比例/共振板，避免逐卡改判断式；卡片图下补“本图默认显示全历史”提示，顶部「查看区间」仍可主动收窄，滚轮/滑块照常缩放。
+- 验证：无头浏览器实测 28 张走势图 `dataZoom.start` 全部为 0、`end` 为 100，控制台零异常；`tests.frontend_check` 新增 4 条断言并全过。
+
+## 2026-12-02 — 修：PCR 切换标签后图表消失
+
+- 原因：`renderOneChart()` 原先定义在 `moodRenderCharts()` 内部，PCR 标签切换函数在外层，点击后抛 `ReferenceError: renderOneChart is not defined`；原代码还先 `dispose()` 再新建实例，容易留下失效实例与丢失回放绑定。
+- 修法：把渲染器提升为外层可复用的 `renderOneChart` 变量，切换时复用同一 ECharts 实例并用 `setOption(..., true)` 整份替换配置，不再销毁图表；三条 PCR 的数据点数与末值随标签同步（727/852/1058 点）。
+- 验证：无头浏览器连续切换 `hs300 → zz1000 → all → hs300 → all`，每次画布与实例都在、无控制台异常；`tests.frontend_check` 增 3 条防回归断言，前端/PCR/文档/调度测试全过。
+
+## 2026-12-02 — 增：PCR 卡片切换「综合 / 沪深300 / 中证1000」
+
+- 原 PCR 是上交所 5 只 ETF 期权（50/300/500/科创50×2）的合计持仓比，没有单一品种切换；上交所与深交所 ETF 期权都没有中证1000标的，小盘端改用中金所 MO 股指期权，大盘端用同所 IO，保证同一交易所、同一算法。
+- 新增 `mood_pcr_hs300.csv`（IO，2019-12 起 1683 日）和 `mood_pcr_zz1000.csv`（MO，2022-07 起 1058 日）：优先复用 `option_chain` 日缓存，最新日直连中金所日行情 CSV 补齐；两条序列与主线 PCR 一起进入情绪步探针，任一落后即带动重算。REGISTRY 55→57，L3 用同一逐日函数校验。
+- 情绪面板 PCR 卡片内加三个标签，切换读数、情绪分/分位、状态、走势图与详细解读；**只改展示，不进综合情绪分**。首屏 summary 对嵌套 variants 同步降采样。2026-12-02 读数：综合 0.7627（分位 32.24）、沪深300 0.7022（42.84）、中证1000 0.7490（40.83）。
+- 更新说明页、README/FEATURES/OPERATIONS 口径同步；`tests.mood_split_contract` / `tests.frontend_check` / `tests.doc_stats_check` 增断言并全过。站点已重启，定时档保持 16:10–23:10 每小时检查。
+
 ## 2026-12-02 — 文档：研究待办（效果不显著、暂未成卡）
 
 - 新增 `research/negative_results_backlog.md`：汇总 10 项已研究但未成卡的假设（期指会员净持仓、两融散户结构、尾盘贴水+隐波、顶底路径、精确有效带、跨市场、条件共振、底部概率模型、原生频率、宽度状态分层），逐项写证据、未成卡原因、复活条件与优先级。
 - 同时列出「已卡片但结论被削弱」的边界（底部确认层方向、日频多窗口、两融同步指标、cn_stress 稳定性、composite_v2）和「数据结构性不可得」清单，避免重复研究。
 - 仅文档与索引变更（`docs/INDEX.md` 加一行）；无 `data/`、DAG、REGISTRY、页面产物变化。`tests.doc_stats_check`、`tests.hygiene_check` 均 PASS。
+
+## 2026-12-02 — 修：拐点确认三张图补滚轮缩放/滑块，统一图表交互
+
+- VRP 日频卡（③）与 ①情绪-价格底背离、②涨跌停家数原先没有 `dataZoom`，无法滚轮缩放/拖拽平移。三张图统一加 `cfmZoom`：inside 滚轮缩放 + 底部滑块，`grid.bottom=42`、图表高 272px；VRP 右轴补 `scale:true`、右间距与另两图对齐。
+- 三张卡 meta 行补“默认最近 2 年 · 图表支持滚轮缩放 / 拖拽平移”提示；A 股压力卡同步补底部滑块与显式 `zoomOnMouseWheel/moveOnMouseMove`；期指趋势图补显式滚轮参数。
+- A 股压力卡图改为上下双 panel（上 level + 阈值线，下 fast 柱/slow 线），默认最近 2 年；修正 legend 与线色不一致（原 legend 走 ECharts 默认调色板，slow 显示黄色但实际线为紫色），fast 柱透明度 .55。
+- 验证：Playwright 实测 VRP 默认最近 2 年（`start≈48.8%`），滚轮后 `start≈51.1%`、`end≈97.7%`；`tests.frontend_check` 新增 5 条静态断言；`tools.check_web.py`、browser smoke 全过。
+
+## 2026-12-02 — 新增 A 股压力面板（11 项 / 快慢广度 / 状态）
+
+- 需求：把 BofA GFSI/CSS 的“压力广度”构造本土化。结论：原版 41 项不可复刻，但 A 股 11 项面板数据足够；Phase 0 报告见 `research/cn_stress_phase0.md`。
+- 面板：权益 3（HS300 回撤/RV20/50ETF IV）、宽度杠杆 5（>MA200、跌停占比、NH–NL、破净率、两融 20 日变化）、信用利率 3（AAA5Y–国债5Y、SHIBOR 3M、国债 10Y–1Y）；504 日 z，winsor ±3；`level` 三类等权，`fast/slow` 为 10/60 日 Δz>0.5 的分项数；`state=calm/watch/stress/capitulation`。
+- 新增源：`mood_shibor_3m.csv`（EM，2006-10 起）、`mood_aaa_spread.csv` / `mood_term_spread.csv`（中债，2015 起）；中债原始长表 `data/cn_stress/cbond_yield.csv` 只增不减。
+- 产物：`mood_cn_stress.csv`（REGISTRY `cn_stress`，2016-07 起，2516 行、0 硬缺口）、`cn_stress.json/js`（`window.CN_STRESS`）、`cn_stress_audit.json`；`vix.html` 页首新增压力卡（KPI + level/fast/slow 图 + 分项表）。
+- Phase 0 证据：fast≥7 对 HS300 局部底（回撤≤-10%）5% 内 54.5%、10% 内 86.4%，中位领先 3 日；深底（≤-20%）5% 内仅 18.2%；2015-2020 分样本 5% 率 30%、2021-2026 75%。页面明确标注“压力状态，不是抄底信号”。
+- 治理：REGISTRY +4（`shibor_3m` / `aaa_spread` / `term_spread` / `cn_stress`），DAG +1（`cn_stress`，depends=`mood/own_iv/margin/breadth/below_net`），products +1（17 个），新增 `tests.data_governance` 的面板/状态/中债合并断言与 `tests.dag_contract` / `tests.frontend_check` 检查。
+- 验收：`verify --keys cn_stress,shibor_3m,aaa_spread,term_spread --no-network` 4/4 PASS；`tests.products_check` 17/17 PASS；`tests.governance_gate`、`tests.data_governance`、`tests.dag_contract`、`tests.frontend_check`、`tests.page_publish_gate`、`tools.check_web.py` 全 PASS。
 
 ## 2026-12-01 — 增：两融账户参与率（散户口径）
 

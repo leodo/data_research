@@ -54,6 +54,10 @@ html[data-theme="dark"] .sec-head.sec-d{--acc:#4fce8e}
 .ranges button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:7px;padding:6px 14px;font-size:12px;cursor:pointer;transition:.15s}
 .ranges button:hover{border-color:var(--brand);color:var(--brand)}
 .ranges button.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+.pcr-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.pcr-tabs button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:7px;padding:5px 11px;font-size:11.5px;cursor:pointer;transition:.15s}
+.pcr-tabs button:hover{border-color:var(--brand);color:var(--brand)}
+.pcr-tabs button.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
 .range-hint{font-size:11.5px;color:var(--text-3);margin-left:auto}
 /* panels: full width, large chart */
 .panel-grid{display:grid;grid-template-columns:1fr;gap:18px}
@@ -248,12 +252,13 @@ html[data-theme="dark"] .replay-banner{box-shadow:0 6px 22px rgba(0,0,0,.62)}
         <li><b>新基金发行。</b>近 90 日窗口内各发行日的平均募集份额，反映单日发行热度，越高越贪婪。（精确自算；东财接口仅回溯至 2023-01，2014-2022 无公开逐日份额数据，历史分位样本约 3.8 年，跨时代可比性有限）</li>
         <li><b>正收益偏股基金占比。</b>近一年收益为正的偏股基金占比，越低越接近底部。<b>代理</b>：用上证基金指数近1年收益为正的滚动占比。</li>
         <li><b>全市场换手率。</b>交易所权威口径的成交额 ÷ 总市值：2015–2021 用深交所、2022 起用上交所官方数据，并按市值权重换算到全市场量级。越高交易越火热，情绪越亢奋。<b>2024/9 前后存在真实放量台阶</b>（沪市官方 0.58%→1.55%，非拼接错误），绝对数值跨时代不可直接比；图内叠加<b>紫色「历史水位(分位)」线（右轴 0–100）</b>，为全历史 expanding 排名，尺度无关，可跨时代直接对比。</li>
-        <li><b>PCR。</b>上交所ETF期权未平仓认沽/认购持仓比（综合50/300/500/科创50ETF）。与美股的反向解读不同，A股持仓 PCR 实证为<b>顺周期</b>：PCR 低位往往对应市场已在底部（此后收益更好），高位对应情绪偏热。本面板按此设定方向。</li>
+        <li><b>PCR。</b>卡片内可切换<b>综合 / 沪深300 / 中证1000</b>三个标签，只改变展示口径，不改变综合情绪分。<b>综合</b>为上交所 ETF 期权未平仓认沽/认购持仓比（50/300/500/科创50ETF 共 5 个标的，也是综合分采用值）；<b>沪深300 / 中证1000</b>为中金所 IO / MO 股指期权全部未到期合约的持仓比，同一交易所、同一算法，适合大/小盘风格对照。与美股的反向解读不同，A股持仓 PCR 实证为<b>顺周期</b>：PCR 低位往往对应市场已在底部（此后收益更好），高位对应情绪偏热。不同标签的标的范围不同，只比各自历史分位，不直接比绝对数值。</li>
         <li><b>股基滚动年化收益。</b>往前3年买入偏股基金的持有年化收益，向下偏离均值可能是底部。<b>代理</b>：上证基金指数3年年化。</li>
-        <li><b>神奇指标。</b>股票与债券资产回报差，沪深300越贴近债券走势越可能见底。<b>代理</b>：沪深300 ÷ 中债综合财富指数归一化比价。（反向指标）</li>
+        <li><b>神奇指标。</b>股票与债券资产回报差，沪深300越贴近债券走势越可能见底。<b>代理</b>：沪深300 ÷ 中债综合财富指数归一化比价。（正向指标：比价越低、情绪分越低，2026-11-24 由反向纠正为正向）</li>
         <li><b>交易拥挤度（独立卡片，不计入综合分）。</b>全A按每日成交额排序，前5%个股成交额之和 ÷ 全A总成交额。越低越分散（&lt;40%健康），越高越抱团（&gt;50%结构风险）。反向情绪指标：越高情绪分越高（越谨慎）。附 Top10% 占比与 HHI 有效个股数作辅助。全A个股成交额取新浪公开接口逐日横截面自算。</li>
         <li><b>头部300ETF占沪深300流通市值比例。</b>被动资金定价力量观察指标，公开数据自算，不含情绪方向判断，不计入综合分。</li>
-        <li><b>两融余额60日增速。</b>融资余额相对60个交易日前的变动率，观察杠杆资金进出速度；附融资余额规模与平均维持担保比例（杠杆安全垫）。数据取 akshare 两融账户统计，2012-09 起日更。</li>
+        <li><b>融资余额60日增速。</b>融资余额相对60个交易日前的变动率，观察杠杆资金进出速度；口径仅融资余额、<b>不含融券余额</b>。附融资余额规模与平均维持担保比例（杠杆安全垫）。数据取 akshare 两融账户统计，2012-09 起日更。</li>
+        <li><b>历史统计快照。</b>页面解读中的「全历史 TRIN>2 的 96 日中 67 日」「8 个大底中有 6 个」「Zweig 推力全历史仅触发 14 次」等数字，为 <b>2026-11 审计时</b>的描述性统计，会随数据更新变化，不是当前值；因子研究层的「综合分 34.65(8/8)」是 2026-11-20 的历史留档，「绝不改 8 指标等权」是 2026-11-21 的研究立场句，均<b>不代表当前综合分口径</b>（现行口径为加权，见卡片内说明）。</li>
         <li><b>全A站上200日均线占比。</b>逐日横截面统计收盘价站上自身200日均线的个股比例，高=普涨趋势强、低=普跌超卖；附60日均线宽度。全A个股收盘价取新浪公开接口、多进程逐只缓存后自算（未复权）。</li>
         <li><b>全A市净率中位数（月频）。</b>全市场估值中枢，2005 起月频，附等权平均 PB 观察风格分化。中位数不易被超大市值股拉动；注意与日频指标不同频。</li>
         <li><b>破净率。</b>破净个股数 ÷ 全A公司数，2005 起日频。按年度峰值自动取历史前 4 大底：{@bn_peaks}（截至 {@bn_as_of} 自动重算），是底部指示最硬的单指标；顶部预测力弱。</li>

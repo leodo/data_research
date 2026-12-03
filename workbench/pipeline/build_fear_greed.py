@@ -87,7 +87,7 @@ INDEX_CFG = {
     "zz2000": {
         "name": "中证2000", "code": "932000", "spot": "sh512220", "spot_type": "etf",
         "qvix": "100etf", "fut": None, "cons": "932000",
-        "note": "中证2000股指行情接口不可用，价格以512220中证2000ETF复权价代理；无专属隐波，以100ETF期权波指代理；无对应股指期货。",
+        "note": "中证2000股指行情接口不稳定，价格以512220中证2000ETF收盘价代理，并对份额折算/拆分跳变做检测与历史价格回溯缩放（2026-11-06 曾发生约 68% 折算跳变）；无专属隐波，以100ETF期权波指代理；无对应股指期货。",
     },
     "cyb": {
         "name": "创业板指", "code": "399006", "spot": "sz399006", "spot_type": "index",
@@ -115,7 +115,7 @@ FACTOR_NAME = {
     "bias": "中期趋势乖离：价格相对150日均线",
     "bx": "避险天堂：股债回报差",
     "premium": "升贴水率：股指期货升贴水",
-    "wz": "两市成交额",
+    "wz": "两市成交量偏离20日均线",
     "strength": "股价强度：创新高个股数量占比",
 }
 FACTOR_UNIT = {k: "%" for k in FACTOR_NAME}
@@ -128,13 +128,54 @@ def fetch_index(code: str) -> pd.DataFrame:
     return df.set_index("date").sort_index()
 
 
+# 新浪 ETF 日线只有未复权价（无 adj_close）。份额折算/拆分会在单日造成价格断崖，
+# 150 日乖离、20 日收益等相对指标会被整段污染，必须先把断崖前的价格回溯缩放到同一尺度。
+ETF_SPLIT_JUMP = 0.30
+
+
+def _align_split(df: pd.DataFrame) -> pd.Series:
+    """检测份额折算/拆分跳变，把跳变日之前的价格按折算比例统一缩放。
+
+    折算比例用「跳变日开盘 / 前一日收盘」估计，这样能保留跳变日当天的真实涨跌；
+    缩放只作用于历史价格，序列在跳变处连续。相对指标（乖离率、N 日收益、波动率）
+    对整体乘常数不敏感，因此不需要知道精确的折算份额，也不会改变历史分位口径。
+    """
+    orig = df["close"].astype(float).reset_index(drop=True)
+    opn = (df["open"].astype(float).reset_index(drop=True)
+           if "open" in df.columns else orig)
+    ret = orig / orig.shift(1) - 1
+    scales = np.ones(len(orig))
+    hits = []
+    for i in np.flatnonzero((ret.abs() > ETF_SPLIT_JUMP).to_numpy()):
+        if i == 0 or not np.isfinite(orig.iloc[i - 1]) or orig.iloc[i - 1] <= 0:
+            continue
+        ratio = float(opn.iloc[i] / orig.iloc[i - 1])
+        if not np.isfinite(ratio) or not (0 < ratio < 2):
+            continue
+        scales[:i] *= ratio
+        hits.append((str(df["date"].iloc[i]), round(ratio, 4)))
+    if hits:
+        label = str(df["symbol"].iloc[0]) if "symbol" in df.columns else "ETF"
+        print(f"  [复权] {label} 检测到份额折算/拆分跳变 {hits}，已回溯缩放跳变前价格", flush=True)
+    out = orig * scales
+    out.index = df["date"].values
+    out.name = "close"
+    return out
+
+
 def fetch_etf(code: str) -> pd.DataFrame:
     df = ak.fund_etf_hist_sina(symbol=code)
     df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
-    # 使用前复权收盘价
-    adj_col = "adj_close" if "adj_close" in df.columns else ("close" if "close" in df.columns else None)
-    out = pd.DataFrame(index=df["date"])
-    out["close"] = df[adj_col].astype(float).values
+    df = df.sort_values("date").reset_index(drop=True)
+    # 优先用现成的复权列；新浪没有 adj_close，则自己做跳变对齐
+    if "adj_close" in df.columns:
+        s = df["adj_close"].astype(float)
+        s.index = df["date"].values
+    else:
+        df["symbol"] = code
+        s = _align_split(df)
+    out = pd.DataFrame(index=s.index)
+    out["close"] = s.values
     return out.sort_index()
 
 
@@ -750,14 +791,19 @@ def build_index(key: str, cfg: dict, shared: dict) -> dict:
                    f"综合分由其余可用因子按剩余权重归一化得出。")
     else:
         fb_note = ""
+    eff_w = float(den.loc[final.index[-1]])
+    degraded = eff_w < 0.80
+    cov_note = (f" 本次有效权重仅 {eff_w:.1%}，属降级分数，不宜与其他指数直接比较。"
+                if degraded else "")
     return {
         "value": last["value"], "date": last["date"], "desc": state, "color": color,
         "has_data": True, "source": "transparent-reimplementation",
         "iv_source": "own" if own_mode else ("rv" if rv_mode else "qvix"),
-        "source_note": f"{cfg['name']}恐贪指数为透明复刻实现(非官方数值)：以隐波45%+150日乖离45%为核心(合计90%)，其余因子分摊10%，以便敏锐捕捉隐波飙升与价格深跌。{cfg['note']} 数据源 akshare。缺失因子按当日剩余权重归一化，不向前填充过期极值。{fb_note}",
+        "degraded": degraded,
+        "source_note": f"{cfg['name']}恐贪指数为透明复刻实现(非官方数值)：以隐波45%+150日乖离45%为核心(合计90%)，其余因子分摊10%，以便敏锐捕捉隐波飙升与价格深跌。{cfg['note']} 数据源 akshare。缺失因子按当日剩余权重归一化，不向前填充过期极值。{fb_note}{cov_note}",
         "latest_coverage": {
             "used": used, "missing": missing,
-            "effective_weight": round(float(den.loc[final.index[-1]]), 4),
+            "effective_weight": round(eff_w, 4),
         },
         "history": history, "factors": factors,
     }

@@ -11,8 +11,37 @@
   var order = D.order || Object.keys(panels);
   var flags = D.proxy_flags || {};
   var charts = newChartRegistry();
+  var renderOneChart = null;  // 由 moodRenderCharts() 赋值，PCR 标签切换也复用同一渲染器
   var range = "all";  // 3y / 5y / 10y / all
   var RANGES = [["3y","近3年"],["5y","近5年"],["10y","近10年"],["all","全部"]];
+  var pcrActive = "all";  // PCR 卡片标签：all / hs300 / zz1000；只影响展示，不影响综合分
+  // 四个分位格口径不同：前三是「情绪分」在各自窗口内的排名，第四是「原始值」全历史
+  // expanding 分位（反向指标方向相反）。hover 提示避免把四格当成同一量纲横向比较。
+  var PCT_TIP = ["情绪分在近 3 年窗口内的排名", "情绪分在近 5 年窗口内的排名",
+                 "情绪分在近 10 年窗口内的排名",
+                 "原始值的全历史 expanding 分位；与前三格口径不同，反向指标方向相反，不可横向比较"];
+  // 默认显示全历史的卡片：分项/结构/信号卡全部全显，值同时用作图下提示语。
+  var ALL_HISTORY_HINT = {
+    holder_change: "月频序列自 2015-12 以来的完整周期",
+    below_net: "历次大底的破净峰值",
+    rp: "历次股债性价比极值",
+    dgz: "行业低估广度的完整周期",
+    pgjj_zsy: "基金赚钱效应的完整周期",
+    fx_fe: "新基金发行冷热的完整周期",
+    zzpgnh: "持有偏股基金回报的完整周期",
+    magic: "神奇指标股债性价比比的完整周期",
+    etf300_ratio: "ETF 持仓占流通市值变化的完整周期",
+    margin_growth: "两融增速牛熊切换的完整周期"
+  };
+  function isAllHistoryKey(k){
+    if(!k) return false;
+    if(ALL_HISTORY_HINT[k] !== undefined) return true;
+    if(k==="crowding" || k==="margin_index" || k==="turning") return true;
+    if(order.indexOf(k)>=0) return true;
+    var macro = D.macro_order || Object.keys(D.macro_panels||{});
+    var signal = D.signal_order || Object.keys(D.signal_panels||{});
+    return macro.indexOf(k)>=0 || signal.indexOf(k)>=0;
+  }
   // 动态历史结论：build_mood.py 的 build_facts() 每次构建重算，前端只做 {@key} 替换。
   // 源码里凡涉及会随数据漂移的数字，一律不得写死，必须走这里。
   var FACTS = D.facts || {};
@@ -116,7 +145,7 @@
     magic: {
       logic:"沪深300价格指数 ÷ 中债综合财富指数的归一化比价，衡量股债长期相对强弱。比价低=股票长期跑输债券、权益被冷落，历史上多对应底部；比价快速抬升=股票显著跑赢、拥挤与过热风险上升。归一化起点只影响绝对数值，趋势与分位不受影响。",
       cross:"与「A股风险溢价」同属股债比较：ERP 看估值补偿，神奇指标看已实现回报，两者背离时值得深究；与「ERP 股债归因」一起分辨低利率环境的影响。",
-      caveat:"用<b>价格指数</b>而非全收益指数、未计股息，长期会系统性低估股票端回报；债券端财富指数含利息再投资；代理口径与原站（沪深300全收益 vs 偏债基金指数）不同，仅作方向参考。反向指标，情绪分已翻转。"
+      caveat:"用<b>价格指数</b>而非全收益指数、未计股息，长期会系统性低估股票端回报；债券端财富指数含利息再投资；代理口径与原站（沪深300全收益 vs 偏债基金指数）不同，仅作方向参考。正向指标：比价越低，情绪分越低（2026-11-24 由反向纠正为正向，不再翻转）。"
     },
     etf300_ratio: {
       logic:"三只上交所头部 300ETF 规模 ÷ 沪深300 流通市值，衡量被动资金对大盘核心资产的边际定价权。2024 年以来的趋势性抬升主要对应汇金等资金增持宽基 ETF，属于<b>市场结构变化</b>，本身不含情绪方向判断。",
@@ -130,12 +159,12 @@
     },
     margin_turnover: {
       logic:"两融交易额 ÷ A 股成交额，衡量<b>有多少成交是借钱做出来的</b>。分子分母同为成交金额，A 股总市值的长期增长被约掉，是这批两融数据里跨时代最可比的一根；日频流量比也不吃存量累积。越往上=杠杆资金主导定价越明显。",
-      cross:"与「两融余额60日增速」分工：本卡看杠杆资金<b>参与度</b>（今天的成交里杠杆占多少），增速看杠杆资金<b>进出速度</b>；与「两融担保比例·安全垫缺口」合看能区分「参与度高但安全垫厚」（强势加杠杆）与「参与度高且安全垫薄」（脆弱）。与「全市场换手率」「交易拥挤度」对照，可判断放量是杠杆推动还是普涨。",
+      cross:"与「融资余额60日增速」分工：本卡看杠杆资金<b>参与度</b>（今天的成交里杠杆占多少），增速看杠杆资金<b>进出速度</b>；与「两融担保比例·安全垫缺口」合看能区分「参与度高但安全垫厚」（强势加杠杆）与「参与度高且安全垫薄」（脆弱）。与「全市场换手率」「交易拥挤度」对照，可判断放量是杠杆推动还是普涨。",
       caveat:"它是<b>同步/状态指标，不是前瞻择时因子</b>：高分位组未来 60 日收益并不更差，等它到极端时行情往往已在亢奋中后段。全历史 95 分位那条线主要由 2014-15 与 2007 两轮传染病式加杠杆贡献，2016 年后的常态区间明显更窄，所以<b>别把绝对数值跨时代直接比</b>，以分位为准。两融标的范围与折算率规则多次调整，长期可比性弱于纯量价指标；不含场外配资。不进综合分。"
     },
     margin_participation: {
       logic:"参与交易的投资者数量 ÷ 两融投资者总数。分子分母都是<b>户数</b>，天然免疫名义规模漂移。它回答的是「今天有多少比例的两融账户在动用杠杆」——<b>广度</b>，不是强度；强度看下面「户均加杠杆速度」那一项。",
-      cross:"与「两融交易额占成交额」分工：那张看成交里杠杆占多少（市场层面），这张看有多少散户在动（账户层面）；两者同高=量价齐热。与「两融余额60日增速」对照可分辨「参与广但余额没涨」（散户小额频繁交易）与「余额也涨」（真加杠杆）。与「两融担保比例·安全垫缺口」合看，判断这股参与热情是否已经透支安全垫。",
+      cross:"与「两融交易额占成交额」分工：那张看成交里杠杆占多少（市场层面），这张看有多少散户在动（账户层面）；两者同高=量价齐热。与「融资余额60日增速」对照可分辨「参与广但余额没涨」（散户小额频繁交易）与「余额也涨」（真加杠杆）。与「两融担保比例·安全垫缺口」合看，判断这股参与热情是否已经透支安全垫。",
       caveat:"这是公开数据里<b>最接近</b>「散户加杠杆」的口径，但不是它本身——交易所与中证数据都不披露账户资产分层或单笔委托金额，所以「单笔10万以下占比」这类指标无法公开复刻。样本自 <b>2015-04</b>（中证数据开始披露投资者户数），只覆盖一轮完整牛熊。另两个散户口径实测更差：<b>开户潮</b>（60日新增户数/总户数）顶均仅 43 分位——牛市中期才想起来开户，创天量时行情已走完；<b>户数增速−余额增速</b>方向反了（顶 23/底 73），因为暴跌时余额跌得比户数快，它其实是余额增速的镜像。「参与交易」也含卖券还款，不等于全是新增借钱。不进综合分。"
     },
     breadth_ma200: {
@@ -144,7 +173,7 @@
       caveat:"个股收盘价未复权，除权跳空会让个股短暂「跌破」均线；需上市满 200 个交易日才纳入，新股大量上市会改变分母；股票池为当前在市 A 股，存在轻微幸存者偏差。日频横截面自算，非官方数据。"
     },
     a_pb: {
-      logic:"全市场估值中枢，用<b>中位数</b>而非整体法，不易被少数超大市值股拉动；辅助的等权平均 PB 对小盘股更敏感，两者背离提示大小盘估值分化。月频（约 263 个月点），与页面日频指标不同频，区间切换按数据点计。",
+      logic:"全市场估值中枢，用<b>中位数</b>而非整体法，不易被少数超大市值股拉动；辅助的加权平均 PB 对小盘股更敏感，两者背离提示大小盘估值分化。月频（约 263 个月点），与页面日频指标不同频，区间切换按数据点计。",
       cross:"与「破净率」看极端折价的广度、与「低估指数行业」看便宜是集中还是普遍、与「A股风险溢价」看股债相对性价比；与「基金股票仓位」对照估值与机构实际行为。",
       caveat:"PB 不含盈利质量，亏损侵蚀净资产会让 PB 显得偏高；净值为季度快照，价格日变而净资产滞后；月频样本量远小于日频卡，分位精度较低，单月跳动不宜过度解读。"
     },
@@ -257,7 +286,9 @@
   function stateOf(s){ return s==null?"数据不足":(s<=30?"积极":(s>=70?"谨慎":"中立")); }
   function panelByKey(k){
     if(k==="crowding") return D.crowding_panel;
-    return panels[k] || (D.signal_panels||{})[k] || (D.macro_panels||{})[k] || null;
+    var p = panels[k] || (D.signal_panels||{})[k] || (D.macro_panels||{})[k] || null;
+    if(k==="pcr" && p && p.variants && p.variants[pcrActive]) return p.variants[pcrActive];
+    return p;
   }
   function snapshot(k,p,date){
     if(!p || !p.history || !p.history.length || !date) return null;
@@ -470,9 +501,9 @@
     rows.forEach(function(r){
       t+='<tr><td>'+esc(r.name)+'</td><td>'+moodFmt(r.value,2)+esc(r.unit||"")+'</td><td><b>'+moodFmt(r.score,1)+'</b></td><td>'+esc(r.state)+'</td><td>'+(r.reverse?"反向":"正向")+'</td><td>'+esc(r.flag)+'</td></tr>';
     });
-    t+='</tbody></table><div style="margin-top:5px">综合分 = 上述 8 个<b>情绪分</b>的等权平均 = <b>'+moodFmt(cs,1)+'</b>。'+
+    t+='</tbody></table><div style="margin-top:5px">综合分 = 上述 8 个<b>情绪分</b>的加权平均 = <b>'+moodFmt(cs,1)+'</b>。'+
       (lo&&hi?'当前最悲观的是「'+esc(lo.name)+'」（'+moodFmt(lo.score,1)+'），最乐观的是「'+esc(hi.name)+'」（'+moodFmt(hi.score,1)+'）；两者差值 '+moodFmt(hi.score-lo.score,1)+' 分，'+
-       (hi.score-lo.score>60?'说明各分项分歧很大，等权平均会掩盖单一极端信号。':'说明各分项方向相对一致。'):'')+
+       (hi.score-lo.score>60?'说明各分项分歧很大，加权平均会掩盖单一极端信号。':'说明各分项方向相对一致。'):'')+
       ' 交易拥挤度、结构观察、顶底信号与共振板<b>均不计入</b>综合分。</div></div>';
     out.push(t);
     var pctNow=50;
@@ -485,8 +516,8 @@
       ' 分数越低＝情绪越悲观（常对应底部区域），越高＝越亢奋（常对应顶部区域）。</div>');
     var meta=comp.meta||{};
     out.push('<div class="dsec"><div class="dt">怎么读 · 使用边界</div>'+
-      '综合分是<b>情绪温度计，不是择时信号</b>：① 8 项等权、未做相关性去重，多个同源指标会互相强化，也可能稀释单一极端信号；② 4 项为代理/近似口径，方向参考为主；'+
-      '③ 历史按「当日已有数据的指标等权」还原至 <b>'+esc(meta.history_start||"2000 年代")+'</b>，全部 '+moodFmt(meta.n_metrics||8,0)+' 项齐备自 <b>'+esc(meta.full_start||"—")+'</b> 起，早期口径与当前不完全可比；'+
+      '综合分是<b>情绪温度计，不是择时信号</b>：① 8 项按权重加权（rp/magic 0.7、zzpgnh 0.8、其余 1.0），未做相关性去重，多个同源指标会互相强化，也可能稀释单一极端信号；② 4 项为代理/近似口径，方向参考为主；'+
+      '③ 历史按「当日已有数据的指标加权」还原至 <b>'+esc(meta.history_start||"2000 年代")+'</b>，全部 '+moodFmt(meta.n_metrics||8,0)+' 项齐备自 <b>'+esc(meta.full_start||"—")+'</b> 起，早期口径与当前不完全可比；'+
       '④ 极值可长期钝化，低分不等于立刻反弹、高分不等于立刻见顶；⑤ 历史周频点与当前日度更新不同频。</div>');
     out.push(fwdSection(fwdCalc(ch,cs,"score",7.5,isRep?lastHsIdx(date):null),"同分数区间","综合情绪分",isRep));
     return out;
@@ -677,13 +708,19 @@
     h += '<div class="score-line">'+esc(p.score_label||"历史分位")+' <b style="color:var(--ink)" data-cell="score">'+moodFmt(p.pct_all,0)+'</b> / 100'+esc(p.score_hint||"")+'</div></div>';
     h += '<div class="panel-pcts">';
     [["近3年",p.pct_3y],["近5年",p.pct_5y],["近10年",p.pct_10y],["全历史",p.pct_all]].forEach(function(it,n){
-      h += '<div class="ppct"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
+      h += '<div class="ppct" title="'+PCT_TIP[n]+'"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
     });
     h += '</div></div>';
     h += '<div class="pchart" id="pc_'+k+'"'+(k==="margin_index"?' style="height:300px"':'')+'></div>';
     if(k==="margin_index"){
       h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">上图：<b style="color:#d98a2b">平均维持担保比例(左,%)</b> 与 <b style="color:#4a90d9">上证综指(右,点)</b>；维保低于 240% 的时段指数线段<b style="color:#d94a3d">标红</b>，虚线为 240% 警戒线；下图：<b>安全垫缺口</b> = 近 3 年滚动中枢 − 当前担保比例(pp)，0 轴以上=安全垫偏薄/强平压力区，历史底部多在此出现峰值。<b>两图联动</b>：滚轮缩放或拖动任一图的滑块，另一图同步到同一时间窗口，鼠标悬停也共用同一根竖向准星。</div>';
       h += '<div class="pchart" id="pc_margin_index_sub" style="height:170px;margin-top:2px"></div>';
+    }
+    if(k==="holder_change"){
+      h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">月频序列默认显示 <b>2015-12 以来全历史</b>（不套用其他卡片的「最近两年」默认窗口）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。辅助线为滚动 12 月增持/减持总额。</div>';
+    }
+    if(isAllHistoryKey(k) && k!=="holder_change"){
+      h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认显示<b>全历史</b>（'+(ALL_HISTORY_HINT[k] || "便于看完整周期")+'）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。</div>';
     }
     h += '<div class="panel-interp" data-cell="interp"><b>数据解读：</b>'+interpretation(k,p)+'</div>';
     if(p.aux_text) h += '<div class="panel-interp" data-cell="aux" style="border-left-color:var(--text-3);margin-top:7px">'+esc(p.aux_text)+'</div>';
@@ -908,7 +945,7 @@
     html += '<div class="date-line">综合分截至 '+compDate+
       ((D.data_date&&compDate!==D.data_date)?' · 面板数据至 '+D.data_date:'')+'</div></div>';
     html += '<div class="hero-mid"><div style="color:var(--text-2);font-size:13px;line-height:1.8">';
-    html += '综合情绪分由 8 个指标的<b>情绪分位</b>等权平均得到。分数越低代表市场情绪越悲观（往往对应底部区域），越高代表越亢奋（往往对应顶部区域）。';
+    html += '综合情绪分由 8 个指标的<b>情绪分位</b>加权平均得到。分数越低代表市场情绪越悲观（往往对应底部区域），越高代表越亢奋（往往对应顶部区域）。';
     html += '</div><div class="scale"><div class="pin" style="left:calc('+cs+'% - 1.5px)"></div></div>';
     html += '<div class="scale-labels"><span>0 极度悲观/冰点</span><span>50 中立</span><span>100 极度乐观/亢奋</span></div>';
     html += '<div style="margin-top:10px;color:var(--text-2);font-size:12px;line-height:1.75;background:var(--bg-soft);border-radius:8px;padding:8px 10px;border-left:3px solid var(--cau)">'+
@@ -929,12 +966,12 @@
 
     // 综合情绪分走势
     var cm = comp.meta || null;
-    html += '<div class="card" data-toc="综合情绪分 · 历史走势" data-toc-group="总览" id="toc_comp"><div class="sec-head"><span class="sec-title">综合情绪分 · 历史走势</span><span style="color:var(--text-3);font-size:12px">鼠标拖拽平移 · 滚轮缩放 · 双击复位</span></div><div id="compChart" class="chart"></div>';
+    html += '<div class="card" data-toc="综合情绪分 · 历史走势" data-toc-group="总览" id="toc_comp"><div class="sec-head"><span class="sec-title">综合情绪分 · 历史走势</span><span style="color:var(--text-3);font-size:12px">默认全历史 · 鼠标拖拽平移 · 滚轮缩放 · 双击复位</span></div><div id="compChart" class="chart"></div>';
     if(cm && cm.note){
       html += '<div class="note" style="margin-top:10px"><b>历史口径说明：</b>'+esc(cm.note)+
               (cm.history_start ? ' 本图历史起于 <b>'+esc(cm.history_start)+'</b>' : '')+
               (cm.full_start ? '，全部 '+moodFmt(cm.n_metrics,0)+' 个指标齐备自 <b>'+esc(cm.full_start)+'</b> 起（此前为少指标口径）。' : '。')+
-              ' 当前值始终为全部有效指标等权，不受历史口径影响。</div>';
+              ' 当前值始终为全部有效指标加权，不受历史口径影响。</div>';
     }
     html += '</div>';
 
@@ -963,14 +1000,26 @@
       html += '<div class="panel" data-panel="'+esc(k)+'" data-toc="'+escAttr(p.name)+'" data-toc-group="分项指标" id="toc_'+k+'">';
       html += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag '+flagCls+'">'+esc(flag)+'自算</span>'+staleTag(p)+scaleBadge(k)+moodRoleBadge(p)+'</div></div>';
       html += '<span class="pstate '+stateCls(p.state)+'" data-cell="state">'+esc(p.state)+'</span></div>';
-      html += '<div class="panel-body"><div class="panel-val"><div class="v"><span data-cell="value">'+moodFmt(p.value, p.unit==="个"?0:2)+'</span><span class="u">'+esc(p.unit||"")+'</span></div>';
+      html += '<div class="panel-body">';
+      if(k==="pcr" && p.variants && Object.keys(p.variants).length>1){
+        html += '<div class="pcr-tabs" id="pcrVariantTabs">';
+        [["all","综合"],["hs300","沪深300"],["zz1000","中证1000"]].forEach(function(v){
+          if(!p.variants[v[0]]) return;
+          html += '<button type="button" data-pcr="'+v[0]+'" class="'+(v[0]===pcrActive?"active":"")+'">'+v[1]+'</button>';
+        });
+        html += '<span style="margin-left:auto;color:var(--text-3);font-size:11px;line-height:26px">仅切换展示口径 · 不改综合分</span></div>';
+      }
+      html += '<div class="panel-val"><div class="v"><span data-cell="value">'+moodFmt(p.value, p.unit==="个"?0:2)+'</span><span class="u">'+esc(p.unit||"")+'</span></div>';
       html += '<div class="score-line">情绪分 <b style="color:'+stateColor(p.state)+'" data-cell="score">'+moodFmt(p.score,1)+'</b> / 100</div></div>';
       html += '<div class="panel-pcts">';
       [["近3年",p.pct_3y],["近5年",p.pct_5y],["近10年",p.pct_10y],["全历史",p.pct_all]].forEach(function(it,n){
-        html += '<div class="ppct"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
+        html += '<div class="ppct" title="'+PCT_TIP[n]+'"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
       });
       html += '</div></div>';
       html += '<div class="pchart" id="pc_'+k+'"></div>';
+      if(isAllHistoryKey(k) && k!=="below_net" && k!=="holder_change"){
+        html += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认显示<b>全历史</b>（'+(ALL_HISTORY_HINT[k] || "便于看完整周期")+'）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。</div>';
+      }
       html += '<div class="panel-interp" data-cell="interp"><b>数据解读：</b>'+interpretation(k,p)+'</div>';
       // ERP 股债归因联动：低利率可能制造「便宜错觉」，直接挂在 rp 主卡上
       if(p.erp_warning){
@@ -983,8 +1032,8 @@
         html += '<div class="panel-interp" data-cell="aux" style="border-left-color:var(--text-3);margin-top:7px"><b>口径对比与历史可比性：</b>图中<b>蓝虚线</b>为「上交所官方换手率」（2022起、全程同一口径不拼接），当前 <b>'+moodFmt(cp.value,2)+'%</b>；<b>红实线</b>为还原全市场量级的桥接口径。两者在 2024 年 9 月<b>同步跳升</b>（沪市官方 0.58%→1.55%），已核验为真实放量、非拼接错误。因此绝对换手率在不同「量能时代」间不宜直接比高低——请看<b>紫色点线「历史水位(分位)」（右轴 0–100）</b>：它是全历史 expanding 排名，尺度无关，2018 年 0.65%（水位 7）与 2026 年 1.41%（水位 72）可直接比较。鼠标悬停会出现十字线，横线即为该日历史水位。</div>';
       }
       html += detailBox(k,p,"详细解读 · "+p.name);
-      html += '<div class="panel-desc">'+esc(p.desc||"")+'</div>';
-      html += '<div class="panel-src">数据源：'+esc(p.source||"")+'</div>';
+      html += '<div class="panel-desc"'+(k==="pcr"?' data-cell="desc"':'')+'>'+esc(p.desc||"")+'</div>';
+      html += '<div class="panel-src"'+(k==="pcr"?' data-cell="source"':'')+'>数据源：'+esc(p.source||"")+'</div>';
       html += '</div>';
     });
     html += '</div>';
@@ -1001,7 +1050,7 @@
       html += '<div class="score-line">情绪分 <b style="color:'+stateColor(cd.state)+'" data-cell="score">'+moodFmt(cd.score,1)+'</b> / 100（越高=越拥挤越需警惕）</div></div>';
       html += '<div class="panel-pcts">';
       [["近3年",cd.pct_3y],["近5年",cd.pct_5y],["近10年",cd.pct_10y],["全历史",cd.pct_all]].forEach(function(it,n){
-        html += '<div class="ppct"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
+        html += '<div class="ppct" title="'+PCT_TIP[n]+'"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
       });
       html += '</div></div>';
       html += '<div class="pchart" id="pc_crowding" style="height:340px"></div>';
@@ -1033,7 +1082,7 @@
     html += backtestHtml();
     html += '<div class="note" style="margin-top:12px" data-toc="研究结论与边界" data-toc-group="说明" id="toc_research"><b>研究结论与边界（2026-11-29）：</b>① <b>位置≠时点</b>：底部共振/破净率回答赔率，不回答时点；18 个日频因子没有一个能过 FDR 地预测「未来 60 日不破位且上涨」。② <b>趋势确认≠底部确认</b>：旧 confirm 在精确底的平均值 0.24、精确顶 2.44，已改称趋势确认；底部确认看「回撤≥8% + 昨日 20 日新低今收涨 + 缩量」。③ <b>顶部已饱和</b>：价格位置基准 topC AUC 0.73，RSI/宽度类接近上限，不再加同源顶部指标。④ <b>数据时效是第一阶风险</b>：5 日滞后使 D AUC 降 0.05~0.14，20 日滞后基本失效（0.45~0.48）；请以卡片「数据至」为准。详见 <a href="../reports/顶底状态标签审计-20261129.md" target="_blank" rel="noopener">顶底状态标签审计（Markdown，浏览器打开为纯文本）</a>。卡片徽章：绿=较稳锚，黄=候选/位置，灰=状态依赖/机械，浅灰=观察项/未入审计；<b>鼠标悬停看依据</b>。</div>';
     html += '<div class="note" style="margin-top:18px" data-toc="指标口径说明" data-toc-group="说明" id="toc_note1"><b>说明：</b>「精确自算」= 用公开数据按原站口径直接计算；「代理自算」= 原站依赖不可公开获取的主动基金全样本/全收益指数，此处用可公开获取的同类指数合理替代；「近似自算」= 口径接近但有简化（如以价格分位近似估值分位）。分位为全历史 expanding 口径，会随数据更新略有变化。本页面为透明复刻，非官方数值，仅供研究参考，不构成投资建议。</div>';
-    html += '<div class="note" style="margin-top:12px" data-toc="注意事项" data-toc-group="说明" id="toc_note2"><b>注意事项：</b>① 各指标历史起点不同（新基金发行数据源仅回溯至 <b>2023-01</b>、PCR 2021 起、风险溢价 2010 起、换手率 2015 起、部分代理指标可回溯至 2000 年前），选择更长区间时起点晚的指标仅显示其已有数据；② 4 个代理/近似指标与原站口径存在差异，解读仅作方向参考，不宜当作精确择时信号；③ 情绪分越低代表越悲观（常对应底部区域）、越高代表越亢奋（常对应顶部区域），但极值可长期钝化，不等于立刻反转；④ 综合情绪分为 8 项等权平均，未做相关性去重，可能削弱单一极端指标的指示意义；⑤ 交易拥挤度、头部300ETF占比、两融增速、市场宽度、全A PB、破净率、新高新低差、上涨家数占比、RSI14、ERP股债归因、基金股票仓位、M1-M2剪刀差、回购规模、重要股东增减持、阿姆氏指标、宽度综合分、麦克莱伦摆动与共振信号板均为独立观察卡片，不计入综合分；市场宽度与拥挤度的股票池为当前在市A股、存在轻微幸存者偏差，收盘价为未复权口径，除权跳空对横截面统计影响有限；全A PB 为月频（约263个月点），与日频指标不同频，区间切换按数据点计；这些结构指标可作为风险参考但非择时信号；⑥ 顶底信号板的共振度是「多维度同时处于历史极值」的占比，只回答赔率不回答时点：极值可长期钝化，确认条件滞后、回测样本重叠且未计交易成本，阈值未经样本外检验；低利率环境下 ERP 抬升可能来自债券收益率下行而非股票便宜。所有信号仅供研究参考，不构成投资建议。⑦ ERP 股债归因把 rp 变动拆成股票端(1/PE)与债券端(国债收益率)：只有前者上行才代表股票真的变便宜，后者下行只是无风险利率更低；PE 为月频 ffill，股票端贡献呈阶梯状属正常。共振信号板 2026-11-20 由 11 维扩到 13 维（新增 TRIN10 与麦克莱伦摆动值），历史共振度与回测已同步重算，请勿与此前数值直接比较。⑧ 阿姆氏指标 TRIN 主口径为「近似成交量」：用成交额÷收盘价反推股数（实测误差 &lt;0.5%），另附成交额口径(Dollar TRIN)对照。TRIN=(涨家数/跌家数)÷(涨股总量/跌股总量)，代数上等价于「平均每只下跌股量 ÷ 平均每只上涨股量」，衡量的是量在涨跌两组间的分配、不是全市场抛压总量；家数比在极端单边日失去上界会造成两种镜像失真：普跌日（上涨家数占比低于 20%）TRIN 机械偏低，不等于买盘强劲；普涨日（高于 80%）TRIN 机械偏高，不等于恐慌抛售或「超卖底部」。{@arms_sentence}，务必结合上涨家数占比与指数位置一起读。⑨ 基金股票仓位是第三方净值回归的测算值（非季报披露真实持仓，起点 2017-12、周频）；M1-M2 为月频且央行 2024 年调整过 M1 统计范围，前后绝对值不可比；回购规模按方案起始月归档、计划金额未必全部实施且未经市值归一化，长期有规模膨胀趋势；重要股东增减持按<b>公告日</b>归档、金额为「变动股数 × 收盘价」估算且含协议划转与内部转让（会虚增增减持总额），当月为未完结月。这四项请以历史分位与方向为主，勿跨时代比绝对值。⑩ 综合情绪分历史按「当日已有数据的指标等权」还原到 2000 年代，早期参与指标少于 8 个（新基金发行 2023-01 才有数据），与当前 8 指标等权口径不完全可比，当前值不受影响；⑪ 共振信号板的 13 个维度统一对齐到 2015 年起交易日历、分位用 expanding(min_periods=250)，而各单卡用自身全历史、min_periods=20，因此<b>同一指标在两处分位略有差异属口径不同、并非计算错误</b>；⑫ 极端单边日（上涨家数占比低于 20% 或高于 80%）TRIN 会机械失真，该情形下 TRIN 维度已从共振板极值判定中剔除（维度明细标注具体原因），避免与阿姆氏卡片的警示自相矛盾。⑬ 每张卡片的「详细解读」中，<b>同类位置的历史表现</b>由 build_mood.py 注入的沪深300收盘价序列（2002 起交易日）计算：取原始值历史分位落在当前 ±7.5 区间内的历史观测日，按至少间隔 20 个交易日去重，要求有效样本 ≥8 个且具备完整 60 个交易日前瞻数据，再统计其后 20 / 60 交易日收益的均值、中位与上涨概率，并与「每 20 交易日取一个样本」的全历史基准对照；样本不足时本页直接不出统计量。这是<b>描述性统计而非预测</b>：样本区间重叠、未计交易成本与分红、宏观环境不同，分组依据为原始值分位（不区分指标方向），请勿把「同区间均值高于基准」直接读成看涨信号。另注意三套数字不可混用：<b>当前情绪分</b>是绝对水平（0=极悲观、100=极乐观），<b>近3/5/10年分位</b>是情绪分在各自窗口内的相对排名，<b>全历史分位</b>是原始值的 expanding 分位（反向指标方向与窗口分位相反），三者既不能直接相减，也不能横向比较；历史不足 10 年的指标，其 5/10 年窗口覆盖同一段样本，不构成时代对照。详细解读默认全部展开，可用顶部按钮一键收起。⑭ 新增<b>历史回放</b>：开启后把鼠标移到任意走势图（或用日期框）即可重现该日的读数与解读，全部按 point-in-time 重算——原始值分位、近 3/5/10 年窗口分位、近期变化、历史区间与前瞻统计只用该日及之前的数据，前瞻样本还要求「样本日+60 交易日 ≤ 回放日」，无未来函数；数据源起点晚于回放日的卡片明确标注「当日无数据」，不会静默显示当前值。注意判读逻辑/联动/使用边界是<b>现行规则</b>，重现的是「用今天的规则套当日数据」，而非「当天页面真实写过什么」，这样后视验证才不会用到事后修订过的规则。回放默认跟随鼠标，<b>单击走势图任意位置即可锁定该日</b>（锁定后移动鼠标不会再切换日期，点别处可换日），也可用工具条的「上一天 / 下一天」或键盘 ← → 按交易日逐日切换、用日期框跳转（选完自动锁定）；顶部状态条为<b>不透明浮层</b>，点「收起」可缩成右上小角标以免遮挡内容，Esc 退出回放。⑮ 新增<b>解读有效性后视回测</b>：按每个历史日的 PIT 情绪分分「悲观&lt;35 / 亢奋&gt;65」两组，统计其后 20/60 交易日沪深300收益，用「悲观组−亢奋组」60 日均<b>价差</b>判定方向（&gt;1pp 符合预期、&lt;−1pp 方向相反、任一组样本 &lt;8 记样本不足）。这是方向一致性检验而非策略回测：样本重叠、阈值为设定值、未做样本外检验、未计成本，且 A 股中短期动量可能使不少指标呈「方向相反」——那是解读的适用边界，不是计算错误。</div>';
+    html += '<div class="note" style="margin-top:12px" data-toc="注意事项" data-toc-group="说明" id="toc_note2"><b>注意事项：</b>① 各指标历史起点不同（新基金发行数据源仅回溯至 <b>2023-01</b>、PCR 2021 起、风险溢价 2010 起、换手率 2015 起、部分代理指标可回溯至 2000 年前），选择更长区间时起点晚的指标仅显示其已有数据；② 4 个代理/近似指标与原站口径存在差异，解读仅作方向参考，不宜当作精确择时信号；③ 情绪分越低代表越悲观（常对应底部区域）、越高代表越亢奋（常对应顶部区域），但极值可长期钝化，不等于立刻反转；④ 综合情绪分为 8 项加权平均，未做相关性去重，可能削弱单一极端指标的指示意义；⑤ 交易拥挤度、头部300ETF占比、两融增速、市场宽度、全A PB、破净率、新高新低差、上涨家数占比、RSI14、ERP股债归因、基金股票仓位、M1-M2剪刀差、回购规模、重要股东增减持、阿姆氏指标、宽度综合分、麦克莱伦摆动与共振信号板均为独立观察卡片，不计入综合分；市场宽度与拥挤度的股票池为当前在市A股、存在轻微幸存者偏差，收盘价为未复权口径，除权跳空对横截面统计影响有限；全A PB 为月频（约263个月点），与日频指标不同频，区间切换按数据点计；这些结构指标可作为风险参考但非择时信号；⑥ 顶底信号板的共振度是「多维度同时处于历史极值」的占比，只回答赔率不回答时点：极值可长期钝化，确认条件滞后、回测样本重叠且未计交易成本，阈值未经样本外检验；低利率环境下 ERP 抬升可能来自债券收益率下行而非股票便宜。所有信号仅供研究参考，不构成投资建议。⑦ ERP 股债归因把 rp 变动拆成股票端(1/PE)与债券端(国债收益率)：只有前者上行才代表股票真的变便宜，后者下行只是无风险利率更低；PE 为月频 ffill，股票端贡献呈阶梯状属正常。共振信号板 2026-11-20 由 11 维扩到 13 维（新增 TRIN10 与麦克莱伦摆动值），历史共振度与回测已同步重算，请勿与此前数值直接比较。⑧ 阿姆氏指标 TRIN 主口径为「近似成交量」：用成交额÷收盘价反推股数（实测误差 &lt;0.5%），另附成交额口径(Dollar TRIN)对照。TRIN=(涨家数/跌家数)÷(涨股总量/跌股总量)，代数上等价于「平均每只下跌股量 ÷ 平均每只上涨股量」，衡量的是量在涨跌两组间的分配、不是全市场抛压总量；家数比在极端单边日失去上界会造成两种镜像失真：普跌日（上涨家数占比低于 20%）TRIN 机械偏低，不等于买盘强劲；普涨日（高于 80%）TRIN 机械偏高，不等于恐慌抛售或「超卖底部」。{@arms_sentence}，务必结合上涨家数占比与指数位置一起读。⑨ 基金股票仓位是第三方净值回归的测算值（非季报披露真实持仓，起点 2017-12、周频）；M1-M2 为月频且央行 2024 年调整过 M1 统计范围，前后绝对值不可比；回购规模按方案起始月归档、计划金额未必全部实施且未经市值归一化，长期有规模膨胀趋势；重要股东增减持按<b>公告日</b>归档、金额为「变动股数 × 收盘价」估算且含协议划转与内部转让（会虚增增减持总额），当月为未完结月。这四项请以历史分位与方向为主，勿跨时代比绝对值。⑩ 综合情绪分历史按「当日已有数据的指标加权」还原到 2000 年代，早期参与指标少于 8 个（新基金发行 2023-01 才有数据），与当前 8 指标加权口径不完全可比，当前值不受影响；⑪ 共振信号板的 13 个维度统一对齐到 2015 年起交易日历、分位用 expanding(min_periods=250)，而各单卡用自身全历史、min_periods=20，因此<b>同一指标在两处分位略有差异属口径不同、并非计算错误</b>；⑫ 极端单边日（上涨家数占比低于 20% 或高于 80%）TRIN 会机械失真，该情形下 TRIN 维度已从共振板极值判定中剔除（维度明细标注具体原因），避免与阿姆氏卡片的警示自相矛盾。⑬ 每张卡片的「详细解读」中，<b>同类位置的历史表现</b>由 build_mood.py 注入的沪深300收盘价序列（2002 起交易日）计算：取原始值历史分位落在当前 ±7.5 区间内的历史观测日，按至少间隔 20 个交易日去重，要求有效样本 ≥8 个且具备完整 60 个交易日前瞻数据，再统计其后 20 / 60 交易日收益的均值、中位与上涨概率，并与「每 20 交易日取一个样本」的全历史基准对照；样本不足时本页直接不出统计量。这是<b>描述性统计而非预测</b>：样本区间重叠、未计交易成本与分红、宏观环境不同，分组依据为原始值分位（不区分指标方向），请勿把「同区间均值高于基准」直接读成看涨信号。另注意三套数字不可混用：<b>当前情绪分</b>是绝对水平（0=极悲观、100=极乐观），<b>近3/5/10年分位</b>是情绪分在各自窗口内的相对排名，<b>全历史分位</b>是原始值的 expanding 分位（反向指标方向与窗口分位相反），三者既不能直接相减，也不能横向比较；历史不足 10 年的指标，其 5/10 年窗口覆盖同一段样本，不构成时代对照。详细解读默认全部展开，可用顶部按钮一键收起。⑭ 新增<b>历史回放</b>：开启后把鼠标移到任意走势图（或用日期框）即可重现该日的读数与解读，全部按 point-in-time 重算——原始值分位、近 3/5/10 年窗口分位、近期变化、历史区间与前瞻统计只用该日及之前的数据，前瞻样本还要求「样本日+60 交易日 ≤ 回放日」，无未来函数；数据源起点晚于回放日的卡片明确标注「当日无数据」，不会静默显示当前值。注意判读逻辑/联动/使用边界是<b>现行规则</b>，重现的是「用今天的规则套当日数据」，而非「当天页面真实写过什么」，这样后视验证才不会用到事后修订过的规则。回放默认跟随鼠标，<b>单击走势图任意位置即可锁定该日</b>（锁定后移动鼠标不会再切换日期，点别处可换日），也可用工具条的「上一天 / 下一天」或键盘 ← → 按交易日逐日切换、用日期框跳转（选完自动锁定）；顶部状态条为<b>不透明浮层</b>，点「收起」可缩成右上小角标以免遮挡内容，Esc 退出回放。⑮ 新增<b>解读有效性后视回测</b>：按每个历史日的 PIT 情绪分分「悲观&lt;35 / 亢奋&gt;65」两组，统计其后 20/60 交易日沪深300收益，用「悲观组−亢奋组」60 日均<b>价差</b>判定方向（&gt;1pp 符合预期、&lt;−1pp 方向相反、任一组样本 &lt;8 记样本不足）。这是方向一致性检验而非策略回测：样本重叠、阈值为设定值、未做样本外检验、未计成本，且 A 股中短期动量可能使不少指标呈「方向相反」——那是解读的适用边界，不是计算错误。</div>';
 
     // 拐点确认层：独立渲染器 confirm_cards.js 在本脚本执行完后填充此占位，
     // 不复用本页 moodRender()/renderOneChart()，不改变任何现有卡片与综合分口径。
@@ -1062,6 +1111,11 @@
       range = b.getAttribute("data-range");
       rb.querySelectorAll("button").forEach(function(x){ x.classList.toggle("active", x===b); });
       redrawCharts();
+    });
+    var ptabs = document.getElementById("pcrVariantTabs");
+    if(ptabs) ptabs.addEventListener("click", function(e){
+      var b = e.target.closest ? e.target.closest("button[data-pcr]") : null;
+      if(b) applyPcrVariant(b.getAttribute("data-pcr"));
     });
     // 详细解读：默认全部展开（与目录一致），可单卡折叠或一键收起
     function syncDetailBtn(){
@@ -1183,7 +1237,7 @@
         grid:{left:42,right:18,top:26,bottom:52},
         xAxis:{type:"category",data:td,boundaryGap:false,axisLine:{lineStyle:{color:axisLine}},axisLabel:{color:axisLabel,fontSize:10,hideOverlap:true}},
         yAxis:{type:"value",min:0,max:100,interval:25,axisLabel:{color:axisLabel,fontSize:10},splitLine:{lineStyle:{color:splitLine}}},
-        dataZoom:dataZoomOpt({bottom:8,filterMode:"none",start:recentYearsStart(td,2)}),
+        dataZoom:dataZoomOpt({bottom:8,filterMode:"none",start:0}),
         series:[
           {name:"底部共振度",type:"line",data:tb,showSymbol:false,smooth:false,
            lineStyle:{width:2,color:bCol},itemStyle:{color:bCol},areaStyle:{color:bCol+"1c"},
@@ -1207,7 +1261,7 @@
         grid:{left:42,right:18,top:18,bottom:56},
         xAxis:{type:"category",data:dates,boundaryGap:false,axisLine:{lineStyle:{color:axisLine}},axisLabel:{color:axisLabel,fontSize:11}},
         yAxis:{type:"value",min:0,max:100,interval:25,axisLabel:{color:axisLabel,fontSize:11},splitLine:{lineStyle:{color:splitLine}}},
-        dataZoom:dataZoomOpt({bottom:10,filterMode:"none",start:recentYearsStart(dates,2)}),
+        dataZoom:dataZoomOpt({bottom:10,filterMode:"none",start:0}),
         series:[{
           type:"line",data:vals,showSymbol:false,smooth:false,
           lineStyle:{width:2,color:cssVar("--brand")||"#ff4713"},
@@ -1234,7 +1288,7 @@
     var dates = aux.map(function(x){return x.date;});
     var mnt = aux.map(function(x){return x.mnt;});
     var sh  = aux.map(function(x){return x.sh;});
-    var startPct = recentYearsStart(dates,2);
+    var startPct = 0;
     // 副图必须用 auxiliary 的完整 gap 序列：summary 的 history 会降采样，
     // 若再按日期映射到 history，少量孤立点会被 connectNulls:false 吞掉（只剩最近逐日段）。
     // auxiliary 自带逐日 gap，与主图 dates 完全同源，缩放/准星天然对齐。
@@ -1300,7 +1354,7 @@
   // 口径：折线一律直连（smooth:false）。这些是日频/周频的离散观测，
   // 平滑插值会在两个观测点之间伪造并不存在的中间值，也会抹掉台阶与尖峰；
   // 需要“更平滑的观感”时，应另加一条真实计算出的均线，而不是改渲染。
-  function renderOneChart(key, id, p){
+  renderOneChart = function(key, id, p){
       var el = document.getElementById(id);
       if(!p || !el || !p.history) return;
       if(key==="margin_index"){ renderMarginIndexChart(p, el); return; }
@@ -1310,7 +1364,8 @@
       var dates=[], vals=[], pcts=[];
       for(var i=0;i<h.length;i+=step){ dates.push(h[i].date); vals.push(h[i].value); pcts.push(h[i].pct); }
       if(!dates.length) return;
-      var ch2 = echarts.init(el);
+      var hadChart = !!echarts.getInstanceByDom(el);
+      var ch2 = hadChart ? echarts.getInstanceByDom(el) : echarts.init(el);
       var col = (key==="breadth_ma200") ? "#4a90d9" : stateColor(p.state);
       var unit = p.unit || "";
       var mainName = (key==="breadth_ma200") ? "站上200日均线占比（主）" : "全市场口径";
@@ -1364,7 +1419,10 @@
       }
       // 所有卡片默认聚焦最近两年，避免远古极值把当前曲线压平；
       // 用户可拖动滑块/滚轮查看更早数据，纵轴会随窗口自适应。
-      var startPct = recentYearsStart(dates, 2);
+      // 例外：重要股东增减持是月频（2015-12 起仅百余点），全量展示不会被远古极值压平，
+      // 且产业资本行为需要跨周期对照，故从 0% 起点显示全部已有历史；
+      // 顶部「查看区间」仍通过 rangeData 生效（用户主动选择时才收窄）。
+      var startPct = isAllHistoryKey(key) ? 0 : recentYearsStart(dates, 2);
       var isQschsl = (key==="qschsl");
       // 换手率用双纵轴：左轴换手率%，右轴历史水位分位0-100
       var yAxisCfg = {type:"value",scale:true,axisLabel:{color:axisLabel,fontSize:10,formatter:function(v){return v+" "+esc(unit);}},splitLine:{lineStyle:{color:splitLine}}};
@@ -1392,11 +1450,11 @@
         yAxis:yAxisCfg,
         dataZoom:dataZoomOpt({bottom:8,start:startPct}),
         series:series
-      });
-      charts.push(ch2);
-    }
+      }, true);
+      if(!hadChart) charts.push(ch2);
+    };
     order.forEach(function(k){
-      try { renderOneChart(k, "pc_"+k, panels[k]); }
+      try { renderOneChart(k, "pc_"+k, panelByKey(k)); }
       catch(e){ if(window.console) console.warn("mood chart failed:", k, e); }
     });
     // 交易拥挤度（独立卡片）
@@ -1409,6 +1467,37 @@
     var sp=D.signal_panels||{}, so=D.signal_order||Object.keys(sp);
     so.forEach(function(k){ renderOneChart(k, "pc_"+k, sp[k]); });
     bindReplayEvents();
+  }
+
+  // PCR 卡片内标签切换：读数/分位/状态/图/详细解读同步切换，综合分与其他卡片不动。
+  function applyPcrVariant(key){
+    var p = panels.pcr;
+    if(!p || !p.variants || !p.variants[key]) return;
+    pcrActive = key;
+    var v = p.variants[key];
+    var tabs = document.getElementById("pcrVariantTabs");
+    if(tabs) tabs.querySelectorAll("button[data-pcr]").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-pcr")===key);
+    });
+    var card = document.getElementById("toc_pcr");
+    if(!card) return;
+    function cell(name){ return card.querySelector('[data-cell="'+name+'"]'); }
+    var el;
+    if((el=cell("value"))) el.textContent = moodFmt(v.value,2);
+    if((el=cell("score"))) el.textContent = moodFmt(v.score,1);
+    if((el=cell("state"))){ el.textContent = v.state; el.className = "pstate "+stateCls(v.state); }
+    [["p0",v.pct_3y],["p1",v.pct_5y],["p2",v.pct_10y],["p3",v.pct_all]].forEach(function(it){
+      var c=cell(it[0]); if(c) c.textContent = moodFmt(it[1],0);
+    });
+    if((el=cell("interp"))) el.innerHTML = "<b>数据解读：</b>"+interpretation("pcr",v);
+    if((el=cell("desc"))) el.textContent = v.desc||"";
+    if((el=cell("source"))) el.textContent = "数据源："+(v.source||"");
+    var oldBox = card.querySelector(".detail-box");
+    if(oldBox) oldBox.outerHTML = detailBox("pcr",v,"详细解读 · PCR · "+v.name);
+    if(typeof renderOneChart === "function"){
+      try { renderOneChart("pcr","pc_pcr",v); }
+      catch(e){ if(window.console) console.warn("pcr variant chart failed:",key,e); }
+    }
   }
 
   function redrawCharts(){
@@ -1436,7 +1525,7 @@
     var tip = "现行 8 指标有效维度仅约 2.2：magic 与 rp 情绪分相关 -0.92、zzpgnh 与 rp -0.81，"
       + "三者基本是同一维度。去重口径去掉 magic 与 zzpgnh，6 指标与现行序列相关 0.995、走势几乎重合；"
       + "因 500 日尺度上独立样本仅 4-5 个，证据不足以判定谁更优，故先作为参考线，未替换官方综合分。";
-    el.innerHTML = '<b>去重口径 v2：' + V.today.v2.toFixed(1) + '</b>（as-of ' + esc(V.today.date || "—") + '；6 指标等权，去掉「神奇指标」「股基年化收益」）'
+    el.innerHTML = '<b>去重口径 v2：' + V.today.v2.toFixed(1) + '</b>（as-of ' + esc(V.today.date || "—") + '；6 指标加权，去掉「神奇指标」「股基年化收益」）'
       + ' · 与现行序列相关 ' + V.meta.corr + ' · 8 指标有效维度约 2.2'
       + ' <span style="cursor:help" title="' + tip + '">ⓘ</span>';
   })();

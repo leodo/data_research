@@ -102,7 +102,9 @@ def build_tech():
     delta = h.diff()
     up = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
     dn = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-    rsi14 = 100 - 100 / (1 + up / dn.replace(0, np.nan))
+    rsi14 = (100 - 100 / (1 + up / dn.replace(0, np.nan)))
+    # 纯上涨窗口 dn=0 时应为 100（无波动为 50），不留 NaN 让下游静默取前一日值
+    rsi14 = rsi14.mask((dn == 0) & (up > 0), 100.0).mask((dn == 0) & (up == 0), 50.0)
     tech = pd.DataFrame({"hs300": h, "ma20": ma20, "ma60": ma60,
                          "bias20": bias20, "rsi14": rsi14}).dropna(subset=["bias20"])
     tech = tech[tech.index <= TODAY]

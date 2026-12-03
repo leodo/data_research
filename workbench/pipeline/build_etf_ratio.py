@@ -76,8 +76,11 @@ def compute_ratio(sh, nav, idx, coef):
     etf_asset_yi = pd.DataFrame(index=sh.index)
     for c in ETFS:
         nv = nav_df[c].reindex(sh.index).ffill() if c in nav_df.columns else np.nan
-        etf_asset_yi[c] = sh[c] * nv / 1e8
-    numerator = etf_asset_yi.sum(axis=1, min_count=1)
+        # L3 单日路径可能只带回部分 ETF，缺列时置 NaN，不要直接 sh[c] 抛 KeyError
+        sh_c = pd.to_numeric(sh[c], errors="coerce") if c in sh.columns else np.nan
+        etf_asset_yi[c] = sh_c * nv / 1e8
+    # 三只必须齐全：min_count=1 会在缺一只时按剩余 2 只求和，占比系统性偏低
+    numerator = etf_asset_yi.sum(axis=1, min_count=len(ETFS))
     mv_proxy = idx.reindex(sh.index).ffill() * coef
     return numerator / mv_proxy * 100
 

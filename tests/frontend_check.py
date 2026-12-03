@@ -20,12 +20,12 @@ def read(rel: str) -> str:
 def main() -> int:
     s = Suite("frontend check")
 
-    s.section("1/5 静态服务端口复用")
+    s.section("1/7 静态服务端口复用")
     serve = read("workbench/entry/serve.py")
     s.check("serve 与 start_site 一致（Windows 不复用）",
             'allow_reuse_address = (os.name != "nt")' in serve)
 
-    s.section("2/5 主题按钮不累积监听器")
+    s.section("2/7 主题按钮不累积监听器")
     vix = read("web/vix.js")
     s.check("vix 用 onclick 覆盖主题", "tt.onclick" in vix)
     s.check("vix 不再给主题 addEventListener",
@@ -35,7 +35,7 @@ def main() -> int:
     s.check("indicators 不再给主题 addEventListener",
             'tt.addEventListener("click"' not in ind)
 
-    s.section("3/5 图表 dispose / resize")
+    s.section("3/7 图表 dispose / resize")
     s.check("indicators 有 disposeCharts", "function indicatorsDisposeCharts" in ind)
     s.check("indicators render 前 dispose",
             "indicatorsDisposeCharts();\n    app.innerHTML" in ind)
@@ -49,7 +49,7 @@ def main() -> int:
             "assertShape(window.MOOD_DATA" in read("web/mood.js")
             and "assertShape(D, [\"meta\", \"chains\", \"schema_version\"])" in read("web/option.js"))
 
-    s.section("4/5 轮询超时与加载令牌")
+    s.section("4/7 轮询超时与加载令牌")
     opt = read("web/option.js")
     s.check("option 轮询有 AbortController", "AbortController" in opt)
     s.check("option 轮询有超时", "12000" in opt)
@@ -59,7 +59,7 @@ def main() -> int:
     s.check("daily 有 loadSeq 令牌", "loadSeq" in daily)
     s.check("daily 加载有超时", "15000" in daily)
 
-    s.section("5/5 期指持仓：净持仓方向词与多空拆解")
+    s.section("5/7 期指持仓：净持仓方向词与多空拆解")
     fut = read("web/futures.js")
     s.check("净持仓水平统一走 netLevel", "function netLevel(" in fut and "esc(netLevel(x.net_oi))" in fut)
     s.check("总览有多空总量拆解", "function grossPair(" in fut and "balanceBar(s.total_long, s.total_short)" in fut)
@@ -72,6 +72,68 @@ def main() -> int:
     s.check("当日净变化大数字不带正负号",
             "futuresNum(Math.abs(s.total_net_chg))" in fut
             and "sgn(s.total_net_chg) + '<small>手</small>'" not in fut)
+    s.section("6/7 A 股压力卡")
+    vixhtml = read("web/vix.html")
+    vixjs = read("web/vix.js")
+    s.check("vix 加载 cn_stress.js",
+            '<script src="../data/cn_stress.js"></script>' in vixhtml and
+            vixhtml.find("cn_stress.js") < vixhtml.find("vix.js"))
+    s.check("vix 有压力卡渲染",
+            "function cnStressCard" in vixjs and "function cnStressRenderChart" in vixjs)
+    s.check("压力卡图表进 dispose 注册",
+            "charts.push(ch)" in vixjs and "cnStressRenderChart();" in vixjs)
+    s.check("压力卡标注非抄底信号", "不是抄底信号" in vixjs)
+
+    s.section("7/8 图表缩放一致性")
+    cfm = read("web/confirm_cards.js")
+    s.check("拐点确认三图共用 cfmZoom", cfm.count("dataZoom: cfmZoom(t, cfmStart(") == 3,
+            str(cfm.count("dataZoom: cfmZoom(t, cfmStart(")))
+    s.check("拐点确认滚轮缩放", "zoomOnMouseWheel: true" in cfm)
+    s.check("拐点确认底部滑块", 'type: "slider"' in cfm)
+    s.check("压力卡滚轮缩放 + 滑块",
+            "zoomOnMouseWheel:true" in vixjs and 'type:"slider"' in vixjs)
+    s.check("压力卡双 panel（上 level / 下广度）",
+            "grid:[" in vixjs and "xAxis:[" in vixjs and 'name:"count"' in vixjs)
+    s.check("压力卡 legend 颜色与系列一致",
+            'itemStyle:{color:"#7c3aed"}' in vixjs and 'itemStyle:{color:"#2563eb"' in vixjs)
+    s.check("期指趋势图显式滚轮缩放", "zoomOnMouseWheel: true" in read("web/futures.js"))
+
+    s.section("8/9 默认全历史窗口")
+    moodjs = read("web/mood.js")
+    s.check("综合情绪分走势默认全历史",
+            'dataZoom:dataZoomOpt({bottom:10,filterMode:"none",start:0})' in moodjs
+            and "默认全历史 · 鼠标拖拽平移" in moodjs)
+    s.check("全部分项/结构/信号卡默认全历史",
+            "function isAllHistoryKey(k)" in moodjs
+            and "var startPct = isAllHistoryKey(key) ? 0" in moodjs
+            and "D.macro_order || Object.keys(D.macro_panels" in moodjs
+            and "D.signal_order || Object.keys(D.signal_panels" in moodjs)
+    s.check("共振板与两融担保副图默认全历史",
+            "dataZoom:dataZoomOpt({bottom:8,filterMode:\"none\",start:0})" in moodjs
+            and "var startPct = 0;" in moodjs)
+    s.check("全历史提示覆盖结构/信号卡",
+            'if(isAllHistoryKey(k) && k!=="holder_change")' in moodjs
+            and 'if(isAllHistoryKey(k) && k!=="below_net" && k!=="holder_change")' in moodjs)
+
+    s.section("9/9 PCR 品种切换标签")
+    s.check("PCR 标签状态变量", "var pcrActive = \"all\"" in moodjs)
+    s.check("PCR 三标签渲染", '[["all","综合"],["hs300","沪深300"],["zz1000","中证1000"]]' in moodjs
+            and 'data-pcr="'+'\''+'+v[0]+'+'\''+'"' in moodjs)
+    s.check("PCR 切换函数", "function applyPcrVariant(key)" in moodjs)
+    s.check("图表按当前标签渲染", 'panelByKey(k)' in moodjs and 'if(k==="pcr" && p && p.variants' in moodjs)
+    s.check("PCR 切换复用同一渲染器",
+            "var renderOneChart = null" in moodjs
+            and "renderOneChart = function(key, id, p){" in moodjs
+            and "function renderOneChart(" not in moodjs)
+    s.check("PCR 切换不销毁图表实例",
+            'typeof renderOneChart === "function"' in moodjs
+            and "echarts.getInstanceByDom(chartEl)" not in moodjs)
+    s.check("PCR 图表实例复用并全量替换配置",
+            "var hadChart = !!echarts.getInstanceByDom(el)" in moodjs
+            and "if(!hadChart) charts.push(ch2);" in moodjs
+            and "}, true);" in moodjs)
+    s.check("PCR 标签样式", ".pcr-tabs button.active" in read("web/mood.html"))
+
     return s.finish()
 
 

@@ -36,6 +36,8 @@
 from __future__ import annotations
 
 import copy
+import gzip
+import io
 import json
 import sys
 import time
@@ -47,7 +49,8 @@ import pandas as pd
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
 from workbench.core import (BASE, DATA, TODAY, get_or_fetch, log, pct_rank,
-                  sjoin, throttle, trade_dates, window_pct, write_json_js)
+                  sjoin, stamp_manifest, throttle, trade_dates, window_pct, write_json_js)
+from workbench.clock import clock as market_clock
 
 
 # 1) 全A平均市盈率（乐咕乐股，月频全历史）
@@ -213,6 +216,169 @@ def fetch_pcr():
     elif old is not None:
         s = old
     return sjoin(s, "pcr")
+
+
+def pcr_max_age_hours():
+    """PCR 缓存末日落后应到交易日时，返回 0 强制重抓，否则沿用 12 小时缓存。
+
+    背景：上一档抓取时源尚未发布，缓存停在旧交易日；主产物照样前进后，
+    后续各档会因主步「已最新」跳过，PCR 永远补不上。这里把缓存时效与
+    数据日期挂钩，而不是只看文件修改时间。
+    """
+    p = DATA / "mood_pcr.csv"
+    if not p.exists():
+        return 12
+    try:
+        last = pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0].dropna().index.max()
+        exp = pd.Timestamp(market_clock().expected(0))
+        if last.normalize() < exp.normalize():
+            return 0
+    except Exception as e:
+        log(f"    [pcr] 缓存末日判定失败（{type(e).__name__}: {e}），沿用 12 小时缓存")
+    return 12
+
+
+# 6b) PCR 风格分项：中金所 IO(沪深300) / MO(中证1000) 股指期权持仓 PCR。
+# 与主线「上交所 ETF 期权 5 标的合计」并列展示，不进综合分，也不改变主线口径。
+# 两个品种都在中金所、都按全部未到期合约逐日汇总，适合大/小盘风格直接对照。
+PCR_INDEX_KEYS = {
+    "hs300": {"underlying": "000300", "product": "IO", "name": "沪深300", "start": "2019-12-23"},
+    "zz1000": {"underlying": "000852", "product": "MO", "name": "中证1000", "start": "2022-07-22"},
+}
+
+
+def _pcr_from_oi(call_oi, put_oi):
+    call_oi, put_oi = float(call_oi or 0), float(put_oi or 0)
+    return put_oi / call_oi if call_oi > 0 and put_oi > 0 else None
+
+
+def _pcr_index_from_chain(ds, key):
+    """优先从已有期权链日缓存取持仓，零网络请求。日期兼容 20261201 / 2026-12-01。"""
+    meta = PCR_INDEX_KEYS[key]
+    day = pd.Timestamp(str(ds).replace("-", "")[:10]).strftime("%Y-%m-%d")
+    p = DATA / "option_chain" / "cache" / "eod" / f"{day}.json"
+    if not p.exists():
+        p = p.with_suffix(".json.gz")
+    if not p.exists():
+        return None
+    try:
+        with (gzip.open if p.suffix == ".gz" else open)(p, "rt", encoding="utf-8") as f:
+            d = json.load(f)
+        call = put = 0.0
+        for r in d.get("rows", []):
+            if r.get("src") != "cffex" or r.get("underlying") != meta["underlying"]:
+                continue
+            oi = float(r.get("oi") or 0)
+            if r.get("cp") == "C":
+                call += oi
+            elif r.get("cp") == "P":
+                put += oi
+        return _pcr_from_oi(call, put)
+    except Exception:
+        return None
+
+
+def _pcr_index_from_cffex(ds, key):
+    """链缓存未覆盖当日时，直接读中金所日行情 CSV 补齐（收盘后即可用）。"""
+    meta = PCR_INDEX_KEYS[key]
+    try:
+        from workbench.pipeline.build_futures import _http_get
+
+        url = f"http://www.cffex.com.cn/sj/hqsj/rtj/{ds[:6]}/{ds[6:]}/{ds}_1.csv"
+        raw = _http_get(url)
+        if not raw:
+            return None
+        d = pd.read_csv(io.BytesIO(raw), encoding="gbk")
+        code = d["合约代码"].astype(str).str.strip()
+        d = d[code.str.match(rf"^{meta['product']}\d{{4}}-[CP]-\d+$")].copy()
+        if d.empty:
+            return None
+        oi = pd.to_numeric(d["持仓量"], errors="coerce").fillna(0)
+        mask_c = d["合约代码"].astype(str).str.contains("-C-", regex=False)
+        return _pcr_from_oi(oi[mask_c].sum(), oi[~mask_c].sum())
+    except Exception:
+        return None
+
+
+def _pcr_index_day(ds, key):
+    ds = pd.Timestamp(str(ds).replace("-", "")[:10]).strftime("%Y%m%d")
+    v = _pcr_index_from_chain(ds, key)
+    return v if v is not None else _pcr_index_from_cffex(ds, key)
+
+
+def pcr_hs300_day(ds):
+    """L3 校验与增量共用：单日沪深300股指期权持仓 PCR。"""
+    v = _pcr_index_day(ds, "hs300")
+    return None if v is None else float(v)
+
+
+def pcr_zz1000_day(ds):
+    """L3 校验与增量共用：单日中证1000股指期权持仓 PCR。"""
+    v = _pcr_index_day(ds, "zz1000")
+    return None if v is None else float(v)
+
+
+def _pcr_index_full_from_chain(key):
+    meta = PCR_INDEX_KEYS[key]
+    root = DATA / "option_chain" / "cache" / "eod"
+    rows = {}
+    for p in sorted(root.glob("*")):
+        ds = p.stem if p.suffix == ".json" else p.name[:-8]
+        if ds.replace("-", "") < meta["start"].replace("-", ""):
+            continue
+        v = _pcr_index_from_chain(ds, key)
+        if v is not None:
+            rows[pd.Timestamp(ds).date()] = v
+    return pd.Series(rows).sort_index()
+
+
+def fetch_pcr_index(key):
+    """读/增量补齐风格 PCR 缓存；链缓存优先，最新日直连中金所日行情。"""
+    meta = PCR_INDEX_KEYS[key]
+    p = DATA / f"mood_pcr_{key}.csv"
+    old = None
+    if p.exists():
+        try:
+            o = pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+            if len(o) >= 20:
+                old = sjoin(o, key)
+                # 起点明显晚于声明起点说明旧缓存是残缺构建，重新从期权链全量补齐
+                if old.index.min().date() > pd.Timestamp(meta["start"]).date() + pd.Timedelta(days=5):
+                    old = None
+        except Exception:
+            old = None
+
+    if old is None:
+        s = _pcr_index_full_from_chain(key)
+        log(f"    PCR[{meta['name']}] 由期权链缓存全量重建 {len(s)} 日")
+    else:
+        last = old.index.max()
+        start = (last - pd.Timedelta(days=3)).strftime("%Y%m%d")
+        dates = [pd.Timestamp(d).strftime("%Y%m%d") for d in
+                 trade_dates(start, TODAY.strftime("%Y%m%d"))]
+        dates = [d for d in dates if d >= meta["start"].replace("-", "")]
+        rows = {}
+        for ds in dates:
+            v = _pcr_index_day(ds, key)
+            if v is not None:
+                rows[pd.Timestamp(ds).date()] = v
+            time.sleep(0.12)   # 直连中金所日行情时保持节流；链缓存命中也不伤
+        fresh = pd.Series(rows).sort_index()
+        cut = pd.Timestamp(fresh.index.min()) if len(fresh) else None
+        s = pd.concat([old[old.index < cut], fresh]) if cut is not None else old
+        if len(fresh):
+            log(f"    PCR[{meta['name']}] 增量补 {len(fresh)} 日，末日 {pd.Timestamp(fresh.index.max()).date()}")
+
+    s = sjoin(s, key)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".csv.tmp")
+    pd.DataFrame({"date": s.index.strftime("%Y-%m-%d"), key: s.values}).to_csv(tmp, index=False)
+    tmp.replace(p)
+    stamp_manifest(f"pcr_{key}",
+                   source=f"cffex {meta['product']} 股指期权持仓（option_chain 缓存/日行情）",
+                   collector="workbench.pipeline.mood_core.fetch_pcr_index", freq="D",
+                   start=str(s.index.min().date()))
+    return s
 
 
 # 3) 新基金发行：按成立日期聚合募集份额，近90日滚动日均
@@ -393,10 +559,20 @@ def load_sources():
 
     log("[src 3/7] PCR(上交所ETF期权持仓比，真增量) ...")
     try:
-        src["pcr"] = get_or_fetch("pcr", fetch_pcr, max_age_hours=12, value_col="pcr")
+        # 缓存末日落后应到交易日时跳过 12 小时门槛，给晚到源一次补抓机会
+        src["pcr"] = get_or_fetch("pcr", fetch_pcr,
+                                  max_age_hours=pcr_max_age_hours(), value_col="pcr")
     except Exception as e:
         log(f"    PCR抓取失败: {e}")
         src["pcr"] = None
+
+    log("[src 3b/7] PCR风格分项(中金所IO/MO持仓比) ...")
+    for key, meta in PCR_INDEX_KEYS.items():
+        try:
+            src[f"pcr_{key}"] = fetch_pcr_index(key)
+        except Exception as e:
+            log(f"    PCR[{meta['name']}]构建失败: {e}")
+            src[f"pcr_{key}"] = None
 
     log("[src 4/7] 新基金发行 ...")
     try:
@@ -573,10 +749,12 @@ def calc_dgz(src):
                 if len(s) < 250:
                     continue
                 pr = s.expanding(min_periods=250).rank(pct=True) * 100
-                n_low_list.append((pr < 30).astype(int).rename(name))
+                # expanding(min_periods=250) 的前 249 期为 NaN：NaN<30 会被算成 0，
+                # 等于把「尚无分位」的行业伪记为「不低估」。改为保留 NaN。
+                n_low_list.append((pr < 30).where(pr.notna()).rename(name))
             if n_low_list:
                 df = pd.concat(n_low_list, axis=1).sort_index()
-                n_low = df.sum(axis=1).dropna()
+                n_low = df.sum(axis=1, min_count=1).dropna()
                 n_low.name = "n_low"
                 return make_panel("dgz", "低估指数行业", n_low,
                                   "申万31个一级行业指数(akshare index_hist_sw)收盘价的全历史expanding分位，统计处于低分位(<30%)的行业个数",
@@ -649,12 +827,36 @@ def calc_qschsl(src):
 
 def calc_pcr(src):
     try:
-        pcr = src["pcr"]
-        if pcr is not None:
-            return make_panel("pcr", "PCR", pcr,
-                              "上交所ETF期权未平仓认沽合约数÷未平仓认购合约数(akshare option_daily_stats_sse，逐交易日抓取)，综合50ETF/300ETF/500ETF/科创50ETF共5个标的",
-                              reverse=False, unit="", desc="认沽/认购持仓比。A股实证为顺周期：PCR与指数同向，处于低位时市场往往已在底部区域（后续收益更好），处高位时需谨慎。{@pcr_start} 以来，低 15% 分位未来 60 日平均 {@pcr_low60}%（{@pcr_low_n} 个样本、胜率 {@pcr_low_win}%），高 15% 分位 {@pcr_high60}%（{@pcr_high_n} 个样本、胜率 {@pcr_high_win}%），全历史基准 {@pcr_base60}%；数字随每次数据更新自动重算（重算于 {@as_of}）")
-        return None
+        pcr = src.get("pcr")
+        if pcr is None:
+            return None
+        p = make_panel("pcr", "PCR", pcr,
+                       "上交所ETF期权未平仓认沽合约数÷未平仓认购合约数(akshare option_daily_stats_sse，逐交易日抓取)，综合50ETF/300ETF/500ETF/科创50ETF共5个标的",
+                       reverse=False, unit="", desc="认沽/认购持仓比。A股实证为顺周期：PCR与指数同向，处于低位时市场往往已在底部区域（后续收益更好），处高位时需谨慎。{@pcr_start} 以来，低 15% 分位未来 60 日平均 {@pcr_low60}%（{@pcr_low_n} 个样本、胜率 {@pcr_low_win}%），高 15% 分位 {@pcr_high60}%（{@pcr_high_n} 个样本、胜率 {@pcr_high_win}%），全历史基准 {@pcr_base60}%；数字随每次数据更新自动重算（重算于 {@as_of}）")
+        if not p:
+            return None
+        # 卡片内切换标签用：默认综合口径与主线一致，两个风格分项只做展示，不进综合分。
+        base_fields = {k: p[k] for k in ("name", "unit", "value", "score", "state", "state_level",
+                                         "pct_all", "pct_3y", "pct_5y", "pct_10y",
+                                         "source", "desc", "reverse")}
+        base_fields["name"] = "综合(上交所ETF×5)"
+        base_fields["history"] = list(p["history"])
+        variants = {"all": base_fields}
+        for key, meta in PCR_INDEX_KEYS.items():
+            s = src.get(f"pcr_{key}")
+            if s is None or len(s) < 20:
+                continue
+            vp = make_panel(f"pcr_{key}", f"PCR·{meta['name']}", s,
+                            f"中金所{meta['name']}股指期权({meta['product']})未平仓认沽合约数÷未平仓认购合约数"
+                            "（option_chain 日缓存优先，最新日直连中金所日行情；全部未到期合约逐日汇总）",
+                            reverse=False, unit="",
+                            desc=f"{meta['name']}股指期权持仓 PCR，与主线同为顺周期口径：低位往往对应底部区域，高位需谨慎。"
+                                 "与综合口径的 ETF 期权、标的范围不同，绝对数值不宜跨标签直接比高低，请看各自历史分位。"
+                                 "作为风格分项只用于观察，不计入综合情绪分。")
+            if vp:
+                variants[key] = vp
+        p["variants"] = variants
+        return p
     except Exception as e:
         log(f"    [pcr] 计算失败: {e}")
         return None
@@ -859,15 +1061,15 @@ def calc_etf_ratio_panel():
 
 
 def calc_margin_panel():
-    """两融余额 60 日增速（新建，独立卡片）"""
+    """融资余额 60 日增速（不含融券，独立卡片）"""
     try:
         d = fetch_margin()
         if d is None or "growth_60d" not in d.columns:
             return None
         s = d["growth_60d"].dropna()
         p = make_panel(
-            "margin_growth", "两融余额60日增速", s,
-            "融资余额相对 60 个交易日前的变动率(%)，取 akshare stock_margin_account_info（沪深两融账户统计，2012-09 起日更，接口一次返回全历史）。"
+            "margin_growth", "融资余额60日增速", s,
+            "融资余额相对 60 个交易日前的变动率(%)，取 akshare stock_margin_account_info（沪深两融账户统计，2012-09 起日更，接口一次返回全历史）；口径仅融资余额、不含融券余额。"
             "辅助观察：融资余额绝对规模、平均维持担保比例。",
             reverse=False, unit="%",
             desc="杠杆资金进出速度。增速快速上行=融资加杠杆、风险偏好抬升、情绪偏亢奋；增速转负且持续走低=主动去杠杆、常对应调整或底部区域。"
@@ -1978,6 +2180,13 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
                 p["history"] = _downsample(p["history"])
                 p["n_history"] = n0
                 p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
+            # PCR 标签页嵌套面板同样降采样，避免首屏 JS 体积暴涨；尾 21 点保留。
+            for vp in ((p.get("variants") or {}).values() if isinstance(p, dict) else []):
+                if isinstance(vp, dict) and "history" in vp:
+                    n1 = len(vp["history"])
+                    vp["history"] = _downsample(vp["history"])
+                    vp["n_history"] = n1
+                    vp["history_step"] = round(n1 / max(1, len(vp["history"])), 2)
     for key in ("crowding_panel", "turning_panel", "compare_panel"):
         p = summary.get(key)
         if isinstance(p, dict) and "history" in p:

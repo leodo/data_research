@@ -106,7 +106,7 @@
   html += '<div class="cf-ex"><b>尺度匹配说明：</b>' + S.items[0][2] + '。' + S.note + '</div>';
   html += confidencecardSpark(C.history);
   html += '<div class="cf-foot">口径：' + C.meta.formula + '；' + C.meta.note +
-    '。本卡不参与 8 指标等权综合分、不改共振板、不触发任何交易建议。</div>';
+    '。本卡不参与综合情绪分、不改共振板、不触发任何交易建议。</div>';
   html += '</div>';
   root.innerHTML = html;
   if (window.mountToc) { try { window.mountToc({ app: "#app", bar: "#tocBar", side: "#tocSide", prefix: "mood" }); } catch (e) {} }

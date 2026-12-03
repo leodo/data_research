@@ -217,7 +217,10 @@ def compute(min_stocks=100, out_path=None):
 
     out = pd.DataFrame(rows, columns=["date", "top5_ratio", "top10_ratio", "hhi",
                                       "effective_n", "n_stocks", "total_amt_yi"])
-    out = out[out["date"] <= TODAY].reset_index(drop=True)
+    # TODAY 是 YYYYMMDD、out["date"] 是 YYYY-MM-DD，直接字符串比较恒真（第 5 位 '-' < 数字）。
+    # 统一转 Timestamp 后再过滤，避免未来日期混入序列造成前视污染。
+    cutoff = pd.to_datetime(str(TODAY), format="%Y%m%d")
+    out = out[pd.to_datetime(out["date"]) <= cutoff].reset_index(drop=True)
     _write_audit(out)
     atomic_write_text(out_path, out.to_csv(index=False))
     log(f"输出 {out_path}：{len(out)} 行，{out['date'].iloc[0]} ~ {out['date'].iloc[-1]}")

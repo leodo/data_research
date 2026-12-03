@@ -13,7 +13,7 @@
 
 ## 1. 标准编排（clone 用户首选路径）
 
-- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 28 步按探针自检、增量补齐；
+- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 29 步按探针自检、增量补齐；
   不要手动跳步、改探针或改 `step_state.json`。
 - 单步手动：`python -m workbench.pipeline.<module>`；失败步骤当日节流，`--force` 手动重试。
 - 中断直接重跑即续抓：DONE/RAW、逐股缓存、期权日缓存均断点续抓。
@@ -61,6 +61,10 @@
 | 深交所 `stock_summary_szse` | 2015-01~2021-12 逐日可用 | 换手率深市段；历史不可变 |
 | 上交所 `stock_deal_daily_sse` | 2022-01 起可用；2022-02-25 前「股票」汇总列 NaN | 分板（主板A+主板B+科创板）求和回退，与汇总列逐项相等 |
 | 上交所 `option_daily_stats_sse`（PCR） | 历史日期可用（2021/2023 实测） | 全量可再生，逐日节流 |
+| EM `interest_rate_interbank_em`（SHIBOR 3M） | 2006-10-08 起全历史，单次返回整表 | `get_or_fetch("shibor_3m")` 整抓合并，只增不减；L3 走同一 fetcher |
+| 中债 `bond_china_yield`（AAA 5Y / 国债 1Y/5Y/10Y） | 2015-01-04 起；接口单次最多 1 年，按年抓 | 原始长表 `data/cn_stress/cbond_yield.csv` 只增不减；派生 `mood_aaa_spread` / `mood_term_spread`；每次刷新 12 次请求（2015 起逐年），节流 + 重试 |
+| EM `fx_hist_em`（USDCNH，可选） | 2010-08 起；push2 会限流 | Phase 0 未纳入主面板；需要时单独重试，不阻塞 `cn_stress` |
+| chinamoney `interest_rate_repo_query_cm`（FDR007，可选） | 近 1 年；更长按月分段 | Phase 0 仅上下文；Phase 1 再接 |
 | optbbs QVIX（k.csv） | 本机 5 端点不可达（2 个 DNS 已解析失败 + 3 个连接超时，含首页）；存活时给上市日起全历史 | 恐贪主链优先自建IV（交易所官方）；QVIX 缓存只增不减；不可达时登记降级；`build_confirm` 主流程在缓存缺失/滞后且源可达时自动补抓全历史（`auto_qvix_history`） |
 | 东财 `fund_new_found_em`（新基金发行） | 密集历史仅 2023-01 起；2023 前仅 1 个残留孤点（2013-08-20），`calc_fx_fe` 已剔除 | 更早历史不可补，页面口径已注明；L3 全重叠 814 日相符确认缓存与源一致 |
 | 东财转债逐券历史（RPTA_WEB_KZZ_LS） | 2017 起才有足够样本（`build_cb.py` `LONG_START=2017-01-01`） | 2008–2016 老债不抓，属口径设计而非缺口 |

@@ -74,8 +74,9 @@ cs = pd.Series({pd.Timestamp(x["date"]): float(x["score"])
                 for x in ch if x.get("score") is not None}).sort_index()
 cs = cs[~cs.index.duplicated(keep="last")]
 FACTORS["composite"] = {
-    "key": "composite", "name": "综合情绪分(8等权)", "group": "汇总", "unit": "分",
-    "kind": C.FACTOR_KINDS["composite"], "reverse": False, "source": "8 指标情绪分等权",
+    "key": "composite", "name": "综合情绪分(8项加权)", "group": "汇总", "unit": "分",
+    "kind": C.FACTOR_KINDS["composite"], "reverse": False,
+    "source": "8 指标情绪分加权（rp/magic 0.7、zzpgnh 0.8、其余 1.0；2026-11-24 起）",
     "freq": "周", "freq_source": "auto", "medgap": detect_freq(cs.index)[1],
     "raw": cs, "pct_exp": cs.expanding(min_periods=60).rank(pct=True) * 100,
     "pct_exp_source": "自算 expanding（卡片未输出 pct）", "score": m["composite"]["score"],
