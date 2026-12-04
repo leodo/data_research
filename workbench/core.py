@@ -187,21 +187,60 @@ def merge_series(path, fresh: pd.Series) -> pd.Series:
     return merged
 
 
+def _date_refresh_off() -> bool:
+    """日期门控的全局开关：WORKBENCH_NO_DATE_REFRESH=1 时退回旧的纯 mtime 行为。"""
+    env = os.environ.get("WORKBENCH_NO_DATE_REFRESH")
+    return env is not None and env.strip().lower() not in ("", "0", "false", "no")
+
+
+def _expected_ts(expected):
+    """把 expected（date / 'YYYY-MM-DD' / 无参 callable）归一为 Timestamp。
+
+    坏值只打一行日志并返回 None：日期门控是“可能抓早了”的提示，不能因为
+    一个配置错误把整条取数链打断。
+    """
+    if expected is None:
+        return None
+    try:
+        v = expected() if callable(expected) else expected
+        return pd.Timestamp(v).normalize()
+    except Exception as e:  # noqa: BLE001 - 见 docstring
+        log(f"    [get_or_fetch] expected 解析失败（{type(e).__name__}: {e}），忽略日期门控")
+        return None
+
+
 def get_or_fetch(key, fetcher, max_age_hours=20, retries=3, source=None,
-                 merge=True, value_col=None):
+                 merge=True, value_col=None, *, expected=None, retry_hours=1.0):
     """读缓存；无缓存则带重试抓取。任何失败返回 None，绝不让单源拖垮全局。
 
     merge=True（默认）：源只回部分窗口时与旧缓存合并，不削历史；同日新值覆盖。
     value_col：给定时按 date 列格式写盘（新序列约定）；否则沿用旧索引格式。
+
+    expected / retry_hours（2026-12-04 新增）：
+      缓存「末日 < expected」时，即使 mtime 还在 max_age_hours 内也允许重抓，
+      因为“抓取时间新”不等于“数据已覆盖应有日期”——源在发布前被抓一次就会被
+      mtime TTL 冻住一整天。日期落后时距上次写盘至少 retry_hours 小时才重抓：
+      抓取成功（即使源仍没新数据）会 merge 写盘并刷新 mtime，天然形成冷却；
+      抓取失败不写盘，按调度频率重试即可。expected=None（默认）与旧行为完全一致。
+      全局开关：WORKBENCH_NO_DATE_REFRESH=1。
     """
     p = cache_path(key)
+    exp = None if _date_refresh_off() else _expected_ts(expected)
     if p.exists() and not force_refresh():
         age = (time.time() - p.stat().st_mtime) / 3600
-        if age < max_age_hours:
-            try:
-                return _read_series(p)
-            except Exception:
-                pass
+        cached = None
+        try:
+            cached = _read_series(p)
+        except Exception:
+            cached = None
+        if cached is not None:
+            last = cached.index.max().normalize() if len(cached) else None
+            behind = bool(exp is not None and last is not None and last < exp)
+            if age < max_age_hours and not (behind and age >= retry_hours):
+                return cached
+            if behind and age < max_age_hours:
+                log(f"    [{key}] 缓存止于 {last.strftime('%Y-%m-%d')} < 应到 "
+                    f"{exp.strftime('%Y-%m-%d')}，距上次写盘 {age:.1f}h，按日期门控重抓")
     # 合并模式：旧缓存存在但不可读时，宁可本次不更新，也不能用 fresh 覆盖孤本。
     if merge and p.exists():
         try:

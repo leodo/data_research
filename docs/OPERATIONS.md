@@ -25,6 +25,8 @@
 
 每次只跑 `probe` 落后于「应到日期」的步骤；已到位的步骤跳过，不再重复抓。上游更新会带下游；若上一轮补数尚未结束，下一时点直接跳过，避免重叠抓取。定时任务会忽略当日失败次数节流，每小时最多重试 8 次；失败的步骤仍会在页面保留旧数据。`--no-schedule` 可关闭；`--only=` 同样约束定时任务；页面刷新后可见新数据。站点内的 `http://localhost:8040/refresh.html` 有按数据种类整理的补数时点、lag 规则、命令与机制边界评估。
 
+对「傍晚才发布」的日频源，`core.get_or_fetch` 还会做日期门控：缓存末日落后应到交易日时，即使缓存文件还新，下一个整点也会按 `retry_hours` 冷却重抓（首批：`hs300` / `fund_index` / `bond10` / `bond_idx`(T+1) / `pcr`），不再出现「17 点抓早一次、整晚拿旧日期」的情况；规则见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md#7-新序列准入清单未来开发强制防漂移)。
+
 ## 数据校验与修复（2026-11-29 新增）
 
 老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [docs/VERIFY_REPAIR_DESIGN.md](docs/VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)。

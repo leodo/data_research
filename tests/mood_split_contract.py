@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import datetime
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -33,23 +32,10 @@ def main() -> int:
             any(isinstance(n, ast.ImportFrom) and (n.module or "").endswith("mood_core")
                 for n in tree.body))
 
-    # PCR 晚到追补：末日落后应到交易日时跳过 12 小时缓存门槛
-    from workbench.pipeline import mood_core as mc
-
-    class FakeClock:
-        def expected(self, lag=0):
-            return datetime.date(2026, 12, 2)
-
-    with tempfile.TemporaryDirectory() as td:
-        p = Path(td) / "mood_pcr.csv"
-        p.write_text("date,pcr\n2026-12-01,1.2\n", encoding="utf-8")
-        with mock.patch.object(mc, "DATA", Path(td)), \
-             mock.patch.object(mc, "market_clock", return_value=FakeClock()):
-            s.check("PCR 落后时强制重抓", mc.pcr_max_age_hours() == 0, str(mc.pcr_max_age_hours()))
-        p.write_text("date,pcr\n2026-12-02,1.2\n", encoding="utf-8")
-        with mock.patch.object(mc, "DATA", Path(td)), \
-             mock.patch.object(mc, "market_clock", return_value=FakeClock()):
-            s.check("PCR 到位时保留 12h 缓存", mc.pcr_max_age_hours() == 12, str(mc.pcr_max_age_hours()))
+    # PCR 晚到追补：由 core.get_or_fetch 的日期门控统一处理（pcr_max_age_hours 已并入）
+    src = core.read_text(encoding="utf-8")
+    s.check("PCR 使用日期门控", 'get_or_fetch("pcr", fetch_pcr, max_age_hours=12' in src
+            and "retry_hours=0.5" in src and "def pcr_max_age_hours" not in src)
 
     # 情绪步探针必须同时看 PCR，不能只认主产物日期
     from workbench.entry import start_site as ss

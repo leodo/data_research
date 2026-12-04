@@ -218,26 +218,6 @@ def fetch_pcr():
     return sjoin(s, "pcr")
 
 
-def pcr_max_age_hours():
-    """PCR 缓存末日落后应到交易日时，返回 0 强制重抓，否则沿用 12 小时缓存。
-
-    背景：上一档抓取时源尚未发布，缓存停在旧交易日；主产物照样前进后，
-    后续各档会因主步「已最新」跳过，PCR 永远补不上。这里把缓存时效与
-    数据日期挂钩，而不是只看文件修改时间。
-    """
-    p = DATA / "mood_pcr.csv"
-    if not p.exists():
-        return 12
-    try:
-        last = pd.read_csv(p, index_col=0, parse_dates=True).iloc[:, 0].dropna().index.max()
-        exp = pd.Timestamp(market_clock().expected(0))
-        if last.normalize() < exp.normalize():
-            return 0
-    except Exception as e:
-        log(f"    [pcr] 缓存末日判定失败（{type(e).__name__}: {e}），沿用 12 小时缓存")
-    return 12
-
-
 # 6b) PCR 风格分项：中金所 IO(沪深300) / MO(中证1000) 股指期权持仓 PCR。
 # 与主线「上交所 ETF 期权 5 标的合计」并列展示，不进综合分，也不改变主线口径。
 # 两个品种都在中金所、都按全部未到期合约逐日汇总，适合大/小盘风格直接对照。
@@ -546,7 +526,9 @@ def load_sources():
     src = {}
     log("[src 1/7] 全A PE(月频) / 10年国债 ...")
     src["pe"] = get_or_fetch("all_pe_lg", fetch_all_pe, value_col="all_pe_lg")
-    src["bond10"] = get_or_fetch("bond10", fetch_bond10, value_col="bond10")
+    # 10 年国债：东财当天傍晚就出当日值；缓存止于旧交易日时按日期门控重抓
+    src["bond10"] = get_or_fetch("bond10", fetch_bond10, value_col="bond10",
+                                 expected=market_clock().expected(0))
 
     log("[src 2/7] 全市场换手率(交易所权威口径) ...")
     try:
@@ -559,9 +541,9 @@ def load_sources():
 
     log("[src 3/7] PCR(上交所ETF期权持仓比，真增量) ...")
     try:
-        # 缓存末日落后应到交易日时跳过 12 小时门槛，给晚到源一次补抓机会
-        src["pcr"] = get_or_fetch("pcr", fetch_pcr,
-                                  max_age_hours=pcr_max_age_hours(), value_col="pcr")
+        # 成本门槛 12h；缓存末日落后应到交易日时由日期门控放行（30 分钟冷却）
+        src["pcr"] = get_or_fetch("pcr", fetch_pcr, max_age_hours=12, value_col="pcr",
+                                  expected=market_clock().expected(0), retry_hours=0.5)
     except Exception as e:
         log(f"    PCR抓取失败: {e}")
         src["pcr"] = None
@@ -583,15 +565,21 @@ def load_sources():
 
     log("[src 5/7] 基金指数(股基年化/正收益占比代理) ...")
     try:
-        src["fi_idx"] = get_or_fetch("fund_index", fetch_fund_index, value_col="fund_index")
+        src["fi_idx"] = get_or_fetch("fund_index", fetch_fund_index, value_col="fund_index",
+                                     expected=market_clock().expected(0))
     except Exception as e:
         log(f"    基金指数失败: {e}")
         src["fi_idx"] = None
 
     log("[src 6/7] 沪深300 + 中债综合指数(神奇指标) ...")
     try:
-        src["hs300"] = get_or_fetch("hs300", fetch_hs300, value_col="hs300")
-        src["bidx"] = get_or_fetch("bond_idx", fetch_bond_idx, value_col="bond_idx")
+        # 新浪指数当天傍晚发布；抓早了会被 20h TTL 冻住，own_iv 又拿它当日历 →
+        # 2026-12-04 实测因此把 fg/confirm/日报整条链 block 了一晚
+        src["hs300"] = get_or_fetch("hs300", fetch_hs300, value_col="hs300",
+                                    expected=market_clock().expected(0))
+        # 中债综合财富指数 T+1：滞后一天是源的口径，用 expected(1) 避免每小时空抓
+        src["bidx"] = get_or_fetch("bond_idx", fetch_bond_idx, value_col="bond_idx",
+                                   expected=market_clock().expected(1))
     except Exception as e:
         log(f"    神奇指标数据失败: {e}")
         src["hs300"] = src["bidx"] = None

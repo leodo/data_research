@@ -109,4 +109,15 @@
 
 中间/raw 缓存（非序列）不进 REGISTRY，但必须在 `tests.governance_gate.RAW_INTERMEDIATES`
 白名单登记理由；新增 `mood_*.csv` 未登记且未白名单 = 门禁红。
+
+**缓存新鲜度：mtime 与数据币龄分开（2026-12-05 增）**
+`core.get_or_fetch` 默认只看文件 mtime（`max_age_hours`），但「抓取时间新」不等于「数据已覆盖
+应有日期」：源在发布前被抓一次，缓存就会被 TTL 冻住一整天（2026-12-04 `mood_hs300.csv` 17:12
+抓到 12-03、当晚源已出 12-04，own_iv 拿它当日历，导致 fg / confirm / 日报整条链被 block）。
+日频源可在调用点显式传 `expected=clock().expected(lag)` 与 `retry_hours`：缓存末日 < 应到日期时，
+即使 mtime 还新也允许重抓，但两次重抓至少间隔 `retry_hours` 小时（抓取成功会 merge 写盘并刷新
+mtime，天然形成冷却；失败不写盘，按调度频率重试）。默认 `expected=None`，行为与旧版一致。
+这不是自动推断频率：月频/不连续源（如新基金成立日）不要传；T+1 / T+2 源用对应 lag。
+首批标注：`hs300`、`fund_index`、`bond10`（lag=0）、`bond_idx`（lag=1，T+1）、`pcr`（0.5h 冷却）；全局开关
+`WORKBENCH_NO_DATE_REFRESH=1`，测试见 `tests/core_check.py`。
 规则入口见仓库根 [AGENTS.md](../AGENTS.md)（AI 协作者自动读取）；CI 见 `.github/workflows/ci.yml`。

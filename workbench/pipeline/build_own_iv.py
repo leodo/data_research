@@ -138,12 +138,18 @@ def parse_strike_name(name):
 
 
 def trade_days():
-    p = DATA / "mood_hs300.csv"
-    d = pd.read_csv(p)
-    col = "date" if "date" in d.columns else d.columns[0]
-    ds = pd.to_datetime(d[col], errors="coerce").dropna().dt.strftime("%Y-%m-%d")
-    ds = sorted(x for x in ds if x >= START)
-    return ds
+    """交易日历取官方日历（workbench.clock），不再拿 mood_hs300.csv 的日期当日历。
+
+    2026-12-04 修：hs300 是价格缓存，傍晚抓早一次就会被 20 小时 TTL 冻住；
+    own_iv 借它当日期轴，于是停在旧交易日、探针不前进，fg / confirm / 日报
+    整条链被「上游未前进」block 一整晚。日历必须来自官方交易日历；某日没有
+    期权数据时循环里自然算不出该日，探针仍停在真实数据日，不会虚报。
+    """
+    from workbench.clock import clock
+    c = clock()
+    last = c.last_closed().strftime("%Y%m%d")
+    start = START.replace("-", "")
+    return [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in c.calendar if start <= d <= last]
 
 
 def load_px(code):

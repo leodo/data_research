@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-05 — 修：缓存 mtime 与数据币龄分开（get_or_fetch 日期门控）+ own_iv 日历解耦
+
+- 现象：2026-12-04 17:10 起 `own_iv` 连续「探针未前进」判失败，fg / vix / confirm / cn_stress / 日报 / 期权链 / 首页 7 步按设计被 block，整晚停在 12-03 之前。
+- 根因：`mood_hs300.csv` 17:12 抓取时新浪还没发布 12-04，`core.get_or_fetch` 只按 mtime 判断（20h 内直接用），缓存冻在 12-03；`build_own_iv.trade_days()` 又拿这个价格缓存当交易日历，日期轴跟着停在 12-03。
+- 修复 1（通用）：`core.get_or_fetch(..., expected=..., retry_hours=1.0)`——缓存末日 < 应到日期时，mtime 还新也允许重抓，但距上次写盘至少 `retry_hours` 小时（成功写盘刷新 mtime，天然冷却；失败不写盘）。默认 `expected=None` 行为不变；坏 expected 只打一行日志并忽略；全局开关 `WORKBENCH_NO_DATE_REFRESH=1`。
+- 修复 2（标注）：`mood_core` 的 `hs300` / `fund_index` / `bond10` 传 `expected=clock().expected(0)`，`bond_idx`（中债 T+1）传 `expected(1)`；`pcr` 改为 12h 成本门槛 + 日期门控 0.5h 冷却，删除单点特例 `pcr_max_age_hours()`。
+- 修复 3（解耦）：`build_own_iv.trade_days()` 改用官方交易日历 `workbench.clock`（`last_closed` 封顶），不再读 `mood_hs300.csv` 的日期；某日没有期权数据时探针仍停在真实数据日，不虚报。
+- 验证：`tests/core_check` 新增 8 条日期门控用例（覆盖 / 冷却 / 重抓 / None / callable / 失败降级 / force / 开关）；`tests/mood_split_contract` 的 PCR 用例改为断言调用点接线；实机把 hs300 从 12-03 重抓到 12-04（日志「缓存止于 2026-12-03 < 应到 2026-12-04，距上次写盘 6.9h，按日期门控重抓」），第二次调用 12ms 返回缓存且不再抓；`own_iv.trade_days()` 末位 12-04（2872 天）。当晚补跑全链：`own_iv` 12-04，12 步补跑 12/12 完成（fg/vix/confirm/cn_stress/rsi/期权链转 12-04），重建 mood 时 `bond10` / `fund_index` 的日期门控实际触发并补到 12-04，综合分 34.38→34.67，日报/首页/因子/审计同步 12-04。
+- 上游压力：日频源晚到时典型多 1–3 次/天（最坏每小时 1 次），首批 5 条；触发时逐条打日志，可按日志评估是否加长冷却。
+- 未做：`build_option_chain.trade_days()` 仍读 hs300 当日历（同源耦合，待后续同样处理）；`fund_issue` 日期不连续，不标。
+
 ## 2026-12-04 — 修：麦克莱伦卡「动能分位」被读成宽度水平；图表默认两年 + 双轴
 
 - 现象：2026-12-04 全市场 459 涨 / 5091 跌（净广度 −83.1pp，历史 2.7 分位），麦克莱伦卡却显示「历史分位 64」并写「宽度动能处于多空均衡附近」，被质疑数据错误。

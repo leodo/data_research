@@ -6,8 +6,12 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 
-from tests._harness import Suite, temp_dir
+import pandas as pd
+
+from tests._harness import Suite, patched, temp_dir
 from workbench import core
 
 
@@ -119,6 +123,90 @@ def main() -> int:
         s.check("replace 失败抛出", raised)
         s.check("旧版本仍可读", p.read_text(encoding="utf-8") == "window.X=old;")
         s.check("失败无 tmp 残留", not list(tmp.glob("*.tmp.*")))
+
+    s.section("8/8 get_or_fetch 日期门控")
+    with temp_dir("wb_gof_") as tmp:
+        with patched(core, DATA=tmp, stamp_manifest=lambda *a, **k: None,
+                     force_refresh=lambda: False, log=lambda *a, **k: None):
+            def write(key, dates, hours_ago=2.0):
+                p = core.cache_path(key)
+                core.write_series(p, pd.Series(range(len(dates)), index=pd.to_datetime(dates)),
+                                  value_col=key)
+                t = time.time() - hours_ago * 3600
+                os.utime(p, (t, t))
+                return p
+
+            calls = {"n": 0}
+
+            def fetch():
+                calls["n"] += 1
+                return pd.Series([9.0], index=pd.to_datetime(["2026-12-04"]))
+
+            # 1) 新鲜 + 数据已覆盖应有日期 → 不抓
+            write("demo", ["2026-12-02", "2026-12-03"], 2)
+            out = core.get_or_fetch("demo", fetch, expected="2026-12-03")
+            s.check("已覆盖不重抓", calls["n"] == 0 and
+                    out.index.max() == pd.Timestamp("2026-12-03"), f"calls={calls['n']}")
+
+            # 2) 数据落后但未到重抓间隔 → 不抓
+            core.get_or_fetch("demo", fetch, expected="2026-12-04", retry_hours=3)
+            s.check("落后但冷却中不重抓", calls["n"] == 0, str(calls["n"]))
+
+            # 3) 数据落后且到间隔 → 重抓并合并历史
+            p = core.cache_path("demo")
+            t = time.time() - 5 * 3600
+            os.utime(p, (t, t))
+            out = core.get_or_fetch("demo", fetch, expected="2026-12-04", retry_hours=1)
+            s.check("落后且到间隔重抓", calls["n"] == 1 and
+                    out.index.max() == pd.Timestamp("2026-12-04") and len(out) == 3,
+                    f"calls={calls['n']} last={out.index.max()} n={len(out)}")
+
+            # 4) expected=None → 老行为，不因日期重抓
+            calls["n"] = 0
+            write("demo2", ["2026-12-03"], 2)
+            out2 = core.get_or_fetch("demo2", fetch, retry_hours=0)
+            s.check("expected=None 保持旧行为", calls["n"] == 0 and
+                    out2.index.max() == pd.Timestamp("2026-12-03"), str(calls["n"]))
+
+            # 5) 抓取失败 → 旧缓存降级，不抛
+            calls["n"] = 0
+
+            def fail():
+                calls["n"] += 1
+                raise RuntimeError("upstream down")
+
+            write("demo3", ["2026-12-03"], 5)
+            out3 = core.get_or_fetch("demo3", fail, expected="2026-12-04", retries=2)
+            s.check("失败降级用旧缓存", out3 is not None and
+                    out3.index.max() == pd.Timestamp("2026-12-03") and calls["n"] == 2,
+                    f"calls={calls['n']}")
+
+            # 6) callable expected 生效
+            calls["n"] = 0
+            write("demo4", ["2026-12-03"], 5)
+            out4 = core.get_or_fetch("demo4", fetch, expected=lambda: "2026-12-04", retry_hours=1)
+            s.check("callable expected 生效", calls["n"] == 1 and
+                    out4.index.max() == pd.Timestamp("2026-12-04"), str(calls["n"]))
+
+            # 7) force_refresh 优先于日期门控
+            calls["n"] = 0
+            with patched(core, force_refresh=lambda: True):
+                core.get_or_fetch("demo", fetch, expected="2026-12-04")
+            s.check("force_refresh 优先", calls["n"] == 1, str(calls["n"]))
+
+        # 8) 环境开关可整体关闭日期门控
+        os.environ["WORKBENCH_NO_DATE_REFRESH"] = "1"
+        try:
+            with patched(core, DATA=tmp, stamp_manifest=lambda *a, **k: None,
+                         force_refresh=lambda: False, log=lambda *a, **k: None):
+                calls["n"] = 0
+                core.write_series(core.cache_path("demo5"),
+                                  pd.Series([1.0], index=pd.to_datetime(["2026-12-03"])),
+                                  value_col="demo5")
+                core.get_or_fetch("demo5", fetch, expected="2026-12-04", retry_hours=0)
+                s.check("WORKBENCH_NO_DATE_REFRESH 可关闭", calls["n"] == 0, str(calls["n"]))
+        finally:
+            os.environ.pop("WORKBENCH_NO_DATE_REFRESH", None)
     return s.finish()
 
 
