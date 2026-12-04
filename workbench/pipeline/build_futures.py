@@ -450,6 +450,11 @@ def aggregate_product(rank: pd.DataFrame, quote: pd.DataFrame | None, product: s
     m["rank_short"] = m["short_oi"].rank(ascending=False, method="min").astype(int)
     m = m.sort_values("net_oi", ascending=True)
 
+    # 净空席位合计：只汇总净持仓为负的会员，取绝对值（正数=净空手数）。
+    # 与“前20合计”不同：后者把净多/净空相互抵消，这里保留空头一侧的规模。
+    net_short = int(-m.loc[m["net_oi"] < 0, "net_oi"].sum())
+    net_short_n = int((m["net_oi"] < 0).sum())
+
     total_long = float(m["long_oi"].sum())
     total_short = float(m["short_oi"].sum())
     total_net = total_long - total_short
@@ -508,6 +513,7 @@ def aggregate_product(rank: pd.DataFrame, quote: pd.DataFrame | None, product: s
                                   float(m["short_chg"].sum() - citic["short_chg"] - gtja["short_chg"]))),
         top5_long_share=round(top5_long / total_long * 100, 1) if total_long else None,
         top5_short_share=round(top5_short / total_short * 100, 1) if total_short else None,
+        net_short=net_short, net_short_n=net_short_n,
         members=members,
     )
 
@@ -538,6 +544,7 @@ def build_history(dates: list[str]) -> list[dict]:
         day = aggregate_day(rank, quote)
         rec = {"date": _iso(ds)}
         total_net = total_amt = total_long = total_short = total_chg = 0.0
+        member_net: dict[str, int] = {}
         for p in PRODUCT_ORDER:
             a = day.get(p)
             if not a:
@@ -546,6 +553,8 @@ def build_history(dates: list[str]) -> list[dict]:
             rec[f"{p}_amt"] = a["net_amt"]
             rec[f"{p}_citic"] = int(a["citic"]["net_oi"])
             rec[f"{p}_gtja"] = int(a["gtja"]["net_oi"])
+            rec[f"{p}_net_short"] = int(a["net_short"])
+            rec[f"{p}_net_short_n"] = int(a["net_short_n"])
             rec[f"{p}_net_chg"] = a["net_chg"]
             rec[f"{p}_price"] = a["price"]
             rec[f"{p}_price_chg"] = a["price_chg_pct"]
@@ -554,6 +563,11 @@ def build_history(dates: list[str]) -> list[dict]:
             total_long += a["long_oi"]
             total_short += a["short_oi"]
             total_chg += a["net_chg"]
+            for mm in a.get("members", []):
+                name = mm["member"]
+                member_net[name] = member_net.get(name, 0) + int(mm["net_oi"])
+        rec["NET_SHORT"] = int(-sum(v for v in member_net.values() if v < 0))
+        rec["NET_SHORT_N"] = int(sum(1 for v in member_net.values() if v < 0))
         rec["TOTAL"] = total_net
         rec["TOTAL_AMT"] = round(total_amt, 2)
         rec["TOTAL_LONG"] = total_long
@@ -719,6 +733,8 @@ def build_snapshot(rows: list[dict], idx: int) -> dict:
         "gtja_net": int(gtja_net),
         "gtja_net_chg": int(sum(products[p]["gtja"]["net_chg"] for p in products)),
         "gtja_net_pct": _pct_rank(hist_gtja, gtja_net),
+        "net_short": int(rec.get("NET_SHORT") or 0),
+        "net_short_n": int(rec.get("NET_SHORT_N") or 0),
         "other_net": int(total_net - citic_net - gtja_net),
         "other_net_chg": int(rec["TOTAL_NET_CHG"] - sum(products[p]["citic"]["net_chg"] for p in products)
                              - sum(products[p]["gtja"]["net_chg"] for p in products)),
@@ -770,6 +786,8 @@ def build_payload(dates: list[str]) -> dict:
             "citic_net_chg": cchg,
             "gtja_net": [r.get(f"{p}_gtja") for r in rows],
             "gtja_net_chg": gchg,
+            "net_short": [r.get(f"{p}_net_short") for r in rows],
+            "net_short_n": [r.get(f"{p}_net_short_n") for r in rows],
             "price": [r.get(f"{p}_price") for r in rows],
             "price_norm": [r.get(f"{p}_price_norm") for r in rows],
             "price_chg": [r.get(f"{p}_price_chg") for r in rows],
@@ -833,6 +851,8 @@ def build_payload(dates: list[str]) -> dict:
         "gtja_net": int(gtja_net),
         "gtja_net_chg": int(sum(latest[p]["gtja"]["net_chg"] for p in products)),
         "gtja_net_pct": _pct_rank(hist_gtja, gtja_net),
+        "net_short": int(last["NET_SHORT"]),
+        "net_short_n": int(last["NET_SHORT_N"]),
         "other_net": int(total_net - citic_net - gtja_net),
         "other_net_chg": int(last["TOTAL_NET_CHG"] - sum(latest[p]["citic"]["net_chg"] for p in products)
                              - sum(latest[p]["gtja"]["net_chg"] for p in products)),
@@ -872,6 +892,8 @@ def build_payload(dates: list[str]) -> dict:
         "total_amt": [r.get("TOTAL_AMT") for r in rows],
         "citic_net": hist_citic,
         "gtja_net": hist_gtja,
+        "net_short": [r.get("NET_SHORT") for r in rows],
+        "net_short_n": [r.get("NET_SHORT_N") for r in rows],
         "other_net": [r.get("OTHER") for r in rows],
         "IF": [r.get("IF") for r in rows],
         "IH": [r.get("IH") for r in rows],
@@ -896,10 +918,10 @@ def write_index(dates: list[str]) -> None:
 
 
 def write_net_csv(rows: list[dict]) -> None:
-    cols = ["date", "IF", "IH", "IC", "IM", "TOTAL", "CITIC", "GTJA", "OTHER",
+    cols = ["date", "IF", "IH", "IC", "IM", "TOTAL", "CITIC", "GTJA", "OTHER", "NET_SHORT",
             "TOTAL_AMT", "TOTAL_NET_CHG"]
     for p in PRODUCT_ORDER:
-        cols += [f"{p}_citic", f"{p}_gtja", f"{p}_net_chg", f"{p}_amt"]
+        cols += [f"{p}_citic", f"{p}_gtja", f"{p}_net_short", f"{p}_net_chg", f"{p}_amt"]
     df = pd.DataFrame(rows)
     for c in cols:
         if c not in df.columns:

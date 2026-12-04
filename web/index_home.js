@@ -22,7 +22,9 @@
     var ff=function(v){return (v>0?'+':'')+Number(v).toLocaleString('zh-CN');};
     var dir=function(v){return v<0?'净空':v>0?'净多':'平衡';};
     var mag=function(v){return Math.abs(Number(v)).toLocaleString('zh-CN');};
-    var shift=fu.total_net<0?(fu.total_net_chg>0?'净空收窄':'净空扩大'):(fu.total_net_chg>0?'净多扩大':'净多收窄');
+    // 与 futures.html 同一套词：净空/净多 × 增加/减少；0 或缺失写「持平」
+    var fchg=Number(fu.total_net_chg);
+    var shift=!isFinite(fchg)||fchg===0?'持平':(fu.total_net<0?(fchg>0?'净空减少':'净空增加'):(fchg>0?'净多增加':'净多减少'));
     set('futStats','<div class="stat"><div class="k">前20净持仓</div><div class="v" style="color:'+(fu.total_net<0?'var(--down)':'var(--up)')+'">'+dir(fu.total_net)+' '+mag(fu.total_net)+' 手</div></div>'+
       '<div class="stat"><div class="k">今日变化（'+shift+'）</div><div class="v" style="color:'+(fu.total_net_chg<0?'var(--down)':'var(--up)')+';font-size:15px">'+ff(fu.total_net_chg)+' 手</div></div>'+
       '<div class="stat"><div class="k">中信净持仓</div><div class="v" style="font-size:15px">'+dir(fu.citic_net)+' '+mag(fu.citic_net)+' 手</div></div>');

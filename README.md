@@ -136,7 +136,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
          daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）
-         us.js                            暗盘行情渲染器（5 秒轮询 + 可见性门控 + 迷你走势/盘口/K 线）
+         us.js                            暗盘行情渲染器（5 秒轮询 · 后台也刷新 + 迷你走势/盘口/K 线）
          confirm_cards.js                 拐点确认层独立渲染器（读 data/confirm_data.js）
          factor_audit_cards.js           因子研究层独立渲染器（读 factor_matrix.js + efficacy_audit.js）
 文档层   reports/                       评估/方案报告（9 份 HTML）+ 研究备忘（Markdown）

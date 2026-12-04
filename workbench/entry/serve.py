@@ -2,7 +2,7 @@
 """纯静态预览服务（不更新数据）：python serve.py → http://localhost:8040/index.html
 
 同时托管「暗盘行情」实时行情接口 /api/usdark/*（Hyperliquid HIP-3，按需采集）：
-页面可见时才保持 WebSocket，切走后自动断开，不留下后台流量。
+页面打开期间保持 WebSocket（含标签页 / 窗口切到后台），关掉页面 20 秒后自动断开。
 
 需要自动更新数据请用 python start_site.py 或根目录的 启动.bat。
 """

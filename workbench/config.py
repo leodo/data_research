@@ -171,8 +171,9 @@ FACTOR_KINDS = {
 # WebSocket wss://api.hyperliquid.xyz/ws。HIP-3 市场必须带 DEX 前缀（如 xyz:NVDA），
 # 不能只用普通股票代码；前缀也决定了它属于哪个 builder 部署的市场。
 #
-# 采集是「按需」的：只有页面可见并持续心跳时才保持 WS 连接，页面切换到其他栏目 /
-# 标签页不可见后 US_DARK_WATCH_TTL 秒自动断开，不产生任何行情请求。
+# 采集是「按需」的：页面打开并持续心跳时保持 WS 连接（标签页切到后台也继续心跳，
+# 暗盘是 24 小时行情，切走要连续记录）；关掉页面 / 切到其他栏目后
+# US_DARK_WATCH_TTL 秒自动断开，不在无人观看时常驻采集。
 US_DARK_DEX = "xyz"             # 股票 / 商品 / 指数综合 DEX（当前唯一有真实成交的）
 US_DARK_PREIPO_DEX = "vntl"     # Pre-IPO 暗盘 DEX（SpaceX / OpenAI / Anthropic 等）
 US_DARK_POLL_MS = 5000          # 前端轮询间隔 = 快照间隔（5 秒）

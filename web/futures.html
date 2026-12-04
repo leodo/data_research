@@ -125,6 +125,23 @@
 .kv .i{border:1px solid var(--line);background:var(--bg-soft);border-radius:8px;padding:9px 10px}
 .kv .i .k{font-size:10px;color:var(--text-3)}
 .kv .i .v{font-size:15px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.interp-lead{font-size:13.5px;line-height:1.95;color:var(--text-2);margin:0 0 12px}
+.interp-lead b{color:var(--ink)}
+.interp-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:14px;align-items:start}
+.interp-box{border:1px solid var(--line);border-radius:10px;background:var(--bg-soft);padding:12px 13px;min-width:0}
+.interp-box h4{margin:0 0 8px;font-size:11px;color:var(--text-3);font-weight:800;letter-spacing:.4px}
+.interp-box .li{font-size:12px;line-height:1.9;color:var(--text-2);margin:4px 0}
+.interp-box .li b{color:var(--ink);font-variant-numeric:tabular-nums}
+.interp-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.interp-table th,.interp-table td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.interp-table th{font-size:10px;color:var(--text-3);font-weight:700;letter-spacing:.2px}
+.interp-table th:first-child,.interp-table td:first-child{text-align:left}
+.interp-table tr:last-child td{border-bottom:0}
+.interp-table .sub{display:block;font-size:10px;color:var(--text-3);font-weight:400;margin-top:1px}
+.interp-table .tag{display:inline-block;font-size:10px;border-radius:999px;padding:2px 7px;font-weight:700;border:1px solid transparent}
+.interp-note{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:11px;color:var(--text-3);line-height:1.9}
+.interp-note b{color:var(--text-2)}
+@media(max-width:980px){.interp-grid{grid-template-columns:1fr}}
 .foot{font-size:11px;color:var(--text-3);line-height:1.9;padding-top:4px}
 .loading{padding:60px;text-align:center;color:var(--text-3)}
 .review{background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px 10px;margin-bottom:18px;transition:.2s}
@@ -211,7 +228,7 @@
       <div class="hero">
         <div>
           <h1>每日期指持仓统计</h1>
-          <div class="sub">先看「净持仓」判断是多还是空（净持仓 = 多单 − 空单，负数=净空、正数=净多），再看「净变化」判断在扩大还是收窄，最后看「价仓关系」判断是否背离。页面直接写“净空扩大/净空收窄/净多扩大/净多收窄”，不再只给一个正负号。中金所前 20 名会员、逐合约加总；中信期货与国泰君安单列；支持按交易日回看。</div>
+          <div class="sub">先看「净持仓」判断是多还是空（净持仓 = 多单 − 空单，负数=净空、正数=净多），再看「净变化」判断在增加还是减少，最后看「价仓关系」判断是否背离。页面直接写“净空增加/净空减少/净多增加/净多减少”，不再只给一个正负号。中金所前 20 名会员、逐合约加总；中信期货与国泰君安单列；支持按交易日回看。</div>
         </div>
         <div class="stamp">
           <div>数据日 <b id="heroDate">—</b></div>
@@ -255,9 +272,18 @@
       </div>
 
       <div class="card" id="summaryCard">
-        <div class="signkey"><b>符号怎么读</b><span>净持仓 = 多单 − 空单：负数 = 净空（空单比多单多），正数 = 净多。数字是<b>差额</b>，不是多单或空单总量；「净空 111,408 手」= 空单比多单多 111,408 手。当日净变化为正 = 净空收窄或净多扩大，为负则相反。<span class="sk">多单、空单总量见第一张卡片的多空对比条。</span></span></div>
+        <div class="signkey"><b>符号怎么读</b><span>净持仓 = 多单 − 空单：负数 = 净空（空单比多单多），正数 = 净多。数字是<b>差额</b>，不是多单或空单总量；「净空 111,408 手」= 空单比多单多 111,408 手。当日净变化为正 = 净空减少或净多增加，为负则相反。<span class="sk">多单、空单总量见第一张卡片的多空对比条。</span></span></div>
         <div class="summary" id="summary"></div>
         <div class="hero-note" id="heroNote">数据加载中…</div>
+      </div>
+
+      <div class="card" id="interpretCard">
+        <div class="sec-head">
+          <div><div class="sec-title">当日解读：净变化来自哪一侧？</div>
+            <div class="sec-sub">按当日「多单变化 / 空单变化」机械拆解，只描述净暴露与两侧动作，不推断观点；套保/对冲、上下榜等口径边界见卡片底部提醒。</div></div>
+          <div class="pill neutral" id="interpBadge">机械拆解</div>
+        </div>
+        <div id="interpBody"><div class="note">数据加载中…</div></div>
       </div>
 
       <div class="prod-grid" id="productCards"></div>
@@ -265,7 +291,7 @@
       <div class="card">
         <div class="sec-head">
           <div><div class="sec-title">多空变化拆解：当日是加多、加空，还是双减？</div>
-            <div class="sec-sub">红柱=多单变化，绿柱=空单变化（均为有符号）；两柱同向下=双减，一上一下=多空转换；虚线=净变化。下表净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 扩大/收窄 + 手数」。</div></div>
+            <div class="sec-sub">红柱=多单变化，绿柱=空单变化（均为有符号）；两柱同向下=双减，一上一下=多空转换；虚线=净变化。下表净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 增加/减少 + 手数」。</div></div>
           <div class="pill neutral">单位：手</div>
         </div>
         <div id="flowChart" class="chart"></div>
@@ -288,7 +314,7 @@
       <div class="card">
         <div class="sec-head">
           <div><div class="sec-title">席位明细：谁在加多、谁在加空</div>
-            <div class="sec-sub">按品种过滤；默认按净持仓从最空到最多排序。中信 / 国泰君安高亮。净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 扩大/收窄 + 手数」。</div></div>
+            <div class="sec-sub">按品种过滤；默认按净持仓从最空到最多排序。中信 / 国泰君安高亮。净持仓写作「净空 / 净多 + 手数」，净变化直接写「净空/净多 增加/减少 + 手数」。</div></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <div class="ftabs" id="seatTabs"></div>
             <select class="search" id="seatSort" style="min-width:150px">
@@ -306,13 +332,13 @@
           <table class="tbl" id="seatTable"></table>
         </div>
         <div class="scroll-hint">表格较宽，可左右滑动查看全部列</div>
-        <div class="note" style="margin-top:8px">「净持仓占比」=（多单−空单）/（多单+空单）；负值越大表示净空越集中。「净变化 = 多单变化 − 空单变化」：为正=偏向多头（净空收窄或净多扩大），为负=偏向空头。动作标签只描述多空单的增减方向，不等于价格方向。</div>
+        <div class="note" style="margin-top:8px">「净持仓占比」=（多单−空单）/（多单+空单）；负值越大表示净空越集中。「净变化 = 多单变化 − 空单变化」：为正=偏向多头（净空减少或净多增加），为负=偏向空头。动作标签只描述多空单的增减方向，不等于价格方向。</div>
       </div>
 
       <div class="two">
         <div class="card">
           <div class="sec-head"><div><div class="sec-title">当日净变化 Top（偏多 / 偏空）</div>
-            <div class="sec-sub">跨品种按会员加总；看的是「净变化」，不是净持仓绝对值。每行同时标出是净空/净多扩大还是收窄。</div></div></div>
+            <div class="sec-sub">跨品种按会员加总；看的是「净变化」，不是净持仓绝对值。每行同时标出是净空/净多增加还是减少。</div></div></div>
           <div class="two" style="gap:12px">
             <div><div class="sec-sub" style="margin-bottom:6px">净变化偏多</div><div class="list" id="moversLong"></div></div>
             <div><div class="sec-sub" style="margin-bottom:6px">净变化偏空</div><div class="list" id="moversShort"></div></div>
@@ -332,7 +358,7 @@
         <div class="sec-title">怎么读这张表</div>
         <div class="kv">
           <div class="i"><div class="k">① 方向</div><div class="v">净持仓</div><div class="note" style="margin-top:3px">「净空 111,408 手」= 空单比多单多 111,408 手，不是空单总量；正数则为净多。先判断方向，不要被单日变化带偏。</div></div>
-          <div class="i"><div class="k">② 动作</div><div class="v">净变化</div><div class="note" style="margin-top:3px">净变化 = 多单变化 − 空单变化；正=净空收窄/净多扩大，负=净空扩大/净多收窄。配合多单、空单变化拆解。</div></div>
+          <div class="i"><div class="k">② 动作</div><div class="v">净变化</div><div class="note" style="margin-top:3px">净变化 = 多单变化 − 空单变化；正=净空减少/净多增加，负=净空增加/净多减少。配合多单、空单变化拆解。</div></div>
           <div class="i"><div class="k">③ 结构</div><div class="v">中信 / 国君</div><div class="note" style="margin-top:3px">头部席位方向常被当作风向标，但可能是套保/对冲，不等于单边看空。</div></div>
           <div class="i"><div class="k">④ 验证</div><div class="v">价仓关系</div><div class="note" style="margin-top:3px">价涨仓空 / 价跌仓多=背离；价涨仓多 / 价跌仓空=顺势。背离不是立即反转信号。</div></div>
         </div>

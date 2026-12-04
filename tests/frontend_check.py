@@ -65,7 +65,16 @@ def main() -> int:
     s.check("总览有多空总量拆解", "function grossPair(" in fut and "balanceBar(s.total_long, s.total_short)" in fut)
     s.check("表格净持仓不再直接写有符号数", 'esc(netLevel(o.net_oi))' in fut and 'esc(netLevel(x.net_oi))' in fut)
     s.check("多空拆解图 y 轴显示符号", "formatter: function (v) { return sgn(v); }" in fut)
-    s.check("净变化四种方向明示", all(x in fut for x in ("净空扩大", "净空收窄", "净多扩大", "净多收窄")))
+    s.check("净变化四种方向明示", all(x in fut for x in ("净空增加", "净空减少", "净多增加", "净多减少")))
+    s.check("净变化不再用收窄/扩大",
+            not any(x in fut for x in ("净空收窄", "净空扩大", "净多扩大", "净多收窄")))
+    home = read("web/index_home.js")
+    s.check("首页净变化同一套词",
+            "'净空减少'" in home and "'净多增加'" in home and "净空收窄" not in home)
+    s.check("今日解读卡存在", 'id="interpretCard"' in read("web/futures.html")
+            and "function renderInterpret(" in fut and "function interpAgo(" in fut)
+    s.check("解读卡只描述净暴露", "净变化只说明净暴露" in fut and "套保 / 对冲" in fut)
+    s.check("解读卡按两侧拆解", "function interpAction(" in fut and "function interpWhy(" in fut)
     s.check("会员行用 changePhrase", "changePhrase(net, chg)" in fut)
     s.check("表格净变化用 changePhrase",
             "changePhrase(o.net_oi, o.net_chg)" in fut and "changePhrase(x.net_oi, x.net_chg)" in fut)
@@ -97,6 +106,8 @@ def main() -> int:
     s.check("压力卡 legend 颜色与系列一致",
             'itemStyle:{color:"#7c3aed"}' in vixjs and 'itemStyle:{color:"#2563eb"' in vixjs)
     s.check("期指趋势图显式滚轮缩放", "zoomOnMouseWheel: true" in read("web/futures.js"))
+    s.check("期指趋势图含净空席位合计", "净空席位合计" in fut and "t.shortSum" in fut
+            and "净空席位合计：净空 " in fut)
 
     s.section("8/9 默认全历史窗口")
     moodjs = read("web/mood.js")
@@ -133,6 +144,21 @@ def main() -> int:
             and "if(!hadChart) charts.push(ch2);" in moodjs
             and "}, true);" in moodjs)
     s.check("PCR 标签样式", ".pcr-tabs button.active" in read("web/mood.html"))
+
+    s.section("10/10 暗盘行情切后台继续刷新")
+    usjs = read("web/us.js")
+    s.check("刷新门控只看视口（后台继续轮询）",
+            "S.active = S.inView;" in usjs and "var on = S.inView;" in usjs)
+    s.check("不再用可见性参与门控",
+            'document.visibilityState !== "hidden" && S.inView' not in usjs)
+    s.check("切回前台立即补询",
+            'if(document.visibilityState !== "hidden") usPoll();' in usjs)
+    s.check("后台不显示已暂停", "浏览器标签页不可见" not in usjs)
+    s.check("页面说明为后台也记录", "切到后台也照常记录" in usjs)
+    s.check("轮询在途去重", "if(!isActive() || S.inflight) return;" in usjs)
+    s.check("K 线失败 30 秒退避", "S.candleFailCoin === coin" in usjs
+            and "30 秒后自动重试" in usjs)
+    s.check("K 线在途去重", "S.candleLoading" in usjs)
 
     return s.finish()
 

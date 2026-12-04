@@ -9,9 +9,9 @@ Hyperliquid 的实时行情走 WebSocket（wss://api.hyperliquid.xyz/ws）。浏
 
 三条硬约束（对应需求）
 --------------------
-1. 按需采集：只有页面可见并持续心跳（默认 5 秒一次）时，后台线程才保持 WS；
-   超过 US_DARK_WATCH_TTL 秒没有心跳就主动断开。切到其他栏目 / 标签页后，
-   前端停止轮询，后端随即停止请求，不留后台常驻流量。
+1. 按需采集：只有页面打开并持续心跳（默认 5 秒一次）时，后台线程才保持 WS；
+   超过 US_DARK_WATCH_TTL 秒没有心跳就主动断开。标签页 / 窗口切到后台仍算观看
+   （前端照常轮询，暗盘 24 小时行情要连续记录），只有换页 / 关闭页面才停止。
 2. 不制造虚假波动：最新成交价只由 trades 推送更新，并保留交易所成交时间；
    买一/卖一来自 bbo 推送并保留盘口时间；没有新成交时价格原样不动，
    页面显示「最后成交时间」与「报价更新时间」。
@@ -113,6 +113,37 @@ def _ms(v):
 def iso_local(ms: int | None = None) -> str:
     dt = datetime.fromtimestamp((ms if ms is not None else now_ms()) / 1000)
     return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+class UpstreamError(Exception):
+    """行情源暂时不可用（SSL 断连 / 429 限流 / 超时）。
+
+    这类错误不是站点进程的 bug：对外返回 503 + 可读原因，前端退避重试；
+    不要按「internal error + request_id」打印，否则行情源抖动时整屏都是伪故障。
+    """
+
+
+def _upstream_reason(e: Exception) -> str:
+    code = getattr(e, "code", None)
+    if code:
+        return ("行情源限流（HTTP %s），稍后自动重试" % code if code == 429
+                else "行情源返回 HTTP %s，稍后自动重试" % code)
+    if isinstance(e, TimeoutError) or "timed out" in str(e):
+        return "行情源响应超时，稍后自动重试"
+    return "行情源连接失败（网络 / SSL），稍后自动重试"
+
+
+_UPSTREAM_LOG_AT = 0.0
+
+
+def _log_upstream(msg: str) -> None:
+    """行情源故障 30 秒内只打一行，避免重试风暴把控制台刷满。"""
+    global _UPSTREAM_LOG_AT
+    now = time.time()
+    if now - _UPSTREAM_LOG_AT < 30:
+        return
+    _UPSTREAM_LOG_AT = now
+    print("[暗盘行情] 行情源暂时不可用：%s（30 秒内同类错误只打印一次）" % msg, flush=True)
 
 
 def post_info(body: dict, timeout: float = 8.0):
@@ -873,8 +904,11 @@ class UsDarkFeed:
         if hit and time.time() - hit[0] < C.US_DARK_CANDLE_TTL:
             return hit[1]
         start = now_ms() - hours * 3600 * 1000
-        rows = post_info({"type": "candleSnapshot",
-                          "req": {"coin": coin, "interval": interval, "startTime": start}})
+        try:
+            rows = post_info({"type": "candleSnapshot",
+                              "req": {"coin": coin, "interval": interval, "startTime": start}})
+        except OSError as e:   # URLError / HTTPError / SSL / 超时都是 OSError 子类
+            raise UpstreamError(_upstream_reason(e)) from e
         out = []
         for r in rows or []:
             if not isinstance(r, dict):
@@ -1057,6 +1091,10 @@ class UsDarkFeed:
                 self._json(handler, 404, {"ok": False, "error": "未知接口"})
                 return True
             self._json(handler, 200, payload)
+        except UpstreamError as e:
+            # 行情源暂时不可用：503 + 可读原因，不当作服务端 500，也不打 request_id
+            _log_upstream(str(e))
+            self._json(handler, 503, {"ok": False, "error": str(e), "retry_after_sec": 30})
         except ValueError as e:
             self._json(handler, 400, {"ok": False, "error": str(e)})
         except Exception as e:  # noqa: BLE001
@@ -1085,7 +1123,8 @@ class UsDarkFeed:
                 handler.send_header("Vary", "Origin")
             handler.end_headers()
             handler.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # 浏览器超时/关页会主动断开：写响应失败是正常现象，不能让 socketserver 打 traceback
             pass
 
 

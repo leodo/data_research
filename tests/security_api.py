@@ -10,7 +10,7 @@ import json
 
 from tests._harness import Suite
 from workbench.services.option_feed import OptionFeed
-from workbench.services.us_dark import UsDarkFeed
+from workbench.services.us_dark import UpstreamError, UsDarkFeed
 
 
 class _H:
@@ -66,6 +66,36 @@ def main() -> int:
             str(body))
     s.check("500 带 request_id", bool(body.get("request_id")), str(body))
     s.check("500 不泄露异常文本", "secret" not in json.dumps(body), str(body))
+
+    # 行情源暂时不可用（SSL/429/超时）是 503 + 可读原因，不是 500 + request_id
+    feed2 = object.__new__(UsDarkFeed)
+
+    def down(*args, **kwargs):
+        raise UpstreamError("行情源限流（HTTP 429），稍后自动重试")
+
+    feed2.candles = down
+    h5 = _H(path="/api/usdark/candles?coin=xyz:NVDA")
+    feed2.handle_api(h5)
+    body5 = json.loads(h5.wfile.getvalue().decode("utf-8"))
+    s.check("上游不可用 503", h5.status == 503 and "行情源" in body5.get("error", ""), str(body5))
+    s.check("503 不带 request_id", "request_id" not in body5, str(body5))
+
+    # 浏览器超时先断开时，写响应会抛 ConnectionAbortedError；不能冒泡成 socketserver traceback
+    class _AbortW:
+        def write(self, _b):
+            raise ConnectionAbortedError(10053, "client aborted")
+
+    class _AbortH(_H):
+        def __init__(self):
+            super().__init__()
+            self.wfile = _AbortW()
+
+    aborted_ok = True
+    try:
+        UsDarkFeed._json(_AbortH(), 200, {"ok": True})
+    except ConnectionAbortedError:
+        aborted_ok = False
+    s.check("客户端中断不抛 traceback", aborted_ok)
     return s.finish()
 
 

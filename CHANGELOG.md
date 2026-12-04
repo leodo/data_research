@@ -1,5 +1,48 @@
 # CHANGELOG
 
+## 2026-12-04 — 增：期指「当日解读」机械拆解卡
+
+- 需求：期指页只有数字和表格，用户要一张能直接读的详细解读卡。
+- 位置：总览卡下方新增 `#interpretCard`；随「最新 / 回看」切换重算，回看模式按 PIT 截断。
+- 内容：① 一句话结论（净持仓水平 + 占多空合计 + 较上日净变化 + 多单/空单两侧谁多增 + 信号强度：`|净变化| < 较大一侧变动 15%` 显示「多空对开、方向信息弱」）；② 逐品种表（IF/IH/IC/IM：净持仓 / 净变化 / 多单变化 / 空单变化 / 两侧动作 / 价仓）；③ 结构盒（中信 / 国君 / 其他前20 / 净空席位合计及较上日变化）；④ 位置与价仓盒（近 N 日分位、z、连续天数（含连续最久品种）、较 5/20/60 日累计、价仓一致性）；⑤ 底部固定读法提醒（净变化只说明净暴露、套保对冲、上下榜/换月、当日增减与 N 日点位差的口径差异、不构成建议）。
+- 实现：`web/futures.js` 新增 `renderInterpret()` 与 `interpAction / interpWhy / interpAgo / interpShortChg`（`futuresRenderAll()` 调用）；`web/futures.html` 增卡片结构与 `.interp-*` 样式（≤980px 单列，表格横向可滚）。
+- 口径：只做机械拆解，不写观点；「双增 / 双减」只描述两侧动作；N 日累计用历史快照点位差（与回看条同一口径）。
+- 测试：`tests.frontend_check` 增卡片存在、两侧拆解函数、读法提醒三条断言；Playwright 1440/390 无横向溢出、控制台 0 异常，`?d=2026-11-27` 回看显示当日数据与「近 495 日分位」。
+- 文档：`FUTURES_SECTION_DESIGN` 增「当日解读卡」小节；`FEATURES` 期指栏目补一条说明。
+
+## 2026-12-04 — 改：期指净变化措辞「收窄/扩大」→「减少/增加」
+
+- 需求：用户问 `净空收窄 / 净多扩大` 是不是行业术语、换成 `减少/增加` 是否更清楚。结论：`收窄/扩大` 是研报/媒体常见说法（如「净空收窄 2,541 手至 232,437 手」），但不是唯一写法，期货日报日评更多写「净空持仓量降至 / 升至 X 手」；对不常看研报的人属于行话。
+- 口径：**增加 = 净持仓绝对值变大（离 0 更远），减少 = 绝对值变小（趋向平衡）**；四态与 `转为净多 / 转为净空 / 净持仓持平` 一一对应，数值口径完全没变。
+- 前端：`futures.js` 两套同义实现（`chgWord` + `chgTag` 上色正则、`shiftWord` + `changePhrase`）统一换词，两处表头副标题与 `futures.html` 7 处说明同步；首页 `index_home.js` 的「今日变化（净空减少）」同步，并补 0 值「持平」。
+- 测试：`tests.frontend_check` 四词断言改为新词，新增「不再用收窄/扩大」与「首页同一套词」两条防回流。
+- 文档：`FUTURES_SECTION_DESIGN` 口径段重写（记录改词理由与四态规则）、`FEATURES` 验证条同步；`FUTURES_MEMBER_BACKTEST_DESIGN` 加术语对照注（保留 11-30 研究记录，不改样本分桶）。
+
+## 2026-12-04 — 修：暗盘 K 线失败时每 5 秒重试（日志洪水 / 上游 429）
+
+- 现象：站点控制台被 `[usdark] request ... failed: URLError: ... 429 / SSL UNEXPECTED_EOF` 刷屏，间或出现 `ConnectionAbortedError` 的 socketserver traceback。
+- 根因 1（前端）：`loadCandles()` 失败时不记时间戳，`/state` 每 5 秒轮询都判定「该加载 K 线」→ 上游故障时 12 次/分钟重发；`visibilitychange` 改为后台继续刷新后放大成整屏日志，并推高上游 429 概率。
+- 根因 2（后端）：`/candles` 把上游 SSL / 429 / 超时当未知异常 → 500 `internal error` + `request_id`，每个失败一行；浏览器 12 秒超时先断开后，`_json` 写响应抛 `ConnectionAbortedError`，socketserver 打印完整 traceback。
+- 修复：`candles()` 把 `OSError`（URLError / HTTPError / SSL / 超时）转成 `UpstreamError`，`handle_api` 返回 503 + 中文原因（`retry_after_sec: 30`），服务端 30 秒只打一行；`_json` 追加捕获 `ConnectionAbortedError`；前端 `loadCandles` 记录失败币种/时间，30 秒内不重试，加 20 秒 AbortController 超时与在途去重，K 线副标题提示「30 秒后自动重试」。
+- 测试：`tests.security_api` 断言上游不可用返回 503 且不带 `request_id`；`tests.frontend_check` 断言退避与在途去重。
+- 生效方式：前端刷新页面即可；后端改动需重启站点进程（`启动.cmd`）。HTTPS 到 `api.hyperliquid.xyz` 的偶发 TLS 失败属于本机网络 / 上游抖动，不是进程状态问题，重启不解决、退避后才不刷屏。
+
+## 2026-12-04 — 改：暗盘行情切到后台继续刷新
+
+- 需求：`us.html` 切到后台（标签页 / 窗口背后）后不再刷新行情；改为**后台也照常每 5 秒刷新**。暗盘是 24 小时连续行情，切走时后端也要保持 WS 与 5 秒快照，`snapshots/*.jsonl` 不能断。
+- 前端 `web/us.js`：刷新门控从「页面可见 + 栏目在视口内」改为只看「栏目是否在视口附近」；`visibilitychange` 不再停刷，切回前台立即补一次请求（不等下一个 5 秒）；`usPoll` 加在途去重，避免可见性切换叠加请求；暂停提示 / 数据说明 / 会话快照提示同步改为「标签页切后台不暂停、仍在记录」。
+- 后端：逻辑无需改（仍是 20 秒心跳 TTL，整页关掉 / 换页 20 秒后断开 WS），只更新 `us_dark.py`、`config.py`、`serve.py`、`start_site.py` 里「页面可见才采集」的说明文字。
+- 阈值说明：浏览器对隐藏页面的定时器只做最小节流（每秒检查一次），Chrome 88 起的强制节流（1 次/分钟）只作用于链式定时器（链数 ≥5）；本页下一次轮询由 `fetch` 回调排定（链数 0），5 秒周期不会被降到 1 次/分钟。
+- 验证：`node --check web/us.js`；Playwright 把 `document.visibilityState` 置为 `hidden` 后实测 30 秒内新增 6 次 `/api/usdark/state`（约 5 秒一次）、徽标仍为「实时行情」、无「已暂停」提示；恢复 `visible` 后 2 秒内补 1 次，页面无脚本异常（控制台仅剩运行中站点进程的既有 `/api/usdark/candles` 500，与本改动无关）；`tests.frontend_check` 增 6 条断言防回退。
+
+## 2026-12-04 — 增：期指趋势图「净空席位合计」
+
+- 需求：净持仓趋势图（前20合计 / 中信 / 国泰君安）增加「净空席位合计」。口径为逐会员净持仓为负的部分取绝对值求和（正数=净空手数，N=净空席位数），用于观察空头一侧规模，避免「前20合计」把净多与净空相互抵消。
+- 边界：中金所只披露期货公司前20名代客席位，不区分机构/散户，因此该线不是严格意义的「机构净空单」，页面与文档均标注。
+- 数据：`aggregate_product` 增加 `net_short/net_short_n`；`build_history` 增加 `NET_SHORT/NET_SHORT_N` 与分品种 `*_net_short`；payload 的 `summary`/`history`/分品种 `history` 全部带出；`futures_net.csv` 增加 `NET_SHORT`、`{IF,IH,IC,IM}_net_short` 列。
+- 前端：趋势图新增紫色点线「净空席位合计」，tooltip 显示「净空 X 手（N 席）」，趋势脚注说明口径；图例改为可滚动，避免 5 条线拥挤。
+- 测试：`tests.data_governance` 增加净空席位合计断言（只加净空会员）；`tests.frontend_check` 断言趋势图含该系列；重跑 `build_futures --no-fetch` 后 `futures_data.json/js`、`futures_net.csv`、`futures_history/` 同步更新。
+
 ## 2026-12-02 — 修：按外部评审报告核验结论批量修复（P0 / P1 / 文案）
 
 > 依据 `reports/卡片指标计算检查报告-20261202.md` 的逐条核验结果。评审报告事实核查扎实，但部分结论被夸大或处方开偏；本批只修「核验后确认成立」的项，未照单全收。

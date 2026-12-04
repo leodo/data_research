@@ -665,7 +665,7 @@ def _main_locked():
 
     # 暗盘行情：只启动线程，真正连接 Hyperliquid WS 要等页面心跳（按需采集）
     FEED = us_dark.get_feed()
-    print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（页面可见时才连接行情源）", flush=True)
+    print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（页面打开期间保持连接，含后台标签页）", flush=True)
 
     # 期权盘中：只启动线程，真正轮询东财要等页面心跳（按需采集）
     FEED_OPTION = option_feed.get_feed()

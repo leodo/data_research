@@ -92,11 +92,71 @@
     return x.toFixed(2);
   }
   function cnFlag(on){return '<span class="cn-flag '+(on?"on":"off")+'">'+(on?"●":"—")+'</span>';}
+  function cnPctOf(arr,cur){
+    if(!arr||!arr.length||cur===null||cur===undefined) return null;
+    var n=0, d=0;
+    for(var i=0;i<arr.length;i++){var v=arr[i];if(v!==null&&v!==undefined&&isFinite(v)){d++;if(v<=cur)n++;}}
+    return d?n/d*100:null;
+  }
+  function cnVerdict(L,th,hist){
+    var lvPct=cnPctOf(hist.map(function(x){return x.level;}),L.level);
+    var fpPct=cnPctOf(hist.map(function(x){return x.fast;}),L.fast);
+    var spPct=cnPctOf(hist.map(function(x){return x.slow;}),L.slow);
+    var st=L.state||"calm", stTxt=cnStateText(st);
+    var lead;
+    if(st==="capitulation") lead="多项压力同时冲到极值，且指数回撤已深——历史上这是出清区，不是逃生区。";
+    else if(st==="stress") lead="多项压力已进入高位，<b>状态是压力</b>：适合确认风险，不适合据此猜底。";
+    else if(st==="watch") lead="压力已抬升到观察档，但还没到全面恶化，属于<b>需要盯住、不必动作</b>的阶段。";
+    else if(lvPct!==null&&lvPct>=80) lead="标签写着「"+stTxt+"」，但压力水平已在历史 <b>"+vixFmt(lvPct,0)+" 分位</b>——水平偏高、快速恶化还没跟上，属于<b>压力在积累、尚未扩散</b>。";
+    else lead="压力水平处于历史 <b>"+vixFmt(lvPct,0)+" 分位</b>，整体不高；状态为「"+stTxt+"」。";
+    var gapL=th.watch_level-L.level, gapF=th.watch_fast-L.fast, gapS=th.watch_slow-L.slow;
+    var near=[];
+    if(gapL>0&&gapL<0.2) near.push("level 距 watch 门槛 "+vixFmt(th.watch_level,2)+" 仅差 "+vixFmt(gapL,3));
+    if(gapF>0&&gapF<=2) near.push("fast 距 watch 门槛 "+vixFmt(th.watch_fast,0)+" 差 "+vixFmt(gapF,0)+" 项");
+    if(gapS>0&&gapS<=2) near.push("slow 距 watch 门槛 "+vixFmt(th.watch_slow,0)+" 差 "+vixFmt(gapS,0)+" 项");
+    var watchTip=near.length?near.join("；")+"，边际变化值得留意":"三个读数离下一档都有距离，暂无需动作";
+    return '<div class="cn-verdict"><div class="vh">当前怎么看 <span class="pill">'+esc(L.date)+' · '+esc(stTxt)+'</span></div>'+
+      '<p class="vp">'+lead+' 本面板是<b>压力状态/确认层</b>，回答“市场有多紧张、扩散到哪儿了”，<b>不回答“该不该买”</b>。</p>'+
+      '<div class="vw"><b>位置：</b>level '+vixFmt(L.level,2)+'（历史 '+vixFmt(lvPct,0)+' 分位）· fast '+vixFmt(L.fast,0)+'/'+vixFmt((CS.meta&&CS.meta.n_components)||11,0)+'（'+vixFmt(fpPct,0)+' 分位）· slow '+vixFmt(L.slow,0)+'/'+vixFmt((CS.meta&&CS.meta.n_components)||11,0)+'（'+vixFmt(spPct,0)+' 分位）· 沪深300 回撤 '+vixFmt(L.dd*100,1)+'%<br>'+
+      '<b>盯什么：</b>'+esc(watchTip)+'。fast 是“最近 10 天有多少项突然恶化”，慢广度 slow 高而 fast 低 = 慢性积累；两者一起抬升才是<b>扩散</b>。</div></div>';
+  }
+  function cnGuide(){
+    return '<div class="cn-guide">'+
+      '<div class="gs"><b>① 先看 level（上图）</b>压力水平，三类别 z 等权后取 5 日均线。站上虚线 watch='+vixFmt(((CS.meta&&CS.meta.thresholds)||{}).watch_level,2)+' 表示整体压力抬升；这是“有多紧”，不是方向。</div>'+
+      '<div class="gs"><b>② 再看 fast / slow（下图）</b>柱=fast（10 日恶化项数），线=slow（60 日）。柱突然变高=短期多项一起恶化；只有慢线高=慢性积累。两者同升才叫扩散。</div>'+
+      '<div class="gs"><b>③ 最后看分项表</b>按 z 排大小：z 高=该项比过去 2 年异常；Δz 高=最近在恶化。看是权益自身、宽度还是信用在推，配合“类别覆盖”判断是否跨类。</div>'+
+      '</div>';
+  }
+  function cnMore(th){
+    var rows=[
+      ['calm','平静','level &lt; '+vixFmt(th.watch_level,2)+' 且 fast &lt; '+vixFmt(th.watch_fast,0)+' 且 slow &lt; '+vixFmt(th.watch_slow,0)],
+      ['watch','观察','level ≥ '+vixFmt(th.watch_level,2)+' 或 fast ≥ '+vixFmt(th.watch_fast,0)+' 或 slow ≥ '+vixFmt(th.watch_slow,0)],
+      ['stress','压力','level ≥ '+vixFmt(th.stress_level,2)+' 或 fast ≥ '+vixFmt(th.stress_fast,0)+' 或 slow ≥ '+vixFmt(th.stress_slow,0)],
+      ['capitulation','极值','level ≥ '+vixFmt(th.capitulation_level,2)+' 且 沪深300 回撤 ≤ '+vixFmt((th.capitulation_dd||-0.2)*100,0)+'%']
+    ];
+    var cur=CS.latest.state||"calm";
+    var tab='<table class="cn-lvtab"><thead><tr><th>状态</th><th>含义</th><th>触发条件（满足任一，极值除外）</th></tr></thead><tbody>'+
+      rows.map(function(r){return '<tr class="'+(r[0]===cur?"cur":"")+'"><td>'+cnStateText(r[0])+(r[0]===cur?' ← 当前':'')+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>';}).join('')+'</tbody></table>';
+    return '<div class="cn-more">'+
+      '<details><summary>状态分档：calm / watch / stress / capitulation 怎么划分</summary>'+tab+'</details>'+
+      '<details><summary>术语小抄：z、Δz、level、fast / slow、类别覆盖</summary><div class="cn-gloss">'+
+        '<div><b>z</b>｜相对过去 504 个交易日（约 2 年）的偏离倍数，+2 即高于常态 2 个标准差，截断在 ±3；数值越大越异常。</div>'+
+        '<div><b>Δz10 / Δz60</b>｜当前 z 减 10 / 60 天前的 z，衡量“恶化速度”。&gt;0.5 算明显恶化，对应表中“快 / 慢”圆点。</div>'+
+        '<div><b>level</b>｜权益(3项) / 宽度杠杆(5项) / 信用利率(3项) 三类分别取均值，再等权合成为一个数；图上画 5 日均线更平滑。</div>'+
+        '<div><b>fast / slow</b>｜11 项里有多少项最近 10 / 60 天 Δz&gt;0.5（0–11）。这是广度（覆盖面），不是强度。</div>'+
+        '<div><b>类别覆盖</b>｜3 个类别里有几类出现恶化。同样是 7 项，3/3 比集中在同一类更能说明全面性。</div>'+
+        '<div><b>方向已统一</b>｜所有分项按“压力变大为正”处理：如站上200日线占比、两融变化取反向，所以 z 越高一律=压力越大。</div>'+
+      '</div></details>'+
+      '<details><summary>为什么强调“不是抄底信号”</summary><div class="cn-gloss" style="grid-template-columns:1fr">'+
+        '<div>Phase 0 检验：fast≥7 对沪深300 局部底（回撤≤-10%）5% 内命中 54.5%、10% 内 86.4%，中位领先 3 天；但对深底（回撤≤-20%）5% 内只有 18.2%，且 2015-2020 分样本仅 30%。所以它能<b>确认压力已扩散</b>，却不能单独用来抄底。详见 research/cn_stress_phase0.md。</div>'+
+      '</div></details></div>';
+  }
   function cnStressCard(){
     if(!CS||!CS.latest) return "";
     var L=CS.latest, st=L.state||"unknown";
     var N=(CS.meta&&CS.meta.n_components)||11;
     var th=(CS.meta&&CS.meta.thresholds)||{};
+    var hist=CS.history||[];
     var rows=(CS.components||[]).map(function(c){
       return '<tr><td>'+esc(c.name)+'</td><td>'+esc(cnCat(c.category))+'</td><td>'+cnUnit(c,c.value)+'</td>'+
         '<td class="'+(c.z>=0.5?"neg":"")+'">'+vixSigned(c.z,2)+'</td>'+
@@ -106,17 +166,20 @@
     }).join("");
     return '<section class="card cn-stress" id="cnStress">'+
       '<div class="sec-head"><div><div class="sec-title">A 股压力面板 · '+N+' 项</div>'+
-      '<div class="sec-sub">权益 / 宽度杠杆 / 信用利率三类等权；fast/slow = 10/60 日 Δz&gt;0.5 的分项数</div></div>'+
+      '<div class="sec-sub">11 项按压力方向统一：权益 / 宽度杠杆 / 信用利率三类等权；fast/slow = 10/60 日 Δz&gt;0.5 的分项数</div></div>'+
       '<div class="sec-sub">数据至 <b>'+esc(L.date)+'</b> · 门槛 watch '+vixFmt(th.watch_level,2)+' / stress '+vixFmt(th.stress_level,2)+'</div></div>'+
+      cnVerdict(L,th,hist)+
       '<div class="kpi-grid">'+
         '<div class="kpi"><div class="k">状态</div><div class="v cn-state '+esc(st)+'">'+esc(cnStateText(st))+'</div><div class="d">level '+vixFmt(L.level,2)+' · dd '+vixSigned(L.dd*100,1)+'%</div></div>'+
         '<div class="kpi"><div class="k">水平 level</div><div class="v">'+vixFmt(L.level,2)+'</div><div class="d">权益 '+vixSigned(L.equity,2)+' · 宽度 '+vixSigned(L.breadth,2)+' · 信用 '+vixSigned(L.credit,2)+'</div></div>'+
         '<div class="kpi"><div class="k">快广度 fast</div><div class="v">'+vixFmt(L.fast,0)+' / '+N+'</div><div class="d">10 日 Δz&gt;0.5 · 类别覆盖 '+vixFmt(L.fast_cat,0)+'/3</div></div>'+
         '<div class="kpi"><div class="k">慢广度 slow</div><div class="v">'+vixFmt(L.slow,0)+' / '+N+'</div><div class="d">60 日 Δz&gt;0.5 · 类别覆盖 '+vixFmt(L.slow_cat,0)+'/3</div></div>'+
       '</div>'+
+      cnGuide()+
       '<div class="cn-chart" id="cnStressChart"></div>'+
-      '<div class="table-wrap" style="margin-top:12px"><table class="vix"><thead><tr><th>分项</th><th>类别</th><th>当前值</th><th>z</th><th>10日Δz</th><th>60日Δz</th><th>快</th><th>慢</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-      '<div class="cn-note"><b>读法：</b>上图 level（压力水平，5 日均线）；下图 fast（柱）/ slow（线），10/60 日广度（项数）；默认最近 2 年，滚轮缩放/拖拽平移；KPI 为当日值。深底检验显示 fast≥7 对回撤≤-20% 的深底 5% 内仅约 18%，因此这是“压力状态/确认层”，不是抄底信号。'+
+      '<div class="table-wrap" style="margin-top:12px"><table class="vix"><thead><tr><th title="按压力方向统一后的分项；z 越高=比过去两年越异常">分项</th><th>类别</th><th>当前值</th><th title="相对过去 504 个交易日的标准差倍数，截断 ±3">z</th><th title="当前 z − 10 日前 z；&gt;0.5 记为快">10日Δz</th><th title="当前 z − 60 日前 z；&gt;0.5 记为慢">60日Δz</th><th title="最近 10 天是否明显恶化">快</th><th title="最近 60 天是否明显恶化">慢</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      cnMore(th)+
+      '<div class="cn-note"><b>图怎么读：</b>上图 level 的 5 日均线 + watch / stress 两条虚线；下图 fast（柱）/ slow（线）是恶化项数（0–'+N+'）；默认最近 2 年，滚轮缩放 / 拖拽平移 / 底部滑块，KPI 为当日值。'+
       '<br><b>来源：</b>HS300/宽度/两融/破净/50ETF IV + SHIBOR 3M + 中债 AAA-国债、10Y-1Y；口径见 docs/FEATURES.md。</div>'+
       '</section>';
   }

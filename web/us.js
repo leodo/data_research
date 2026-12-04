@@ -1,8 +1,9 @@
 /* 暗盘行情栏目前端：Hyperliquid HIP-3 公开行情（美股 + 商品）
  *
  * 数据链：页面 5 秒轮询 /api/usdark/state（同源，后端保持 WebSocket）
- * 刷新门控：只有在「页面可见 + 本栏目在视口内」时才轮询；切到其他栏目 / 标签页
- *          隐藏后立即停止，后端 20 秒无心跳即断开 WS，不产生任何行情请求。
+ * 刷新门控：只按「本栏目是否在视口附近」暂停。标签页 / 窗口切到后台**继续刷新**：
+ *          暗盘是 24 小时连续行情，切走也要继续记录快照；切回前台立即补一次请求。
+ *          只有切换到其他栏目（换页）或本栏目滚出视口才停止，后端 20 秒无心跳断开 WS。
  * 诚实展示：最新成交价只随真实成交变，价格单元格只在 last_trade_ms 变化时闪动；
  *          没有新成交时显示「最后成交」与「报价更新」时间，不做插值。
  */
@@ -16,11 +17,12 @@
   var S = {
     ready: false, data: null, catalog: [], quotes: [],
     focus: null, userFocus: false,
-    timer: null, ticker: null, active: false, inView: true,
+    timer: null, ticker: null, active: false, inView: true, inflight: false,
     srvOffset: 0, nextAt: 0, lastStateAt: 0,
     rows: {}, ageEls: {}, prevPx: {}, prevTradeMs: {},
     sortKey: "vol", sortDir: -1, q: "", mode: "all",
     candles: null, candleCoin: null, candleAt: 0,
+    candleFailCoin: null, candleFailAt: 0, candleLoading: false,
     spark: {}, sparkAt: 0, sparkLoading: false, qmap: {},
     prevDay: {}, prevSession: null,
     charts: {}, bootTries: 0, lastError: "", netFail: 0
@@ -136,15 +138,19 @@
     readTheme();
     loadSparkCache();
     bindVisibility();
-    S.active = document.visibilityState !== "hidden" && S.inView;
+    // 只按视口门控：标签页切到后台也继续刷新（暗盘 24 小时连续报价，切走也要连续记录）
+    S.active = S.inView;
     if(S.active){ usPoll(); startTicker(); }
     else { updateStatus(); showPause(); }
   }
 
   function bindVisibility(){
-    document.addEventListener("visibilitychange", updateActive);
+    // 隐藏不再停刷；切回前台立即补一次，不用等下一个 5 秒周期
+    document.addEventListener("visibilitychange", function(){
+      if(document.visibilityState !== "hidden") usPoll();
+    });
     window.addEventListener("pageshow", updateActive);
-    window.addEventListener("pagehide", function(){ S.active = false; stopTimer(); });
+    window.addEventListener("pagehide", function(){ S.active = false; S.inflight = false; stopTimer(); });
     S.inView = computeInView();
     var onScroll = function(){
       if(onScroll._p) return;
@@ -171,7 +177,7 @@
   }
 
   function updateActive(){
-    var on = document.visibilityState !== "hidden" && S.inView;
+    var on = S.inView;   // 可见性不参与门控：切到后台继续刷新
     if(on === S.active) return;
     S.active = on;
     if(on){
@@ -190,11 +196,8 @@
     var box = $("pauseBox");
     if(box){
       box.hidden = false;
-      box.innerHTML = '<b>已暂停刷新</b>：' +
-        (document.visibilityState === "hidden"
-          ? "浏览器标签页不可见，已停止请求行情。回到本页会自动恢复。"
-          : "本栏目不在可视区域，已停止请求行情。滚动回栏目会自动恢复。") +
-        '<span style="margin-left:auto;color:var(--text-3)">后端将在 20 秒内断开行情连接</span>';
+      box.innerHTML = '<b>已暂停刷新</b>：本栏目不在可视区域，已停止请求行情。滚动回栏目会自动恢复。' +
+        '<span style="margin-left:auto;color:var(--text-3)">标签页切到后台不会暂停；后端将在 20 秒无心跳后断开行情连接</span>';
     }
     var cd = $("cd");
     if(cd) cd.textContent = "已暂停";
@@ -212,8 +215,9 @@
   }
 
   function usPoll(){
-    if(!isActive()) return;
+    if(!isActive() || S.inflight) return;   // 上一条请求还没回来就不再叠加
     clearTimeout(S.timer);
+    S.inflight = true;
     var url = API + "/state?focus=" + encodeURIComponent(S.focus || "") + "&_=" + Date.now();
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
     var to = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 12000);
@@ -225,12 +229,14 @@
       })
       .then(function(j){
         clearTimeout(to);
+        S.inflight = false;
         if(!j.ok) throw new Error(j.error || "接口返回异常");
         S.netFail = 0;
         onState(j);
       })
       .catch(function(e){
         clearTimeout(to);
+        S.inflight = false;
         onError(e);
       });
   }
@@ -423,7 +429,7 @@
 
     html += '<section class="card" data-toc="会话快照" data-toc-group="实时行情">' +
       '<div class="sec-head"><div><div class="sec-title">会话快照</div>' +
-      '<div class="sec-sub">页面可见期间每 5 秒记录一次中间价与最新成交价；切走后不再记录</div></div>' +
+      '<div class="sec-sub">页面打开期间每 5 秒记录一次中间价与最新成交价（切到后台也照常记录）</div></div>' +
       '<div class="sec-right"><span class="cnt" id="snapInfo">—</span></div></div>' +
       '<div class="chart sm" id="seriesChart"></div>' +
       '</section>';
@@ -438,8 +444,9 @@
       '中间价 = 买卖中值；价差 =（卖一−买一）÷ 中间价，单位 bp；收盘以来 = 最新成交 ÷ 上一美股交易日 16:00 ET 收盘 − 1；' +
       '前一日 = 上一美股交易日 16:00 ET 收盘 ÷ 再前一交易日 − 1（周末保持不变，便于看周五收盘）；' +
       '24h 成交额 = 交易所 <code>dayNtlVlm</code>；24h 走势 = <code>candleSnapshot</code> 的 1 小时收盘迷你折线，每 5 分钟刷新。颜色沿用本站「红涨绿跌」。<br>' +
-      '<b>刷新机制</b>：页面只在可见时每 5 秒请求一次同源行情快照；切换到其他栏目、标签页隐藏或栏目滚出视口后停止请求。' +
-      '后端只有在最近 20 秒收到过页面心跳时才保持 WebSocket，否则主动断开，不在后台常驻采集。<br>' +
+      '<b>刷新机制</b>：页面打开期间每 5 秒请求一次同源行情快照——包括标签页 / 窗口切到后台；' +
+      '只有切换到其他栏目（换页）或本栏目滚出视口后才停止请求。' +
+      '后端只有在最近 20 秒收到过页面心跳时才保持 WebSocket，否则主动断开；所以页面开着（哪怕在后台）就一直在采集，关掉页面 20 秒后断开。<br>' +
       '<b>快照留存</b>：每次快照写入 <code>data/us_dark/snapshots/YYYYMMDD.jsonl</code>，最新全量写入 ' +
       '<code>data/us_dark/latest.json</code>，保留 7 天。<br>' +
       '<b>已知局限</b>：这是永续合约的链上报价，<b>不是正股 / 现货成交价</b>；股票休市时流动性显著变薄、价差走阔，' +
@@ -960,7 +967,7 @@
       ch.clear();
       ch.setOption({
         graphic: [{type: "text", left: "center", top: "middle",
-          style: {text: "仍在积累快照：页面可见时每 5 秒记录一次", fill: cssVar("--text-3"), fontSize: 12}}]
+          style: {text: "仍在积累快照：页面打开时每 5 秒记录一次", fill: cssVar("--text-3"), fontSize: 12}}]
       });
       return;
     }
@@ -1001,21 +1008,36 @@
   }
 
   function loadCandles(force){
-    if(!S.focus) return;
+    if(!S.focus || S.candleLoading) return;
     var coin = S.focus;
     if(!force && S.candleCoin === coin && Date.now() - S.candleAt < 60000) return;
-    fetch(API + "/candles?coin=" + encodeURIComponent(coin) + "&interval=5m&hours=24")
+    // 失败后 30 秒内不再重试：5 秒轮询不能退化成对行情源的 5 秒重试风暴
+    //（上游 SSL 抖动 / 429 时，旧逻辑每个轮询都重发，日志与请求量都会爆）
+    if(!force && S.candleFailCoin === coin && Date.now() - S.candleFailAt < 30000) return;
+    S.candleLoading = true;
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var to = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 20000);
+    fetch(API + "/candles?coin=" + encodeURIComponent(coin) + "&interval=5m&hours=24",
+          {cache: "no-store", signal: ctrl ? ctrl.signal : undefined})
       .then(function(r){ return r.json(); })
       .then(function(j){
+        clearTimeout(to);
+        S.candleLoading = false;
         if(!j.ok) throw new Error(j.error || "K 线接口异常");
         if(coin !== S.focus) return;
         S.candles = j; S.candleCoin = coin; S.candleAt = Date.now();
+        S.candleFailCoin = null;
         renderCandleChart();
       })
       .catch(function(e){
+        clearTimeout(to);
+        S.candleLoading = false;
         if(coin !== S.focus) return;
+        S.candleFailCoin = coin;
+        S.candleFailAt = Date.now();
+        var msg = e.message || String(e);
         var sub = $("candleSub");
-        if(sub) sub.textContent = "K 线加载失败：" + (e.message || e);
+        if(sub) sub.textContent = "K 线加载失败：" + msg + (msg.indexOf("重试") >= 0 ? "" : "（30 秒后自动重试）");
       });
   }
 

@@ -32,13 +32,13 @@
 
   function chgWord(net, chg) {
     if (!isNum(chg) || Number(chg) === 0) return "持平";
-    if (Number(net) < 0) return Number(chg) < 0 ? "净空扩大" : "净空收窄";
-    if (Number(net) > 0) return Number(chg) > 0 ? "净多扩大" : "净多收窄";
+    if (Number(net) < 0) return Number(chg) < 0 ? "净空增加" : "净空减少";
+    if (Number(net) > 0) return Number(chg) > 0 ? "净多增加" : "净多减少";
     return Number(chg) > 0 ? "转为净多" : "转为净空";
   }
   function chgTag(net, chg, text) {
     var w = text || chgWord(net, chg);
-    var c = /净多扩大|净空收窄|转为净多/.test(w) ? "bull" : /净空扩大|净多收窄|转为净空/.test(w) ? "bear" : "mute";
+    var c = /净多增加|净空减少|转为净多/.test(w) ? "bull" : /净空增加|净多减少|转为净空/.test(w) ? "bear" : "mute";
     return '<span class="tag ' + c + '">' + esc(w) + "</span>";
   }
   function actionTag(a) {
@@ -57,12 +57,15 @@
     return stanceOf(v) + " " + futuresNum(Math.abs(Number(v)));
   }
   function netLevelHand(v) { return isNum(v) ? netLevel(v) + " 手" : "—"; }
-  /* 净变化的方向词：净空/净多 × 收窄/扩大（净变化 = 多单变化 − 空单变化）。 */
+  /* 净变化的方向词：净空/净多 × 增加/减少（净变化 = 多单变化 − 空单变化）。
+   * 「增加」= 净持仓绝对值变大（离 0 更远），「减少」= 绝对值变小（趋向平衡）。
+   * 2026-12-04 由「扩大/收窄」改为「增加/减少」：与「多单变化 / 空单变化」同一套动词，
+   * 少一层行话；语义与四态一一对应，这两种实现（chgWord / shiftWord）必须保持一致。 */
   function shiftWord(net, chg) {
     if (!isNum(chg) || Number(chg) === 0) return "净持仓持平";
     var n = Number(net), c = Number(chg);
-    if (n < 0) return c > 0 ? "净空收窄" : "净空扩大";
-    if (n > 0) return c > 0 ? "净多扩大" : "净多收窄";
+    if (n < 0) return c > 0 ? "净空减少" : "净空增加";
+    if (n > 0) return c > 0 ? "净多增加" : "净多减少";
     return c > 0 ? "转为净多" : "转为净空";
   }
   function changePhrase(net, chg) {
@@ -241,6 +244,153 @@
     $("productCards").innerHTML = PRODS.map(futuresCard).join("");
   }
 
+  /* ---------------- 今日解读：按多空两侧机械拆解，不做观点推断 ---------------- */
+  /* 净变化 = 多单变化 − 空单变化。同一净变化可能来自完全不同的一侧，卡片只描述"谁在动"。 */
+  function interpAction(l, s) {
+    var L = isNum(l) ? Number(l) : null, S = isNum(s) ? Number(s) : null;
+    if (L === null || S === null) return "—";
+    if (L > 0 && S > 0) return "双增";
+    if (L < 0 && S < 0) return "双减";
+    if (L > 0 && S < 0) return "多增空减";
+    if (L < 0 && S > 0) return "多减空增";
+    if (L > 0) return "只增多";
+    if (L < 0) return "只减多";
+    if (S > 0) return "只增空";
+    if (S < 0) return "只减空";
+    return "持平";
+  }
+
+  function interpWhy(l, s) {
+    var L = Number(l) || 0, S = Number(s) || 0, d = L - S;
+    if (!L && !S) return "两侧均未动";
+    if (L > 0 && S > 0) return d > 0 ? "双增，多单多增 " + futuresNum(d) + " 手"
+      : d < 0 ? "双增，空单多增 " + futuresNum(-d) + " 手" : "双增，两侧增量相同";
+    if (L < 0 && S < 0) return d > 0 ? "双减，空单多减 " + futuresNum(d) + " 手"
+      : d < 0 ? "双减，多单多减 " + futuresNum(-d) + " 手" : "双减，两侧减量相同";
+    if (L > 0 && S < 0) return "多增空减（换手）";
+    if (L < 0 && S > 0) return "多减空增（换手）";
+    if (L > 0) return "仅多单增加 " + futuresNum(L) + " 手";
+    if (L < 0) return "仅多单减少 " + futuresNum(-L) + " 手";
+    if (S > 0) return "仅空单增加 " + futuresNum(S) + " 手";
+    return "仅空单减少 " + futuresNum(-S) + " 手";
+  }
+
+  /* 回看模式下用同一份 history 的 PIT 切片，不引入之后的数据。 */
+  function interpAgo(n) {
+    var h = D.history, i = activeIdx();
+    if (!h || !h.total_net || i - n < 0) return null;
+    var a = h.total_net[i - n], b = h.total_net[i];
+    return (isNum(a) && isNum(b)) ? Number(b) - Number(a) : null;
+  }
+
+  function interpShortChg() {
+    var h = D.history, i = activeIdx();
+    if (!h || !h.net_short || i <= 0) return null;
+    var a = h.net_short[i - 1], b = h.net_short[i];
+    return (isNum(a) && isNum(b)) ? Number(b) - Number(a) : null;
+  }
+
+  function renderInterpret() {
+    var el = $("interpBody");
+    if (!el) return;
+    var A = activeData(), s = A.summary || {}, P = A.products || {};
+    if (!isNum(s.total_net)) {
+      el.innerHTML = '<div class="note">当日没有可拆解的持仓数据。</div>';
+      return;
+    }
+    var net = Number(s.total_net), chg = Number(s.total_net_chg) || 0;
+    var lc = isNum(s.total_long_chg) ? Number(s.total_long_chg) : 0;
+    var sc = isNum(s.total_short_chg) ? Number(s.total_short_chg) : 0;
+    var dom = Math.max(Math.abs(lc), Math.abs(sc));
+    var sig;
+    if (!dom) sig = "两侧均无变化";
+    else if (Math.abs(chg) > dom * 1.2) sig = "净变化超过任一侧变动，来自一增一减的换手";
+    else if (Math.abs(chg) < dom * 0.15) sig = "净变化仅相当于较大一侧变动的 " + Math.round(Math.abs(chg) / dom * 100) + "%，属多空对开，净方向信息弱";
+    else sig = "净变化约为较大一侧变动的 " + Math.round(Math.abs(chg) / dom * 100) + "%";
+
+    var lead = "<b>" + esc(A.date || s.date || "") + "</b> 前20合计 <b>" + esc(netLevelHand(net)) + "</b>（净持仓占比 " +
+      futuresPct(s.net_ratio) + "），较上日 <b>" + esc(changePhrase(net, chg)) + "</b>；多单 <b>" + sgn(lc) +
+      "</b>、空单 <b>" + sgn(sc) + "</b>（" + esc(interpWhy(lc, sc)) + "）。" + esc(sig) + "。";
+
+    var rows = "", chgs = [], divs = [];
+    ["IF", "IH", "IC", "IM"].forEach(function (p) {
+      var o = P[p];
+      if (!o) return;
+      if (isNum(o.net_chg)) chgs.push(Number(o.net_chg));
+      if (o.price_net_div) divs.push(o.price_net_div);
+      rows += "<tr><td><b>" + p + "</b><span class='sub'>" + esc(o.name) + " · 主力 " + futuresPct(o.price_chg_pct) + "</span></td>" +
+        "<td>" + esc(netLevel(o.net_oi)) + "</td>" +
+        "<td class='" + futuresCls(o.net_chg) + "'>" + esc(changePhrase(o.net_oi, o.net_chg)) + "</td>" +
+        "<td class='up'>" + sgn(o.long_chg) + "</td>" +
+        "<td class='down'>" + sgn(o.short_chg) + "</td>" +
+        "<td>" + actionTag(interpAction(o.long_chg, o.short_chg)) + "</td>" +
+        "<td>" + esc(o.price_net_div || "—") + "</td></tr>";
+    });
+
+    var same = chgs.length && chgs.every(function (v) { return v > 0; }) ? 1
+      : chgs.length && chgs.every(function (v) { return v < 0; }) ? -1 : 0;
+    var agree = same === 1 ? "四品种净变化同向，全部往净多端走（净空减少 / 净多增加），跨品种一致性较高"
+      : same === -1 ? "四品种净变化同向，全部往净空端走（净空增加 / 净多减少），跨品种一致性较高"
+        : "品种间净变化方向分化，单看合计会掩盖结构";
+
+    var uniq = [];
+    divs.forEach(function (d) { if (uniq.indexOf(d) < 0) uniq.push(d); });
+    var divTxt = !uniq.length ? "—" : uniq.length === 1 ? "四品种均为「" + uniq[0] + "」" : "品种间不一致（" + uniq.join(" / ") + "）";
+
+    var citic = Number(s.citic_net), gtja = Number(s.gtja_net), other = Number(s.other_net);
+    var agoNs = [], ago = [];
+    [5, 20, 60].forEach(function (n) {
+      var d = interpAgo(n);
+      if (d === null) return;
+      agoNs.push(n);
+      ago.push("<span style='display:inline-block'>" + n + " 日" + esc(changePhrase(net, d)) + "</span>");
+    });
+
+    var shortD = interpShortChg();
+    var shortTxt = shortD === null ? "" : "，较上日" + (shortD < 0 ? "减少 " : shortD > 0 ? "增加 " : "持平 ") +
+      (shortD === 0 ? "" : futuresNum(Math.abs(shortD)) + " 手");
+
+    var streakProd = null;
+    ["IF", "IH", "IC", "IM"].forEach(function (p) {
+      var o = P[p];
+      if (!o || !isNum(o.net_chg_streak) || Number(o.net_chg_streak) < 2) return;
+      if (!streakProd || Number(o.net_chg_streak) > Number(streakProd.net_chg_streak)) streakProd = o;
+    });
+
+    var box1 = "<div class='interp-box'><h4>结构：空头在谁手里？</h4>" +
+      "<div class='li'>中信 <b>" + esc(netLevelHand(citic)) + "</b>（较上日 " + esc(changePhrase(citic, s.citic_net_chg)) +
+      "），占前20净空 <b>" + futuresNum(s.citic_share, 1) + "%</b></div>" +
+      "<div class='li'>国泰君安 <b>" + esc(netLevelHand(gtja)) + "</b>（较上日 " + esc(changePhrase(gtja, s.gtja_net_chg)) + "）</div>" +
+      "<div class='li'>其他前20 <b>" + esc(netLevelHand(other)) + "</b>（较上日 " + esc(changePhrase(other, s.other_net_chg)) + "）</div>" +
+      "<div class='li'>净空席位合计 <b>" + futuresNum(s.net_short) + " 手 / " + futuresNum(s.net_short_n) +
+      " 席</b>" + shortTxt + "：只加总净持仓为负的会员，避免多空互抵。</div></div>";
+
+    var box2 = "<div class='interp-box'><h4>位置与价仓</h4>" +
+      "<div class='li'>历史位置：近 <b>" + futuresNum(activeN()) + " 日</b>分位 <b>" + futuresNum(s.net_pct, 1) +
+      "%</b>（0%=最空，100%=最多），z=" + futuresNum(s.net_z, 2) + "</div>" +
+      "<div class='li'>连续性：<b>" + (s.net_chg_streak ? "连续 " + futuresNum(s.net_chg_streak) + " 日" + esc(shiftWord(net, chg)) : "无同向连续") + "</b>" +
+      (streakProd ? "；" + streakProd.code + " 已连续 " + futuresNum(streakProd.net_chg_streak) + " 日" +
+        esc(shiftWord(streakProd.net_oi, streakProd.net_chg)) + "（近 " + futuresNum(activeN()) + " 日分位 " +
+        futuresNum(streakProd.net_pct, 1) + "%）" : "") + "</div>" +
+      (ago.length ? "<div class='li'>较 " + agoNs.join(" / ") + " 个交易日前：" +
+        ago.join("<span style='color:var(--text-3)'> · </span>") + "</div>" : "") +
+      "<div class='li'>价仓（主力合约）：" + divTxt + "</div>" +
+      "<div class='li'>按页面口径，" + (uniq.length === 1 && /价跌仓多|价涨仓空/.test(uniq[0])
+        ? "属<b>背离</b>（价格与净持仓变化方向相反），不是反转信号" : "需结合价格方向逐品种看") + "。</div></div>";
+
+    el.innerHTML = "<div class='interp-lead'>" + lead + "</div>" +
+      "<div class='tbl-wrap' style='max-height:none;border:0'><table class='interp-table'><thead><tr>" +
+      "<th>品种</th><th>净持仓</th><th>净变化</th><th>多单变化</th><th>空单变化</th><th>两侧</th><th>价仓</th></tr></thead><tbody>" +
+      rows + "</tbody></table></div>" +
+      "<div class='scroll-hint'>表格较宽，可左右滑动查看全部列</div>" +
+      "<div class='note' style='margin-top:8px'>" + esc(agree) + "。净变化 = 多单变化 − 空单变化；「双增 / 双减」只描述两侧动作，不代表看多 / 看空。</div>" +
+      "<div class='interp-grid' style='margin-top:12px'>" + box1 + box2 + "</div>" +
+      "<div class='interp-note'><b>读法提醒</b> · 净变化只说明净暴露，可能来自多单也可能来自空单，不等于「新开多 / 新开空」 · " +
+      "空头增加可能是套保 / 对冲（中性、雪球、期现套利），多头增加也可能是空头回补或现金替代 · " +
+      "前20会员、逐合约加总、T 日盘后披露，上下榜与换月会造成跳变 · " +
+      "当日变化取交易所「较上一交易日增减」，N 日累计为快照点位差，两者可能不完全相等 · 本卡为机械拆解，不构成观点或建议。</div>";
+  }
+
   /* ---------------- 多空拆解 ---------------- */
   function renderFlowTable() {
     var rows = "", P = activeData().products;
@@ -264,7 +414,7 @@
     });
     $("flowTable").innerHTML =
       "<thead><tr><th>品种</th><th>席位</th><th>多单变化</th><th>空单变化</th>" +
-      '<th>净变化<div class="th-sub">净空/净多 扩大/收窄</div></th>' +
+      '<th>净变化<div class="th-sub">净空/净多 增加/减少</div></th>' +
       '<th>净持仓<div class="th-sub">净空 / 净多（手）</div></th>' +
       '<th>净持仓占比<div class="th-sub">负=偏空</div></th><th>动作</th></tr></thead><tbody>' + rows + "</tbody>";
   }
@@ -280,7 +430,7 @@
       line: cs.getPropertyValue("--line").trim() || "#e8e8e8",
       soft: cs.getPropertyValue("--bg-soft").trim() || "#fafafa",
       card: cs.getPropertyValue("--bg-card").trim() || "#fff",
-      amber: "#f59e0b", blue: "#3b82f6"
+      amber: "#f59e0b", blue: "#3b82f6", violet: "#8b5cf6"
     };
   }
   function futuresInit(id) {
@@ -355,15 +505,18 @@
 
   /* ---------------- 趋势 ---------------- */
   function trendSeries() {
-    var p = state.trend, h, net, citic, gtja, price, label;
+    var p = state.trend, h, net, citic, gtja, shortSum, shortN, price, label;
     if (p === "TOTAL") {
       h = histSlice(D.history); net = h.total_net; citic = h.citic_net; gtja = h.gtja_net;
+      shortSum = h.net_short; shortN = h.net_short_n;
       price = h.IF_price_norm; label = "前20合计";
     } else {
       h = histSlice(D.products[p].history); net = h.net; citic = h.citic_net; gtja = h.gtja_net;
+      shortSum = h.net_short; shortN = h.net_short_n;
       price = h.price_norm; label = p + " 前20";
     }
-    return { h: h, net: net, citic: citic, gtja: gtja, price: price, label: label };
+    return { h: h, net: net, citic: citic, gtja: gtja, shortSum: shortSum, shortN: shortN,
+             price: price, label: label };
   }
 
   function renderTrendTabs() {
@@ -389,9 +542,9 @@
     var pColor = state.trend === "TOTAL" ? c.up : D.products[state.trend].color;
     charts.trend.setOption({
       animationDuration: 500,
-      color: [pColor, c.amber, c.blue, c.muted],
+      color: [pColor, c.amber, c.blue, c.violet, c.muted],
       grid: { left: 76, right: 56, top: 44, bottom: 58 },
-      legend: { top: 8, left: 212, textStyle: { color: c.text, fontSize: 11 } },
+      legend: { type: "scroll", top: 8, left: 150, right: 16, textStyle: { color: c.text, fontSize: 11 } },
       tooltip: {
         trigger: "axis", backgroundColor: c.card, borderColor: c.line,
         textStyle: { color: c.ink, fontSize: 12 },
@@ -399,6 +552,12 @@
           var out = "<b>" + ps[0].axisValue + "</b>";
           ps.forEach(function (x) {
             if (x.seriesName === "主力价格") return;
+            if (x.seriesName === "净空席位合计") {
+              var cnt = t.shortN && t.shortN[x.dataIndex];
+              out += "<br>" + x.marker + "净空席位合计：净空 " + futuresNum(x.value) + " 手" +
+                (isNum(cnt) ? "（" + futuresNum(cnt) + " 席）" : "");
+              return;
+            }
             out += "<br>" + x.marker + x.seriesName + "：" + esc(netLevelHand(x.value));
           });
           var px = ps.filter(function (x) { return x.seriesName === "主力价格"; })[0];
@@ -413,7 +572,7 @@
       },
       yAxis: [
         {
-          type: "value", name: "净持仓（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
+          type: "value", name: "净持仓 / 净空（手）", nameTextStyle: { color: c.muted, fontSize: 10 },
           axisLabel: { color: c.muted, fontSize: 10, formatter: function (v) { return futuresNum(v); } },
           splitLine: { lineStyle: { color: c.line, type: "dashed" } }
         },
@@ -439,6 +598,8 @@
         },
         { name: "中信期货", type: "line", data: t.citic, symbol: "none", lineStyle: { width: 1.5, color: c.amber } },
         { name: "国泰君安", type: "line", data: t.gtja, symbol: "none", lineStyle: { width: 1.5, color: c.blue } },
+        { name: "净空席位合计", type: "line", data: t.shortSum, symbol: "none",
+          lineStyle: { width: 1.4, color: c.violet, type: "dotted" } },
         {
           name: "主力价格", type: "line", yAxisIndex: 1, data: t.price, symbol: "none",
           lineStyle: { width: 1.1, color: c.muted, type: "dashed" }
@@ -453,8 +614,14 @@
     var txt = label + " " + (dates[last] || "") + "：" + pname + " " + netLevelHand(t.net[last]) +
       "，日变化 " + (isNum(chg) ? esc(changePhrase(t.net[last], chg)) : "—");
     if (state.trend !== "TOTAL") txt += "；中信 " + netLevelHand(t.citic[last]) + "，国君 " + netLevelHand(t.gtja[last]);
+    if (isNum(t.shortSum && t.shortSum[last])) {
+      txt += "；净空席位合计 " + futuresNum(t.shortSum[last]) + " 手（" +
+        futuresNum(t.shortN && t.shortN[last]) + " 席）";
+    }
     if (REVIEW.idx != null) txt += "。已截断至回看日，不引入之后的数据";
-    $("trendNote").textContent = txt + "。拖动下方滑块可看更长历史；价格指数用主力合约日收益连乘，避免换月跳空。";
+    $("trendNote").textContent = txt +
+      "。净空席位合计=所有净空会员的净空之和（正数=净空手数，虚线；合计按会员四品种合计，分品种不可相加）；" +
+      "拖动下方滑块可看更长历史；价格指数用主力合约日收益连乘，避免换月跳空。";
   }
 
   /* ---------------- 席位表 ---------------- */
@@ -501,7 +668,7 @@
       '<th>净持仓<div class="th-sub">净空 / 净多（手）</div></th>' +
       '<th>净持仓占比<div class="th-sub">负=偏空</div></th>' +
       "<th>多单变化</th><th>空单变化</th>" +
-      '<th>净变化<div class="th-sub">净空/净多 扩大/收窄</div></th><th>动作</th></tr></thead>';
+      '<th>净变化<div class="th-sub">净空/净多 增加/减少</div></th><th>动作</th></tr></thead>';
     var body = rows.map(function (x, i) {
       var hl = /^(中信期货|国泰君安)/.test(x.member);
       var nr = x.net_ratio != null ? x.net_ratio : (x.net_oi / ((x.long_oi + x.short_oi) || 1) * 100);
@@ -763,6 +930,7 @@
 
   function futuresRenderAll() {
     renderSummary();
+    renderInterpret();
     renderProducts();
     renderFlowTable();
     renderTrendTabs();

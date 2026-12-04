@@ -262,6 +262,8 @@ def main() -> int:
     check("期指中信/国君/其他拆分", a["citic"]["net_oi"] == -50 and
           a["gtja"]["net_oi"] == 40 and a["other"]["net_oi"] == 30,
           str((a["citic"]["net_oi"], a["gtja"]["net_oi"], a["other"]["net_oi"])))
+    check("期指净空席位合计（只加净空会员）", a["net_short"] == 50 and a["net_short_n"] == 1,
+          str((a.get("net_short"), a.get("net_short_n"))))
     check("期指净名义金额", abs(a["net_amt"] - 0.24) < 1e-6, str(a["net_amt"]))
     check("期指动作分类", a["citic"]["action"] == "双增" and
           bf._action(-1, 1) == "多减空增" and bf._action(1, -1) == "多增空减")
