@@ -21,7 +21,7 @@
                  "情绪分在近 10 年窗口内的排名",
                  "原始值的全历史 expanding 分位；与前三格口径不同，反向指标方向相反，不可横向比较"];
   // 默认显示全历史的卡片：主分项/结构/信号卡默认全显，值同时用作图下提示语。
-  // 例外：adv_ratio（上涨家数占比与动能广度）按日频主卡惯例默认只显示最近两年。
+  // 例外：adv_ratio（上涨家数占比与动能广度）、mcclellan 按日频主卡惯例默认只显示最近两年。
   var ALL_HISTORY_HINT = {
     holder_change: "月频序列自 2015-12 以来的完整周期",
     below_net: "历次大底的破净峰值",
@@ -37,6 +37,7 @@
   function isAllHistoryKey(k){
     if(!k) return false;
     if(k==="adv_ratio") return false;  // 上涨家数占比与动能广度：默认最近 2 年
+    if(k==="mcclellan") return false;  // 麦克莱伦摆动值：默认最近 2 年，长历史会把当前波动压平
     if(ALL_HISTORY_HINT[k] !== undefined) return true;
     if(k==="crowding" || k==="margin_index" || k==="turning") return true;
     if(order.indexOf(k)>=0) return true;
@@ -80,7 +81,7 @@
     holder_change:{low:"滚动净增持处历史低位（通常已转为净减持）：大股东集中兑现，多见于估值偏高、行情亢奋阶段；但要先扣除协议划转与内部转让造成的虚增总额，再判断是不是真的在卖。", high:"滚动净增持处历史高位：产业资本集中净买入，多见于市场底部或政策鼓励期，若与紧邻的「回购规模」同步放量则底部证据更强。", mid:"滚动净增持处历史中性区间；此处只按历史分位判档，当前是净增持还是净减持请以「当前值」正负号为准，勿把「中性分位」读成「净额为零」。"},
     arms:      {low:"TRIN 处历史低位：平均每只上涨股的成交量大于下跌股。但极端普跌日上涨家数极少、家数比趋近 0 会把 TRIN 机械压低——若此时只有少数上涨股吸走大量成交，那是资金抱团叠加全面失血，并不等于买盘强劲，须结合上涨家数占比判断。", high:"TRIN 处历史高位：平均每只下跌股的成交量大于上涨股，即量能相对集中在下跌股。成因有两种且方向相反：① 恐慌抛售日全市场无差别卖出；② A 股更常见的普涨日——上涨家数太多、单只上涨股量能被摊薄，而少数下跌股承接了相对集中的量。{@arms_sentence}，因此不能一律读作「抛压主导 / 超卖底部机会」，请结合上涨家数占比与指数位置判断。", mid:"TRIN 处于 0.5~2.0 的常态区间，涨跌两组的量能分配大致均衡。"},
     breadth_score:{low:"市场宽广度综合分处历史低位：普跌、内部动能枯竭，历史上多对应底部区域，但低宽度可长期钝化。", high:"宽度综合分处高位：普涨、内部健康、情绪偏热；若指数创新高而宽度回落，提示涨势由少数权重股支撑。", mid:"市场内部参与度处于中枢。"},
-    mcclellan: {low:"麦克莱伦摆动值处历史低位：短期卖压强烈；深度负值后开始收敛，常是下跌动能衰竭的早期迹象。", high:"摆动值处高位：短期买盘强劲、参与广泛，情绪偏热。", mid:"宽度动能处于多空均衡附近。"}
+    mcclellan: {low:"动能已明显转弱、短期卖压占优；深度负值后开始收敛，常是下跌动能衰竭的早期迹象。注意它衡量的是动能（EMA19−EMA39 的差），不是当日涨跌家数。", high:"短期动能强于中期、买盘占优，情绪偏热；但它不是当日涨跌家数，单日普跌后仍可能停在高位。", mid:"短期动能与中期动能大体持平、方向未定；单日普跌后仍可能停在这里——这里的「均衡」说的是动能，不是当日涨跌家数均衡。"}
   };
   // 这些新卡以「原始值历史分位」表述（与卡片显示的数字一致），不套用情绪分语义
   var PCT_KEYS = {erp_attrib:1,fund_position:1,m1m2:1,repurchase:1,holder_change:1,arms:1,breadth_score:1,mcclellan:1};
@@ -94,6 +95,16 @@
     var lvl = pf<35?"low":(pf>65?"high":"mid");
     var m = (MEANING[k]||{})[lvl] || "该指标处于历史中性区间。";
     var srcHint = (flags[k]&&flags[k]!=="精确") ? "（"+flags[k]+"口径，仅作方向参考）" : "";
+    // 麦克莱伦：卡片分位是「动能」（EMA19−EMA39 的差）的排名，与当日净广度（宽度水平）
+    // 常不同向——大面积下跌日摆动值仍可为正。必须把两个分位并列写出来，
+    // 否则「5000 家下跌却 64 分位」会被读成数据错误。
+    if(k==="mcclellan"){
+      var lv=mccLevel(p);
+      var head="当前摆动值 <b>"+moodFmt(p.value,2)+"</b>pp（历史 <b>"+moodFmt(pf,0)+"</b> 分位）";
+      if(lv) return head+"，当日净广度 <b>"+moodFmt(lv.value,2)+"</b>pp（历史 <b>"+moodFmt(lv.pct,0)+
+        "</b> 分位）。两者不同向是正常的：前者是 EMA19−EMA39 的<b>动能</b>分位，后者才是当日<b>宽度水平</b>的分位。"+m+srcHint;
+      return head+"。分位对象是 EMA19−EMA39 的<b>动能</b>，不是当日涨跌家数。"+m+srcHint;
+    }
     // 结构指标 / 新增观察卡以「原始值历史分位」表述，与卡片显示的数字一致
     if(k==="etf300_ratio" || k==="a_pb" || PCT_KEYS[k]){
       return "当前值 <b>"+moodFmt(p.value,2)+esc(p.unit||"")+"</b>，处于历史 <b>"+moodFmt(pf,0)+"</b> 分位。"+m+srcHint;
@@ -241,9 +252,9 @@
       caveat:"等权合成未做相关性去重，多个高度相关的宽度维度会被重复计入；分位随历史累积变化；Zweig 推力在 2026-11 审计时全历史仅触发 14 次、样本很少（描述性快照，随数据更新变化），61.5% 阈值来自美股经验，未做 A 股样本外检验。"
     },
     mcclellan: {
-      logic:"用净广度占比 (涨−跌)/有效股票数×100 的 EMA19 − EMA39 得摆动值，Summation 为其累计和。摆动值上穿 0=短期买盘转强；<b>深度负值后开始收敛</b>常是下跌动能衰竭的早期迹象；Summation 是长期趋势，与指数背离时提示内部参与度不足。",
-      cross:"与「上涨家数占比」「NH-NL」对照短中期宽度；与「市场宽广度综合分」区分动能与水平；与共振板的宽度回升确认条件呼应。",
-      caveat:"经典版本用净涨跌<b>家数</b>，但 A 股上市公司数由 2015 年约 2800 增至 2026 年约 5500，绝对量纲随时代膨胀，故此处改用占比(pp)，<b>不要直接照搬教科书 ±100 等阈值</b>；EMA19/39 为经典参数，未按 A 股优化。"
+      logic:"用净广度占比 (涨−跌)/有效股票数×100 的 EMA19 − EMA39 得摆动值，Summation 为其累计和。它是<b>动能</b>指标：正=短期（19 日）动能强于中期（39 日），负=反之；上穿 0=短期买盘相对转强，<b>深度负值后开始收敛</b>常是下跌动能衰竭的早期迹象。它<b>不直接等于当日涨跌家数</b>——大面积下跌的单日只按 EMA 权重摊进快线，慢线本身更低时差值仍可为正。Summation 是长期趋势，与指数背离时提示内部参与度不足。",
+      cross:"与「上涨家数占比」「NH-NL」对照短中期宽度；与「市场宽广度综合分」区分动能与水平；与共振板的宽度回升确认条件呼应。判断「当下市场多差」看净广度，判断「下跌动能在加强还是衰竭」看摆动值。",
+      caveat:"经典版本用净涨跌<b>家数</b>，但 A 股上市公司数由 2015 年约 2800 增至 2026 年约 5500，绝对量纲随时代膨胀，故此处改用占比(pp)，<b>不要直接照搬教科书 ±100 等阈值</b>；EMA 是指数加权、带长尾，不是等权均值，所以「EMA19 > EMA39」与「最近 19 日等权均值 > 39 日等权均值」可能相反，单日大跌对这种差值的影响被权重摊薄；EMA19/39 为经典参数，未按 A 股优化。"
     },
     crowding: {
       logic:"前 5% 个股成交额 ÷ 全A总成交额，衡量成交向少数头部个股的集中程度。经验阈值：<40% 分散健康、40~50% 集中度上升需关注、>50% 结构风险。越高=抱团越紧、结构越脆弱，历史上常对应阶段性高低点或风格切换，但<b>不是单独择时信号</b>。",
@@ -319,6 +330,7 @@
     return {key:k,name:p.name,unit:p.unit,value:pt.value,pct_all:pt.pct,score:s,
             state:stateOf(s),pct_3y:winPct(3),pct_5y:winPct(5),pct_10y:winPct(10),
             reverse:rev,history:sub,freq:p.freq,desc:p.desc,source:p.source,
+            auxiliary:p.auxiliary,
             n_history:p.n_history,history_step:p.history_step,
             __asOf:date,__maxIx:lastHsIdx(date)};
   }
@@ -419,6 +431,15 @@
       '<span>'+(custLabel||"情绪分")+' <b>'+moodFmt(s,1)+'</b> / 100（'+esc(p.state||"")+'）</span></div>'+
       '<div style="margin-top:4px">「原始值分位」越高＝指标数值本身越高；'+(custLabel?'「'+custLabel+'」'+(p.score_hint?esc(p.score_hint):'为本卡专用口径，方向与情绪分不同')+'，<b>不可与页面其他卡的「情绪分越高越乐观」混用</b>。':'「情绪分」统一为越高越乐观/亢奋'+(rev?'，<b>本卡为反向指标，已把分位翻转</b>（100−分位）':'，本卡为正向指标，两者数值一致')+'。')+
       '历史样本 <b>'+(p.n_history||h.length)+'</b> 个观测点（'+freqTxt+'），覆盖 '+esc(firstD)+' ~ '+esc(lastD)+'。</div>',false);
+    // 1b) 麦克莱伦专用：动能分位与宽度分位是两个不同的东西，必须并排解释
+    if(k==="mcclellan"){
+      var mccLv=mccLevel(p);
+      if(mccLv) add("动能分位 vs 宽度分位 · 两个数字别混用",
+        '摆动值 <b>'+moodFmt(cur,2)+unit+'</b> 的历史分位 <b>'+moodFmt(pf,0)+'</b>；当日净广度 <b>'+moodFmt(mccLv.value,2)+'pp</b> 的历史分位 <b>'+moodFmt(mccLv.pct,0)+'</b>。'+
+        '前者是 EMA19 与 EMA39 的差（短期动能是否强于中期动能），后者是当日涨跌家数的净占比（宽度水平）。'+
+        '单日大跌会同时压低两者，但摆动值要先抵消中期均线，所以下跌初期它常仍为正——「大面积下跌 + 动能分位偏中高」并不矛盾，也不是数据错误。'+
+        '读<b>当下宽度</b>看净广度分位，读<b>动能方向</b>看摆动值分位。',false);
+    }
     // 2) 跨周期位置
     var w3=Number(p.pct_3y), w5=Number(p.pct_5y), w10=Number(p.pct_10y);
     var span=(h.length&&firstD!=="—")?(new Date(lastD+"T00:00:00")-new Date(firstD+"T00:00:00"))/(365.25*86400000):0;
@@ -690,6 +711,24 @@
   moodApplyTheme(theme);
 
   function moodFmt(v,n){ var x=Number(v); if(!isFinite(x)) return "—"; return x.toFixed(n===undefined?2:n); }
+  // 麦克莱伦卡的「当日净广度」水平分位：与 p.pct_all 同口径（截至当日的 expanding 名次，
+  // min_periods=20 在序列末端与全样本名次等价）；按「当前显示观测点」截断，不看未来数据。
+  // 只在 p.auxiliary 存在时给出（完整版 mood_data.js 与首页用的 mood_summary.js 都带全量辅助序列）。
+  function mccLevel(p){
+    var aux=(p&&p.auxiliary)||[], h=(p&&p.history)||[], arr=[], last=null, i;
+    // 以「当前显示的那个观测点」为准（首页用降采样 history，回放时未必等于回放日），
+    // 保证净广度与摆动值取同一天，而不是一个用快照日、一个用回放日。
+    var asOf=h.length?h[h.length-1].date:"";
+    for(i=0;i<aux.length;i++){
+      var d=aux[i].date, v=Number(aux[i].net_pct);
+      if(asOf && d>asOf) break;
+      if(!isFinite(v)) continue;
+      arr.push(v); last=v;
+    }
+    if(last==null || arr.length<20) return null;
+    var c=0; for(i=0;i<arr.length;i++){ if(arr[i]<=last) c++; }
+    return {value:last,pct:c/arr.length*100,date:asOf};
+  }
   function stateCls(st){ return st==="积极"?"s1":(st==="谨慎"?"s3":"s2"); }
   // 各指标数据源发布节奏不同，标注真实末日；低频源用更宽的阈值，避免把「月频尚未发布」误报成故障
   function staleTag(p, freq){
@@ -714,7 +753,10 @@
     h += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag exact">公开自算</span><span class="ptag proxy" style="margin-left:6px">'+esc(tag)+'</span>'+freqTag+staleTag(p,p.freq)+scaleBadge(k)+moodRoleBadge(p)+'</div></div>';
     h += '<span class="pstate" data-cell="badge" style="background:var(--bg-soft);color:var(--text-2)">'+esc(badge||group)+'</span></div>';
     h += '<div class="panel-body"><div class="panel-val"><div class="v"><span data-cell="value">'+moodFmt(p.value,2)+'</span><span class="u">'+esc(p.unit||"")+'</span></div>';
-    h += '<div class="score-line">'+esc(p.score_label||"历史分位")+' <b style="color:var(--ink)" data-cell="score">'+moodFmt(p.pct_all,0)+'</b> / 100'+esc(p.score_hint||"")+'</div></div>';
+    // 麦克莱伦的 score_hint 在数据端写的是「短期买盘越强」，容易被读成当日涨跌家数；
+    // 前端统一改成「动能」措辞（Python 端下次重建也会同步为新文案）。
+    var scoreHint = (k==="mcclellan") ? "（越高=短期动能越强；不是当日涨跌家数）" : (p.score_hint||"");
+    h += '<div class="score-line">'+esc(p.score_label||"历史分位")+' <b style="color:var(--ink)" data-cell="score">'+moodFmt(p.pct_all,0)+'</b> / 100'+esc(scoreHint)+'</div></div>';
     h += '<div class="panel-pcts">';
     [["近3年",p.pct_3y],["近5年",p.pct_5y],["近10年",p.pct_10y],["全历史",p.pct_all]].forEach(function(it,n){
       h += '<div class="ppct" title="'+PCT_TIP[n]+'"><div class="k">'+it[0]+'分位</div><div class="v" data-cell="p'+n+'">'+moodFmt(it[1],0)+'</div></div>';
@@ -728,7 +770,9 @@
     if(k==="holder_change"){
       h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">月频序列默认显示 <b>2015-12 以来全历史</b>（不套用其他卡片的「最近两年」默认窗口）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。辅助线为滚动 12 月增持/减持总额。</div>';
     }
-    if(isAllHistoryKey(k) && k!=="holder_change"){
+    if(k==="mcclellan"){
+      h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认只显示<b>最近两年</b>（摆动值是快慢 EMA 之差、量纲小，展开全历史会把当前波动压平）；<b>左轴＝摆动值（动能）</b>，<b style="color:#d98a2b">右轴＝当日净广度（宽度水平）</b>，两条线量级不同、请各看各轴，<b>交点没有含义</b>。顶部「查看区间」可切到 3/5/10 年或全部。</div>';
+    } else if(isAllHistoryKey(k) && k!=="holder_change"){
       h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认显示<b>全历史</b>（'+(ALL_HISTORY_HINT[k] || "便于看完整周期")+'）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。</div>';
     }
     h += '<div class="panel-interp" data-cell="interp"><b>数据解读：</b>'+interpretation(k,p)+'</div>';
@@ -1379,9 +1423,13 @@
       var ch2 = hadChart ? echarts.getInstanceByDom(el) : echarts.init(el);
       var col = (key==="breadth_ma200") ? "#4a90d9" : stateColor(p.state);
       var unit = p.unit || "";
-      var mainName = (key==="breadth_ma200") ? "站上200日均线占比（主）" : "全市场口径";
+      var mainName = (key==="breadth_ma200") ? "站上200日均线占比（主）" : (key==="mcclellan" ? "摆动值（左轴）" : "全市场口径");
       var series = [{name:mainName,type:"line",data:vals,showSymbol:false,smooth:false,lineStyle:{width:2,color:col},itemStyle:{color:col},areaStyle:{color:col+"20"}}];
       var hasLegend=false;
+      // 麦克莱伦卡：主系列是摆动值（动能，pp），辅助线是当日净广度（宽度水平，pp）。
+      // 两者量级差约 10 倍，同轴会把摆动值压成一条近似平线；辅助线改用右轴，
+      // 两条曲线各自可读（左右轴刻度不同，跨轴交点没有含义，图下注释已写明）。
+      var auxAxis = (key==="mcclellan");
       // 换手率：叠加"上交所官方口径"虚线（同一坐标系对比）
       if(key==="qschsl" && D.compare_panel && D.compare_panel.history){
         var cmpMap={}; D.compare_panel.history.forEach(function(x){cmpMap[x.date]=x.value;});
@@ -1409,13 +1457,14 @@
           lineStyle:{color:"#e8633a",type:"dashed",width:1,opacity:.7},data:[{yAxis:50}]};
         hasLegend=true;
       }
-      // 顶底信号卡：通用辅助线（同轴，量纲均为 % 或 0-100）
+      // 顶底信号卡：通用辅助线（默认同轴；麦克莱伦的净广度走右轴）
       if(p.aux_lines && p.aux_lines.length && p.auxiliary && p.auxiliary.length){
         var am={}; p.auxiliary.forEach(function(x){ am[x.date]=x; });
         p.aux_lines.forEach(function(al){
           var av=dates.map(function(d){ return (am[d] && am[d][al.field]!=null)?am[d][al.field]:null; });
-          var ac=al.color||"#5b8ff9";
-          series.push({name:al.name,type:"line",data:av,showSymbol:false,smooth:false,
+          var ac=auxAxis?"#d98a2b":(al.color||"#5b8ff9");
+          series.push({name:auxAxis?(al.name+"（右轴）"):al.name,type:"line",data:av,showSymbol:false,smooth:false,
+                       yAxisIndex:auxAxis?1:0,
                        lineStyle:{width:1.5,color:ac,type:"dashed"},itemStyle:{color:ac},connectNulls:true});
         });
         hasLegend=true;
@@ -1433,7 +1482,9 @@
       // 例外：重要股东增减持是月频（2015-12 起仅百余点），全量展示不会被远古极值压平，
       // 且产业资本行为需要跨周期对照，故从 0% 起点显示全部已有历史；
       // 顶部「查看区间」仍通过 rangeData 生效（用户主动选择时才收窄）。
-      var startPct = isAllHistoryKey(key) ? 0 : recentYearsStart(dates, 2);
+      // 默认只显示最近两年（adv_ratio / mcclellan）；用户主动点了「查看区间」时
+      // rangeData 已把数据裁到该窗口，起点回到 0，避免 3/5/10 年按钮对这两张卡失效。
+      var startPct = isAllHistoryKey(key) ? 0 : (range==="all" ? recentYearsStart(dates, 2) : 0);
       var isQschsl = (key==="qschsl");
       // 换手率用双纵轴：左轴换手率%，右轴历史水位分位0-100
       var yAxisCfg = {type:"value",scale:true,axisLabel:{color:axisLabel,fontSize:10,formatter:function(v){return v+" "+esc(unit);}},splitLine:{lineStyle:{color:splitLine}}};
@@ -1442,6 +1493,13 @@
           Object.assign({},yAxisCfg,{name:"换手率",nameTextStyle:{color:axisLabel,fontSize:10}}),
           {type:"value",min:0,max:100,interval:25,position:"right",axisLabel:{color:"#8b5cf6",fontSize:10,formatter:"{value}"},
            name:"水位",nameTextStyle:{color:"#8b5cf6",fontSize:10},splitLine:{show:false}}
+        ];
+      } else if(auxAxis){
+        yAxisCfg = [
+          yAxisCfg,
+          {type:"value",scale:true,position:"right",
+           axisLabel:{color:"#d98a2b",fontSize:10,formatter:function(v){return v+" "+esc(unit);}},
+           splitLine:{show:false}}
         ];
       }
       ch2.setOption({
@@ -1456,7 +1514,7 @@
                    return s;
                  }},
         legend: hasLegend?{show:true,top:0,right:8,itemWidth:16,itemHeight:8,textStyle:{color:axisLabel,fontSize:10}}:undefined,
-        grid:{left:48,right:isQschsl?44:18,top:hasLegend?26:14,bottom:52},
+        grid:{left:48,right:(isQschsl||auxAxis)?44:18,top:hasLegend?26:14,bottom:52},
         xAxis:{type:"category",data:dates,boundaryGap:false,axisLine:{lineStyle:{color:axisLine}},axisLabel:{color:axisLabel,fontSize:10,hideOverlap:true}},
         yAxis:yAxisCfg,
         dataZoom:dataZoomOpt({bottom:8,start:startPct}),

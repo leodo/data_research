@@ -114,11 +114,24 @@ def main() -> int:
     s.check("综合情绪分走势默认全历史",
             'dataZoom:dataZoomOpt({bottom:10,filterMode:"none",start:0})' in moodjs
             and "默认全历史 · 鼠标拖拽平移" in moodjs)
-    s.check("全部分项/结构/信号卡默认全历史",
+    s.check("全部分项/结构/信号卡默认全历史（adv_ratio / mcclellan 例外）",
             "function isAllHistoryKey(k)" in moodjs
             and "var startPct = isAllHistoryKey(key) ? 0" in moodjs
             and "D.macro_order || Object.keys(D.macro_panels" in moodjs
             and "D.signal_order || Object.keys(D.signal_panels" in moodjs)
+    s.check("麦克莱伦默认最近两年 + 区间按钮可覆盖",
+            'if(k==="mcclellan") return false;' in moodjs
+            and 'range==="all" ? recentYearsStart(dates, 2) : 0' in moodjs)
+    s.check("麦克莱伦图辅助线走右轴（动能/宽度量级不同）",
+            'var auxAxis = (key==="mcclellan")' in moodjs
+            and "yAxisIndex:auxAxis?1:0" in moodjs
+            and "右轴＝当日净广度" in moodjs)
+    s.check("麦克莱伦解读并列动能分位与净广度分位",
+            "function mccLevel(p)" in moodjs
+            and "动能分位 vs 宽度分位" in moodjs
+            and "前者是 EMA19−EMA39 的<b>动能</b>分位" in moodjs)
+    s.check("麦克莱伦分位提示改为动能措辞",
+            "（越高=短期动能越强；不是当日涨跌家数）" in moodjs)
     s.check("共振板与两融担保副图默认全历史",
             "dataZoom:dataZoomOpt({bottom:8,filterMode:\"none\",start:0})" in moodjs
             and "var startPct = 0;" in moodjs)

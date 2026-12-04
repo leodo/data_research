@@ -1751,7 +1751,7 @@ def calc_mcclellan_panel():
                        "Summation 是长期趋势，与指数背离时提示内部参与度不足。")
         if p:
             p["score_label"] = "历史分位"
-            p["score_hint"] = "（越高=短期买盘越强）"
+            p["score_hint"] = "（越高=短期动能越强；不是当日涨跌家数）"
             p["auxiliary"] = _aux_rows(d, ["net_pct"])
             p["aux_lines"] = [{"name": "当日净广度", "field": "net_pct", "color": "#5b8ff9"}]
             p["mark_lines"] = [{"y": 0, "label": "0 多空分界", "color": "#2aa876"}]
