@@ -207,6 +207,41 @@ def main() -> int:
                 s.check("WORKBENCH_NO_DATE_REFRESH 可关闭", calls["n"] == 0, str(calls["n"]))
         finally:
             os.environ.pop("WORKBENCH_NO_DATE_REFRESH", None)
+
+    s.section("9/9 控制台时间戳")
+    import io
+    import re
+    from workbench import logstamp
+
+    buf = io.StringIO()
+    st = logstamp.stamp_stream(buf)
+    st.write("第一行\n第二行\n")
+    text = buf.getvalue()
+    s.check("普通行逐行加戳",
+            len(re.findall(r"^\[\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] ", text, re.M)) == 2, repr(text))
+
+    buf2 = io.StringIO()
+    st2 = logstamp.stamp_stream(buf2)
+    st2.write("\r进度 10%")
+    st2.write("\r进度 100%")
+    st2.write("\n")
+    s.check("进度条回车不加戳",
+            buf2.getvalue().startswith("\r") and "[" not in buf2.getvalue(), repr(buf2.getvalue()))
+
+    buf3 = io.StringIO()
+    st3 = logstamp.stamp_stream(buf3)
+    st3.write("a")
+    st3.write("b\n")
+    s.check("半行拼接只加一次戳", buf3.getvalue().count("[") == 1 and buf3.getvalue().endswith("ab\n"),
+            repr(buf3.getvalue()))
+
+    s.check("重复包装幂等", logstamp.stamp_stream(st) is st)
+    raw = io.StringIO()
+    os.environ["WORKBENCH_NO_LOG_TS"] = "1"
+    try:
+        s.check("WORKBENCH_NO_LOG_TS 可关闭", logstamp.stamp_stream(raw) is raw)
+    finally:
+        os.environ.pop("WORKBENCH_NO_LOG_TS", None)
     return s.finish()
 
 

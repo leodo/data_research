@@ -13,6 +13,7 @@ import socketserver
 from workbench.config import PORT
 from workbench.paths import ROOT, DATA
 from workbench.core import try_lock
+from workbench.logstamp import install as install_log_stamps
 from workbench.services import option_feed, us_dark
 from workbench.web.server import SiteHandler
 
@@ -40,6 +41,7 @@ class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
+    install_log_stamps()   # 控制台每行带 [MM-DD HH:MM:SS]
     lock = try_lock(DATA / "_run.lock")
     if lock is None:
         print("[退出] 已有 start_site/更新器实例在运行（data/_run.lock 被占用）", flush=True)

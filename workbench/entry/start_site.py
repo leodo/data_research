@@ -46,6 +46,7 @@ from workbench.entry.scheduler import next_fire, slot_tag
 from workbench.entry.step import Step
 from workbench.paths import ROOT, DATA as DATA_PATH
 from workbench.core import atomic_write_text, try_lock
+from workbench.logstamp import install as install_log_stamps
 from workbench.services import us_dark
 from workbench.services import option_feed
 from workbench.web.server import SiteHandler
@@ -518,8 +519,7 @@ def scheduled_refresh(only=()):
         print("[定时] 上一轮补数尚未结束，本次跳过（下一时点再检查）。", flush=True)
         return
     _REFRESH_BUSY = True
-    now = datetime.datetime.now()
-    print(f"\n[定时 {now:%Y-%m-%d %H:%M}] 检查增量数据…", flush=True)
+    print("\n[定时] 检查增量数据…", flush=True)   # 行首时间戳由 logstamp 统一加，不在这里重复
     try:
         from workbench.clock import reset_clock
         reset_clock()          # 长驻进程跨日后丢弃旧交易日历
@@ -595,6 +595,7 @@ class ThreadedServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 def main():
     """单实例入口：拿不到 data/_run.lock 立即退出 2。"""
+    install_log_stamps()   # 控制台每行带 [MM-DD HH:MM:SS]，长驻窗口才分得清哪天/哪一轮
     lock = try_lock(os.path.join(DATA, "_run.lock"))
     if lock is None:
         print("[退出] 已有 start_site/更新器实例在运行（data/_run.lock 被占用）", flush=True)

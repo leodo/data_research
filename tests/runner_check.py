@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests._harness import Suite, patched, temp_dir
 from workbench.entry import start_site as ss
@@ -49,6 +50,8 @@ def main() -> int:
         s.check("串行/并行均写 blocked 记录", len(blocked) >= 2, str(blocked))
         s.check("下游未产生执行记录", sum(1 for r in recs if r.get("step") == "dep"
                                          and not r.get("blocked")) == 0)
+    src = (Path(__file__).resolve().parents[1] / "workbench/entry/runner.py").read_text(encoding="utf-8")
+    s.check("子进程经 logstamp 启动（控制台带时间戳）", "workbench.logstamp" in src)
     return s.finish()
 
 

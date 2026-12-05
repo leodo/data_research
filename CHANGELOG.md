@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-05 — 改：控制台输出加时间戳（站点 + 流水线子进程）
+
+- 需求：长驻控制台里 `[暗盘行情]` / `[定时]` / `[完成]` 混在一起，没有时间分不清是刚才还是昨天的。
+- 实现：新增 `workbench/logstamp.py`，包装 `sys.stdout/stderr`，只在行首加 `[MM-DD HH:MM:SS]`；tqdm 一类 `\r` 原地刷新的进度条原样透传（不切碎、不加戳）；包装自身出错时自动退回原流，不影响站点。
+- 接线：`start_site.main()` / `serve.main()` 启动时 `install()`；`runner` 把步骤命令改为 `python -m workbench.logstamp <module>`，子进程输出同样带戳；`WORKBENCH_NO_LOG_TS=1` 可整体关闭。
+- 测试：`tests/core_check` 新增 5 条（逐行加戳 / 进度条不加戳 / 半行拼接只戳一次 / 重复包装幂等 / 开关关闭）；`tests/runner_check` 断言子进程经 logstamp 启动，并实跑成功 / 超时 / 阻塞三种步骤。
+- 文档：OPERATIONS 补「控制台时间戳」说明。
+
 ## 2026-12-05 — 修：缓存 mtime 与数据币龄分开（get_or_fetch 日期门控）+ own_iv 日历解耦
 
 - 现象：2026-12-04 17:10 起 `own_iv` 连续「探针未前进」判失败，fg / vix / confirm / cn_stress / 日报 / 期权链 / 首页 7 步按设计被 block，整晚停在 12-03 之前。

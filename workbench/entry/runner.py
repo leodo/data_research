@@ -94,7 +94,8 @@ def _run_one(ctx: RunnerContext, s, idx, total, deep, force, run_log) -> dict:
         env["PYTHONWARNINGS"] = "ignore"
         if ctx.workers > 1:
             env["WORKBENCH_GLOBAL_THROTTLE"] = "1"
-        cmd = [sys.executable, "-m", s["module"]]
+        # 经 logstamp 启动：子进程的 print 也带 [MM-DD HH:MM:SS]（进度条回车刷新原样透传）
+        cmd = [sys.executable, "-m", "workbench.logstamp", s["module"]]
         if deep:
             cmd.append("--force")
         timeout = int(s.get("timeout", ctx.default_timeout))

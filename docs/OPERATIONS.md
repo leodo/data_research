@@ -27,6 +27,8 @@
 
 对「傍晚才发布」的日频源，`core.get_or_fetch` 还会做日期门控：缓存末日落后应到交易日时，即使缓存文件还新，下一个整点也会按 `retry_hours` 冷却重抓（首批：`hs300` / `fund_index` / `bond10` / `bond_idx`(T+1) / `pcr`），不再出现「17 点抓早一次、整晚拿旧日期」的情况；规则见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md#7-新序列准入清单未来开发强制防漂移)。
 
+控制台输出每行带 `[MM-DD HH:MM:SS]` 时间戳（`workbench/logstamp.py`，tqdm 一类 `\r` 原地刷新的进度条原样透传不加戳）；流水线子进程由 `runner` 经 `python -m workbench.logstamp <module>` 启动，同样生效；临时关闭用 `WORKBENCH_NO_LOG_TS=1`。
+
 ## 数据校验与修复（2026-11-29 新增）
 
 老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [docs/VERIFY_REPAIR_DESIGN.md](docs/VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)。
