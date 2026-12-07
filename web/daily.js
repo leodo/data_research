@@ -35,6 +35,11 @@
     return '<span class="ptag '+lv+'" title="'+esc(r.note||"")+'">'+esc(r.role||"—")+'</span>';
   }
 
+  // 视角切换与跳转共用当前回看日，避免用户从历史日跳过去后落回最新。
+  function dailyReviewHref(){
+    return "review.html" + (/^\d{4}-\d{2}-\d{2}$/.test(curDate) ? "?d="+encodeURIComponent(curDate) : "");
+  }
+
   function dateBarHtml(){
     if(!HISTORY.length) return "";
     var opts = HISTORY.map(function(x){
@@ -159,7 +164,7 @@
   }
 
   function overviewHtml(){
-    var h='<div class="card" data-toc="全指标总览" data-toc-group="总览"><div class="sec-head"><span class="sec-title">全指标总览</span><span class="sec-sub">'+dailyFmt((D.overview||[]).length,0)+' 张卡 · 点击名称跳到情绪面板对应卡片</span></div>';
+    var h='<div class="card" data-toc="全指标总览" data-toc-group="总览"><div class="sec-head"><span class="sec-title">全指标总览</span><span class="sec-sub">'+dailyFmt((D.overview||[]).length,0)+' 张卡 · 现值 / 情绪分 / 角色在此看 · <a href="'+esc(dailyReviewHref())+'" style="color:var(--brand-deep)">PIT 分位与赔率依据见每日复盘</a>（分位口径不同，勿直接对照）· 点击指标名跳情绪面板</span></div>';
     h+='<div class="filters" id="ovFilters"><button class="active" data-group="all">全部</button><button data-group="分项指标">分项</button><button data-group="结构观察">结构</button><button data-group="顶底信号">顶底</button><button data-group="交易拥挤度">拥挤</button></div>';
     h+='<div class="ov-wrap"><table class="ov"><thead><tr><th>组</th><th>指标</th><th>现值</th><th>全历史分位</th><th>情绪分</th><th>状态</th><th>角色</th><th>今日 Δ分位</th><th>数据至</th></tr></thead><tbody>';
     (D.overview||[]).forEach(function(r){
@@ -180,7 +185,7 @@
   }
 
   function observationsHtml(){
-    var h='<div class="card" data-toc="观察清单" data-toc-group="观察"><div class="sec-head"><span class="sec-title">明日 / 5 日 / 20 日观察清单</span><span class="sec-sub">只列阈值与状态，不构成买卖建议</span></div><div class="obs">';
+    var h='<div class="card" data-toc="观察清单" data-toc-group="观察"><div class="sec-head"><span class="sec-title">明日 / 5 日 / 20 日观察清单</span><span class="sec-sub">发布当日待验证判断 · <a href="'+esc(dailyReviewHref())+'" style="color:var(--brand-deep)">在每日复盘「判断结算」里跨日核对与 Brier 校准</a> · 不构成买卖建议</span></div><div class="obs">';
     (D.observations||[]).forEach(function(o){
       var st=o.status||"";
       var k = /已触发|已突破|已触及/.test(st)?"on":(/接近/.test(st)?"near":"off");
@@ -201,7 +206,8 @@
 
   function dailyRender(){
     dailyDisposeCharts();
-    var h = dateBarHtml()+heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
+    var h = (typeof window.dailyViewSwitch==="function" ? window.dailyViewSwitch("report", curDate) : "")+
+      dateBarHtml()+heroHtml()+reportHtml()+horizonHtml()+overviewHtml()+observationsHtml()+footHtml();
     app.className="";
     app.innerHTML=h;
     document.getElementById("topDate").textContent = "数据至 "+(D.meta.data_date||"—");

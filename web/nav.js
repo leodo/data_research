@@ -1,4 +1,4 @@
-/* 侧栏唯一来源：10 页共用；HTML 里的旧侧栏只作无 JS 兜底。 */
+/* 侧栏唯一来源：11 页共用；HTML 里的旧侧栏只作无 JS 兜底。 */
 (function () {
   "use strict";
   var NAV = [
@@ -6,7 +6,8 @@
     { title: "工具指标", items: [
       ["indicators.html", "⚑", "恐贪指数"],
       ["mood.html", "◉", "情绪面板"],
-      ["daily.html", "▦", "每日报告"],
+      ["daily.html", "▦", "每日报告", "发布"],
+      ["review.html", "◫", "每日复盘", "结算"],
       ["vix.html", "∿", "VIX 面板"]
     ] },
     { title: "期权", items: [["option.html", "⌥", "波动率曲面"]] },
@@ -45,6 +46,13 @@
         ico.textContent = it[1];
         a.appendChild(ico);
         a.appendChild(document.createTextNode(" " + it[2]));
+        // 角标标明「发布 / 结算」两视角，属于同一工作流而非两个重复入口。
+        if (it[3]) {
+          var tag = document.createElement("span");
+          tag.className = "nav-tag";
+          tag.textContent = it[3];
+          a.appendChild(tag);
+        }
         group.appendChild(a);
       });
       side.appendChild(group);

@@ -8,8 +8,24 @@
 - 多窗口：1 / 5 / 20 / 60 个交易日；样本重叠，`n_eff=n/h`，置信度按有效样本分级。
 - 当日报告由本脚本按模板生成，数字全部来自本地数据；不调用 LLM、不发网络请求。
 
+职责边界（与每日复盘）
+----------------------
+本脚本是**事实层 / 发布层**：记录 T 日「当时可知的读数」与「待验证的观察清单」，
+回答「给定当下状态，历史上类似状态之后 1/5/20/60 日的收益分布如何」。
+`workbench/review/` 是**审计层 / 解释层**：回答「这个读数在历史上什么位置、
+几个市场是否同一个故事、昨天的判断今天对没对」。两者是单向上下游，不是同类视图，
+不合并成一份产物：合并会让「发布时的 p」与「事后结算的 y」挤进同一 payload，
+改一次结算规则就可能重写历史归档，破坏 PIT 红线。
+
+**`data/daily_reports/` 是不可删的机器可读台账，不是可再生的展示缓存**：
+`workbench/review/sources.load_reports()` 读全部历史归档，
+`forecasts.calibration()` 把 `observations` 翻译成可证伪事件算 Brier，
+`settle_observations()` 做跨归档日状态迁移。删除或改写历史报告会让复盘失去结算依据。
+页面产物 `daily_report.json` 可以重跑覆盖，**归档快照只允许同日覆盖**。
+
 输入  data/mood_data.json / confirm_data.json / confidence_data.json / index_data.json
 输出  data/daily_report.json / .js（window.DAILY_REPORT）
+      data/daily_reports/YYYY-MM-DD.json + index.json（事实台账，只增不减）
 """
 from __future__ import annotations
 

@@ -8,7 +8,10 @@
 | 更新说明 | `http://localhost:8040/refresh.html` | 启动时各类数据的自动补充时点、lag/依赖/失败重试规则与机制边界 |
 | 恐贪指数 | `http://localhost:8040/indicators.html` | 7 指数恐贪值、区间切换、因子拆解 |
 | 情绪面板 | `http://localhost:8040/mood.html` | 8 项综合情绪指标（PCR 卡可切综合/沪深300/中证1000）+ 交易拥挤度 + 12 张结构观察卡片 + 顶底共振信号板与 7 张顶底信号卡 |
-| 每日报告 | `http://localhost:8040/daily.html` | 当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
+| 每日报告 | `http://localhost:8040/daily.html` | **事实层 / 发布**：当日快照、自动报告、1/5/20/60 日历史条件分布、全指标总览、观察清单 |
+| 每日复盘 | `http://localhost:8040/review.html` | **审计层 / 结算**：今日异常、昨日判断结算、两轴证据表、宽广度/波动率/资金杠杆归因、升贴水期限结构、期权 PCR、状态转移、失真标注与数据血缘；`?d=` 回看当日归档 |
+
+> 两页是「一个工作流、两个视角」，共用顶部视角切换并透传 `?d=`；**不合并成一份产物**——日报归档是复盘 Brier 结算依赖的事实台账。边界见 `docs/REVIEW_DESIGN.md` §12。
 | 期指持仓 | `http://localhost:8040/futures.html` | 中金所前20会员的净多空：净持仓/净变化分离、历史回看（PIT）、多空拆解、席位明细、价仓四象限、中信/国君单列 |
 | VIX 面板 | `http://localhost:8040/vix.html` | 8 个指数的 30 日年化波动率历史、分位/变化、来源与 QVIX 对照；页首新增 **A 股压力面板**（11 项压力分项、快/慢广度、calm/watch/stress 状态） |
 | 波动率曲面 | `http://localhost:8040/option.html` | 期权链微笑/持仓、历史回看、盘中快照；55 条 REGISTRY 中的期权源 |
@@ -21,6 +24,8 @@
 
 **页面阅读顺序（2026-11-20 调整）**：总览（综合情绪分 + 历史走势）→ **顶底信号与转折点（结论前置）** → 8 张分项指标 → 交易拥挤度 → 估值·杠杆·市场结构 → 说明（含「解读有效性后视回测」全指标表）/ 注意事项。此前顶底栏目是按开发顺序追加在结构观察之后、夹在卡片中间；因顶底判断是本项目的核心诉求，现上移为「先给结论、再看支撑证据」。目录分组由 `mountToc()` 按 DOM 顺序自动扫描生成，无需手工调整分组顺序。共振板含 3 张 6–7 列的表格，必须全宽承载，因此单独用一张 `.card` 而非两列 `.panel-grid`。
 
+**每日复盘（2026-12-08 新增）**：与「每日报告」互补，回答软件给不了的三类问题——今天这个读数在历史上什么位置、几个独立市场讲的是不是同一个故事、昨天的判断今天对没对。实现为独立包 `workbench/review/`（契约层 / 声明式序列目录 / 只读取数层 / 纯函数分析原语 / 章节插件 / 编排 / 前端渲染注册表），**零网络、零新序列、不改任何 REGISTRY 序列**：只读已落盘产物，全序列在 `as_of` 截断，分位统一复用 `core.pct_rank`。刻意不做个股榜单、涨停梯队、分时图复刻，也不做新的次日预测器（`research/negative_results_backlog.md` 的 N1/N3/N4/N7 已把相关回测打灭）。首页给「今日异常 / 判断结算 / 失真与降级」三块，结构分析折叠展开；`?d=2026-12-07` 读 `data/review/` 当日归档快照，**绝不用今天的规则重算历史**。设计与 v1 边界见 [docs/REVIEW_DESIGN.md](docs/REVIEW_DESIGN.md)。
+
 **可转债栏目（2026-11-21 新增）**：独立数据链，全部使用免登录公开接口——中证指数 000832 日线、东方财富全市场转债快照与逐券纯债估值、集思录等权指数与强赎状态、同花顺新债日历。页面包含 8 个市场 KPI、中证转债/等权指数走势、**2017-11 起的长周期横截面（2017-11-17~2026-11-20，2186 个交易日，含退市券，近250日与集思录相关 0.997/0.996/0.979）**、近 250 日集思录口径、双低 Top 20 与价格-溢价率散点、309 只全市场可筛选列表、价格/溢价率分布、强赎与不强赎日历、新债申购。双低口径与集思录交叉验证：中位溢价率 67.32% 与集思录完全一致，平均双低自算 211.84 vs 集思录 212.31（样本 309 vs 311）。
 
 
@@ -29,16 +34,16 @@
 | 项 | 值 |
 |---|---|
 | Python | 3.12+ |
-| 页面 | 10 个（含首页） |
-| DAG | 29 步 |
+| 页面 | 11 个（含首页） |
+| DAG | 30 步 |
 | REGISTRY | 57 条序列（含三条 PCR：综合 / 沪深300 / 中证1000） |
-| 页面产物 | 17 个 |
+| 页面产物 | 18 个 |
 
 数字由 `python tools/doc_stats.py` 从代码/目录实测生成；改代码后请先跑该脚本再改文档。
 
 ## 快速开始
 
-- 功能细节（每日报告/IV/VIX/期指/拐点/因子/可转债/暗盘/A股压力）：[docs/FEATURES.md](docs/FEATURES.md)
+- 功能细节（每日报告/每日复盘/IV/VIX/期指/拐点/因子/可转债/暗盘/A股压力）：[docs/FEATURES.md](docs/FEATURES.md)
 - 运维（首次启动/定时增量/校验修复/更新策略/口径局限）：[docs/OPERATIONS.md](docs/OPERATIONS.md)
 
 ```bat
@@ -53,7 +58,7 @@
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，29 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，30 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
@@ -76,12 +81,13 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            28 个 pipeline 脚本；DAG 29 步
+│  ├─ pipeline/                            28 个 pipeline 脚本；DAG 30 步
+│  ├─ review/                              每日复盘子系统（契约/目录/取数/原语/章节插件/编排）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
 │  └─ audit/transform.py                   原 audit_transform.py
-├─ web/                                    10 个页面 + app.css/app.js/nav.js + 渲染器
+├─ web/                                    11 个页面 + app.css/app.js/nav.js + 渲染器
 ├─ data/                                   派生数据（gitignore，不入库）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告（HTML）+ 1 份研究备忘（Markdown）
@@ -131,9 +137,10 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          10 页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          11 页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
-展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
+展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / review.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
+         review.js                        每日复盘渲染器（读 data/review_data.js + data/review/YYYY-MM-DD.json）
          daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）
          us.js                            暗盘行情渲染器（5 秒轮询 · 后台也刷新 + 迷你走势/盘口/K 线）
@@ -174,7 +181,7 @@ archive/                                治理前旧版脚本与备份（backups
 - **数据日期不齐**：正常现象，卡片上的"数据至 YYYY-MM-DD"才是真实截止日。
 - **想强制刷新**：`python start_site.py --force`（全部步骤按增量口径重跑，不向子脚本透传 `--force`）；确实要全历史重算再加 `--deep`。只想看哪些步骤落后而不跑数据，用 `--dry-run`。
 - **改错了想回滚**：`git log` / `git diff` 可用；`archive/` 保存了治理前的旧版脚本快照。
-- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，10 页共用。
+- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，11 页共用。
 - **新增卡片没进目录**：确认元素上有 `data-toc` / `data-toc-group`，且 `mountToc()` 在 `innerHTML` 赋值之后调用。
 - **目录挡住卡片标题**：目录条吸顶偏移是动态计算的；若调整了 `.topbar` 高度，检查 `app.js` 的 `offset()`。
 

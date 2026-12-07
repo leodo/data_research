@@ -22,6 +22,7 @@ PAGE_MAP = {
     "/indicators.html": "/web/indicators.html",
     "/mood.html": "/web/mood.html",
     "/daily.html": "/web/daily.html",
+    "/review.html": "/web/review.html",
     "/futures.html": "/web/futures.html",
     "/vix.html": "/web/vix.html",
     "/option.html": "/web/option.html",
@@ -33,7 +34,7 @@ PAGE_MAP = {
 ALLOWED_ROOTS = ("web", "data", "vendor", "reports")
 BLOCKED_PARTS = {".git", ".workbuddy", "workbench", "tests", "archive", "__pycache__"}
 DATA_SUBDIRS = (
-    "daily_reports/", "futures_history/", "mood_history/",
+    "daily_reports/", "futures_history/", "mood_history/", "review/",
     "option_chain/cache/eod/", "option_chain/history/",
 )
 

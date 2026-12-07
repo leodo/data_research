@@ -10,7 +10,7 @@ from pathlib import Path
 from tests._harness import Suite
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ("index", "indicators", "mood", "daily", "vix", "option", "futures", "us", "cb")
+PAGES = ("index", "indicators", "mood", "daily", "review", "vix", "option", "futures", "us", "cb")
 
 
 def main() -> int:

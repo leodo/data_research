@@ -20,6 +20,10 @@
    目录与可删性见 [docs/DATA_LAYOUT.md](docs/DATA_LAYOUT.md)。
 6. **连续性门禁**：日频序列对照官方交易日历审计（`core.audit_daily_continuity`），
    硬缺口判脏重采；插值必须登记审计 json，不得静默填值。
+7. **复盘是纯派生层**：`workbench/review/` 只读已落盘产物，零网络、零新序列、不写 `data/mood_*.csv`；
+   新增章节 = `catalog.SeriesSpec`（或复用现有序列）+ 一个 `sections/*.py` 插件 + `SECTIONS` 注册一行 +
+   `web/review.js` 的 `RV_RENDER` 注册一行 + 契约测试 + 文档；需要新序列时必须回到规则 2 走六步准入。
+   `data/review/` 是日期命名的派生产物归档（只增不减），不是源缓存，禁止整表覆盖削历史。
 
 ## 提交前必跑（零网络）
 
@@ -60,6 +64,7 @@ python -m tests.frontend_budget
 python -m tests.frontend_contract
 python -m tests.nav_contract
 python -m tests.doc_stats_check
+python -m tests.review_contract
 python -m tests.a11y_check
 python -m tests.css_contract
 python -m tests.r7_contract

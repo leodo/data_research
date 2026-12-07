@@ -78,6 +78,14 @@ def _iso(v) -> str | None:
     return None
 
 
+_PROBE_ERRORS: list[str] = []
+
+
+def _probe_error(where, exc) -> None:
+    """探针读失败留痕，不静默吞；返回 None 交给调用方按「无产物」处理。"""
+    _PROBE_ERRORS.append(f"{where}: {type(exc).__name__}: {exc}")
+
+
 def _csv_last(path, col=None) -> str | None:
     """读 CSV 最后一行指定列的日期。col=None 表示取首列（索引列常存日期）。"""
     try:
@@ -92,8 +100,8 @@ def _csv_last(path, col=None) -> str | None:
                 if row and len(row) > i and row[i].strip():
                     last = row[i]
             return _iso(last)
-    except Exception:
-        return None
+    except Exception as e:
+        return _probe_error(path, e)
 
 
 def _json_date(path, *keys) -> str | None:
@@ -101,8 +109,8 @@ def _json_date(path, *keys) -> str | None:
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
-    except Exception:
-        return None
+    except Exception as e:
+        return _probe_error(path, e)
     for k in keys:
         cur = d
         for part in k.split("."):
@@ -342,6 +350,13 @@ STEPS_RAW = [
          module="workbench.pipeline.build_home_summary",
          probe=_p_json("home_summary.json", "as_of"), lag=0,
          depends=("mood", "fg", "cb", "futures")),
+
+    # ---- 每日复盘：纯派生步，零网络、零新序列；读完所有上游产物再归档 ----
+    dict(key="review", group="review", label="每日复盘(结构解释/判断结算/归档)",
+         module="workbench.review.build",
+         probe=_p_json("review_data.json", "meta.as_of"), lag=0,
+         depends=("mood", "confirm", "cn_stress", "fg", "daily_report", "futures",
+                  "option_chain", "own_iv", "vix_panel", "audit_efficacy", "home_summary")),
 ]
 
 # 源端步骤必须让探针日期前进；派生/低频率步骤允许同日重算（上游更新触发）。

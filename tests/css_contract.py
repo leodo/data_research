@@ -28,7 +28,7 @@ def main() -> int:
                 not re.search(r"^\s*(\.nav-item\{|\.nav-title\{|\.logo\{|\.layout\{|"
                               r"\.sidebar\{|\.main\{|\.topbar\{|body\{|a\{)", txt, re.M))
     s.check("内联样式 ≤90KB", total <= BUDGET, f"{total/1024:.1f}KB")
-    s.check("app.css 注释为 10 页", "10 页共用" in css)
+    s.check("app.css 注释为 11 页", "11 页共用" in css)
     return s.finish()
 
 

@@ -39,7 +39,7 @@ SOURCE_CACHE_EXEMPT = {}
 
 def scan_perday_cache_writer(src: str) -> bool:
     """模块是否写逐日源缓存：日期变量命名的 .json/.csv/.jsonl  f-string 路径 + 写调用。
-    日期命名的派生产物目录（每日报告历史/暗盘快照）不算源缓存。"""
+    日期命名的派生产物目录（每日报告历史/暗盘快照/每日复盘归档）不算源缓存。"""
     tree = ast.parse(src)
     has_write = any(isinstance(n, ast.Attribute) and n.attr in ("write_text", "to_csv")
                     for n in ast.walk(tree)) or "json.dump" in src
@@ -58,7 +58,7 @@ def scan_perday_cache_writer(src: str) -> bool:
     for n in ast.walk(tree):
         if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) \
                 and isinstance(n.right, ast.JoinedStr) and isinstance(n.left, ast.Name):
-            if dirmap.get(n.left.id) in ("daily_reports", "snapshots"):
+            if dirmap.get(n.left.id) in ("daily_reports", "snapshots", "review"):
                 skip.add(id(n.right))
     for n in ast.walk(tree):
         if not isinstance(n, ast.JoinedStr) or id(n) in skip:
@@ -297,6 +297,8 @@ def main() -> int:
         '(DATA / "mood_data.json").write_text("{}")'))
     check("日期命名派生产物不误报", not scan_perday_cache_writer(
         'ARCHIVE = DATA / "daily_reports"\n(ARCHIVE / f"{date}.json").write_text("{}")'))
+    check("复盘归档目录不误报", not scan_perday_cache_writer(
+        'ARCHIVE = DATA / "review"\n(ARCHIVE / f"{date}.json").write_text("{}")'))
 
     print("[11/11] STEPS / REGISTRY / Product 交叉")
     from workbench import products as P

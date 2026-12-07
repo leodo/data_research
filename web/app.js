@@ -309,11 +309,11 @@ function mountToc(opts){
 (function(){
   var ITEMS = [];
   (window.NAV || []).forEach(function(g){
-    (g.items || []).forEach(function(it){ ITEMS.push([it[0], it[2]]); });
+    (g.items || []).forEach(function(it){ ITEMS.push([it[0], it[2], it[3]]); });
   });
   if(!ITEMS.length){
     ITEMS = [["index.html", "首页"], ["indicators.html", "恐贪指数"], ["mood.html", "情绪面板"],
-      ["daily.html", "每日报告"], ["vix.html", "VIX 面板"], ["option.html", "波动率曲面"],
+      ["daily.html", "每日报告"], ["review.html", "每日复盘"], ["vix.html", "VIX 面板"], ["option.html", "波动率曲面"],
       ["futures.html", "期指持仓"], ["us.html", "暗盘行情"], ["cb.html", "可转债"]];
   }
   function mountTopnav(){
@@ -323,7 +323,8 @@ function mountToc(opts){
     nav.className = "topnav";
     var h = '<a class="tn-logo" href="index.html"><img src="assets/brand/logo.svg" alt="投研工作台" />投研工作台</a>';
     ITEMS.forEach(function(it){
-      h += '<a class="tn-item' + (it[0] === cur ? ' active' : '') + '" href="' + it[0] + '">' + it[1] + '</a>';
+      h += '<a class="tn-item' + (it[0] === cur ? ' active' : '') + '" href="' + it[0] + '">' + it[1] +
+        (it[2] ? '<span class="tn-tag">' + tocEsc(it[2]) + '</span>' : '') + '</a>';
     });
     nav.innerHTML = h;
     document.body.insertBefore(nav, document.body.firstChild);
@@ -334,6 +335,37 @@ function mountToc(opts){
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountTopnav);
   else mountTopnav();
+})();
+
+/* ---------------- 每日工作流视角切换（daily.html / review.html 共用） ----------------
+ * 唯一事实源：两页不各写一份入口定义。切换条是跨页导航，不是数据合并：
+ * report = 事实层（发布判断），review = 审计层（结算判断），见 docs/REVIEW_DESIGN.md §12。
+ * 纯函数返回 HTML 字符串；调用方在自己的 render 里拼接，当前回看日通过 ?d= 透传。
+ */
+(function(){
+  var VIEWS = [
+    { key:"report", file:"daily.html", label:"当日报告", role:"事实层 · 快照 / 多窗口 / 观察清单" },
+    { key:"review", file:"review.html", label:"盘后复盘", role:"审计层 · 历史定位 / 结构 / 判断结算" }
+  ];
+  function dvEsc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c];
+    });
+  }
+  window.dailyViewSwitch = function(view, date){
+    // 只透传合法日期，避免把任意 query 拼进 href。
+    var q = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? "?d=" + encodeURIComponent(date) : "";
+    var h = '<nav class="daily-switch" aria-label="每日工作流视角">' +
+      '<span class="daily-switch-lead">每日工作流</span>';
+    VIEWS.forEach(function(v){
+      var cur = v.key === view;
+      h += '<a class="daily-view' + (cur ? " active" : "") + '"' +
+        (cur ? ' aria-current="page"' : "") +
+        ' href="' + v.file + q + '" title="' + dvEsc(v.role) + '">' +
+        '<b>' + dvEsc(v.label) + '</b><span>' + dvEsc(v.role) + '</span></a>';
+    });
+    return h + '<span class="daily-switch-note">发布 → 结算 · 同一交易日，两份产物不合并</span></nav>';
+  };
 })();
 
 /* A11y：图表 aria、表头键盘排序、modal dialog 语义。 */

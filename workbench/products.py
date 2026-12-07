@@ -68,6 +68,10 @@ PRODUCTS: tuple[Product, ...] = (
             ("meta", "today", "history"), _today_date),
     Product("daily_report", "daily_report.json", "daily_report",
             ("meta", "snapshot", "sections"), _meta("data_date")),
+    # v2：方向拆成状态轴/赔率轴，payload 结构变了，schema 必须与
+    # workbench.review.contract.SCHEMA_VERSION 保持一致（review_contract 有断言）。
+    Product("review", "review_data.json", "review",
+            ("meta", "sections", "sources"), _meta("as_of"), schema=2),
     Product("cb", "cb_data.json", "cb", ("meta", "market", "bonds"), _meta("date")),
     Product("futures", "futures_data.json", "futures",
             ("meta", "products", "members"), _meta("data_date")),
@@ -87,14 +91,22 @@ PRODUCTS: tuple[Product, ...] = (
 BY_KEY = {p.key: p for p in PRODUCTS}
 
 
+_INVALID_DATES: list[str] = []
+
+
+def _bad_date(raw, exc) -> None:
+    """日期非法时留痕，不静默吞；调用方仍按 None 处理。"""
+    _INVALID_DATES.append(f"{raw!r}: {type(exc).__name__}")
+
+
 def _parse_date(v) -> date | None:
     if v is None:
         return None
     s = str(v).strip()[:10]
     try:
         return date.fromisoformat(s)
-    except ValueError:
-        return None
+    except ValueError as e:
+        return _bad_date(s, e)
 
 
 def validate(key: str, data_dir=None, clk=None, now: datetime | None = None) -> list[str]:
