@@ -766,11 +766,19 @@
         }).join("") + '</div>';
     }
     (sec.cards || []).forEach(function (c) {
-      h += '<div id="narr-' + esc(c.key) + '" style="border:1px solid rgba(128,128,128,.25);' +
-        'border-radius:8px;padding:12px 14px;margin:12px 0">';
-      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
-        '<b style="font-size:15px">' + esc(c.name) + '</b>' +
-        '<span style="font-size:14px">' + esc(c.now) + '</span></div>';
+      h += '<div id="narr-' + esc(c.key) + '" style="background:var(--bg-card);' +
+        'border:1px solid var(--line);border-radius:var(--radius);margin:12px 0;overflow:hidden">';
+      // 标题栏：色条 + 加粗标题 + 右侧当前值，用 --bg-soft 与正文区分开
+      h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;' +
+        'padding:10px 14px;background:var(--bg-soft);border-bottom:1px solid var(--line)">' +
+        '<span style="display:flex;align-items:center;gap:8px;min-width:0">' +
+        '<span style="display:inline-block;width:4px;height:16px;border-radius:2px;' +
+        'background:var(--brand);flex:none"></span>' +
+        '<b style="font-size:16px;color:var(--ink);letter-spacing:.02em;overflow:hidden;' +
+        'text-overflow:ellipsis;white-space:nowrap">' + esc(c.name) + '</b></span>' +
+        '<span style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">' +
+        esc(c.now) + '</span></div>';
+      h += '<div style="padding:10px 14px 14px">';
       h += rvScale(c);
       var posTxt = isNum(c.pct) ? ("历史 " + rvN(c.pct, 0) + "% 分位（" + c.band + "）") : c.band;
       h += '<div style="font-size:12px;opacity:.75;margin:2px 0 8px">' + esc(posTxt) + ' · ' +
@@ -799,7 +807,7 @@
         c.how.forEach(function (x) { h += '<div>· ' + esc(x) + '</div>'; });
         h += '</div>';
       }
-      h += '</div>';
+      h += '</div></div>';
     });
     return h + rvFoot(sec);
   }
