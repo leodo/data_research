@@ -1,0 +1,140 @@
+/* 数据准备状态：首次抓取期间按页面粒度开关，抓完自动刷新。
+ *
+ * 约定
+ * ----
+ * 1. 由 workbench/readiness.py 生成 data/bootstrap_status.json（步骤进度 + 各页产物是否就绪）。
+ * 2. 本脚本按「当前文件名」判断这一页有没有数据：
+ *      页面未就绪 → 整页遮罩「正在准备数据」，就绪后自动 reload 一次；
+ *      页面已就绪但抓取仍在进行 → 右下角小提示，不挡内容。
+ * 3. 读取不到状态文件（老部署 / 纯静态）时**什么都不做**，保持原有行为。
+ * 4. 遮罩上留「仍要查看」出口，避免某一步长期失败把人锁死在等待页。
+ */
+(function () {
+  "use strict";
+  var PAGE = (location.pathname.split("/").pop() || "").replace(/\.html?$/i, "");
+  var POLL_MS = 10000;
+  var timer = null;
+  var done = false;
+
+  function rdEsc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function rdSkipKey() { return "rd_skip_" + PAGE; }
+  function rdSkipped() {
+    try { return sessionStorage.getItem(rdSkipKey()) === "1"; } catch (e) { return false; }
+  }
+  function rdSetSkip() {
+    try { sessionStorage.setItem(rdSkipKey(), "1"); } catch (e) { /* 无痕模式忽略 */ }
+  }
+
+  function rdRemove(id) {
+    var el = document.getElementById(id);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function rdPill(st) {
+    if (document.getElementById("rdPill")) return;
+    var el = document.createElement("div");
+    el.id = "rdPill";
+    el.style.cssText = "position:fixed;right:16px;bottom:14px;z-index:9997;font-size:12px;" +
+      "padding:6px 10px;border-radius:999px;background:var(--bg-card);border:1px solid var(--line);" +
+      "color:var(--text-3);box-shadow:var(--shadow);pointer-events:none";
+    el.textContent = "数据更新中 " + (st.done || 0) + "/" + (st.total || 0);
+    document.body.appendChild(el);
+  }
+
+  function rdMask(st, page) {
+    if (rdSkipped()) return;
+    rdRemove("rdMask");
+    var total = st.total || 0, doneN = st.done || 0;
+    var pct = total ? Math.round(doneN / total * 100) : 0;
+    var last = st.last ? st.last.label + "（" + String(st.last.at || "").slice(11, 16) + "）" : "—";
+    var readyPages = [];
+    var pages = st.pages || {};
+    Object.keys(pages).forEach(function (k) {
+      if (pages[k] && pages[k].ready) readyPages.push(k);
+    });
+    var names = { index: "首页", mood: "情绪面板", review: "每日复盘", daily: "每日报告",
+      futures: "期指", cb: "可转债", option: "期权", vix: "VIX", indicators: "指标总览" };
+    var readyTxt = readyPages.map(function (k) { return names[k] || k; }).join("、");
+    var failed = st.failed || 0;
+    var finishing = st.state === "ready" || st.state === "partial";
+    var title = finishing ? "数据还没准备好" : "首次启动 · 正在准备数据";
+    var sub = finishing
+      ? (failed ? "有 " + failed + " 个步骤失败，这一页的产物没有生成；可到「刷新」页看详情，重启站点会重试。"
+                : "这一步还没有产出，稍后再来。")
+      : "这一页需要的数据还没生成。首次抓取通常 2–3 小时（逐股缓存约 33 分钟一趟），产出后本页会自动刷新。";
+    var el = document.createElement("div");
+    el.id = "rdMask";
+    el.style.cssText = "position:fixed;inset:0;z-index:9998;background:var(--bg);display:flex;" +
+      "align-items:center;justify-content:center;padding:24px";
+    el.innerHTML =
+      '<div style="max-width:520px;width:100%;background:var(--bg-card);border:1px solid var(--line);' +
+      'border-radius:var(--radius);box-shadow:var(--shadow);padding:26px 24px">' +
+      '<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px">' + rdEsc(title) + "</div>" +
+      '<div style="font-size:13px;color:var(--text-2);line-height:1.75;margin-bottom:16px">' + rdEsc(sub) + "</div>" +
+      '<div style="height:8px;border-radius:4px;background:rgba(128,128,128,.16);overflow:hidden">' +
+      '<div style="height:8px;width:' + pct + "%;background:var(--brand);transition:width .4s\"></div></div>" +
+      '<div style="font-size:12px;color:var(--text-3);margin-top:8px">已完成 ' + doneN + " / " + total +
+      " 步 · 最近：" + rdEsc(last) + "</div>" +
+      (readyTxt ? '<div style="font-size:12px;color:var(--text-3);margin-top:8px">已可查看：' +
+        rdEsc(readyTxt) + "</div>" : "") +
+      '<div style="margin-top:16px"><a href="#" id="rdSkip" style="font-size:12px;color:var(--text-3)">' +
+      "仍要查看（数据可能为空）</a></div></div>";
+    document.body.appendChild(el);
+    var skip = document.getElementById("rdSkip");
+    if (skip) {
+      skip.addEventListener("click", function (e) {
+        e.preventDefault();
+        rdSetSkip();
+        rdRemove("rdMask");
+        done = true;
+      });
+    }
+    void page;
+  }
+
+  function rdApply(st) {
+    if (!st || !st.pages) return;
+    var page = st.pages[PAGE];
+    if (!page) {                      // us / refresh 等无产物依赖的页面
+      if (st.state === "running") rdPill(st);
+      return;
+    }
+    if (page.ready) {
+      rdRemove("rdMask");
+      if (st.state === "running") rdPill(st); else rdRemove("rdPill");
+      return;
+    }
+    rdMask(st, page);
+  }
+
+  function rdLater() {
+    clearTimeout(timer);
+    timer = setTimeout(rdCheck, POLL_MS);
+  }
+
+  function rdCheck() {
+    if (done) return;
+    fetch("../data/bootstrap_status.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (st) {
+        if (!st) return;              // 没有状态文件 = 老部署，保持原样
+        if (st.pages && st.pages[PAGE] && st.pages[PAGE].ready) {
+          if (document.getElementById("rdMask")) { location.reload(); return; }
+        }
+        rdApply(st);
+        if (st.state !== "ready") rdLater();
+      })
+      .catch(function () { /* 离线/静态托管：静默 */ });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", rdCheck);
+  } else {
+    rdCheck();
+  }
+})();

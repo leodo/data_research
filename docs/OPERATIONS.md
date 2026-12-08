@@ -21,6 +21,17 @@
 2. **QVIX 在新环境里是永久降级的。** 波指源（optbbs）已不可达，仓库又不含 `mood_qvix.csv`，所以恐贪指数的「隐波」因子只能走四级降级链：重试 → 本地缓存 → `mood_qvix.csv` → 上一版 IV → **RV20 已实现波动率代理**。卡片 `source_note` 会写明降级来源，不会静默造数；但这意味着别人算出来的恐贪分与维护者机器上的**不是同一套数**，跨人比较前先看 source_note。
 3. **没有增量起点，第一次一定是全量。** 所有步骤的探针都读产物日期，空目录 = 全部落后。想看进度就盯控制台的 `[n/31]` 与 `data/step_state.json`（每步的日期、耗时、是否成功）；中断后重跑会从断点继续（逐股、逐日、逐券的抓取都写了续抓逻辑）。
 
+### 首次抓取时页面长什么样
+
+`start_site` 每完成一步就刷新 `data/bootstrap_status.json`（步骤进度 + 各页产物是否就绪），所有页面都加载了 `web/lib/readiness.js`：
+
+- **这一页的产物还没生成** → 整页遮罩「首次启动 · 正在准备数据 5/31」，并列出「已可查看：首页」；产物一落盘，10 秒轮询发现后自动刷新；
+- **产物已生成、其他步骤还在跑** → 不挡内容，只在右下角显示「数据更新中 x/31」；
+- 不想等可以点「仍要查看（数据可能为空）」，本标签页内不再拦截；
+- 没有 `bootstrap_status.json` 时（老部署、纯静态托管、别人把站点挂到 nginx）脚本**什么都不做**，行为与以前一致。
+
+判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`daily→daily_report.json`、`futures→futures_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
+
 ## 自动更新（定时增量）
 
 `start_site.py` 启动时仍会先做一次全量探针检查；如果进程不关闭，内置调度线程会在以下时点再检查增量：

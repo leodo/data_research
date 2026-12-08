@@ -55,6 +55,7 @@ BASE = str(ROOT)
 DATA = str(DATA_PATH)
 UPDATE_STAMP = os.path.join(DATA, "last_update.json")
 STEP_STATE = os.path.join(DATA, "step_state.json")
+BOOT_STATUS = os.path.join(DATA, "bootstrap_status.json")
 RUN_DIR = os.path.join(DATA, "_runs")
 DEFAULT_TIMEOUT = 1800     # 单步 30 分钟；超时杀进程树并判失败
 
@@ -510,16 +511,37 @@ def _validate_step(key):
 
 
 def run_steps(plan, deep=False, force=False, workers=1) -> bool:
-    """兼容入口：把 start_site 的路径/状态/校验回调注入 runner。"""
-    from workbench.entry import runner as _runner
+    """兼容入口：把 start_site 的路径/状态/校验回调注入 runner。
 
+    同时维护 `data/bootstrap_status.json`：前端据此显示「数据准备中 12/31」，
+    每完成一步刷新一次，整轮结束置 ready/partial。状态文件写失败不影响编排。
+    """
+    from workbench.entry import runner as _runner
+    from workbench import readiness
+
+    started = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    def _status(finished=False):
+        readiness.write(BOOT_STATUS, readiness.snapshot(
+            plan, _step_state().get("steps", {}), started_at=started, finished=finished,
+            data_dir=DATA))
+
+    def _record(key, ok, note=""):
+        _record_state(key, ok, note)
+        _status()
+
+    _status()
     ctx = _runner.RunnerContext(
         base=BASE, step_state_path=STEP_STATE, run_dir=RUN_DIR,
-        stamp_outputs=_stamp_step_outputs, record_state=_record_state,
+        stamp_outputs=_stamp_step_outputs, record_state=_record,
         validate_step=_validate_step, default_timeout=DEFAULT_TIMEOUT,
         workers=workers,
     )
-    return _runner.run_steps(plan, ctx, deep=deep, force=force, workers=workers)
+    try:
+        ok = _runner.run_steps(plan, ctx, deep=deep, force=force, workers=workers)
+    finally:
+        _status(finished=True)
+    return ok
 
 
 # ---------------------------------------------------------------- 定时增量

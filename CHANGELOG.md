@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — 新：首次抓取时的「数据准备中」按页面开放（bootstrap readiness）
+
+- 需求：新 clone 首次要抓 2–3 小时，这段时间页面各卡片各自降级成「—」，读者分不清「没数据」还是「没信号」；希望全站准备中 → 抓一批开放一批。
+- 新增 `workbench/readiness.py`：把计划与 `step_state.json` 压成 `data/bootstrap_status.json`（running/partial/ready、done/total、最近完成步骤、各页产物就绪与否），原子写、失败不影响编排。
+- `start_site.run_steps` 每完成一步刷新一次，整轮结束置 ready/partial；`python start_site.py --dry-run` 不受影响。
+- 新增 `web/lib/readiness.js`（11 个页面全部接入）：本页产物缺失 → 整页遮罩「首次启动 · 正在准备数据 x/31」+ 已可查看页面列表 + 10 秒轮询自动刷新；产物已就绪但仍在更新 → 右下角小提示不挡内容；留「仍要查看」出口；无状态文件时完全静默（老部署/静态托管行为不变）。
+- 判定口径：页面 → 产物文件（`review→review_data.json` 等 9 条），文件一落盘该页即开放，天然形成分批开放。
+- 测试：新增 `tests.readiness_check`（快照三态、页面就绪、读写、前端契约、11 页接入），已登记 AGENTS 与 CI。
+- 文档：`OPERATIONS` 新增「首次抓取时页面长什么样」。
+
 ## 2026-12-09 — 修：叙事卡标题栏（浅色主题层级）+ 首次抓取文档修正
 
 - 现象：浅色主题下卡片标题与正文结论同为黑色加粗，层级分不出来。
