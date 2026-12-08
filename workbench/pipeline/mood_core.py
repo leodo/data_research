@@ -2149,7 +2149,7 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     write_json_js("mood_data", out, "MOOD_DATA")
 
     # 首屏 summary：只压缩历史点（当前值/口径/综合分不变），完整产物保留给回滚。
-    def _downsample(hist, limit=1200):
+    def _downsample(hist, limit=1000):
         if not isinstance(hist, list) or len(hist) <= limit:
             return hist
         # 最近 21 个日点必须逐日保留（页面“近20日变化”按数组取点）；
@@ -2183,7 +2183,7 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
             p["n_history"] = n0
             p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
     summary["payload"] = "summary"
-    summary["summary"] = {"history_limit": 1200, "full_file": "mood_data.js"}
+    summary["summary"] = {"history_limit": 1000, "full_file": "mood_data.js"}
     write_json_js("mood_summary", summary, "MOOD_DATA")
 
     log("=" * 60)

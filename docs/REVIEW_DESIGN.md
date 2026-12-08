@@ -195,12 +195,12 @@ v0 **不改 scheduler**，避免制造半成品结论；`review` 步登记在 DA
 
 **门禁证据**：`python -m tests.review_contract` 退出码 0（8 组约 90 项）；AGENTS.md 零网络套件 53 项中 49 项通过，本轮新代码相关项全绿（含 `governance_gate` / `doc_stats_check` / `nav_contract` / `css_contract` / `smoke_static` / `page_publish_gate` / `error_budget` / `ruff check` 对本轮所改文件）。`error_budget` 已把本轮新引入的 5 处静默异常清零（改为显式诊断 / 前置校验），总数从 83 回落到 HEAD 基线 75 并通过。
 
-**未做 / 既有漂移**（均已定位，非本轮改动引起，按 AGENTS 纪律不擅自清理他人数据）：
-- `composite_contract`：`mood_data.json` 相对 2026-12-01 冻结基线共享日期漂移 `max_drift=5.49, n_shift=1193/1194`（上游数据 2026-12-07 21:10 更新）。
-- `manifest_contract`：`data/_manifest.json` 的 `option_trade_cal` 未登记 REGISTRY（该条盖章于 2026-12-07 21:12、commit `67446d0`）。
-- `frontend_budget`：`mood_summary.js` 3.08MB > 3MB 预算。
-- `hygiene_check`：`data/*.log` 38 > 30、`data/us_dark` 218MB > 30MB。
-- CI 的 `ruff check` 在 HEAD 的 `tests/core_check.py` 有 3 处 F811（重复局部导入）；本轮所改文件 `All checks passed`。
+**既有漂移的处理结果**（均与复盘改动无关；前四项已于 2026-12-08 按 CHANGELOG 逐项修复）：
+- `composite_contract`：旧基线（12-01 冻结）共享日期漂移 `max_drift=5.49, n_shift=1193/1194`，根因是 `bd7f89c` 有意修复 `dgz`（无分位行业不再伪记为「不低估」）导致历史分位重算；已按当前产物刷新基线并留旧快照备份，**容差未放宽**。
+- `manifest_contract`：`option_trade_cal` 是交易日历缓存的出处章，已加入 `MANIFEST_EXEMPT`（同 `_trade_calendar`），不误作 REGISTRY 序列。
+- `frontend_budget`：`mood_summary.js` 降采样上限 1200→1000，3.08MB→2.91MB，尾 21 日点保留。
+- `hygiene_check`：37 个旧运维日志移到 `reports/ops_logs/`；暗盘快照改 gzip 落盘，218MB→22.3MB（7 天保留策略不变）。
+- CI 的 `ruff check` 在 HEAD 的 `tests/core_check.py` 有 3 处 F811（重复局部导入），属既有问题、未在本次授权范围内；本轮所改文件 `All checks passed`。
 
 ## 11. v2 口径修订与全量代码审查（2026-12-08）
 

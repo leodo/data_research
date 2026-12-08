@@ -29,10 +29,12 @@ from workbench.registry import REGISTRY
 REPORT = DATA / "_verify_report.json"
 MANIFEST = DATA / "_manifest.json"
 # R2-03 硬门禁：manifest 数据键 ⊆ REGISTRY ∪ 以下显式豁免。
-# _trade_calendar 是交易日历缓存（非 REGISTRY 数据序列），已由 dag_contract 单独断言。
+# _trade_calendar / option_trade_cal 都是交易日历缓存的出处章（非 REGISTRY 数据序列），
+# 前者由 core.trade_dates 盖、后者由 option_core._trading_days 盖；dag_contract 单独断言前者。
 MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
     "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
+    "option_trade_cal",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。

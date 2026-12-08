@@ -128,6 +128,10 @@ def main() -> int:
         # added==["2026-11-30"]，只在快照生成当天成立，每过一个交易日必红。
         # 现改为从快照自身推导末点，断言「消失/新增的日期只能是各自末点」，
         # 语义不变（只允许最后一点变）而不再随日期腐烂。
+        # 2026-12-08 基线刷新：12-03 bd7f89c 修复 dgz「无分位行业伪记为不低估」
+        # 后历史分位整体重算，旧基线（12-01 冻结）1193/1194 点漂移、最大 5.49，
+        # 属有意口径修复而非新回归。旧快照留 mood_data.pre_dgz_fix.json.gz，
+        # 新基线 SHA256 c348a4c8…；容差仍是 0.02 / 5%，没有放宽。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip

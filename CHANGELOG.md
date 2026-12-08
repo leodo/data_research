@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-08 — 修：四项既有门禁漂移（基线过期 / 豁免漏登 / 体积预算 / 数据卫生）
+
+- 现象：AGENTS 零网络套件 53 项中 4 项失败（`composite_contract` / `manifest_contract` / `frontend_budget` / `hygiene_check`），均与每日复盘面板无关，逐项定位后按最小改动修复。
+- 根因 1（composite）：门禁基线是 12-01 冻结快照；`bd7f89c` 有意修复 `dgz`「无分位行业伪记为不低估」后历史分位整体重算，1193/1194 个共享周点漂移、最大 5.49 分。
+- 修复 1：保留旧快照 `mood_data.pre_dgz_fix.json.gz`，用当前产物刷新 `canonical/mood_data.json.gz`（SHA256 `1d1055…` → `c348a4c8…`）；**容差 0.02 / 5% 未放宽**，测试注释与 `REVIEW_DESIGN` 记录口径变更点。
+- 根因 2（manifest）：`option_trade_cal` 是 `option_core._trading_days` 的交易日历缓存出处章，与已豁免的 `_trade_calendar` 同类，漏进豁免名单。
+- 修复 2：`verify.MANIFEST_EXEMPT` 加一项并注释；`manifest_contract` 加断言；不删 manifest 键、不把它误当序列走六步准入。
+- 根因 3（frontend）：新增卡片后 1200 点降采样仍使 `mood_summary.js` 达 3.08MB，超 3MB 预算 82KB（gzip 本身达标）。
+- 修复 3：`mood_core._downsample` 上限 1200→1000，同步 summary 元数据，走官方构建链重生成；3.08MB→2.91MB，尾 21 日点保留，`frontend_budget` 全绿。
+- 根因 4（hygiene）：`data/` 存留 38 个排障日志（预算 30）；暗盘 5 秒快照按纯文本落盘，7 天累计 218MB（预算 30MB），自动清理只在服务启动时跑且服务未运行。
+- 修复 4：37 个旧日志移到 `reports/ops_logs/`（保留活跃 `_alerts.log`）；暗盘快照改 `.jsonl.gz` 追加写入、透明读取，`_prune_snapshots` 同时清理旧后缀；10 个存量快照压缩逐字节校验后迁移，218MB→22.3MB。同步 `DATA_LAYOUT` / `FEATURES` / `us.js` / `hygiene_check` 断言。
+- 验证：`composite_contract` / `manifest_contract` / `frontend_budget` / `hygiene_check` / `dag_contract` 全绿；gzip 追加两行读回 seq=1,2，旧 `.jsonl` 过期清理通过；ruff / compileall / `node --check` 通过。
+
 ## 2026-12-05 — 改：控制台输出加时间戳（站点 + 流水线子进程）
 
 - 需求：长驻控制台里 `[暗盘行情]` / `[定时]` / `[完成]` 混在一起，没有时间分不清是刚才还是昨天的。

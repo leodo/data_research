@@ -29,6 +29,8 @@ def main() -> int:
         return set(keys) - set(reg) - set(exempt)
     s.check("合成漂移能被抓", extra_keys({"a", "b"}, {"a"}, set()) == {"b"})
     s.check("cb_history 已登记", "cb_history" in reg)
+    s.check("option_trade_cal 在显式豁免（同 _trade_calendar，日历缓存章非序列）",
+            "option_trade_cal" in V.MANIFEST_EXEMPT)
     e = next((x for x in V.REGISTRY if x["key"] == "cb_history"), None)
     s.check("cb_history 标记 panel", bool(e and e.get("panel")), str(e))
     f = DATA / "cb_cache/history.csv"

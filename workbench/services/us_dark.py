@@ -16,7 +16,8 @@ Hyperliquid 的实时行情走 WebSocket（wss://api.hyperliquid.xyz/ws）。浏
    买一/卖一来自 bbo 推送并保留盘口时间；没有新成交时价格原样不动，
    页面显示「最后成交时间」与「报价更新时间」。
 3. 每 5 秒落一次快照：data/us_dark/latest.json（最新全量）与
-   data/us_dark/snapshots/YYYYMMDD.jsonl（每次快照一行，按天滚动）。
+   data/us_dark/snapshots/YYYYMMDD.jsonl.gz（每行一次快照，gzip 落盘，按天滚动）。
+   压缩后 7 天快照约 23MB；纯文本 5 秒一格会涨到 200MB+，故不保留未压缩版本。
 
 依赖：仅标准库。WebSocket 客户端按 RFC6455 手写（文本帧 / 分片 / ping-pong / close），
 不引入 websockets 等第三方包，保证 `pip install -r requirements.txt` 后可直接运行。
@@ -33,6 +34,7 @@ from __future__ import annotations
 import secrets
 
 import base64
+import gzip
 import json
 import os
 import re
@@ -59,6 +61,11 @@ WS_URL = "wss://api.hyperliquid.xyz/ws"
 
 CANDLE_INTERVALS = ("1m", "5m", "15m", "1h")
 FOCUS_RE = re.compile(r"^[A-Za-z0-9:_\-]{1,32}$")
+
+
+def snapshot_path(day: str) -> str:
+    """某日快照文件路径；统一 .jsonl.gz，便于契约断言与向后迁移。"""
+    return os.path.join(SNAP_DIR, day + ".jsonl.gz")
 
 NY_TZ = ZoneInfo("America/New_York")
 
@@ -394,6 +401,9 @@ class UsDarkFeed:
         cutoff = time.time() - C.US_DARK_KEEP_DAYS * 86400
         try:
             for name in os.listdir(SNAP_DIR):
+                # 同时认旧 .jsonl，迁移期遗留的未压缩快照也必须按同一保留期清理。
+                if not (name.endswith(".jsonl") or name.endswith(".jsonl.gz")):
+                    continue
                 p = os.path.join(SNAP_DIR, name)
                 if os.path.isfile(p) and os.path.getmtime(p) < cutoff:
                     os.remove(p)
@@ -781,8 +791,9 @@ class UsDarkFeed:
         try:
             os.makedirs(SNAP_DIR, exist_ok=True)
             day = datetime.fromtimestamp(snap_ms / 1000).strftime("%Y%m%d")
-            path = os.path.join(SNAP_DIR, day + ".jsonl")
-            with open(path, "a", encoding="utf-8") as f:
+            # gzip "at" 追加一个 member；逐行写入与旧 .jsonl 语义相同，
+            # 读取侧用 gzip.open(..., "rt") 可透明读到全部历史行。
+            with gzip.open(snapshot_path(day), "at", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
             tmp = os.path.join(DATA_DIR, "latest.json.tmp")
             with open(tmp, "w", encoding="utf-8") as f:
@@ -858,6 +869,7 @@ class UsDarkFeed:
                 "interval_sec": C.US_DARK_SNAPSHOT_SEC,
                 "keep_days": C.US_DARK_KEEP_DAYS,
                 "dir": "data/us_dark/snapshots",
+                "format": "jsonl.gz",
             },
             "config": {
                 "poll_ms": C.US_DARK_POLL_MS,

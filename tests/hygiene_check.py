@@ -29,6 +29,9 @@ def main() -> int:
         mb = (sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1048576
               if p.exists() else 0)
         s.check(f"{sub} ≤ {cap_mb}MB", mb <= cap_mb, f"{mb:.1f}MB")
+    snaps = DATA / "us_dark" / "snapshots"
+    raw = list(snaps.glob("*.jsonl")) if snaps.exists() else []
+    s.check("暗盘快照已 gzip（无未压缩 .jsonl）", not raw, str([p.name for p in raw[:3]]))
     return s.finish()
 
 

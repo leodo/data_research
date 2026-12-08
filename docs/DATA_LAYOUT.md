@@ -27,7 +27,7 @@ data/
 ├─ crowding_amounts/         旧版逐股成交额缓存（legacy，只读保留 30 天）
 ├─ sw_industries/            31 个申万行业缓存（低估行业指标）
 ├─ cb_cache/                 可转债逐券估值与长历史缓存
-├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl）
+├─ us_dark/                  暗盘行情快照（latest.json + snapshots/YYYYMMDD.jsonl.gz）
 ├─ daily_reports/            每日报告历史（YYYY-MM-DD.json + index.json），供页面日期切换
 ├─ own_iv/                   自建IV：own_iv.json/js、各标的 csv、cache/（SSE 日缓存 + CFFEX zip）
 ├─ futures_holdings/         期指持仓：cache/YYYYMMDD/（rank_IF..IM.csv + quote.csv 逐日源缓存）、
@@ -69,7 +69,7 @@ data/
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |
-| 暗盘快照 | `us_dark/snapshots/`（每日 jsonl） | 保留 7 天，脚本会自动清理 |
+| 暗盘快照 | `us_dark/snapshots/`（每日 jsonl.gz，gzip 压缩） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |
 
 ## 命名约定
@@ -78,7 +78,7 @@ data/
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
 - **压力面板**：`mood_cn_stress.csv` + `cn_stress.json/js`；中债原始长表 `cn_stress/cbond_yield.csv`（固定文件名，不按日分文件）；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
-- **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl`，一行一次 5 秒快照；
+- **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl.gz`，一行一次 5 秒快照（gzip 压缩，7 天约 23MB）；
 - **临时探针输出**：以 `_` 开头（如 `_conditional_probe.json`），便于和正式产物区分。
 
 ## 与代码的对应关系
