@@ -1623,8 +1623,42 @@ def calc_holder_change_panel():
 
 
 # ---------------- 新增观察卡：阿姆氏指标与市场宽广度体系 ----------------
+def _volx_context(d, share):
+    """放量倍数 + 「同广度日」中位对照。
+
+    广度越极端，另一侧只剩少数高换手大票，原始倍数不可跨日直接比较
+    （实测 adv_share>90 的交易日 dec_volx 中位 1.26，adv_share 30~50 仅 0.85），
+    因此一律连同同组基准一起给，否则 1.19 会被误读成历史高位。
+    """
+    if "dec_volx" not in d.columns or "up_volx" not in d.columns:
+        return ""
+    cur = d.iloc[-1]
+    dec, upv = cur["dec_volx"], cur["up_volx"]
+    if not (pd.notna(dec) and pd.notna(upv)):
+        return ""
+    now = float(share.iloc[-1])
+    band = (share - now).abs() <= 10.0
+    pool_d = d.loc[band, "dec_volx"].dropna()
+    pool_u = d.loc[band, "up_volx"].dropna()
+    head = (f"【量能背离】下跌股当日成交额 {dec:.2f}×其前20日均额、上涨股 {upv:.2f}×"
+            f"（1.0=持平自身常态）")
+    if len(pool_d) < 20 or len(pool_u) < 20:
+        return head + "；同广度样本不足，仅给原始倍数。"
+    md, mu = float(pool_d.median()), float(pool_u.median())
+    if dec < md and upv < mu:
+        tag = "两侧都低于同类=缩量普涨，家数普涨不等于资金进场"
+    elif dec >= md and upv < mu:
+        tag = "下跌组相对放量、上涨组相对缩量=普涨缺量，留意高位派发"
+    elif dec < md:
+        tag = "下跌组缩量、上涨组放量=资金仍在进攻"
+    else:
+        tag = "两侧都高于同类=放量对攻，分歧加剧"
+    return (head + f"；同广度日（上涨占比 {max(0.0, now - 10):.0f}~{min(100.0, now + 10):.0f}%）中位 "
+            f"{md:.2f}× / {mu:.2f}×（n={min(len(pool_d), len(pool_u))}），{tag}。")
+
+
 def calc_arms_panel():
-    """阿姆氏指标 TRIN：两套口径 + 10 日平滑 + 极端单边日诊断。"""
+    """阿姆氏指标 TRIN：两套口径 + 10 日平滑 + 极端单边日诊断 + 放量倍数。"""
     try:
         d = _read_frame("arms")
         if d is None or "trin_vol" not in d.columns:
@@ -1641,7 +1675,10 @@ def calc_arms_panel():
                        "极端普跌日家数比趋近 0 → TRIN 偏低（并非买盘强劲，而是少数上涨股吸走成交叠加全面失血）；"
                        "极端普涨日家数比放大 → TRIN 偏高（并非恐慌抛售，而是上涨家数太多、单只上涨股量能被摊薄）。"
                        "因此教科书「>2 = 恐慌超卖/底部机会、<0.5 = 买盘过热」在 A 股不可机械套用，"
-                       "务必同时看上涨家数占比与指数位置；10 日平滑(蓝虚线)能降噪但不能消除该结构性偏差。")
+                       "务必同时看上涨家数占比与指数位置；10 日平滑(蓝虚线)能降噪但不能消除该结构性偏差。"
+                       "辅助读法「放量倍数」dec_volx/up_volx = 该侧当日成交额 ÷ 同批股票各自前20日均额"
+                       "（1.0=持平），是某一侧相对自身常态的时序水平，与 TRIN 的横截面分配正交；"
+                       "它同样受广度影响（普涨日下跌组天然偏向高换手大票），必须与同广度日中位对照读。")
         if p:
             p["score_label"] = "历史分位"
             p["score_hint"] = "（越高=跌股平均量相对越大，极端单边日会失真）"
@@ -1679,7 +1716,7 @@ def calc_arms_panel():
                          f"TRIN={rr['trin_vol']:.3f}、上涨占比 {share.loc[dt]:.1f}%、"
                          f"涨 {int(rr['n_adv'])} / 跌 {int(rr['n_dec'])} 家，"
                          "此类日不可按「超卖底部」解读。")
-            p["aux_text"] = base + diag
+            p["aux_text"] = base + diag + _volx_context(d, share)
         return p
     except Exception as e:
         log(f"    [arms] 计算失败: {e}")

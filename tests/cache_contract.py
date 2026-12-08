@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""R1-01 逐股缓存契约：stock_daily / legacy / dual 三模式 + 读者不直连旧目录。
+"""R1-01 逐股缓存契约：stock_daily / legacy / dual 三模式 + 读者不直连旧目录 +
+派生缓存列契约（mood_arms 放量倍数）。
 
 运行：python -m tests.cache_contract
 """
@@ -64,7 +65,7 @@ def main() -> int:
         bp = tmp / "breadth_prices"
         ca = tmp / "crowding_amounts"
         with patched(stockcache, STOCK_DIR=sd, BREADTH_DIR=bp, CROWDING_DIR=ca):
-            s.section("1/4 stock_daily 主源")
+            s.section("1/5 stock_daily 主源")
             with patched(stockcache, STOCK_CACHE_SOURCE="stock_daily"):
                 _use_dual(False)
                 close = pd.DataFrame({"date": ["2026-11-27", "2026-11-30"],
@@ -78,7 +79,7 @@ def main() -> int:
                         and float(df["amount"].iloc[-1]) == 100.0, str(df))
                 s.check("缺列体积为空", pd.isna(df["volume"].iloc[-1]))
 
-            s.section("2/4 legacy 双目录适配")
+            s.section("2/5 legacy 双目录适配")
             with patched(stockcache, STOCK_CACHE_SOURCE="legacy"):
                 _use_dual(False)
                 stockcache.write("000002",
@@ -106,7 +107,7 @@ def main() -> int:
                 s.check("单侧 legacy 不创建对侧文件",
                         not (ca / "000004.csv").exists())
 
-            s.section("3/4 dual 双写与 volume 保留")
+            s.section("3/5 dual 双写与 volume 保留")
             with patched(stockcache, STOCK_CACHE_SOURCE="legacy"):
                 _use_dual(True)
                 # 统一缓存先有 volume；legacy 侧只写 close，dual 不得清掉 volume
@@ -125,7 +126,7 @@ def main() -> int:
                         float(pd.read_csv(bp / "000002.csv")["close"].iloc[-1]) == 3.0)
                 _use_dual(False)
 
-            s.section("3b/4 dual 副源失败必须抛出")
+            s.section("3b/5 dual 副源失败必须抛出")
             with patched(stockcache, STOCK_CACHE_SOURCE="stock_daily"):
                 _use_dual(True)
                 def _boom(code, df, columns):
@@ -142,7 +143,7 @@ def main() -> int:
                 s.check("dual 副源失败不被吞掉", raised)
                 _use_dual(False)
 
-    s.section("4/4 读者不直连旧目录 + 产物末日一致")
+    s.section("4/5 读者不直连旧目录 + 产物末日一致")
     bad = []
     for rel in READERS:
         bad += [f"{rel}: {x}" for x in _legacy_reader_calls((ROOT / rel).read_text(encoding="utf-8"))]
@@ -171,6 +172,33 @@ def main() -> int:
             checks.append(("confirm_limits", last_date(DATA / "mood_confirm_limits.csv")))
         for name, got in checks:
             s.check(f"{name} 末日 >= 宽度/拥挤度 ({base})", got >= base, got)
+
+    # ---- 5/5 派生缓存列契约：mood_arms 的放量倍数（2026-12-08 新增）----
+    s.section("5/5 派生缓存列契约（dec_volx / up_volx）")
+    arms_csv = DATA / "mood_arms.csv"
+    if not arms_csv.exists():
+        print("  SKIP  mood_arms.csv 不存在")
+    else:
+        a = pd.read_csv(arms_csv, parse_dates=["date"])
+        need = {"dec_volx", "up_volx", "n_adv", "n_dec", "adv_share"}
+        s.check("列齐全", need <= set(a.columns), str(sorted(set(a.columns) - need)))
+        from workbench.config import ARMS_VOLX_MIN_LEG
+        last = a.iloc[-1]
+        for col in ("dec_volx", "up_volx"):
+            v = last[col]
+            s.check(f"末行 {col} 有值且在合理区间", pd.notna(v) and 0.2 < float(v) < 5.0, str(v))
+            leg = last["n_dec"] if col == "dec_volx" else last["n_adv"]
+            s.check(f"末行 {col} 的家数不低于守卫", float(leg) >= ARMS_VOLX_MIN_LEG, str(leg))
+        # 单边日另一侧家数不足时不许出值：否则几只权重股就能把比值顶飞
+        thin = a[(a["n_dec"] < ARMS_VOLX_MIN_LEG) & a["dec_volx"].notna()]
+        s.check("下跌家数不足时 dec_volx 置空", thin.empty, f"{len(thin)} 行越界")
+        thin_u = a[(a["n_adv"] < ARMS_VOLX_MIN_LEG) & a["up_volx"].notna()]
+        s.check("上涨家数不足时 up_volx 置空", thin_u.empty, f"{len(thin_u)} 行越界")
+        med_d = float(a["dec_volx"].median())
+        med_u = float(a["up_volx"].median())
+        # 两列若被写成常数或全空，中位会贴在 1.0 或 NaN 上
+        s.check("dec_volx 中位落在 0.7~1.1", 0.7 < med_d < 1.1, f"{med_d:.3f}")
+        s.check("up_volx 中位落在 1.0~1.4", 1.0 < med_u < 1.4, f"{med_u:.3f}")
     return s.finish()
 
 

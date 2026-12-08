@@ -80,6 +80,9 @@ ERP_ILLUSION_SHARE = 60         # 债券端贡献占比 ≥ 此值且股票端�
 # ---------------- 阿姆氏指标与宽广度体系（build_arms.py）----------------
 ARMS_MIN_STOCKS = 100           # 当日有效股票数下限
 ARMS_TRIN_SMOOTH = 10           # TRIN 平滑窗口（交易日），10 日为常用判极值口径
+ARMS_VOLX_MIN_LEG = 150         # 放量倍数：涨/跌任一组家数低于此值时不出值。
+                                # 极端单边日另一组只剩百来只（2026-11-27 普涨日下跌组 182 只、
+                                # dec_volx 1.40），倍数虽真实但只描述那一小撮，代表性不足。
 MCC_FAST = 19                   # McClellan 快线 EMA
 MCC_SLOW = 39                   # McClellan 慢线 EMA
 BT_SPAN = 10                    # Zweig Breadth Thrust 的 EMA 窗口

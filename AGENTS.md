@@ -65,6 +65,7 @@ python -m tests.frontend_contract
 python -m tests.nav_contract
 python -m tests.doc_stats_check
 python -m tests.review_contract
+python -m tests.narrative_contract
 python -m tests.etf_share_contract
 python -m tests.a11y_check
 python -m tests.css_contract

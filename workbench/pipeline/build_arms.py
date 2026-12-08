@@ -31,6 +31,15 @@
   bt_ema         Zweig Breadth Thrust = EMA10(上涨家数/(上涨+下跌) ×100)
   bt_signal      10 日内由 ≤40% 升至 ≥61.5% 的经典「宽度推力」底部反转触发
 
+三、放量倍数 dec_volx / up_volx（2026-12-08 新增）
+    dec_volx = Σ(下跌股当日成交额) / Σ(同批下跌股各自前20日均成交额)
+    up_volx  = 同式，取上涨股
+  与 TRIN 正交：TRIN 是涨跌两组之间的**横截面分配**，dec_volx 是某一组相对
+  自身常态的**时序水平**。TRIN 高可以配 dec_volx 低（缩量普涨=没人跟），
+  也可以配 dec_volx 高（放量下跌=真出货）。1.0=与自身 20 日常态持平。
+  单侧家数不足 ARMS_VOLX_MIN_LEG 时置空：极端单边日另一侧只剩百来只，
+  比值虽真实但只描述那一小撮股票，不宜当作「全市场量能」读。
+
 股票池为当前在市 A 股（含北交所），存在幸存者偏差；收盘价为未复权口径，
 除权跳空对横截面统计影响有限；两份缓存由不同批次抓取，按 date 内连接取交集。
 
@@ -44,8 +53,8 @@ import time
 import numpy as np
 import pandas as pd
 
-from workbench.config import (ARMS_MIN_STOCKS, ARMS_TRIN_SMOOTH, BT_HIGH, BT_LOOKBACK,
-                    BT_LOW, BT_SPAN, MCC_FAST, MCC_SLOW, START_BREADTH)
+from workbench.config import (ARMS_MIN_STOCKS, ARMS_TRIN_SMOOTH, ARMS_VOLX_MIN_LEG, BT_HIGH,
+                    BT_LOOKBACK, BT_LOW, BT_SPAN, MCC_FAST, MCC_SLOW, START_BREADTH)
 from workbench.core import DATA, TODAY, TODAY_TAG, log, pct_rank, trade_dates
 from workbench import stockcache
 OUT_ARMS = DATA / "mood_arms.csv"
@@ -69,6 +78,8 @@ def _scan_cross_section(cal_iso):
     def z():
         return np.zeros(n, dtype="float64")
     n_adv, n_dec, a_adv, a_dec, v_adv, v_dec, total = z(), z(), z(), z(), z(), z(), z()
+    # 放量倍数用：分子=当日成交额、分母=前20日均额，两者必须取同一批有 20 日历史的股票
+    a_up20, s_up20, a_dn20, s_dn20 = z(), z(), z(), z()
 
     codes = stockcache.codes()
     log(f"逐股缓存 {len(codes)} 只；日期桶 {n} 个")
@@ -91,6 +102,8 @@ def _scan_cross_section(cal_iso):
                 continue
             close, prev, amt = close[ok], prev[ok], amt[ok]
             vol = amt / close                      # 近似成交量(股)：实测误差 <0.5%
+            # 前 20 个有效交易日均额（shift(1) 把当日排除，避免自己除自己）
+            a20 = amt.rolling(20, min_periods=20).mean().shift(1)
             ix = d["date"].astype(str).map(dmap)
             m = ix.notna()
             if not m.any():
@@ -100,6 +113,11 @@ def _scan_cross_section(cal_iso):
             dn = (close[m] < prev[m]).to_numpy(dtype="float64")
             av = amt[m].to_numpy(dtype="float64")
             vv = vol[m].to_numpy(dtype="float64")
+            # 无 20 日历史的次新股整只剔除，分子分母同时归零，保持同口径
+            a20v = a20[m].to_numpy(dtype="float64")
+            has20 = np.isfinite(a20v) & (a20v > 0)
+            f20 = has20.astype("float64")
+            w20 = np.where(has20, a20v, 0.0)
             def w(x):
                 return x
             n_adv += np.bincount(c, weights=w(up), minlength=n)
@@ -108,6 +126,10 @@ def _scan_cross_section(cal_iso):
             a_dec += np.bincount(c, weights=w(av * dn), minlength=n)
             v_adv += np.bincount(c, weights=w(vv * up), minlength=n)
             v_dec += np.bincount(c, weights=w(vv * dn), minlength=n)
+            a_up20 += np.bincount(c, weights=av * up * f20, minlength=n)
+            s_up20 += np.bincount(c, weights=w20 * up, minlength=n)
+            a_dn20 += np.bincount(c, weights=av * dn * f20, minlength=n)
+            s_dn20 += np.bincount(c, weights=w20 * dn, minlength=n)
             total += np.bincount(c, minlength=n)
             used += 1
             samples += int(m.sum())
@@ -116,7 +138,8 @@ def _scan_cross_section(cal_iso):
     log(f"有效股票 {used} 只，(股票,日)样本 {samples:,} 条")
     return pd.DataFrame(
         {"n_adv": n_adv, "n_dec": n_dec, "a_adv": a_adv, "a_dec": a_dec,
-         "v_adv": v_adv, "v_dec": v_dec, "n_stocks": total},
+         "v_adv": v_adv, "v_dec": v_dec, "n_stocks": total,
+         "a_up20": a_up20, "s_up20": s_up20, "a_dn20": a_dn20, "s_dn20": s_dn20},
         index=pd.to_datetime(cal_iso),
     )
 
@@ -126,6 +149,7 @@ def _compute_arms(df):
     valid = ((d["n_stocks"] >= ARMS_MIN_STOCKS) & (d["n_adv"] > 0) & (d["n_dec"] > 0)
              & (d["a_adv"] > 0) & (d["a_dec"] > 0) & (d["v_adv"] > 0) & (d["v_dec"] > 0))
     d.loc[~valid, ["n_adv", "n_dec", "a_adv", "a_dec", "v_adv", "v_dec"]] = np.nan
+    d.loc[~valid, ["a_up20", "s_up20", "a_dn20", "s_dn20"]] = np.nan
     ad = d["n_adv"] / d["n_dec"]
     d["ad_ratio"] = ad
     d["adv_amt_ratio"] = d["a_adv"] / d["a_dec"]
@@ -137,8 +161,15 @@ def _compute_arms(df):
     d["up_vol_share"] = d["v_adv"] / (d["v_adv"] + d["v_dec"]) * 100
     # 上涨家数占比：判断 TRIN 是否落在「极端单边日」失真区间的必备诊断列
     d["adv_share"] = d["n_adv"] / (d["n_adv"] + d["n_dec"]) * 100
+    # 放量倍数：1.0 = 与自身 20 日常态持平。与 TRIN 正交（时序水平 vs 横截面分配）。
+    d["up_volx"] = d["a_up20"] / d["s_up20"]
+    d["dec_volx"] = d["a_dn20"] / d["s_dn20"]
+    # 单边日另一组只剩几十只，两三个权重股就能把比值顶飞，宁可不给值
+    d.loc[d["n_adv"] < ARMS_VOLX_MIN_LEG, "up_volx"] = np.nan
+    d.loc[d["n_dec"] < ARMS_VOLX_MIN_LEG, "dec_volx"] = np.nan
     cols = ["trin", "trin_vol", "trin5", "trin10", "ad_ratio", "adv_amt_ratio",
-            "adv_vol_ratio", "up_vol_share", "adv_share", "n_adv", "n_dec", "n_stocks"]
+            "adv_vol_ratio", "up_vol_share", "adv_share", "n_adv", "n_dec", "n_stocks",
+            "dec_volx", "up_volx"]
     out = d[cols].replace([np.inf, -np.inf], np.nan).dropna(subset=["trin", "trin_vol"])
     out = out[out.index <= TODAY].round(4)
     out.to_csv(OUT_ARMS, index_label="date")
@@ -216,6 +247,11 @@ def build():
         f"99%={v.quantile(.99):.3f} 当前={v.iloc[-1]:.3f}  TRIN10={arms['trin10'].iloc[-1]:.3f}")
     log(f"  成交额口径 中位={arms['trin'].median():.3f} 当前={arms['trin'].iloc[-1]:.3f}  "
         f"上涨/下跌量比={arms['adv_vol_ratio'].iloc[-1]:.3f}")
+    vx = arms[["dec_volx", "up_volx"]].dropna()
+    if len(vx):
+        log(f"  放量倍数 当前 跌={vx['dec_volx'].iloc[-1]:.3f} 涨={vx['up_volx'].iloc[-1]:.3f}"
+            f"（1.0=持平自身20日常态）；全历史中位 跌={vx['dec_volx'].median():.3f} "
+            f"涨={vx['up_volx'].median():.3f}")
     bs = adv["breadth_score"].dropna()
     if len(bs):
         log(f"宽度综合分 {len(bs)} 日：{bs.index[0].date()} ~ {bs.index[-1].date()}，当前={bs.iloc[-1]:.2f}")

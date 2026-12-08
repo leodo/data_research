@@ -1,0 +1,79 @@
+# -*- coding: utf-8 -*-
+"""叙事引擎契约：只读、无预测词、判定标签白名单、样本不足必降级。
+
+运行：python -m tests.narrative_contract
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pandas as pd
+
+from tests._harness import Suite
+from workbench.review import narrative as N
+from workbench.review import patterns as P
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = (ROOT / "workbench/review/narrative.py").read_text(encoding="utf-8")
+
+# 这些词一旦出现在结论里，就等于把“历史分布”偷换成“未来判断”
+BANNED = ("必然", "一定", "将会", "看多", "看空", "目标价", "建议买入", "建议卖出")
+VERDICTS = {"样本不足", "时期依赖", "与常态无异", "有历史差异", "水平含趋势"}
+
+
+def main() -> int:
+    s = Suite("narrative contract")
+
+    s.section("1/5 只读：不写数据、不发请求")
+    for bad in ("to_csv", "to_json", "requests", "urlopen", "akshare"):
+        s.check(f"源码不含 {bad}", bad not in SRC)
+
+    s.section("2/5 生成")
+    rep = N.build_report()
+    text = N.render_md(rep)
+    s.check("有日期", bool(re.match(r"# \d{4}-\d{2}-\d{2}", text)), text[:20])
+    s.check("卡片 ≥10 条", len(rep["cards"]) >= 10, str(len(rep["cards"])))
+    s.check("命中 ≥3 条关系模式", len(rep["patterns"]) >= 3, str(len(rep["patterns"])))
+    s.check("有合成结论", bool(rep["summary"]), rep["summary"])
+    d0 = N.card_to_dict(rep["cards"][0])
+    s.check("卡片含「怎么看」", len(d0["how"]) >= 1, str(len(d0["how"])))
+    s.check("卡片含历史区间", set(d0["scale"]) == {"p10", "p50", "p90", "raw"}, str(d0["scale"]))
+    s.check("每条序列都写了怎么看", all(N.HOW.get(k) for k in N.SERIES), str(
+        [k for k in N.SERIES if not N.HOW.get(k)]))
+
+    s.section("3/5 判定与措辞")
+    s.check("判定标签都在白名单", all(c.verdict in VERDICTS for c in rep["cards"]),
+            str({c.verdict for c in rep["cards"]}))
+    s.check("每张卡都有收尾句", all(c.closing for c in rep["cards"]))
+    s.check("每张卡都有口径说明", all(N.PLAIN.get(c.key) for c in rep["cards"]))
+    hit = [w for w in BANNED if w in text]
+    s.check("结论不含预测词", not hit, str(hit))
+    s.check("三件事 ≤3 段", len(rep["patterns"][:3]) <= 3)
+
+    s.section("4/5 样本不足必须降级")
+    idx = pd.date_range("2020-01-01", periods=301, freq="D")
+    spike = pd.Series([1.0] * 300 + [10.0], index=idx, dtype=float)  # 最高档只有 1 天
+    fwds = {h: pd.Series(0.01, index=idx) for h in N.HORIZONS}
+    card = N.build_card("nh_nl", spike, fwds, idx[-1])
+    s.check("小样本卡判定为样本不足", card is not None and card.verdict == "样本不足",
+            card.verdict if card else "None")
+
+    s.section("5/5 趋势守卫与稳定性")
+    trend = pd.Series(range(400), index=pd.date_range("2019-01-01", periods=400, freq="D"),
+                      dtype=float)
+    tfw = {h: pd.Series(0.01, index=trend.index) for h in N.HORIZONS}
+    tcard = N.build_card("margin_bal", trend, tfw, trend.index[-1])
+    s.check("单调上行序列被判为水平含趋势", tcard is not None and tcard.verdict == "水平含趋势",
+            tcard.verdict if tcard else "None")
+    s.check("两次生成逐字节一致", N.render_md(N.build_report()) == text)
+
+    s.section("6/6 模式库可空转")
+    empty = {"last": {}, "pct": {}}
+    s.check("空语境不误报", P.detect(empty) == [])
+    s.check("模式均带 why 说明", all(p.why for p in P.PATTERNS))
+    return s.finish()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

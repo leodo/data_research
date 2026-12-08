@@ -651,24 +651,161 @@
   }
 
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
-  var RV_ORDER = ["anomalies", "scorecard", "hygiene", "evidence", "structure",
-    "breadth", "volatility", "capital", "etf_share", "basis", "options", "regimes", "lineage"];
+  var RV_ORDER = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
+    "capital", "etf_share", "basis", "options", "regimes", "scorecard", "hygiene", "lineage"];
   var RV_META = {
-    anomalies: { group: "首页", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
-    scorecard: { group: "首页", label: "判断结算", sub: "昨日判断今天对没对", home: true },
-    hygiene: { group: "首页", label: "失真与降级", sub: "哪些卡片今天不能照常读", home: true },
-    evidence: { group: "结构分析", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
-    structure: { group: "结构分析", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
-    breadth: { group: "结构分析", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
-    volatility: { group: "结构分析", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
-    capital: { group: "结构分析", label: "资金与杠杆", sub: "价—量—杠杆归因" },
-    etf_share: { group: "结构分析", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
-    basis: { group: "结构分析", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
-    options: { group: "结构分析", label: "期权 PCR", sub: "只比 PIT 分位" },
-    regimes: { group: "结构分析", label: "状态转移", sub: "体制变化是过程，不是事件" },
-    lineage: { group: "数据血缘", label: "数据血缘", sub: "每个数字的出处与截止日" }
+    narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "三段话 + 10 张指标卡", home: true },
+    anomalies: { group: "① 今天发生了什么", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
+    evidence: { group: "② 结构与宽度", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
+    structure: { group: "② 结构与宽度", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
+    breadth: { group: "② 结构与宽度", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
+    volatility: { group: "② 结构与宽度", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
+    capital: { group: "③ 钱与定价", label: "资金与杠杆", sub: "价—量—杠杆归因" },
+    etf_share: { group: "③ 钱与定价", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
+    basis: { group: "③ 钱与定价", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
+    options: { group: "③ 钱与定价", label: "期权 PCR", sub: "只比 PIT 分位" },
+    regimes: { group: "④ 状态与判断", label: "状态转移", sub: "体制变化是过程，不是事件" },
+    scorecard: { group: "④ 状态与判断", label: "判断结算", sub: "昨日判断今天对没对" },
+    hygiene: { group: "④ 状态与判断", label: "失真与降级", sub: "哪些卡片今天不能照常读" },
+    lineage: { group: "⑤ 数据与血缘", label: "数据血缘", sub: "每个数字的出处与截止日" }
   };
+  // 区间尺：横轴是**分位**（0=历史最低，100=历史最高），红点是今天的分位。
+  // 三处刻度 10/50/90 与标签同位置；标签写该分位对应的数值。
+  // 不用「数值轴 p10→p90」的原因：读者会把它当分位轴，中位落在 33% 就像画错了；
+  // 且极值卡片的今日标记会被钉在边缘，十张卡看起来一模一样。
+  function rvScale(c) {
+    var s = c.scale || {}, t = c.scale_txt || {};
+    if (!isNum(c.pct) || c.verdict === "水平含趋势") return "";
+    var p = Math.max(1, Math.min(99, c.pct));
+    var h = '<div style="margin:8px 0 2px;padding:0 28px">' +
+      '<div style="position:relative;height:10px;border-radius:5px;background:rgba(128,128,128,.14)">';
+    [10, 50, 90].forEach(function (x) {
+      h += '<span style="position:absolute;top:-2px;left:' + x + '%;width:1px;height:14px;' +
+        'background:rgba(0,0,0,.22)"></span>';
+    });
+    h += '<span style="position:absolute;top:-3px;left:' + p + '%;width:12px;height:12px;' +
+      'border-radius:50%;background:#e8633a;transform:translateX(-50%);' +
+      'box-shadow:0 0 0 2px #fff"></span>';
+    h += '</div><div style="position:relative;height:15px;font-size:11px;opacity:.65;margin-top:5px">' +
+      '<span style="position:absolute;left:10%;transform:translateX(-50%);white-space:nowrap">' +
+      '10% 位 ' + esc(t.p10 || "") + '</span>' +
+      '<span style="position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap">' +
+      '中位 ' + esc(t.p50 || "") + '</span>' +
+      '<span style="position:absolute;left:90%;transform:translateX(-50%);white-space:nowrap">' +
+      '90% 位 ' + esc(t.p90 || "") + '</span></div></div>';
+    return h;
+  }
+
+  // 5/20/60 日三档前瞻：固定量程（±2% 满格），0.00% 不画柱，超过满格加箭头
+  function rvHorizonBars(c) {
+    var f = c.fwd || {}, rows = [], FULL = 3.0;
+    [5, 20, 60].forEach(function (k) {
+      var d = f[String(k)];
+      if (d && isNum(d.med) && isNum(d.down)) rows.push([k, d]);
+    });
+    if (!rows.length) return "";
+    var h = '<div style="margin:8px 0 2px">' +
+      '<div style="font-size:10px;opacity:.45;text-align:right;margin-bottom:2px">' +
+      '固定标尺：满格 ±' + FULL + '%，超过加 ›</div>';
+    rows.forEach(function (r) {
+      var k = r[0], d = r[1], abs = Math.abs(d.med);
+      var pos = d.med >= 0, color = pos ? "#e8633a" : "#2aa876";
+      var over = abs > FULL;
+      var w = Math.min(50, abs / FULL * 50);
+      h += '<div style="display:flex;align-items:center;font-size:12px;margin:3px 0">' +
+        '<span style="width:42px;opacity:.7">' + k + ' 日</span>' +
+        '<span style="width:58px;text-align:right;color:' + color + ';font-weight:600">' +
+        esc(rvS(d.med, 2)) + '%</span>' +
+        '<span style="position:relative;flex:1;height:12px;margin:0 8px;' +
+        'background:rgba(128,128,128,.12);border-radius:6px">' +
+        '<span style="position:absolute;left:50%;top:0;width:1px;height:12px;' +
+        'background:rgba(128,128,128,.55)"></span>' +
+        (w > 0.2
+          ? (pos
+            ? '<span style="position:absolute;left:50%;top:2px;height:8px;width:' + w +
+              '%;background:' + color + ';border-radius:0 4px 4px 0"></span>'
+            : '<span style="position:absolute;right:50%;top:2px;height:8px;width:' + w +
+              '%;background:' + color + ';border-radius:4px 0 0 4px"></span>')
+          : '') +
+        (over ? '<span style="position:absolute;' + (pos ? 'right:-13px' : 'left:-13px') +
+          ';top:-2px;color:' + color + ';font-size:13px;line-height:14px">' +
+          (pos ? '›' : '‹') + '</span>' : '') +
+        '</span>' +
+        '<span style="width:62px;text-align:right;opacity:.6">下跌 ' +
+        esc(rvN(d.down, 0)) + '%</span></div>';
+    });
+    return h + '</div>';
+  }
+
+  // 叙事复盘：结论先行 + 位置条 + 三个锚 + 「怎么看这一项」折叠
+  function rvNarrative(sec) {
+    var h = '';
+    if (sec.degraded) return rvWarn("叙事章节降级：" + sec.degraded) + rvFoot(sec);
+    if (sec.market) {
+      h += '<div style="font-size:14px;margin:0 0 12px">' + esc(sec.market) + '</div>';
+    }
+    (sec.lead || []).forEach(function (p) {
+      h += '<div style="margin:0 0 10px;font-size:14px;line-height:1.7">' +
+        '<b>' + esc(p.title) + '。</b>' + esc(p.text) + '</div>';
+    });
+    if (sec.summary) {
+      h += '<div style="margin:12px 0;padding:10px 12px;border-left:3px solid #5b8ff9;' +
+        'background:rgba(91,143,249,.08);font-size:14px;font-weight:600">' + esc(sec.summary) + '</div>';
+    }
+    if (sec.table && sec.table.length) {
+      var trows = sec.table.map(function (r) {
+        return [esc(r.name), esc(r.now), rvBar(r.pct), esc(r.short)];
+      });
+      h += rvTable(["指标", "现在", "历史分位", "这个位置说明了什么"], trows);
+    }
+    if (sec.cards && sec.cards.length) {
+      h += '<div style="font-size:12px;opacity:.75;margin:4px 0 2px;line-height:1.9">跳到：' +
+        sec.cards.map(function (c) {
+          return '<a href="#narr-' + esc(c.key) + '" style="margin-right:10px">' +
+            esc(c.name) + '</a>';
+        }).join("") + '</div>';
+    }
+    (sec.cards || []).forEach(function (c) {
+      h += '<div id="narr-' + esc(c.key) + '" style="border:1px solid rgba(128,128,128,.25);' +
+        'border-radius:8px;padding:12px 14px;margin:12px 0">';
+      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
+        '<b style="font-size:15px">' + esc(c.name) + '</b>' +
+        '<span style="font-size:14px">' + esc(c.now) + '</span></div>';
+      h += rvScale(c);
+      var posTxt = isNum(c.pct) ? ("历史 " + rvN(c.pct, 0) + "% 分位（" + c.band + "）") : c.band;
+      h += '<div style="font-size:12px;opacity:.75;margin:2px 0 8px">' + esc(posTxt) + ' · ' +
+        esc(c.plain || "") +
+        (c.chg ? ' · 较上一交易日 ' + esc(c.chg) : '') +
+        (c.lag ? ' · ' + esc(c.lag) : '') + '</div>';
+      h += '<div style="font-weight:600;margin:6px 0">' + esc(c.headline) + '</div>';
+      (c.body || []).forEach(function (b) {
+        h += '<div style="font-size:13px;margin:4px 0;line-height:1.6">' + esc(b) + '</div>';
+      });
+      if (c.fwd_note) {
+        h += '<div style="font-size:13px;margin:8px 0 0">' + esc(c.fwd_note) + '</div>';
+      }
+      h += rvHorizonBars(c);
+      if (c.analogs && c.analogs.length) {
+        var items = c.analogs.map(function (a) {
+          return esc(a.date) + '（' + (isNum(a.fwd20) ? esc(rvS(a.fwd20, 1)) + '%' : '—') + '）';
+        }).join('、');
+        h += '<div style="font-size:12px;opacity:.75;margin:4px 0 0">同档最近 ' +
+          c.analogs.length + ' 次，括号内为之后 20 个交易日沪深300：' + items + '</div>';
+      }
+      h += '<div style="font-size:13px;margin:8px 0 0"><b>' + esc(c.closing) + '</b></div>';
+      if (c.how && c.how.length) {
+        h += '<div style="margin-top:8px;font-size:12px;line-height:1.7;opacity:.85">' +
+          '<span style="font-weight:600">怎么看这一项：</span>';
+        c.how.forEach(function (x) { h += '<div>· ' + esc(x) + '</div>'; });
+        h += '</div>';
+      }
+      h += '</div>';
+    });
+    return h + rvFoot(sec);
+  }
+
   var RV_RENDER = {
+    narrative: rvNarrative,
     anomalies: rvAnomalies, scorecard: rvScorecard, hygiene: rvHygiene,
     evidence: rvEvidence, structure: rvStructure, breadth: rvBreadth,
     volatility: rvVolatility, capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
