@@ -149,6 +149,54 @@ def load_turning(raw: dict, as_of) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+# ---------------------------------------------------------------- ETF 份额（16 只宽表 / 季末锚点）
+def load_etf_share(as_of, data_dir: Path = DATA) -> dict:
+    """只读已落盘的份额宽表、季末锚点与审计；一律在 as_of 截断。
+
+    这里不做任何网络请求，也不重算份额：季末口径与日频口径分表返回，
+    由章节自行标注，禁止跨源相除。
+    """
+    root = Path(data_dir)
+    out: dict = {"wide": pd.DataFrame(), "quarter": pd.DataFrame(),
+                 "audit": {}, "anchors": []}
+
+    def _csv(name: str) -> pd.DataFrame:
+        p = root / name
+        if not p.exists():
+            return pd.DataFrame()
+        try:
+            d = pd.read_csv(p, dtype={"date": str, "code": str})
+            d["date"] = pd.to_datetime(d["date"], errors="coerce")
+            return d.dropna(subset=["date"]).set_index("date").sort_index()
+        except (OSError, ValueError, KeyError):
+            return pd.DataFrame()
+
+    wide = _csv("etf_share_wide.csv")
+    if not wide.empty:
+        out["wide"] = wide.loc[wide.index <= pd.Timestamp(as_of)]
+    q = _csv("etf_share_quarterly.csv")
+    if not q.empty:
+        out["quarter"] = q.loc[q.index <= pd.Timestamp(as_of)]
+    ap = root / "etf_share_audit.json"
+    if ap.exists():
+        try:
+            out["audit"] = json.loads(ap.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            core.log(f"[review] ETF 份额审计不可读：{type(e).__name__}: {e}")
+    anchor = root / "etf_share_anchor.csv"       # 人工录入的季报持有人锚点，可缺省
+    if anchor.exists():
+        try:
+            d = pd.read_csv(anchor, dtype={"date": str, "code": str})
+            d["date"] = pd.to_datetime(d["date"], errors="coerce")
+            out["anchors"] = [dict(code=str(r["code"]), date=str(r["date"])[:10],
+                                   holder_yi=float(r["holder_yi"]), source=str(r.get("source") or ""))
+                              for _, r in d.dropna(subset=["date"]).iterrows()
+                              if pd.Timestamp(r["date"]) <= pd.Timestamp(as_of)]
+        except (OSError, ValueError, KeyError) as e:
+            core.log(f"[review] ETF 季报锚点不可读：{type(e).__name__}: {e}")
+    return out
+
+
 # ---------------------------------------------------------------- 期指逐合约
 def load_basis_quotes(as_of, lookback: int = 70, data_dir: Path = DATA) -> pd.DataFrame:
     """从已落盘的逐日逐合约 quote.csv 构造基差期限结构原料。

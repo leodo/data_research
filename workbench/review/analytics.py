@@ -323,6 +323,55 @@ def calibration_bins(records: list[dict]) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- ETF 份额（状态量，不作方向预测）
+def share_retention(s: pd.Series, *, scale: float = 1e8) -> dict:
+    """当前份额 / 同序列历史峰值（%），附峰值日与距峰值的份额差。
+
+    ``scale`` 只换算展示单位（份额默认 1e8→亿份，已聚合的亿份序列传 1）。
+    PIT 由调用方先 `truncate`；峰值只能来自**同一接口同一口径**的序列，
+    跨源（交易所日频 vs 东财季末）相除没有意义，禁止在这里做。
+    份额≠资金额，留存比也不是「国家队仓位」。
+    """
+    s = as_float_series(s)
+    if s.empty:
+        return {"cur": None, "peak": None, "peak_date": None,
+                "retention_pct": None, "gap": None}
+    peak_i = int(np.nanargmax(s.to_numpy(dtype=float)))
+    cur, peak = float(s.iloc[-1]), float(s.iloc[peak_i])
+    return {
+        "cur": fnum(cur / scale, 2),
+        "peak": fnum(peak / scale, 2),
+        "peak_date": s.index[peak_i].date().isoformat(),
+        "retention_pct": fnum(cur / peak * 100.0, 1) if peak > 0 else None,
+        "gap": fnum((cur - peak) / scale, 2),
+    }
+
+
+def share_change_z(s: pd.Series, win: int = 250):
+    """当日份额变化的稳健 z：异常申赎的**状态**描述，不作涨跌方向预测。"""
+    return robust_z(as_float_series(s).diff(), win=win)
+
+
+def index_stack(frame: pd.DataFrame, *, max_points: int = 1200) -> list[dict]:
+    """按指数聚合的堆积图序列（亿份）：周频抽样，PIT 由调用方保证。
+
+    只做等距抽样不做插值；保留首末点，避免长历史把前端 payload 撑大。
+    """
+    if frame is None or frame.empty:
+        return []
+    df = frame.sort_index()
+    df = df.resample("W-FRI").last().dropna(how="all")
+    if len(df) > max_points:
+        pos = np.linspace(0, len(df) - 1, max_points).astype(int)
+        df = df.iloc[np.unique(pos)]
+    out = []
+    for d, row in df.iterrows():
+        item = {"date": d.date().isoformat()}
+        item.update({str(k): fnum(v, 2) for k, v in row.items() if pd.notna(v)})
+        out.append(item)
+    return out
+
+
 # ---------------------------------------------------------------- 基差工具
 def third_friday(year: int, month: int) -> date:
     fridays = [date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)

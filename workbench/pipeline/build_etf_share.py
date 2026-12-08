@@ -1,0 +1,345 @@
+# -*- coding: utf-8 -*-
+"""16 只宽基 ETF 份额：沪市日频历史回填 + 深市接入日起快照累积 + 东财季末锚点。
+
+口径边界（见 docs/ETF_SHARE_DESIGN.md）：
+  1. 公开的是**基金总份额**（一级市场净申赎结果），不知道谁在申赎；本模块不做
+     国家队归因，季报持有人只作人工锚点，不自动抓、不插值。
+  2. 沪市 10 只走上交所官方 ETF 规模表，可逐日回填；深市 6 只官方接口只有
+     当日快照，历史不可回填，接入日之前留 NaN（不伪造）。
+  3. 东财 F10「股本变动」是**季末口径**，单独落表，只用于深市历史峰值锚点，
+     绝不混入日频堆积图、绝不与日频数值相除。
+  4. 所有落盘文件只增不减；同日重抓只覆盖当天，旧日期与旧列一律保留。
+
+采集全部走 workbench.core.throttle / retry / stamp_collected，禁止自建第二套。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import datetime
+from io import StringIO
+
+import numpy as np
+import pandas as pd
+import requests
+
+from workbench import core
+from workbench.clock import Clock
+from workbench.etf_universe import CODES, FUNDS, GROUPS, SSE_CODES, SZSE_CODES
+from workbench.paths import DATA
+
+START = "20180102"                       # 沪市历史回填起点（A500 上市前自然为空）
+LAG = 1                                  # 份额清算后披露，与 etf_ratio 同口径
+WIDE = DATA / "etf_share_wide.csv"       # date + 16 只代码，单位：份
+INDEX_FILE = DATA / "etf_share_index.csv"  # date + 7 个指数分组，单位：亿份
+TOTAL_FILE = DATA / "etf_share_total.csv"  # date + total_yi，单位：亿份
+QUARTER_FILE = DATA / "etf_share_quarterly.csv"  # 东财季末口径：date,code,shares_yi
+AUDIT = DATA / "etf_share_audit.json"
+
+F10_URL = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code={code}"
+F10_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://fundf10.eastmoney.com/"}
+
+
+# ---------------------------------------------------------------- 采集
+def _target_end() -> str:
+    """份额清算后 T+1 披露：只抓到「最近收盘交易日回退 LAG」为止。"""
+    return Clock(tuple(core.trade_dates(START))).expected(LAG).strftime("%Y%m%d")
+
+
+def fetch_sse_day(ds: str) -> dict[str, float]:
+    """上交所某交易日全市场 ETF 份额，返回目标代码 → 份。"""
+    import akshare as ak
+
+    core.throttle()
+    df = core.retry(lambda: ak.fund_etf_scale_sse(date=ds), attempts=2, base=0.5, factor=1.0)
+    if df is None or df.empty:
+        return {}
+    cols = {str(c): c for c in df.columns}
+    code_col = cols.get("基金代码") or cols.get("SEC_CODE")
+    share_col = cols.get("基金份额") or cols.get("TOT_VOL")
+    if not code_col or not share_col:
+        raise ValueError(f"SSE 份额表字段异常: {list(df.columns)[:8]}")
+    out = {}
+    for code in SSE_CODES:
+        row = df[df[code_col].astype(str).str.zfill(6) == code]
+        if row.empty:
+            continue
+        v = float(row[share_col].iloc[0])
+        if np.isfinite(v) and v > 0:
+            out[code] = v
+    return out
+
+
+def fetch_szse_snapshot() -> tuple[str, dict[str, float]]:
+    """深交所当前快照（无历史日期参数），返回 (快照交易日, code → 份)。"""
+    import akshare as ak
+
+    core.throttle()
+    df = core.retry(ak.fund_etf_scale_szse, attempts=2, base=0.5, factor=1.0)
+    if df is None or df.empty:
+        raise ValueError("SZSE 快照为空")
+    cal = core.trade_dates((pd.Timestamp(core.today()) - pd.DateOffset(days=40)).strftime("%Y%m%d"))
+    snap = Clock(tuple(cal)).last_closed().strftime("%Y%m%d")
+    out = {}
+    for code in SZSE_CODES:
+        row = df[df.iloc[:, 0].astype(str).str.zfill(6) == code]
+        if row.empty:
+            continue
+        cols = {str(c): c for c in df.columns}
+        v = float(row[cols["基金份额"]].iloc[0])
+        if np.isfinite(v) and v > 0:
+            out[code] = v
+    return snap, out
+
+
+def fetch_f10_quarters(code: str) -> list[dict]:
+    """东财 F10 季末总份额（亿份）。只用于深市历史峰值锚点，非日频。"""
+    core.throttle()
+    url = F10_URL.format(code=code)
+
+    def _once():
+        r = requests.get(url, headers=F10_HEADERS, timeout=15)
+        r.raise_for_status()
+        return r.text
+
+    txt = core.retry(_once, attempts=2, base=0.5, factor=1.0)
+    m = re.search(r'content:"(.*?)"\s*[,}]', txt, re.S)
+    if not m:
+        raise ValueError(f"F10 {code} 未找到份额表")
+    html = m.group(1).replace('\\"', '"').replace('\\\\', '\\')
+    df = pd.read_html(StringIO(html))[0]
+    cols = {str(c): str(c) for c in df.columns}
+    date_col = next((c for c in cols if "日期" in c), None)
+    share_col = next((c for c in cols if "期末总份额" in c), None)
+    if not date_col or not share_col:
+        raise ValueError(f"F10 {code} 字段异常: {list(df.columns)}")
+    out = []
+    for _, row in df.iterrows():
+        ds = pd.to_datetime(str(row[date_col]), errors="coerce")
+        v = pd.to_numeric(str(row[share_col]).replace(",", ""), errors="coerce")
+        if pd.isna(ds) or pd.isna(v) or v <= 0:
+            continue
+        out.append({"date": ds.strftime("%Y-%m-%d"), "code": code,
+                    "shares_yi": float(v), "source": "em F10 gmbd 季末总份额"})
+    return out
+
+
+# ---------------------------------------------------------------- 落盘工具
+def _read_wide() -> pd.DataFrame:
+    if not WIDE.exists():
+        return pd.DataFrame(columns=list(CODES), dtype=float)
+    df = pd.read_csv(WIDE, dtype={"date": str})
+    df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    df = df.dropna(subset=["date"]).drop_duplicates("date", keep="last").set_index("date").sort_index()
+    for c in CODES:
+        if c not in df:
+            df[c] = np.nan
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    return df[list(CODES)]
+
+
+def _write_wide(df: pd.DataFrame) -> None:
+    out = df.copy()
+    out.index.name = "date"
+    core.atomic_write_text(WIDE, out.reset_index().to_csv(index=False, na_rep=""))
+
+
+def _merge_wide(old: pd.DataFrame, fresh_rows: dict[str, dict]) -> pd.DataFrame:
+    """同日新值覆盖、旧日期/旧列保留；fresh 为空的列沿用旧值。"""
+    if not fresh_rows:
+        return old
+    rows = []
+    for ds, vals in fresh_rows.items():
+        row = {c: np.nan for c in CODES}
+        row.update(vals)
+        rows.append(pd.DataFrame([row], index=[ds]))
+    fresh = pd.concat(rows) if len(rows) > 1 else rows[0]
+    fresh.index.name = "date"
+    fresh.index = pd.to_datetime(fresh.index).strftime("%Y-%m-%d")
+    fresh = fresh[~fresh.index.duplicated(keep="last")]
+    out = fresh.combine_first(old).sort_index()
+    return out[list(CODES)]
+
+
+def _derive(wide: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """按指数/全组聚合为亿份；组内缺失时仍只按已观测成分求和，标注见 catalog。"""
+    index_df = pd.DataFrame(index=wide.index)
+    for g in GROUPS:
+        cols = [f[0] for f in FUNDS if f[2] == g]
+        index_df[g] = wide[cols].sum(axis=1, min_count=1) / 1e8
+    index_df.index.name = "date"
+    total = wide[list(CODES)].sum(axis=1, min_count=1) / 1e8
+    total.name = "total_yi"
+    total.index.name = "date"
+    return index_df, total
+
+
+def _write_frame(path, df: pd.DataFrame, value_name: str | None = None) -> None:
+    out = df.copy()
+    out.index.name = "date"
+    core.atomic_write_text(path, out.reset_index().to_csv(index=False, na_rep=""))
+
+
+def _stamp(start: str, audit_note: str) -> None:
+    common = dict(source="sse ETFGM 日频 + szse 1000_lf 当日快照 + em F10 季末锚点",
+                  collector="workbench.pipeline.build_etf_share.main",
+                  start=start, audit="etf_share_audit.json", note=audit_note)
+    # stamp_manifest 是 stamp_collected 的兼容别名；治理门禁按此字面量识别采集盖章路径。
+    core.stamp_manifest("etf_share", **common)
+    core.stamp_manifest("etf_share_total", **common)
+    core.stamp_manifest("etf_share_index", **common)
+
+
+# ---------------------------------------------------------------- 主流程
+def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
+                 include_snapshot: bool = True) -> tuple[pd.DataFrame, int]:
+    cal = core.trade_dates(START, _target_end())
+    # 交易日历用 YYYYMMDD，宽表索引用 YYYY-MM-DD；统一后再判断断点，避免重跑全量。
+    known = {pd.Timestamp(d).strftime("%Y%m%d") for d in wide.index}
+    pending = [d for d in cal if d not in known]
+    if max_days is not None:
+        pending = pending[-max_days:]
+    core.log(f"[etf_share] 沪市待抓 {len(pending)} 日（缓存已有 {len(known)} 日）")
+    fresh_rows: dict[str, dict] = {}
+    fail = 0
+    for i, ds in enumerate(pending):
+        ymd = ds.replace("-", "")
+        try:
+            r = fetch_sse_day(ymd)
+            if r:
+                fresh_rows[ds] = r
+            fail = 0
+        except Exception as e:
+            fail += 1
+            core.log(f"[etf_share] {ymd} 抓取失败({fail}): {type(e).__name__}: {e}")
+            if fail >= 20:
+                core.log("[etf_share] 连续失败 20 日，提前停止；重跑续抓")
+                break
+        if i and i % 200 == 0:
+            wide = _merge_wide(wide, fresh_rows)
+            _write_wide(wide)
+            fresh_rows = {}
+            core.log(f"[etf_share] 沪市进度 {i}/{len(pending)}")
+    wide = _merge_wide(wide, fresh_rows)
+    if include_snapshot:
+        try:
+            snap, sz = fetch_szse_snapshot()
+            wide = _merge_wide(wide, {snap: sz})
+            core.log(f"[etf_share] 深市快照 {snap}：{len(sz)}/{len(SZSE_CODES)} 只")
+        except Exception as e:
+            core.log(f"[etf_share] 深市快照失败: {type(e).__name__}: {e}")
+    _write_wide(wide)
+    return wide, len(pending)
+
+
+def run_quarters() -> int:
+    old = {}
+    if QUARTER_FILE.exists():
+        try:
+            d = pd.read_csv(QUARTER_FILE, dtype={"code": str})
+            for _, r in d.iterrows():
+                old[(str(r["date"]), str(r["code"]))] = {
+                    "date": str(r["date"]), "code": str(r["code"]),
+                    "shares_yi": float(r["shares_yi"]), "source": str(r.get("source") or "")}
+        except (OSError, ValueError, KeyError) as e:
+            core.log(f"[etf_share] 季末锚点缓存不可读，拒绝覆盖：{type(e).__name__}: {e}")
+            return 0
+    added = 0
+    for code in SZSE_CODES:
+        try:
+            rows = fetch_f10_quarters(code)
+        except Exception as e:
+            core.log(f"[etf_share] F10 {code} 失败: {type(e).__name__}: {e}")
+            continue
+        for r in rows:
+            k = (r["date"], code)
+            if k not in old:
+                added += 1
+            old[k] = r
+    if old:
+        df = pd.DataFrame(sorted(old.values(), key=lambda x: (x["date"], x["code"])))
+        core.atomic_write_text(QUARTER_FILE, df.to_csv(index=False))
+    core.log(f"[etf_share] 季末锚点 {len(old)} 行（新增 {added}）")
+    return added
+
+
+def write_derived(wide: pd.DataFrame) -> None:
+    index_df, total = _derive(wide)
+    # 派生序列必须与日频口径一致：深市快照可能比沪市披露早一天，那天只有 6 只，
+    # 若混入「全组合计」会让留存比与堆积图骤降。只保留沪市已披露的交易日；
+    # 那一天的深市快照仍留在宽表里，等下一交易日沪市披露后自动合并成完整截面。
+    end = pd.Timestamp(_target_end()).strftime("%Y-%m-%d")   # 与宽表索引格式一致
+    index_df = index_df.loc[index_df.index <= end].dropna(how="all")
+    total = total.loc[total.index <= end].dropna()
+    _write_frame(INDEX_FILE, index_df)
+    _write_frame(TOTAL_FILE, total.to_frame())
+    cal_w = core.trade_dates(START, _target_end())
+    rep = core.audit_presence(wide.index, cal_w, label="etf_share_wide",
+                              expected_start=START)
+    sz_cols = list(SZSE_CODES)
+    rep.update(generated_at=datetime.now().isoformat(timespec="seconds"),
+               n_funds=len(CODES), n_sse=len(SSE_CODES), n_szse=len(SZSE_CODES),
+               szse_start=(wide[sz_cols].notna().any(axis=1).pipe(
+                   lambda s: s[s].index.min()) if wide[sz_cols].notna().any().any() else None),
+               note="深市接入日之前为 NaN；季末口径单列 etf_share_quarterly.csv")
+    core.atomic_write_text(AUDIT, json.dumps(rep, ensure_ascii=False, indent=1))
+    core.log(f"[etf_share] 连续审计 硬缺口 {len(rep['hard_gaps'])} 个，"
+             f"覆盖 {rep['n_present']}/{rep['n_calendar']} 日")
+
+
+def l3_fetch_day(ds: str):
+    """L3 统一接口：重抓某日沪市 10 只合计（亿份）。
+
+    深市无历史接口，接入日之后无法逐日重抓，返回 None 让 L3 跳过该样本；
+    这样 L3 只验证可证的沪市段，不把「不可回填」伪装成「已验证」。
+    """
+    wide = _read_wide()
+    sz_start = None
+    if not wide.empty:
+        sz_cols = list(SZSE_CODES)
+        sz_seen = wide[sz_cols].notna().any(axis=1)
+        sz_start = sz_seen[sz_seen].index.min() if sz_seen.any() else None
+    day = pd.to_datetime(ds, format="%Y%m%d").strftime("%Y-%m-%d")
+    if sz_start and day >= sz_start:
+        return None
+    core.throttle()
+    r = fetch_sse_day(ds)
+    if not r:
+        return None
+    return sum(r.values()) / 1e8
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description="16 只宽基 ETF 份额（沪市日频 + 深市快照 + 季末锚点）")
+    ap.add_argument("--max-days", type=int, default=None, help="本次最多补抓最近 N 个新交易日")
+    ap.add_argument("--skip-snapshot", action="store_true", help="不抓深市当日快照")
+    ap.add_argument("--skip-quarter", action="store_true", help="不更新东财 F10 季末锚点")
+    ap.add_argument("--probe", action="store_true", help="只探测三个源，不写任何文件")
+    args = ap.parse_args(argv)
+
+    core.log("=" * 56)
+    core.log("宽基 ETF 份额：沪市历史 / 深市快照 / 季末锚点")
+    core.log("=" * 56)
+    if args.probe:
+        r = fetch_sse_day(_target_end())
+        core.log(f"SSE {_target_end()} 命中 {len(r)}/{len(SSE_CODES)}，样例 {list(r.items())[:2]}")
+        snap, sz = fetch_szse_snapshot()
+        core.log(f"SZSE 快照 {snap} 命中 {len(sz)}/{len(SZSE_CODES)}")
+        q = fetch_f10_quarters("159915")
+        core.log(f"F10 159915 季末 {len(q)} 期，最近 {q[-1] if q else None}")
+        return
+
+    wide = _read_wide()
+    wide, _ = run_backfill(wide, max_days=args.max_days,
+                           include_snapshot=not args.skip_snapshot)
+    if not args.skip_quarter:
+        run_quarters()
+    write_derived(wide)
+    _stamp(START, "深市自接入日起累积；季末口径见 etf_share_quarterly.csv")
+    core.log(f"[etf_share] 完成：宽表 {len(wide)} 日 "
+             f"{wide.index.min() if len(wide) else '—'}~{wide.index.max() if len(wide) else '—'}")
+
+
+if __name__ == "__main__":
+    main()

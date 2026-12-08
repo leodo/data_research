@@ -271,6 +271,9 @@ STEPS_RAW = [
     dict(key="etf_ratio", group="mood", label="300ETF占比",
          module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
          audit="mood_etf_ratio_audit.json"),
+    dict(key="etf_share", group="etf", label="宽基ETF份额(16只)",
+         module="workbench.pipeline.build_etf_share", probe=_p_csv("etf_share_wide.csv"), lag=1,
+         audit="etf_share_audit.json"),
     dict(key="margin", group="mood", label="两融余额增速",
          module="workbench.pipeline.build_margin", probe=_p_csv("mood_margin.csv", "date"), lag=1),
     dict(key="pb", group="mood", label="全A PB(月频)",
@@ -356,7 +359,8 @@ STEPS_RAW = [
          module="workbench.review.build",
          probe=_p_json("review_data.json", "meta.as_of"), lag=0,
          depends=("mood", "confirm", "cn_stress", "fg", "daily_report", "futures",
-                  "option_chain", "own_iv", "vix_panel", "audit_efficacy", "home_summary")),
+                  "option_chain", "own_iv", "vix_panel", "audit_efficacy", "home_summary",
+                  "etf_share")),
 ]
 
 # 源端步骤必须让探针日期前进；派生/低频率步骤允许同日重算（上游更新触发）。

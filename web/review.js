@@ -435,6 +435,50 @@
     return h + rvFoot(sec);
   }
 
+  function rvEtfShare(sec) {
+    var lin = sec.lineage || {};
+    var h = '<div class="grid2">' +
+      rvMini("纳入标的", esc(lin.n_funds || 0) + " 只",
+        "按指数分组的份额堆积；份额≠资金额") +
+      rvMini("历史可回填 / 仅快照", esc(lin.n_history_full || 0) + " / " + esc(lin.n_snapshot_only || 0),
+        "沪市交易所日频 / 深市接入日起快照") +
+      rvMini("深市起点", esc(lin.szse_start || "—"),
+        "接入日之前留空，不伪造历史") +
+      '</div>';
+    h += '<div id="chart-rv-etf-share" style="height:270px;width:100%"></div>';
+    h += '<div class="note"><b>读图</b>：纵轴为<b>亿份</b>（各 ETF 净值不同，份额相加不是资金额）；'
+      + '周频抽样只做展示，<b>深市成分自接入日起计入</b>，接入点前后成分变化不等于申购潮。'
+      + '</div>';
+    var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500"];
+    var gname = {hs300: "沪深300", sz50: "上证50", zz500: "中证500", zz1000: "中证1000",
+      kcb: "科创50", cyb: "创业板", a500: "A500"};
+    var irows = gkeys.map(function (g) {
+      var r = (sec.index_total || {})[g] || {};
+      return [esc(gname[g]), esc(rvN(r.cur, 0)), esc(rvN(r.peak, 0)), rvBar(r.retention_pct),
+        '<span class="src">' + esc(r.peak_date || "—") + '</span>',
+        '<span class="pill info">' + esc(r.basis || "—") + '</span>',
+        '<span>' + esc(r.note || "") + '</span>'];
+    });
+    h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">指数分组 · 同口径留存比</span>' +
+      '<span class="sec-sub">当前 ÷ 同序列历史峰值；沪深300/500/1000/A500 组内深市成分自接入日起计入</span></div>';
+    h += rvTable(["指数组", "当前亿份", "峰值亿份", "留存比", "峰值日", "口径", "提示"], irows);
+    var frows = (sec.fund_retention || []).map(function (r) {
+      return [esc(r.code), esc(r.name), esc(r.index),
+        esc(rvN(r.cur_daily_yi, 1)), esc(rvN(r.cur, 2)), esc(rvN(r.peak, 2)),
+        rvBar(r.retention_pct), '<span class="src">' + esc(r.peak_date || "—") + '</span>',
+        esc(rvS(r.daily_z, 1)),
+        '<span class="pill ' + (r.exchange === "SSE" ? "ok" : "info") + '">' +
+          esc(r.basis || "") + '</span>'];
+    });
+    h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">逐只留存比</span>' +
+      '<span class="sec-sub">沪市=日频自身峰值；深市=东财 F10 季末自身峰值，两种口径不互除；'
+      + '「日频当前」另列只作接入后增量展示，与「同口径当前」绝对值不可比</span></div>';
+    h += rvTable(["代码", "名称", "指数", "日频当前", "同口径当前", "同口径峰值",
+      "留存比", "峰值日", "日变更 z", "口径"], frows);
+    h += rvBullets(sec.lines);
+    return h + rvFoot(sec);
+  }
+
   function rvBasis(sec) {
     var h = '';
     if ((sec.stale_spot_products || []).length) {
@@ -608,7 +652,7 @@
 
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
   var RV_ORDER = ["anomalies", "scorecard", "hygiene", "evidence", "structure",
-    "breadth", "volatility", "capital", "basis", "options", "regimes", "lineage"];
+    "breadth", "volatility", "capital", "etf_share", "basis", "options", "regimes", "lineage"];
   var RV_META = {
     anomalies: { group: "首页", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
     scorecard: { group: "首页", label: "判断结算", sub: "昨日判断今天对没对", home: true },
@@ -618,6 +662,7 @@
     breadth: { group: "结构分析", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
     volatility: { group: "结构分析", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
     capital: { group: "结构分析", label: "资金与杠杆", sub: "价—量—杠杆归因" },
+    etf_share: { group: "结构分析", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
     basis: { group: "结构分析", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
     options: { group: "结构分析", label: "期权 PCR", sub: "只比 PIT 分位" },
     regimes: { group: "结构分析", label: "状态转移", sub: "体制变化是过程，不是事件" },
@@ -626,7 +671,7 @@
   var RV_RENDER = {
     anomalies: rvAnomalies, scorecard: rvScorecard, hygiene: rvHygiene,
     evidence: rvEvidence, structure: rvStructure, breadth: rvBreadth,
-    volatility: rvVolatility, capital: rvCapital, basis: rvBasis,
+    volatility: rvVolatility, capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
     options: rvOptions, regimes: rvRegimes, lineage: rvLineage
   };
 
@@ -775,6 +820,35 @@
         ]
       });
       rvInitChart("chart-rv-calib", o2);
+    }
+
+    // 3b) 宽基 ETF 份额堆积：按指数分组，单位亿份（非资金额）；深市起点由章节文字标注
+    var es = sec.etf_share || {}, stackRows = es.stack || [];
+    if (stackRows.length) {
+      var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500"];
+      var gname = {hs300: "沪深300", sz50: "上证50", zz500: "中证500", zz1000: "中证1000",
+        kcb: "科创50", cyb: "创业板", a500: "A500"};
+      var palette = [cssVar("--brand"), cssVar("--neu"), cssVar("--pos"), cssVar("--cau"),
+        cssVar("--brand-deep"), cssVar("--text-3"), cssVar("--text-2")];
+      var esseries = gkeys.map(function (g, i) {
+        return { name: gname[g], type: "line", stack: "share", symbol: "none",
+          connectNulls: false, lineStyle: { width: 1, color: palette[i % palette.length] },
+          itemStyle: { color: palette[i % palette.length] },
+          areaStyle: { opacity: 0.42 },
+          data: stackRows.map(function (x) { return isNum(x[g]) ? x[g] : null; }) };
+      });
+      var o5 = Object.assign({}, base, {
+        grid: { left: 58, right: 18, top: 34, bottom: 46 },
+        tooltip: Object.assign({}, base.tooltip, { trigger: "axis",
+          valueFormatter: function (v) { return rvN(v, 1) + " 亿份"; } }),
+        legend: Object.assign({}, base.legend, { data: gkeys.map(function (g) { return gname[g]; }) }),
+        xAxis: Object.assign({ type: "category", boundaryGap: false,
+          data: stackRows.map(function (x) { return x.date; }),
+          axisLabel: ax.axisLabel, axisLine: ax.axisLine }, {}),
+        yAxis: Object.assign({ type: "value", name: "亿份", scale: false }, ax),
+        series: esseries
+      });
+      rvInitChart("chart-rv-etf-share", o5);
     }
 
     // 3) 升贴水期限结构：x = 剩余自然日，y = 年化 bp（同口径不混用）

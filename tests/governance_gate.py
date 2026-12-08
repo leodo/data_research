@@ -25,6 +25,8 @@ BASE = Path(__file__).resolve().parents[1]
 # 中间/raw 缓存：非注册序列、可由构建链重算，显式白名单（新增必须在此登记理由）
 RAW_INTERMEDIATES = {
     "mood_etf_shares_raw.csv": "ETF 份额原始抓取自缓存，etf_ratio 步重算",
+    "etf_share_wide.csv": "16 只宽基 ETF 日频原始宽表（沪市回填+深市快照），etf_share 步重算",
+    "etf_share_quarterly.csv": "东财 F10 季末份额锚点，口径分列不进日频",
     "mood_holder_change_raw.csv": "增减持逐年原始缓存，断点续传用",
     "mood_turnover_raw.csv": "换手率官方分段原始缓存，rebuild_turnover 重算",
     "mood_bond10_raw.csv": "bond10 原始抓取自缓存",

@@ -1,0 +1,160 @@
+# -*- coding: utf-8 -*-
+"""宽基 ETF 份额数据层契约：代码清单 / 单位 / 只增不减 / 快照日期 / 日历审计 / 同源一致性。
+
+零网络、不依赖生产 data/（同源一致性一段仅在缓存存在时执行）。
+运行：python -m tests.etf_share_contract
+"""
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from tests._harness import Suite, patched, temp_dir
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> int:
+    s = Suite("etf share contract")
+    from workbench import core
+    from workbench.pipeline import build_etf_share as M
+
+    s.section("1/7 清单与分组")
+    s.check("16 只齐全且代码唯一", len(M.FUNDS) == 16 and len(set(M.CODES)) == 16, str(len(M.CODES)))
+    s.check("沪市 10 / 深市 6", len(M.SSE_CODES) == 10 and len(M.SZSE_CODES) == 6,
+            f"{len(M.SSE_CODES)}/{len(M.SZSE_CODES)}")
+    grouped = [f[0] for f in M.FUNDS for _ in (0,)]
+    s.check("分组无重复覆盖", sorted(grouped) == sorted(M.CODES))
+    s.check("七组齐全", set(M.GROUPS) == {f[2] for f in M.FUNDS}, str(M.GROUPS))
+    s.check("深市组内有沪深300/500/1000/创业板/A500",
+            {f[2] for f in M.FUNDS if f[3] == "SZSE"}
+            == {"hs300", "zz500", "zz1000", "cyb", "a500"})
+
+    s.section("2/7 单位换算与源解析（合成帧，零网络）")
+    raw = pd.DataFrame({"基金代码": ["510300", "510310", "159919"],
+                        "基金份额": [5.793439e10, 3.3678644e10, 2.1330216676e10]})
+    import akshare as ak
+    with patched(core, throttle=lambda: None, retry=lambda fn, **kw: fn()):
+        with patched(ak, fund_etf_scale_sse=lambda date: raw):
+            got = M.fetch_sse_day("20261204")
+    s.check("SSE 份额按份读取（不再乘 1e4）",
+            abs(got["510300"] - 5.793439e10) < 1 and "159919" not in got,
+            str({k: v / 1e8 for k, v in got.items()}))
+    s.check("亿份换算量级", abs(got["510300"] / 1e8 - 579.3439) < 0.001)
+
+    s.section("3/7 深市快照日期标记（无历史源，按最近收盘交易日）")
+    class FakeClock:
+        def __init__(self, cal):
+            self.cal = tuple(cal)
+
+        def last_closed(self):
+            return date(2026, 12, 7)
+
+    sz = pd.DataFrame({"基金代码": list(M.SZSE_CODES),
+                       "基金份额": [2.1e10] * len(M.SZSE_CODES)})
+    import akshare as ak
+    with patched(core, throttle=lambda: None, retry=lambda fn, **kw: fn(),
+                 trade_dates=lambda start: ["20261201", "20261204", "20261207"]):
+        with patched(ak, fund_etf_scale_szse=lambda: sz):
+            with patched(M, Clock=FakeClock):
+                snap, vals = M.fetch_szse_snapshot()
+    s.check("快照标记最近收盘交易日", snap == "20261207", snap)
+    s.check("深市 6 只快照齐全", len(vals) == 6 and set(vals) == set(M.SZSE_CODES))
+
+    s.section("4/7 只增不减合并与派生口径")
+    old = pd.DataFrame({c: [1e10 + i * 1e8] for i, c in enumerate(M.CODES)},
+                       index=["2026-12-04"])
+    fresh = {"2026-12-07": {"510300": 2e10}, "2026-12-04": {"510300": 1.5e10}}
+    merged = M._merge_wide(old, fresh)
+    s.check("旧日期不丢", "2026-12-04" in merged.index and "2026-12-07" in merged.index)
+    s.check("同日新值覆盖", merged.loc["2026-12-04", "510300"] == 1.5e10)
+    s.check("新行未提供的列留空而非造数", np.isnan(merged.loc["2026-12-07", "510310"]))
+    idx, tot = M._derive(merged)
+    s.check("指数聚合单位亿份", abs(idx.loc["2026-12-04", "hs300"] - 456.0) < 1e-6
+            and abs(tot.loc["2026-12-04"] - idx.loc["2026-12-04"].sum()) < 1e-6,
+            str(idx.loc["2026-12-04"].to_dict()))
+    pre = merged.copy()
+    pre[list(M.SZSE_CODES)] = np.nan
+    _, pre_total = M._derive(pre)
+    sse_sum = pre[list(M.SSE_CODES)].sum(axis=1).iloc[-1] / 1e8
+    s.check("深市接入前只算沪市（口径变化由 catalog 标注）",
+            abs(float(pre_total.iloc[-1]) - float(sse_sum)) < 1e-6)
+
+    s.section("5/7 日历审计硬缺口（不静默插值）")
+    cal = [d.strftime("%Y%m%d") for d in pd.date_range("2026-11-20", "2026-12-07", freq="B")]
+    rep = core.audit_presence(["2026-11-20", "2026-11-23", "2026-12-07"], cal,
+                              label="etf_share_test", expected_start=cal[0])
+    s.check("中部硬缺口被登记", len(rep["hard_gaps"]) >= 1
+            and rep["interpolated"] == [], str(rep["hard_gaps"]))
+    full = core.audit_presence(cal[:5], cal[:5], label="etf_share_ok",
+                               expected_start=cal[0])
+    s.check("齐全序列无硬缺口", full["hard_gaps"] == [], str(full))
+
+    s.section("6/7 生产缓存同源一致（存在才比）")
+    wide_file = ROOT / "data" / "etf_share_wide.csv"
+    legacy = ROOT / "data" / "mood_etf_shares_raw.csv"
+    if wide_file.exists() and legacy.exists():
+        w = pd.read_csv(wide_file, dtype={"date": str})
+        w["date"] = pd.to_datetime(w["date"]).dt.strftime("%Y%m%d")
+        w = w.set_index("date")
+        l = pd.read_csv(legacy, dtype={"date": str}).set_index("date")
+        common = sorted(set(w.index) & set(l.index))
+        overlap = ["510300", "510310", "510330"]
+        diffs = []
+        for d in common:
+            for c in overlap:
+                a, b = w.loc[d, c], l.loc[d, c]
+                if pd.notna(a) and pd.notna(b):
+                    diffs.append(abs(float(a) - float(b)) / max(abs(float(b)), 1))
+        s.check("三只重叠份额与旧缓存逐日一致", bool(diffs) and max(diffs) < 1e-8,
+                f"n={len(diffs)} max={max(diffs) if diffs else None}")
+    else:
+        print("  SKIP  生产宽表/旧缓存不存在（CI 空数据）")
+    q_file = ROOT / "data" / "etf_share_quarterly.csv"
+    if q_file.exists():
+        q = pd.read_csv(q_file, dtype={"code": str})
+        s.check("季末表与日频表分列（口径不混）",
+                {"date", "code", "shares_yi", "source"} <= set(q.columns)
+                and set(q["code"]) <= set(M.SZSE_CODES))
+    else:
+        print("  SKIP  季末锚点不存在")
+
+    s.section("7/7 指标层：留存比 / 异常申赎 / 堆积抽样 / 目录注册")
+    from workbench.review import analytics as A
+    from workbench.review.catalog import BY_KEY as SPEC_BY_KEY
+    idx = pd.date_range("2025-01-01", periods=4, freq="B")
+    sh = pd.Series([100e8, 300e8, 200e8, 250e8], index=idx)
+    ret = A.share_retention(sh)
+    s.check("留存比按同序列峰值算", ret["retention_pct"] == 83.3
+            and ret["peak"] == 300.0 and ret["peak_date"] == "2025-01-02"
+            and ret["gap"] == -50.0, str(ret))
+    s.check("留存比 PIT：未来峰值不可见", A.share_retention(A.truncate(
+        sh.iloc[:2], "2025-01-02"))["retention_pct"] == 100.0)
+    s.check("已聚合亿份序列传 scale=1 不重复缩量",
+            A.share_retention(sh / 1e8, scale=1)["peak"] == 300.0)
+    noisy = pd.Series([100.0 + float(np.sin(i)) + i * 0.01 for i in range(39)] + [180.0])
+    s.check("异常申赎 z 用差分稳健尺度",
+            A.share_change_z(pd.Series([100.0] * 40)) is None
+            and isinstance(A.share_change_z(noisy), float)
+            and A.share_change_z(noisy) > 3.0)
+    sidx = pd.date_range("2025-01-01", periods=10, freq="B")
+    stack_df = pd.DataFrame({"hs300": np.arange(30.0, 40.0),
+                             "a500": np.arange(10.0, 20.0)}, index=sidx)
+    stack = A.index_stack(stack_df, max_points=3)
+    s.check("堆积图按周抽样且保留日期", len(stack) <= 3
+            and all(set(("date", "hs300")) <= set(x) for x in stack)
+            and [x["date"] for x in stack] == sorted(x["date"] for x in stack))
+    s.check("堆积图空帧不炸", A.index_stack(pd.DataFrame()) == [])
+    for k in ("etf_share_total", "etf_share_index"):
+        spec = SPEC_BY_KEY[k]
+        s.check(f"catalog 注册 {k}（状态量，不编赔率）",
+                spec.lag_days == 1 and spec.stance == 0 and spec.odds == 0
+                and not spec.evidence and spec.unit == "亿份")
+    return s.finish()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

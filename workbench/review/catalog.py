@@ -119,6 +119,14 @@ SPECS: tuple[SeriesSpec, ...] = (
                stance=1, lag_days=1, unit="%", note="T+1"),
     SeriesSpec("etf_ratio", "mood_etf_ratio.csv", "ratio", "头部 300ETF 占比", "资金",
                stance=1, lag_days=1, unit="%", note="T+1"),
+    SeriesSpec("etf_share_total", "etf_share_total.csv", "total_yi", "宽基ETF份额合计", "资金",
+               stance=0, lag_days=1, unit="亿份",
+               note="16 只宽基 ETF 份额；沪市 10 只自 2018 回填，深市 6 只接入日起累积；"
+                    "份额是状态量非资金额，配额变化不等于国家队买卖；季末口径另表"),
+    SeriesSpec("etf_share_index", "etf_share_index.csv", "hs300", "宽基ETF份额·沪深300组", "资金",
+               stance=0, lag_days=1, unit="亿份",
+               note="此列仅沪深300组（指数分组表还有另外 6 组，见复盘章节）；"
+                    "组内深市成分接入日起计入；不同 ETF 净值不同，份额相加不是资金额"),
     SeriesSpec("fund_position", "mood_fund_position.csv", "position", "基金股票仓位", "资金",
                stance=1, lag_days=5, unit="%", note="周频净值回归测算值，非真实持仓"),
     SeriesSpec("holder_net12", "mood_holder_change.csv", "net_amt_roll12", "股东净增持(滚动12月)", "资金",

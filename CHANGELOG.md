@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-08 — 新：16 只宽基 ETF 份额监测（堆积图 + 同口径留存比）
+
+- 需求：用户想比较「国家队常买 16 只宽基 ETF」的当前份额与历史高点，作为仓位回补的**可证伪代理**；公开数据只有基金总份额与季度持有人，申赎主体不公开。方案定稿见 [docs/ETF_SHARE_DESIGN.md](docs/ETF_SHARE_DESIGN.md)。
+- 数据层（六步准入）：新增 `workbench/pipeline/build_etf_share.py`，沪市 10 只走 `ak.fund_etf_scale_sse(date)` 逐日回填（2018 起），深市 6 只走 `ak.fund_etf_scale_szse()` 当日快照（接入日起累积、之前留 NaN），东财 F10 `gmbd` 季末份额（6 只 64 期/只，需带 Referer 请求头）单独落 `etf_share_quarterly.csv`。全部经 `core.throttle/retry/stamp_collected`，落盘只增不减，附 `etf_share_audit.json` 硬缺口审计。
+- 准入接线：`REGISTRY` 新增 `etf_share_total` / `etf_share_index`（freq=D、lag=1、L3 走 `l3_fetch_day`）；`start_site` 新增 `etf_share` 步（probe=宽表末日、audit=审计文件），`review` 步 `depends` 追加；`verify.MANIFEST_EXEMPT` 登记原始宽表盖章键；CI / AGENTS 必跑新增 `tests.etf_share_contract`。
+- 指标与复盘：新增 `analytics.share_retention/share_change_z/index_stack`；`catalog` 两条新序列 stance=0 / odds=0（份额是状态量，不编方向）；新增第 13 章节 `sections/etf_share.py`（order=75）与前端 `rvEtfShare()` 堆积面积图 + 指数分组/逐只留存比表。留存比严格同源：沪市=交易所日频自身峰值，深市=东财季末自身峰值，**两种口径不互除、季末不入日频图**；不推断申赎主体、不给「已回补/未回补」结论。
+- 清单唯一事实源：新增 `workbench/etf_universe.py`（16 只代码/名称/分组），采集、复盘、测试共用，避免两边各写一份。
+- 文档计数：README / `doc_stats_check` 同步 DAG 30→31 步、REGISTRY 57→59 条；`DATA_LAYOUT` / `FEATURES` / `REVIEW_DESIGN` / `ETF_SHARE_DESIGN` 同步口径与边界。
+- 验证：沪市 10 只 2018-01-02 起回填 2165 个交易日（2024-12-11 源一次性格式异常已补抓），深市 6 只自 2026-12-07 接入；`etf_share_quarterly.csv` 233 行（6 只季末锚点）；审计硬缺口 0。`workbench.verify --no-network` 59 序列 FAIL=0，两条新序列 L1/L2 均 PASS；`tests.warn_budget` 全绿。
+- 页面：`python -m workbench.review.build` 生成 13 章节 / 63 序列、降级 0，JSON 137617B；沪深300组当前 1150.56 亿份、为同表峰值（2487.04 亿份，2024-09-19）的 46.3%；159915 深市季末留存比 47.3%（季末峰值 435.72 亿份 / 2024-12-31），日频当前 599.89 亿份单列、不与季末口径相除。Node 无头 DOM 校验：堆积图 option（7 组 series）、留存表、双口径标注均渲染；`data/review/2026-12-07.json` 与页面 payload 逐字节同源，`?d=` 回看读快照。
+- 局部门禁：`tests.etf_share_contract` / `tests.review_contract` / `governance_gate` / `manifest_contract` / `doc_stats_check` / `error_budget` / `warn_budget` / 前端与治理套件均全绿；`node --check web/review.js` 通过。全量运行时发现长驻站点旧进程仍在写未压缩的 `data/us_dark/snapshots/20261208.jsonl`（与 ETF 改动无关），已逐字节校验后迁为 `.jsonl.gz`；需重启 `start_site.py` 才会用新的 gzip 写入逻辑，否则次日可能再产生旧格式文件。
+
 ## 2026-12-08 — 修：四项既有门禁漂移（基线过期 / 豁免漏登 / 体积预算 / 数据卫生）
 
 - 现象：AGENTS 零网络套件 53 项中 4 项失败（`composite_contract` / `manifest_contract` / `frontend_budget` / `hygiene_check`），均与每日复盘面板无关，逐项定位后按最小改动修复。

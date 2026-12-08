@@ -202,6 +202,7 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True) -> dict:
     raw["_basis_quotes"] = sources.load_basis_quotes(as_of, data_dir=root)
     raw["_eod_pcr"] = sources.load_eod_pcr(as_of, data_dir=root)
     raw["_stress_states"] = load_states(root)
+    raw["_etf_share"] = sources.load_etf_share(as_of, data_dir=root)
     frame, lineage, missing = sources.load_frame(SPECS, as_of, data_dir=root)
     turning = sources.load_turning(raw, as_of)
     reports = sources.load_reports(root)

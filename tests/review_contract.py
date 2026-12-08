@@ -87,6 +87,10 @@ def main() -> int:
             and "rvStructure" in js and "今日结构主线" in js)
     s.check("前端对 v1 归档降级标注", "v1 单轴方向口径" in js and "旧口径" in js)
     s.check("前端展示平凡事件剔除", "剔除的平凡事件" in js and "baseline_note" in js)
+    s.check("ETF 份额章节接入堆积图与双口径表",
+            "function rvEtfShare" in js and "etf_share: rvEtfShare" in js
+            and "chart-rv-etf-share" in js and "同口径留存比" in js
+            and "两种口径不互除" in js)
     html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
     for needle in ('src="review.js"', 'src="../data/review_data.js"', 'src="nav.js"',
                    'src="app.js"', 'id="tocBar"', 'id="tocSide"', 'class="skip-link"',
@@ -342,6 +346,13 @@ def main() -> int:
                 and "stance" in out["meta"]["axes"] and "odds" in out["meta"]["axes"])
         s.check("结构解读章节存在", isinstance(out["sections"]["structure"].get("lines"), list)
                 and isinstance(out["sections"]["structure"].get("consensus"), list))
+        es = out["sections"].get("etf_share") or {}
+        s.check("ETF 份额章节空数据降级不崩",
+                es.get("title") == "宽基ETF份额" and es.get("stack") == []
+                and len(es.get("fund_retention") or []) == 16
+                and all(x.get("cur_daily_yi") is None for x in es["fund_retention"])
+                and es["lineage"]["n_funds"] == 16
+                and any("不伪造" in x for x in es.get("lines") or []), str(es)[:200])
         s.check("血缘 missing 不混进 n_stale",
                 out["sections"]["lineage"]["n_stale"] == 0
                 and out["sections"]["lineage"]["n_missing"] == out["sections"]["lineage"]["n_total"]

@@ -34,7 +34,7 @@ MANIFEST = DATA / "_manifest.json"
 MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
     "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
-    "option_trade_cal",
+    "option_trade_cal", "etf_share",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。

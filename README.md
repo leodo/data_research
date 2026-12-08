@@ -35,8 +35,8 @@
 |---|---|
 | Python | 3.12+ |
 | 页面 | 11 个（含首页） |
-| DAG | 30 步 |
-| REGISTRY | 57 条序列（含三条 PCR：综合 / 沪深300 / 中证1000） |
+| DAG | 31 步 |
+| REGISTRY | 59 条序列（含三条 PCR：综合 / 沪深300 / 中证1000） |
 | 页面产物 | 18 个 |
 
 数字由 `python tools/doc_stats.py` 从代码/目录实测生成；改代码后请先跑该脚本再改文档。
@@ -58,7 +58,7 @@
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，30 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，31 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
@@ -81,7 +81,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            28 个 pipeline 脚本；DAG 30 步
+│  ├─ pipeline/                            28 个 pipeline 脚本；DAG 31 步
 │  ├─ review/                              每日复盘子系统（契约/目录/取数/原语/章节插件/编排）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射

@@ -1,0 +1,142 @@
+# 宽基 ETF 份额监测：顶层设计（待实施）
+
+状态：**已实施**（2026-12-08）。本文是把「16 只国家队常买宽基 ETF 的份额」接入本仓库的设计与实施记录；所有数据能力均已在本环境实测，未实测项显式标注。实施差异见 §9。
+
+## 1. 目标与用户问题
+
+用户要回答：**国家队是否把宽基 ETF 仓位回补到了足够水平？**
+
+可公开观测的是**份额**（一级市场净申赎的结果），不可公开观测的是**谁在申赎**（持有人明细只到季度）。因此本功能只做两件事：
+
+1. 展示 16 只 ETF 的**累计份额堆积**（按指数分组），看总量与结构的长期变化；
+2. 展示**当前份额 / 历史峰值份额**的「留存比」，作为「离满仓还差多少」的可证伪刻度。
+
+**明确不做**：不推断「国家队今天买了多少」、不把份额变化归因到汇金、不给买卖建议。季报汇金持仓只作季度锚点对照，且必须标注为推断下界（见 §6）。
+
+## 2. 数据能力实测结论（2026-12-08）
+
+标的清单（来自用户图）：
+
+| 指数 | ETF（代码） |
+|---|---|
+| 沪深300 | 华泰柏瑞 510300、易方达 510310、华夏 510330、嘉实 159919 |
+| 上证50 | 华夏 510050 |
+| 中证500 | 南方 510500、嘉实 159922 |
+| 中证1000 | 南方 512100、华夏 159845 |
+| 科创50 | 华夏 588000、易方达 588080 |
+| 创业板 | 易方达 159915 |
+| A500 | 华夏 512050、华泰柏瑞 563360、国泰 159338、南方 159352 |
+
+实测结果：
+
+| 交易所 | 接口 | 历史回填 | 当前覆盖 | 结论 |
+|---|---|---|---|---|
+| 上交所（10 只） | `query.sse.com.cn/commonQuery.do` `sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L` | **可**，带 `STAT_DATE=YYYYMMDD` 逐日取；一次返回 763 只，字段 `SEC_CODE` / `TOT_VOL`（单位**万份**） | 10/10 命中 | 全历史可回填，与现有 `build_etf_ratio.py` 同源（它用 `ak.fund_etf_scale_sse(date)`，内部就是此接口） |
+| 深交所（6 只） | `ak.fund_etf_scale_szse()` → `fund.szse.cn/api/report/ShowReport` `CATALOGID=1000_lf` | **不可**：接口无日期参数，`txtStart/txtEnd` 被忽略，只返回当日快照（1097 只，字段「基金份额」单位为份） | 6/6 命中 | 只能从接入日起**逐日累积**，历史无法批量回填；旧 `etf_scale` 历史接口返回空，主站 `www.szse.cn` 对应接口在本环境返回 500（网站维护页），已逐一实测 |
+| 东财 F10（补深市历史高点） | `fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code=<6位代码>` | **可（季频）**：返回「日期 / 期间申购 / 期间赎回 / 期末总份额（亿份）」，最早到 2011 年；**不是日频** | 6/6 命中 | 2026-12-08 二轮找源新发现。用来补深市 6 只的**季末历史峰值**锚点，不冒充日频序列；与逐日累积数据分表存放、口径分列 |
+| 季报锚点 | 基金定期报告前十大持有人（汇金投资 / 汇金资产） | 季度，滞后 1–3 个月 | — | 人工录入一小张锚点表，不自动抓 |
+
+**二轮找源已排除的免费渠道**（2026-12-08 实测，均不可用或不含份额）：东财 `push2*` 全域名（含 HTTP、备用节点）连接被断开，其 `f84` 份额字段虽被第三方工具采用但本环境拿不到；集思录 `etf_list` 固定返回 20 条且不含这 6 只；同花顺 `fund_etf_spot_ths` 只有净值、无份额；新浪基金份额接口返回 `Service not valid`；问财 403；4 家基金公司官网页面 404 或无份额数据；Hugging Face 的 ETF 数据集只有 OHLCV。付费源（Tushare `etf_share_size` 8000 积分、FTShare 需授权）按用户决定不引入。易方达「指数直通车」AI 技能包免费但需小程序扫码领 Key，官方 CDN 安装包链接实测 404，且文档未承诺历史份额，暂不采用。
+
+**回填能力实测样例**：上交所同接口取 `20180102/20200102/20240102/20250102/20251204/20261204` 全部返回成功；510300 份额依次 49.5 / 100.4 / 374.6 / 901.1 / 899.1 / 579.3 亿份。A500（512050）2024 年上市，2025-01 起有数。
+
+**指标区分度实测**（用已有 `mood_etf_shares_raw.csv`）：510300 / 510310 / 510330 当前份额分别为历史峰值的 **57.3% / 27.6% / 47.8%**，峰值日 2024-10-11 / 2024-09-19 / 2025-04-18。说明「留存比」确实能区分标的，不是常数。
+
+## 3. 数据层设计（六步准入，AGENTS 硬规则 2）
+
+新增**一条复合日频序列组**，而不是 16 条独立 REGISTRY 条目——理由是这 16 只份额来自同一批接口、同一张表、同一采集步，拆成 16 条会让 REGISTRY 和 DAG 膨胀且无法整体审计。
+
+落盘 `data/etf_share_wide.csv`（宽表）与 `data/etf_share_index.csv`（按指数聚合）：
+
+```
+etf_share_wide.csv: date,510300,510310,...,159352   # 单位：份（统一为份，不用万份）
+etf_share_index.csv: date,hs300,sz50,zz500,zz1000,kcb,cyb,a500   # 单位：亿份
+```
+
+六步对应动作：
+
+1. **REGISTRY**：登记 2 条派生序列 `etf_share_total`（宽表合计，freq=D，lag=1）、`etf_share_index`（指数分组，freq=D，lag=1）；`refetch` 指向新采集步的 `l3_fetch_day`。原始宽表是采集缓存（盖章），不作为独立 REGISTRY 条目——沿用现有 `mood_etf_shares_raw.csv` 的先例。
+2. **fetcher 走 core**：新 `workbench/pipeline/build_etf_share.py`，沪市经 `core.throttle()` + `core.retry()` 调 `ak.fund_etf_scale_sse(date)`，深市经同一 throttle 调 `ak.fund_etf_scale_szse()`；**禁止自建第二套采集/节流代码**。
+3. **写缓存盖章**：`core.stamp_collected("etf_share", source="sse ETFGM + szse 1000_lf", collector=..., start=...)`。
+4. **DAG 步**：`start_site.py` 加 `dict(key="etf_share", group="etf", probe=_p_csv("etf_share_wide.csv","date"), lag=1, audit=...)`；`review` 步的 `depends` 追加 `etf_share`。`lag=1` 与 `etf_ratio` 一致（清算后 T+1）。
+5. **测试**：`tests/etf_share_contract.py`——单位换算（万份→份）、16 只齐全性、指数分组无重漏、深市快照日期标记、峰值/留存比算法、audit 硬缺口、与 `mood_etf_shares_raw.csv` 三只重叠值一致。
+6. **文档**：`docs/DATA_LAYOUT.md`、`docs/FEATURES.md`、`AGENTS.md` 计数、`CHANGELOG.md`。
+
+**深市历史的处理**：不伪造。宽表在深市 6 只接入日之前置 NaN，前端堆积图对深市段用「接入日起」标注；`lineage` 章节显示各标的起始日与缺失天数。上交所 10 只可回填到 2018（A500 到 2024）。
+
+**T+1 时点**：份额清算后披露，15:30 与 W14 时点当日不可得。DAG 走 `lag=1`，与现有 `etf_ratio` 同口径；页面明确写「份额截至上一交易日清算」。
+
+## 4. 指标层设计
+
+在 `workbench/review/analytics.py` 复用现有纯函数（`pct_rank` / `robust_z` / `pct_band`），新增：
+
+- `share_retention(share_series)` → 当前 / 历史峰值（%），峰值取全历史最大；同时输出峰值日期；
+- `share_change_z(share_series)` → 当日份额变化的 250 日 robust z（异常申赎，不作方向预测）；
+- `index_stack(frame)` → 按指数聚合的亿份序列，供堆积图。
+
+`catalog.py` 新增 `SeriesSpec`（组「资金」，`stance=0 / odds=0`，`evidence` 留空——份额是状态量，赔率轴未验证），复用现有 `etf_ratio` 的 T+1 标注。
+
+## 5. 复盘章节与前端
+
+后端新增 `workbench/review/sections/etf_share.py`，`Section("etf_share", "宽基ETF份额", ..., order=75)` 插在 `capital`(70) 与 `basis`(80) 之间；`sections/__init__.py` 注册一行。section 产出：
+
+```
+{
+  "as_of": ..., "n_funds": 16, "n_history_full": 10, "n_snapshot_only": 6,
+  "index_total": {index: {"cur_yi":..., "peak_yi":..., "retention_pct":..., "peak_date":...}},
+  "fund_retention": [{code, name, index, cur_yi, peak_yi, retention_pct, peak_date, change_z}],
+  "stack": [{date, hs300, sz50, ...}],   # 亿份，堆积图数据
+  "lineage": {...}
+}
+```
+
+前端 `web/review.js` 在 `RV_ORDER` / `RV_META` / `RV_RENDER` 各加一行；`rvEtfShare()` 渲染：
+
+1. **累计份额堆积面积图**：按指数分色堆叠（复用图表 registry 的 Canvas 渲染），X 轴日期、Y 轴亿份；深市有数据的起点加竖向标注；
+2. **留存比条形表**：每只 ETF 当前/峰值%，按指数分组，附峰值日期；
+3. **文字解读**：只用状态语言——「沪深300 组当前份额为历史峰值的 X%，距峰值 Y 亿份」「A500 组上市时间短，峰值参考意义有限」「深市 6 只仅接入日起有数据」；不给「国家队已回补/未回补」的结论性判断。
+
+前端契约：`tests/review_contract.py` 增「ETF 份额章节」断言；`tests/nav_contract` / `doc_stats` 计数同步（页面数不变，章节 12→13）。
+
+## 6. 季报锚点（明确边界）
+
+`data/etf_share_anchor.csv` 人工录入少量锚点行（报告期、代码、汇金两主体合计份数、出处）。用法：
+
+- 只在复盘文字里给「当前总份额 vs 某报告期汇金持仓」的**下界判断**：当前总份额若低于该持仓，可断言「汇金至少已减持 X 份」；若高于，**不能**反推「汇金已回补」——因为差额里可能有其他资金。
+- 每个锚点标注报告期与滞后天数；不把季报数当每日序列，不插值。
+
+这是媒体（第一财经 / 《财经》2026-01）推断国家队减持的同一方法，必须原样标注为推断，不能升级成观测。
+
+## 7. 分阶段实施与验收
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| P1 数据层 | 六步准入落地、上交所历史回填、深市快照累积、盖章与 audit | `python -m tests.etf_share_contract` 全绿；`workbench.verify --no-network` 含新键；连续 5 日自动累积无缺口 |
+| P2 指标层 | analytics 三函数 + catalog 注册 | 契约测试峰值/留存比/单位正确；与已有 3 只份额重叠值逐日一致 |
+| P3 复盘与前端 | section + RV_RENDER + 堆积图 | `tests.review_contract` 全绿；真实 payload 无头 DOM 渲染出堆积图与留存表，`?d=` 回看正常 |
+| P4 治理收尾 | docs / AGENTS 计数 / CI / CHANGELOG | AGENTS 零网络全套件通过（既有 1 项 `global_throttle_check` 环境偶发除外）；doc_stats 同步 |
+
+**总改动预估**：新增 3 个 Python 文件（采集、section、测试）+ 1 个前端函数；改 9 个文件（registry / core 调用点 / start_site / catalog / analytics / sections 注册 / review.js / docs / CHANGELOG）。不新增页面、不改 schema、不动现有序列。
+
+## 8. 风险与已定方案
+
+1. **深交所日频历史不可回填**——已实测，不是代码问题。**用户已定：接受「接入日起累积」**，不引入 Tushare / FTShare 等付费源。深市 6 只从 P1 上线当天起逐日存，堆积图标注起点；沪市 10 只回填到 2018 年（A500 到 2024 年）。二轮找源后补充：东财 F10 的**季末份额**可回填至 2011 年，用作深市历史峰值锚点（6 只实测留存比 16.0%–68.4%，有区分度），但它与日频序列口径不同，**必须分表存放并在图上标注「季末口径」**，不得混入日频堆积图。
+2. **份额折算会让跨期留存比失真**——不同平台对同一 ETF 同一时期的份额读数出现过数量级差异（159915 在 2026 年的公开报道中同时出现 103 亿 / 206 亿 / 499 亿 / 586 亿份），疑似份额折算或口径差异。实施时留存比的峰值必须来自**同一接口、同一口径**的序列（沪市用交易所日频，深市用东财季频），禁止把两个源的数值相除；对检出份额折算的标的，峰值按折算后口径重算或标「不可比」。
+3. **国家队归因的不可证伪性**——本设计用「留存比」替代「国家队仓位」，是可观测代理量，不是等价量；页面措辞必须守住这条。
+4. **A500 上市短**（2024 起），峰值参考意义有限，单独标注。
+5. **堆积图的份额单位不可跨指数直接比**——不同 ETF 净值不同，份额相加不等于资金量；因此堆积图 Y 轴标「亿份」并注明「非资金额」，留存比按**同只基金**自身历史算，不跨标的比。
+
+## 9. 实施记录（2026-12-08）
+
+| 计划项 | 落地锚点 | 与计划的差异 / 说明 |
+|---|---|---|
+| P1 采集 | `workbench/pipeline/build_etf_share.py` | 三源实测可用；东财 F10 需带 `Referer: https://fundf10.eastmoney.com/`，否则 404。深市快照日期按 `Clock.last_closed()` 标记（盘前/盘中取上一交易日），避免把盘中快照写成当日。 |
+| P1 清单 | `workbench/etf_universe.py`（新增轻量模块） | 计划未预估此文件；抽出来是为了让采集、复盘章节、契约测试共用唯一清单，避免两边各硬编码 16 只代码。 |
+| P1 准入 | `registry.py` / `entry/start_site.py` / `verify.py` / `tests/governance_gate.py` / `tests/manifest_contract.py` | 两条派生序列登记；宽表盖章键 `etf_share` 进显式豁免（沿用 `mood_etf_shares_raw.csv` 先例）；新 DAG 步 probe=宽表末日、audit=审计 json、lag=1；`review.depends` 追加。L3 只重抓沪市段，深市接入日之后返回 `None`，因为官方接口没有历史日期参数——把不可回填标成不可验证，不伪装成已验证。 |
+| P2 指标 | `review/analytics.py` / `review/catalog.py` | `share_retention(scale=1e8)` 支持份额与已聚合亿份两种入口；`index_stack()` 周频抽样（最多 1200 点、保留首尾）控制 payload 体积。两条序列 `stance=0/odds=0`，份额是状态量，不编赔率。 |
+| P3 章节/前端 | `review/sections/etf_share.py` / `web/review.js` | 章节只读 `sources.load_etf_share()` 注入的 PIT 截断产物，不自己读文件、不联网；前端新增 `rvEtfShare()` 与堆积面积图 `chart-rv-etf-share`。深市逐只留存比取 F10 季末自身峰值（`basis=东财F10季末`），日频当前值另列、不参与跨源相除。 |
+| P4 治理 | `README.md` / `doc_stats_check.py` / `AGENTS.md` / `ci.yml` / `CHANGELOG.md` / `FEATURES.md` / `DATA_LAYOUT.md` / `REVIEW_DESIGN.md` | DAG 30→31 步、REGISTRY 57→59 条；CI/AGENTS 必跑加 `tests.etf_share_contract`。页面数、产物数、payload schema 均不变。 |
+
+**验收结果**：沪市 2165 个交易日回填完成（2018-01-02~2026-12-04，源异常日 2024-12-11 已补抓），深市 6 只自 2026-12-07 接入，季末锚点 233 行，审计硬缺口 0；`workbench.verify --no-network` 59 序列 FAIL=0，两条新序列 L1/L2 PASS，`tests.warn_budget` 全绿。真实复盘 payload 13 章节 / 63 序列 / 降级 0，堆积图 457 个周频点，沪深300组留存比 46.3%；Node 无头 DOM 校验 5 项全过（堆积图 option 7 组 series、留存表、逐只代码、双口径标注），归档快照与页面产物逐字节同源。局部门禁全绿，`node --check web/review.js` 通过。详见 CHANGELOG。
+
+**已知边界**：手动季报锚点表 `data/etf_share_anchor.csv` 未预置（不给未知数值），章节在该文件存在时才输出下界判断；深市历史峰值来自季末口径，不能与沪市日频峰值横比。

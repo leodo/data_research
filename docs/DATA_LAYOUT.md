@@ -39,6 +39,12 @@ data/
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
+├─ etf_share_wide.csv         16 只宽基 ETF 份额宽表（date + 16 代码，单位份；沪市日频回填 + 深市接入日起快照，只增不减）
+├─ etf_share_index.csv        按 7 个指数分组的份额（亿份，REGISTRY 序列）
+├─ etf_share_total.csv        16 只合计份额（亿份，REGISTRY 序列）
+├─ etf_share_quarterly.csv    东财 F10 季末份额锚点（date,code,shares_yi；季末口径，不进日频图）
+├─ etf_share_audit.json       份额宽表日期覆盖审计（深市起点/硬缺口，T+1 口径）
+├─ etf_share_anchor.csv       人工录入的季报持有人锚点（可缺省；不是日频源）
 ├─ mood_turnover_audit.json   换手率连续性审计（插值日/硬缺口/抓取失败）
 ├─ mood_below_net_audit.json  破净率连续性审计（乐咕乐股源内 16 个发布日缺失，插值日逐日登记）
 ├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）
@@ -62,6 +68,7 @@ data/
 | 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次补最近 500 个交易日约 15–25 分钟（逐日节流），回看快照约 50 秒（约 27MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
+| 宽基 ETF 份额 | `etf_share_wide.csv`、`etf_share_index.csv`、`etf_share_total.csv`、`etf_share_quarterly.csv`、`etf_share_audit.json` | 可重生成但**慢**：沪市 10 只 2018 起逐日回填约 2165 次请求（≈17 分钟），深市 6 只官方接口只有当日快照、历史不可回填；删掉宽表会永久丢失深市接入前的快照历史，尽量只补不删 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
 | 破净率审计 | `mood_below_net_audit.json` | 可重生成；登记乐咕乐股源内缺失的 16 个交易日的插值日期，重跑 `build_below_net` 即重建 |
@@ -74,7 +81,7 @@ data/
 
 ## 命名约定
 
-- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期指、期权）；
+- **源缓存**：`mood_<指标>.csv`、`strength_<指数>_cache.csv`、`<源>_cache.csv`；逐日多文件源用 `<栏目>/cache/YYYYMMDD/`（如期指、期权）；宽基 ETF 份额用 `etf_share_*.csv`，季末口径单独一张表，不与日频混名；
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
 - **压力面板**：`mood_cn_stress.csv` + `cn_stress.json/js`；中债原始长表 `cn_stress/cbond_yield.csv`（固定文件名，不按日分文件）；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
