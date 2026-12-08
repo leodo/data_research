@@ -46,55 +46,75 @@
     document.body.appendChild(el);
   }
 
-  function rdMask(st, page) {
-    if (rdSkipped()) return;
-    rdRemove("rdMask");
+  var PAGE_NAMES = { index: "首页", mood: "情绪面板", review: "每日复盘", daily: "每日报告",
+    futures: "期指", cb: "可转债", option: "期权", vix: "VIX", indicators: "指标总览" };
+
+  function rdReadyLinks(pages) {
+    var out = [];
+    Object.keys(pages || {}).forEach(function (k) {
+      if (pages[k] && pages[k].ready) {
+        out.push('<a href="' + rdEsc(k) + '.html" style="color:var(--neu);text-decoration:none">' +
+          rdEsc(PAGE_NAMES[k] || k) + "</a>");
+      }
+    });
+    return out.join("、");
+  }
+
+  function rdMaskHtml() {
+    return '<div id="rdCard" role="status" aria-live="polite" style="max-width:520px;width:100%;' +
+      'background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);' +
+      'box-shadow:var(--shadow);padding:26px 24px">' +
+      '<div id="rdTitle" style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px"></div>' +
+      '<div id="rdSub" style="font-size:13px;color:var(--text-2);line-height:1.75;margin-bottom:16px"></div>' +
+      '<div style="height:8px;border-radius:4px;background:rgba(128,128,128,.16);overflow:hidden">' +
+      '<div id="rdBar" style="height:8px;width:0%;background:var(--brand);transition:width .4s"></div></div>' +
+      '<div id="rdDone" style="font-size:12px;color:var(--text-3);margin-top:8px"></div>' +
+      '<div id="rdReady" style="font-size:12px;color:var(--text-3);margin-top:8px"></div>' +
+      '<div style="margin-top:16px"><a href="#" id="rdSkip" style="font-size:12px;color:var(--text-3)">' +
+      "仍要查看（数据可能为空）</a></div></div>";
+  }
+
+  function rdFill(st) {
     var total = st.total || 0, doneN = st.done || 0;
     var pct = total ? Math.round(doneN / total * 100) : 0;
     var last = st.last ? st.last.label + "（" + String(st.last.at || "").slice(11, 16) + "）" : "—";
-    var readyPages = [];
-    var pages = st.pages || {};
-    Object.keys(pages).forEach(function (k) {
-      if (pages[k] && pages[k].ready) readyPages.push(k);
-    });
-    var names = { index: "首页", mood: "情绪面板", review: "每日复盘", daily: "每日报告",
-      futures: "期指", cb: "可转债", option: "期权", vix: "VIX", indicators: "指标总览" };
-    var readyTxt = readyPages.map(function (k) { return names[k] || k; }).join("、");
     var failed = st.failed || 0;
     var finishing = st.state === "ready" || st.state === "partial";
-    var title = finishing ? "数据还没准备好" : "首次启动 · 正在准备数据";
-    var sub = finishing
+    var set = function (id, html) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    };
+    set("rdTitle", finishing ? "数据还没准备好" : "首次启动 · 正在准备数据");
+    set("rdSub", finishing
       ? (failed ? "有 " + failed + " 个步骤失败，这一页的产物没有生成；可到「刷新」页看详情，重启站点会重试。"
                 : "这一步还没有产出，稍后再来。")
-      : "这一页需要的数据还没生成。首次抓取通常 2–3 小时（逐股缓存约 33 分钟一趟），产出后本页会自动刷新。";
-    var el = document.createElement("div");
-    el.id = "rdMask";
-    el.style.cssText = "position:fixed;inset:0;z-index:9998;background:var(--bg);display:flex;" +
-      "align-items:center;justify-content:center;padding:24px";
-    el.innerHTML =
-      '<div style="max-width:520px;width:100%;background:var(--bg-card);border:1px solid var(--line);' +
-      'border-radius:var(--radius);box-shadow:var(--shadow);padding:26px 24px">' +
-      '<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px">' + rdEsc(title) + "</div>" +
-      '<div style="font-size:13px;color:var(--text-2);line-height:1.75;margin-bottom:16px">' + rdEsc(sub) + "</div>" +
-      '<div style="height:8px;border-radius:4px;background:rgba(128,128,128,.16);overflow:hidden">' +
-      '<div style="height:8px;width:' + pct + "%;background:var(--brand);transition:width .4s\"></div></div>" +
-      '<div style="font-size:12px;color:var(--text-3);margin-top:8px">已完成 ' + doneN + " / " + total +
-      " 步 · 最近：" + rdEsc(last) + "</div>" +
-      (readyTxt ? '<div style="font-size:12px;color:var(--text-3);margin-top:8px">已可查看：' +
-        rdEsc(readyTxt) + "</div>" : "") +
-      '<div style="margin-top:16px"><a href="#" id="rdSkip" style="font-size:12px;color:var(--text-3)">' +
-      "仍要查看（数据可能为空）</a></div></div>";
-    document.body.appendChild(el);
-    var skip = document.getElementById("rdSkip");
-    if (skip) {
-      skip.addEventListener("click", function (e) {
-        e.preventDefault();
-        rdSetSkip();
-        rdRemove("rdMask");
-        done = true;
-      });
+      : "这一页需要的数据还没生成。首次抓取通常 2–3 小时（逐股缓存约 33 分钟一趟），产出后本页会自动刷新。");
+    var bar = document.getElementById("rdBar");
+    if (bar) bar.style.width = pct + "%";
+    set("rdDone", "已完成 " + doneN + " / " + total + " 步 · 最近：" + rdEsc(last));
+    set("rdReady", rdReadyLinks(st.pages) ? "已可查看：" + rdReadyLinks(st.pages) : "");
+  }
+
+  function rdMask(st) {
+    if (rdSkipped()) return;
+    if (!document.getElementById("rdMask")) {
+      var el = document.createElement("div");
+      el.id = "rdMask";
+      el.style.cssText = "position:fixed;inset:0;z-index:9998;background:var(--bg);display:flex;" +
+        "align-items:center;justify-content:center;padding:24px";
+      el.innerHTML = rdMaskHtml();
+      document.body.appendChild(el);
+      var skip = document.getElementById("rdSkip");
+      if (skip) {
+        skip.addEventListener("click", function (e) {
+          e.preventDefault();
+          rdSetSkip();
+          rdRemove("rdMask");
+          done = true;
+        });
+      }
     }
-    void page;
+    rdFill(st);      // 只更新数字，不重建 DOM：避免 10 秒一次的闪烁与焦点丢失
   }
 
   function rdApply(st) {
@@ -109,7 +129,7 @@
       if (st.state === "running") rdPill(st); else rdRemove("rdPill");
       return;
     }
-    rdMask(st, page);
+    rdMask(st);
   }
 
   function rdLater() {
