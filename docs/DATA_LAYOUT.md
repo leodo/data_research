@@ -22,6 +22,9 @@ data/
 ├─ _verify_report.json       校验器最近一次报告（L1/L2/L3 + 逐股抽样）
 ├─ _repair_log.json          修复器最近一次日志（隔离件/重采计划/逐日 diff）
 ├─ odds_audit.json / .js     研究引擎赔率审计产物（五态判定；可重建）
+├─ ic_audit.json / .js       IC 研究产物（runner_alt）
+├─ event_audit.json / .js    事件研究产物（runner_alt）
+├─ odds_audit_zz500/zz1000   多指数赔率产物（可重建）
 ├─ verifiability.json/.md    研究引擎可验证性地图（71 序列 n_eff/MDE/balance）
 ├─ pooling.json/.md          研究引擎组级 DL 合并
 ├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
@@ -79,7 +82,7 @@ data/
 | 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
-| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit.json/.js`、`verifiability.json/.md`、`pooling.json/.md`、`research/runs/` | 可保留，供报告复现；`odds_audit`/`verifiability`/`pooling` 可由对应 `workbench.research.*` 重建；`research/runs/` 可删 |
+| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit*.json/.js`、`ic_audit.*`、`event_audit.*`、`verifiability.json/.md`、`pooling.json/.md`、`research/runs/` | 可保留，供报告复现；研究产物可由对应 `workbench.research.*` 重建；`research/runs/` 可删 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl.gz，gzip 压缩） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |
 

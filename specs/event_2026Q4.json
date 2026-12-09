@@ -1,0 +1,21 @@
+{
+ "name": "event_2026Q4",
+ "as_of": "2026-12-09",
+ "benchmark": "hs300",
+ "transform": "pct_exp",
+ "n_boot": 800,
+ "min_blocks": 30,
+ "min_balance": 0.5,
+ "alpha": 0.05,
+ "preregistered_at": "2026-12-09T22:15:00+08:00",
+ "author": "lead",
+ "note": "事件研究：极值首次进入后 60 日收益/命中率；只报超额与命中率，不设五态。",
+ "hypotheses": [
+  {"key": "below_net_ratio", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "high"},
+  {"key": "erp", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "high"},
+  {"key": "bottom_score", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "high"},
+  {"key": "top_score", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "high"},
+  {"key": "pcr", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "low"},
+  {"key": "safety_gap", "sign": 1, "horizon": 60, "min_effect_pp": 0, "kind": "event", "tail": "high"}
+ ]
+}

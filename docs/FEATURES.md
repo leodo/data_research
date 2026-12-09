@@ -403,6 +403,8 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **可验证性地图 / 组级合并 / 研究审计（2026-12-09 补）**：`python -m workbench.research.verifiability` 输出 71 序列的 `n_eff/MDE/balance` 地图（29 testable / 38 unbalanced / 4 low_power）；`python -m workbench.research.pooling` 用 DL 随机效应给组级区间；复盘页新增「研究审计」章节（15 章节），表格含 effect/CI/q/n_eff/MDE/OOS/placebo/五态。所有产物在 `data/`，可重建。
 
+**IC/事件 runner / 多指数（2026-12-09 补）**：`python -m workbench.research.runner_alt` 单跑 IC 或 event，不混用五态；`specs/ic_2026Q4.json` 20 格全 tested、`q_min=0.8667`；`specs/event_2026Q4.json` 6 格、`q_min=0.9525`；ZZ500/ZZ1000 主 spec 复跑均 0 verified（ZZ500 5 null/7 insufficient，ZZ1000 2 null/10 insufficient）。结论：多指数没有翻出新的 edge。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）

@@ -1,0 +1,111 @@
+{
+ "name": "odds_2026Q4_zz1000",
+ "as_of": "2026-12-09",
+ "benchmark": "zz1000",
+ "transform": "pct_exp",
+ "n_boot": 2000,
+ "min_blocks": 30,
+ "min_balance": 0.5,
+ "alpha": 0.05,
+ "preregistered_at": "2026-12-09T20:30:00+08:00",
+ "author": "lead",
+ "note": "多指数稳健性：benchmark=zz1000；其余与 odds_2026Q4 相同。",
+ "hypotheses": [
+  {
+   "key": "below_net_ratio",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "note": "破净率高=系统性悲观+历史大底区域；方向先验来自 target audit"
+  },
+  {
+   "key": "below_net_ratio",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "note": "60 日稳健性；MDE≈11pp，门禁只放行极强效应"
+  },
+  {
+   "key": "erp",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "note": "股权风险溢价高=股相对债便宜；须控价后再看"
+  },
+  {
+   "key": "erp",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 9.0,
+   "kind": "odds",
+   "note": "60 日稳健性"
+  },
+  {
+   "key": "bottom_score",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "note": "底部共振度高=底部区域；给赔率不给时点"
+  },
+  {
+   "key": "bottom_score",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 13.0,
+   "kind": "odds",
+   "note": "60 日稳健性；n_eff≈44，门禁很严"
+  },
+  {
+   "key": "top_score",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "note": "顶部共振度高=赔率转差；反向"
+  },
+  {
+   "key": "top_score",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 13.0,
+   "kind": "odds",
+   "note": "60 日稳健性"
+  },
+  {
+   "key": "pcr",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 6.0,
+   "kind": "odds",
+   "note": "A 股顺周期：高 PCR=偏热/赔率差；n 仅 1437，MDE 较高"
+  },
+  {
+   "key": "pcr",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 18.0,
+   "kind": "odds",
+   "note": "60 日 n_eff≈23，预计 insufficient"
+  },
+  {
+   "key": "safety_gap",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "note": "两融安全垫缺口高=杠杆压力/底部区域；target audit 最强候选之一"
+  },
+  {
+   "key": "safety_gap",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "note": "60 日稳健性"
+  }
+ ]
+}

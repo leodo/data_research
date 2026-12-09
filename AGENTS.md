@@ -87,6 +87,7 @@ python -m tests.research_contract
 python -m tests.research_walkforward
 python -m tests.research_verifiability
 python -m tests.research_pooling
+python -m tests.research_runner_alt
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

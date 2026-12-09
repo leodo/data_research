@@ -19,9 +19,10 @@
 | R7 滚动 OOS / placebo | 3 | 3 | 每格 wf/placebo 进入五态判定 | ☑ |
 | R8 趋势型第二口径 | 3 | 3 | pct_r250 对照 + 20 日主检验定案 | ☑ |
 | R9 可验证性 / 第二 p / 组级合并 / 页面 | 5 | 5 | 地图、p_shift、DL、CI、审计章节 | ☑ |
-| **合计** | **38** | **38** | | |
+| R10 IC/事件 runner + 多指数 | 4 | 4 | runner_alt + IC/event spec + ZZ500/ZZ1000 | ☑ |
+| **合计** | **42** | **42** | | |
 
-**当前批次**：全部完成（R0–R9）  
+**当前批次**：全部完成（R0–R10）  
 **当前 WIP**：维护期；CHANGELOG 中他人 WIP 的侧栏条目仍未提交（未碰）  
 **最后更新**：2026-12-09
 
@@ -255,7 +256,7 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
 | ☑ | R9-01 | `workbench/research/verifiability.py`：71 序列原生频率的 n_eff/MDE/balance 地图 | `tests.research_verifiability` exit 0；`data/verifiability.md` | §15 |
 | ☑ | R9-02 | odds 增 `p_shift` 循环平移第二 p（诊断，不参与 verdict） | 强效应 p_shift<0.05；null 可解读 | §6.2 |
 | ☑ | R9-03 | `pooling.py`：DL 随机效应组级合并 | `tests.research_pooling` exit 0；`data/pooling.md` | §15 |
-| ☑ | R9-04 | 14 个 research 测试登记 CI/AGENTS；`research_experiment` 无数据 SKIP | CI 列表含 14 项；本地全绿 | §13 |
+| ☑ | R9-04 | 15 个 research 测试登记 CI/AGENTS；`research_experiment` 无数据 SKIP | CI 列表含 15 项；本地全绿 | §13 |
 | ☑ | R9-05 | 复盘新增「研究审计」章节（15 章节） | `review_contract`/frontend/a11y 绿；12 行审计表 | §7.5 |
 
 **R9 证据区**
@@ -266,9 +267,30 @@ R9-01: 71 序列：29 testable / 38 unbalanced / 4 low_power；月/周频按原�
 R9-02: odds_audit 每格增 p_shift 与 shift_ci；5 个 tested 格子 p_shift 0.37~0.904，
        p_shift 通常比块 bootstrap 更保守；不参与 verdict，作为后续硬门槛候选。
 R9-03: DL 合并：主 audit 顶底 20/60（k=2，CI 含 0）；alt 宏观 20/60（k=2，CI 含 0）。
-R9-04: .github/workflows/ci.yml 与 AGENTS.md 均加 14 个 research 测试；
-       research_experiment 无 data 时 SKIP；本地 14 项全绿。
+R9-04: .github/workflows/ci.yml 与 AGENTS.md 均加 15 个 research 测试（R10 补 runner_alt）；
+       research_experiment 无 data 时 SKIP；本地 15 项全绿。
 R9-05: review build → 15 章节 / 63 序列 / 降级 0；audit 章节 12 行（0 verified/5 null/7 insufficient）。
+```
+
+## R10 IC / 事件 runner + 多指数（4）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R10-01 | `runner_alt.py` + `specs/ic_2026Q4.json` / `event_2026Q4.json` + `tests.research_runner_alt` | IC/event 各自单跑；拒绝 odds spec | §6.1/§6.3 |
+| ☑ | R10-02 | IC 20 格跑批（10 序列 × 20/60） | 20/20 tested；q_min=0.8667；0 显著 | §6.1 |
+| ☑ | R10-03 | 事件 6 格跑批（high/low 尾） | 6/6 tested；q_min=0.9525；0 显著 | §6.3 |
+| ☑ | R10-04 | 多指数：ZZ500 / ZZ1000 主 spec 跑批 | 无 verified；ZZ500 5 null/7 gated，ZZ1000 2 null/10 gated | §15 |
+
+**R10 证据区**
+
+```text
+R10-01: runner_alt 只接纯 ic/event spec；IC 用 tests/ic.run_ic，event 用 tests/event.event_study；
+         q 由族内 BH 赋值；产物 data/ic_audit.json / event_audit.json；拒绝 odds spec。
+R10-02: IC 20/20 tested，q_min=0.8667，0 个 q<0.05；与 L1 的"IC 全灭"一致。
+R10-03: event 6/6 tested，q_min=0.9525，0 个 q<0.05；命中率/超额见 event_audit。
+R10-04: ZZ500：5 null / 7 insufficient / 0 verified（q_min=0.691）；
+         ZZ1000：2 null / 10 insufficient / 0 verified（q_min=0.318）；
+         多指数没有翻出新的 edge。
 ```
 
 ---
@@ -322,6 +344,10 @@ R9-05: review build → 15 章节 / 63 序列 / 降级 0；audit 章节 12 行�
 | 2026-12-09 | R9 | `python -m workbench.review.build --no-archive` | 0 | 15 章节 / 63 序列 / 降级 0；audit 12 行 |
 | 2026-12-09 | R9 | 全量零网络套件（70 项）复跑 | 0 | 0 失败 |
 | 2026-12-09 | R9 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
+| 2026-12-09 | R10 | `python -m tests.research_runner_alt` | 0 | IC 20 格 / event 6 格 / 拒绝 odds |
+| 2026-12-09 | R10 | `python -m workbench.research.runner_alt --spec specs/ic_2026Q4.json` | 0 | 20/20 tested，q_min=0.8667 |
+| 2026-12-09 | R10 | `python -m workbench.research.runner_alt --spec specs/event_2026Q4.json` | 0 | 6/6 tested，q_min=0.9525 |
+| 2026-12-09 | R10 | runner --spec `odds_2026Q4_zz500/zz1000` | 0 | 0 verified；ZZ500 5 null，ZZ1000 2 null |
 
 ## 变更记录
 
@@ -336,7 +362,8 @@ R9-05: review build → 15 章节 / 63 序列 / 降级 0；audit 章节 12 行�
 | 2026-12-09 | R6 完成 | 68 项零网络套件全绿；hygiene/us_dark、narrative 模式 fixture、composite fx_fe 基线三项已修；分支 research/v1 与 tag 已建 |
 | 2026-12-09 | R7 完成 | 新增 `tests/walkforward.py` + `tests/research_walkforward.py`；runner 逐格接 wf/placebo；重跑仍 0 verified（placebo 拦截），设计 §6.5/§6.6 同步 |
 | 2026-12-09 | R8 完成 | 新增 `Hypothesis.transform` + `--out` 多产物；`odds_2026Q4_alt`（pct_r250）6/6 可测全 null；「中期」定为 20 日主检验/60 日稳健性；CHANGELOG 已追加 |
-| 2026-12-09 | R9 完成 | 可验证性地图（29/38/4/0）、p_shift 第二 p、DL 组级合并、复盘「研究审计」章节、14 个 research 测试入 CI/AGENTS；全套 70 项 0 失败 |
+| 2026-12-09 | R9 完成 | 可验证性地图（29/38/4/0）、p_shift 第二 p、DL 组级合并、复盘「研究审计」章节、15 个 research 测试入 CI/AGENTS；R10 后全套 71 项 0 失败 |
+| 2026-12-09 | R10 完成 | `runner_alt` + IC 20 格 / event 6 格；多指数 ZZ500/ZZ1000 复跑；IC/event 均 0 显著，无新 edge |
 
 ---
 

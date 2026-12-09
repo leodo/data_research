@@ -53,8 +53,9 @@ class Hypothesis:
     sign: int
     horizon: int
     min_effect_pp: float
-    kind: str = "odds"          # odds | ic
+    kind: str = "odds"          # odds | ic | event
     transform: str = "pct_exp"  # pct_exp | pct_r250 | ...
+    tail: str = "high"          # event: high | low
     note: str = ""
 
     def __post_init__(self):
@@ -64,8 +65,10 @@ class Hypothesis:
             raise ValueError(f"{self.key}: sign 只能是 -1/1（无方向请别登记）")
         if self.horizon <= 0:
             raise ValueError(f"{self.key}: horizon 必须为正")
-        if self.kind not in ("odds", "ic"):
-            raise ValueError(f"{self.key}: kind 只能是 odds/ic")
+        if self.kind not in ("odds", "ic", "event"):
+            raise ValueError(f"{self.key}: kind 只能是 odds/ic/event")
+        if self.tail not in ("high", "low"):
+            raise ValueError(f"{self.key}: tail 只能是 high/low")
         if self.min_effect_pp < 0:
             raise ValueError(f"{self.key}: min_effect_pp 不能为负")
         if not self.transform:

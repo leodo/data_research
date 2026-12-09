@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — 新：研究引擎 v1.2（IC/事件 runner + 多指数）
+
+- 新增 `runner_alt.py`：IC / 事件单跑，不混用五态；`specs/ic_2026Q4.json`（20 格）与 `specs/event_2026Q4.json`（6 格）。
+- IC 20/20 tested、`q_min=0.8667`；event 6/6 tested、`q_min=0.9525`；均 0 显著，与 L1 的“IC 全灭”一致。
+- ZZ500 / ZZ1000 主 spec 复跑：均 0 verified（ZZ500 5 null/7 insufficient，ZZ1000 2 null/10 insufficient）；多指数没有翻出新 edge。
+- 15 个 research 测试登记 CI/AGENTS；全套 71 项零网络门禁 0 失败。
+- 边界：runner_alt 不产生五态；catalog 仍 display-only，0 verified 不翻。
+
 ## 2026-12-09 — 新：研究引擎 v1.1（可验证性地图 / 第二 p / 组级合并 / 审计章节）
 
 - 可验证性地图：71 序列 29 testable / 38 unbalanced / 4 low_power；月/周频按原生更新点计，不把 ffill 重复日当独立样本。

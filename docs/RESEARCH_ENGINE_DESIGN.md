@@ -180,7 +180,7 @@ class ExperimentSpec:
 - **推断**：非重叠块 bootstrap（块长 = h）或 HAC；`n_eff ≈ n / h`。
 - **最小样本**：`n_eff >= min_blocks`。
 - **输出**：`ic`、`ci`、`p`、`q`、`ir`（块 IC 均值/标准差）、分半符号。
-- **边界**：IC 是全样本平均，尾部单边效应会被稀释；不能拿 IC 代替赔率。
+- **边界**：IC 是全样本平均，尾部单边效应会被稀释；不能拿 IC 代替赔率。IC 由 `runner_alt` 单跑（`specs/ic_2026Q4.json`），不混用五态。
 
 ### 6.2 Odds（赔率）
 
@@ -202,7 +202,7 @@ class ExperimentSpec:
 - **统计量**：命中率、基准率、超额、Wilson CI、事件后 h 日收益。
 - **推断**：循环平移零分布；事件 20 日去重；BH-FDR。
 - **最小样本**：事件数 ≥ 8（与现有 target audit 一致），且 `n_eff` 达标。
-- **边界**：事件数少、重叠、regime 聚集；只能作辅助证据，不单独给 `verified`。
+- **边界**：事件数少、重叠、regime 聚集；只能作辅助证据，不单独给 `verified`。事件由 `runner_alt` 单跑（`specs/event_2026Q4.json`）。
 
 ### 6.4 Conditional
 
@@ -436,7 +436,8 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 4. **页面接入**：`odds_audit` 是否进复盘页？建议 R5 先做 `evidence` 表的五态标签，独立章节后置。
 5. **旧研究脚本**：`research/` 下 50 多个脚本是否迁移/归档？建议只迁移被新引擎覆盖的统计部分，其余保留为一次性探针，不删。
 6. **趋势型序列的第二口径（已做，2026-12-09）**：`below_net_ratio` / `erp` / `safety_gap` 在 `pct_exp` 下尾部分组失衡（balance 0.04/0.07/0.44），改跑 `pct_r250` 的 `odds_2026Q4_alt`：6/6 可测、全部 `null`、`q_min=0.969`、效应 −0.7~+1.2pp。结论：失衡不是"藏了 edge"，而是掩盖了"无信号"；第二口径只作稳健性对照，不替代 UI 的 `pct_exp` 断言。
-7. **可验证性地图（已做，2026-12-09）**：全量 71 序列在 20 日主检验下：29 `testable`、38 `unbalanced`、4 `low_power`。结论：多数指标不是"没信号"，是当前 `pct_exp` 尾部结构下不可测；先看 `data/verifiability.md` 再决定要不要跑。 
+7. **可验证性地图（已做，2026-12-09）**：全量 71 序列在 20 日主检验下：29 `testable`、38 `unbalanced`、4 `low_power`。结论：多数指标不是"没信号"，是当前 `pct_exp` 尾部结构下不可测；先看 `data/verifiability.md` 再决定要不要跑。
+8. **多指数（已做，2026-12-09）**：ZZ500 / ZZ1000 复跑主 spec，均 0 verified（ZZ500 5 null/7 insufficient，ZZ1000 2 null/10 insufficient）；没有翻出新的 edge。 
 
 ## 16. 术语
 
