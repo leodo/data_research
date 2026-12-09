@@ -401,6 +401,11 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 | R4 实验管理 | spec / manifest / runner / report / trial_log | 重跑同 hash 同数字；零网络；运行 <2 分钟 |
 | R5 集成 | catalog 五态 / review / 前端 / 产品契约 | 契约测试通过；缺 `odds_audit` 时降级为「未验证」 |
 | R6 收尾 | 文档 / 全量零网络门禁 / 证据 / 评审 | 全套绿；无 L1 行为变化；tag |
+| R7 滚动 OOS / placebo | `walkforward.py` + runner 逐格接入 wf/placebo | 每格证据进入五态判定 |
+| R8 趋势型第二口径 | `Hypothesis.transform` + `odds_2026Q4_alt` | pct_r250 对照；20 日主检验定案 |
+| R9 可验证性 / 组级合并 | `verifiability.py` / `pooling.py` / 研究审计章节 | 71 序列地图；DL 区间；页面降级 0 |
+| R10 IC/事件 runner | `runner_alt.py` + IC/event spec + 多指数 | IC/event 单跑；多指数无新 edge |
+| R11 信号导出 / 快照清理 | `export.py` + `tools/us_dark_snapshot_cleanup.py` | 只导出不 PnL；raw 合并只增不减 |
 
 每批一个提交或一组小提交，必须过该批目标测试 + 相关零网络门禁；证据写 [research/CHECKLIST](research/CHECKLIST.md)。
 
@@ -432,7 +437,7 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 
 1. **赔率主周期（已定，2026-12-09）**：20 日主检验、60 日只作稳健性；「中期」的操作定义 = 20 个交易日，60 日用于方向一致性。理由：20 日 MDE≈3.6pp，60 日≈11pp，后者只可能验证极强效应。
 2. **层次合并（v1 已做）**：`pooling.py` 用 DerSimonian-Laird 随机效应，把同组同周期的 effect 合并成组级区间；完整 beta-binomial / 正态 partial pooling 仍可后续。
-3. **策略层对接**：是否把 `signal_panel.csv` 接到 backtest-tool？建议 v1 只导出，不做 PnL。
+3. **策略层对接（已做，2026-12-09）**：`workbench/research/export.py` 按 hypothesis 的 `transform` 导出 `signal_panel.csv`（PIT 分位 + sign）与 `positions.csv`（70/30 示例位置）；只导出，不做 PnL，也不允许用策略 PnL 反挑指标。是否真正接 backtest-tool 仍是产品决策。
 4. **页面接入**：`odds_audit` 是否进复盘页？建议 R5 先做 `evidence` 表的五态标签，独立章节后置。
 5. **旧研究脚本**：`research/` 下 50 多个脚本是否迁移/归档？建议只迁移被新引擎覆盖的统计部分，其余保留为一次性探针，不删。
 6. **趋势型序列的第二口径（已做，2026-12-09）**：`below_net_ratio` / `erp` / `safety_gap` 在 `pct_exp` 下尾部分组失衡（balance 0.04/0.07/0.44），改跑 `pct_r250` 的 `odds_2026Q4_alt`：6/6 可测、全部 `null`、`q_min=0.969`、效应 −0.7~+1.2pp。结论：失衡不是"藏了 edge"，而是掩盖了"无信号"；第二口径只作稳健性对照，不替代 UI 的 `pct_exp` 断言。

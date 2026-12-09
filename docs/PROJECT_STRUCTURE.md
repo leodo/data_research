@@ -94,7 +94,7 @@ python -m tests.option_governance               # 期权治理专项（零网络
 - 新页面：`web/xxx.html` + `web/xxx.js`，引入 `app.css`/`app.js` 即自动获得统一一级导航（2026-11-30 起：
   栏目导航由 app.js 注入 body 顶部，含波动率曲面；各页不再维护自己的 subnav）；侧栏入口可选；旧 URL 若要保留，加进 `PAGE_MAP`；
 - 新报告：`reports/`；新预览：`docs/previews/`；
-- 研究引擎：`workbench/research/`；实验 spec 放 `specs/`；产物 `data/odds_audit.json/.js` 与 `data/research/runs/<run_id>/`，不进 DAG、不碰源缓存；
+- 研究引擎：`workbench/research/`；实验 spec 放 `specs/`；产物 `data/odds_audit.json/.js` 与 `data/research/runs/<run_id>/`，不进 DAG、不碰源缓存；策略层信号用 `workbench.research.export` 按需导出（不算 PnL）；数据卫生工具放 `tools/`（如 `us_dark_snapshot_cleanup.py`）；
 - 一次性分析：`research/`，文件名以 `_` 开头；
 - 旧版本快照：`archive/backups/`。
 

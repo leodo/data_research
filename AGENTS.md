@@ -88,6 +88,8 @@ python -m tests.research_walkforward
 python -m tests.research_verifiability
 python -m tests.research_pooling
 python -m tests.research_runner_alt
+python -m tests.research_export
+python -m tests.us_dark_cleanup
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check

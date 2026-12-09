@@ -405,6 +405,8 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **IC/事件 runner / 多指数（2026-12-09 补）**：`python -m workbench.research.runner_alt` 单跑 IC 或 event，不混用五态；`specs/ic_2026Q4.json` 20 格全 tested、`q_min=0.8667`；`specs/event_2026Q4.json` 6 格、`q_min=0.9525`；ZZ500/ZZ1000 主 spec 复跑均 0 verified（ZZ500 5 null/7 insufficient，ZZ1000 2 null/10 insufficient）。结论：多指数没有翻出新的 edge。
 
+**信号导出 / 快照清理（2026-12-09 补）**：`python -m workbench.research.export --spec specs/odds_2026Q4.json --out data/signal_panel.csv --positions data/positions.csv` 只导出 PIT 分位（`date,key,group,pct,sign`）与 70/30 示例位置（`date,key,position` ∈ {-1,0,+1}），**不产生 PnL、不算仓位/成本**；每个 key 用其 hypothesis 的 `transform`（主 `pct_exp` / alt `pct_r250`），同 key 的 sign/transform 冲突会拒绝导出。`tools/us_dark_snapshot_cleanup.py` 把遗留未压缩 `.jsonl` 追加合并进同名 `.gz`（默认 dry-run，行数校验 `after ≥ before + raw_lines` 通过才删 raw）。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）

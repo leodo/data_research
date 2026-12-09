@@ -97,6 +97,8 @@ jobs:
           python -m tests.research_verifiability
           python -m tests.research_pooling
           python -m tests.research_runner_alt
+          python -m tests.research_export
+          python -m tests.us_dark_cleanup
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene

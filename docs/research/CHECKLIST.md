@@ -20,9 +20,10 @@
 | R8 趋势型第二口径 | 3 | 3 | pct_r250 对照 + 20 日主检验定案 | ☑ |
 | R9 可验证性 / 第二 p / 组级合并 / 页面 | 5 | 5 | 地图、p_shift、DL、CI、审计章节 | ☑ |
 | R10 IC/事件 runner + 多指数 | 4 | 4 | runner_alt + IC/event spec + ZZ500/ZZ1000 | ☑ |
-| **合计** | **42** | **42** | | |
+| R11 信号导出 / 快照清理 | 2 | 2 | signal_panel/positions + us_dark 工具 | ☑ |
+| **合计** | **44** | **44** | | |
 
-**当前批次**：全部完成（R0–R10）  
+**当前批次**：全部完成（R0–R11）  
 **当前 WIP**：维护期；CHANGELOG 中他人 WIP 的侧栏条目仍未提交（未碰）  
 **最后更新**：2026-12-09
 
@@ -293,6 +294,26 @@ R10-04: ZZ500：5 null / 7 insufficient / 0 verified（q_min=0.691）；
          多指数没有翻出新的 edge。
 ```
 
+## R11 信号导出 / 快照清理（2）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R11-01 | `workbench/research/export.py`：`--spec/--out/--positions`；只导出 PIT 分位与 70/30 示例位置，不算 PnL；按 hypothesis 的 `transform` 取数（主 `pct_exp` / alt `pct_r250`） | `tests.research_export` exit 0；`signal_panel.csv` 列/取值/确定性；alt 与 `pct_r250` 逐点一致 | §2.2/§15 |
+| ☑ | R11-02 | `tools/us_dark_snapshot_cleanup.py`：遗留未压缩 `.jsonl` 追加合并进同名 `.gz`，默认 dry-run，行数校验通过才删 raw | `tests.us_dark_cleanup` exit 0；dry-run 零改动；apply 只增不减 | AGENTS 规则 5 |
+
+**R11 证据区**
+
+```text
+R11-01: python -m tests.research_export → exit 0, ALL PASS（11 条）：
+        主 spec signal 15,259 行（6 序列）/ positions 同长、取值 -1/0/1、pct 0-100；
+        重跑字节一致；alt spec（3 序列）的 pct 与 Panel pct_r250 同日同值，
+        证明导出没有偷用 pct_exp；同一 key 的 sign/transform 冲突会 SystemExit。
+        设计边界：positions 是示例阈值位置，不是回测/仓位；禁止用 PnL 反挑指标。
+R11-02: python -m tests.us_dark_cleanup → exit 0, ALL PASS（7 条）：
+        dry-run 找到 raw 但不删 raw、不改 gz；apply 合并后 gz 1→3 行且删 raw；
+        无 raw 时返回空。生产仓当前无未压缩 .jsonl，工具输出「无需清理」。
+```
+
 ---
 
 ## 门禁记录
@@ -348,6 +369,14 @@ R10-04: ZZ500：5 null / 7 insufficient / 0 verified（q_min=0.691）；
 | 2026-12-09 | R10 | `python -m workbench.research.runner_alt --spec specs/ic_2026Q4.json` | 0 | 20/20 tested，q_min=0.8667 |
 | 2026-12-09 | R10 | `python -m workbench.research.runner_alt --spec specs/event_2026Q4.json` | 0 | 6/6 tested，q_min=0.9525 |
 | 2026-12-09 | R10 | runner --spec `odds_2026Q4_zz500/zz1000` | 0 | 0 verified；ZZ500 5 null，ZZ1000 2 null |
+| 2026-12-09 | R11 | `python -m tests.research_export` | 0 | ALL PASS（11 条）；主 spec 15,259 行；alt 与 pct_r250 逐点一致 |
+| 2026-12-09 | R11 | `python -m tests.us_dark_cleanup` | 0 | ALL PASS（7 条）；dry-run 零改动 / apply 只增不减 |
+| 2026-12-09 | R11 | `python -m tests.governance_gate` | 0 | ALL PASS |
+| 2026-12-09 | R11 | `python -m tests.hygiene_check` | 0 | ALL PASS；us_dark 27.4MB / 无未压缩 jsonl |
+| 2026-12-09 | R11 | `python -m tests.data_governance` | 0 | ALL PASS |
+| 2026-12-09 | R11 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
+| 2026-12-09 | R11 | 全量零网络套件（72 项，含新增 `research_export` / `us_dark_cleanup`） | 0 | 0 失败 |
+| 2026-12-09 | R11 | `python -m ruff check workbench/research/export.py tests/research_export.py tools/us_dark_snapshot_cleanup.py tests/us_dark_cleanup.py` | 0 | All checks passed（仅本轮 4 个文件） |
 
 ## 变更记录
 
@@ -364,6 +393,7 @@ R10-04: ZZ500：5 null / 7 insufficient / 0 verified（q_min=0.691）；
 | 2026-12-09 | R8 完成 | 新增 `Hypothesis.transform` + `--out` 多产物；`odds_2026Q4_alt`（pct_r250）6/6 可测全 null；「中期」定为 20 日主检验/60 日稳健性；CHANGELOG 已追加 |
 | 2026-12-09 | R9 完成 | 可验证性地图（29/38/4/0）、p_shift 第二 p、DL 组级合并、复盘「研究审计」章节、15 个 research 测试入 CI/AGENTS；R10 后全套 71 项 0 失败 |
 | 2026-12-09 | R10 完成 | `runner_alt` + IC 20 格 / event 6 格；多指数 ZZ500/ZZ1000 复跑；IC/event 均 0 显著，无新 edge |
+| 2026-12-09 | R11 完成 | 新增 `workbench/research/export.py`（按 hypothesis transform 导出 signal_panel/positions，不算 PnL）与 `tools/us_dark_snapshot_cleanup.py`（raw 合并只增不减）；两个测试登记 CI/AGENTS；清单 44/44 |
 
 ---
 
