@@ -411,6 +411,12 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **构建联动（2026-12-10 补）**：`build_daily_report` 构建时自动调用 `cards.publish()`：有 `verifiability.json` 才刷新 `research_cards`，缺产物返回 `available:false` 且**不写空文件**（不覆盖旧产物、不阻塞日报）。每日报告「全指标总览」加「校验」列、复盘「研究审计」加「可检验性」列，两处与情绪卡片读同一份 `aliases/by_key`；研究产物缺失时两页显式降级。发布点在 daily 构建，不新增 DAG 步。
 
+**点击联动 / 过期提醒（2026-12-10 补）**：情绪卡片与日报的「校验」徽章链到 `review.html?k=<canonical>#audit`，复盘页 `research_link.js` 按 key 定位并高亮审计行。`research_age.js` 以 30 天为阈值、按 `as_of` 在页面实时算年龄；超期徽章显示「过期·」并虚线置灰，详情提示已 N 天未更新。过期只提示，不改变判定。
+
+**周频研究刷新（2026-12-10 补）**：`python -m workbench.research.refresh` 每周刷新 verifiability；odds/IC 只在 `spec_sha1` 或 `data_sha1` 变更时重跑，state 落 `data/research/refresh_state.json`（同周去重）。`build_daily_report` 构建时先 `run_if_due()` 再发布 cards；失败只记日志、不阻塞日报；跑批仍写 `trial_log`，不翻 catalog。
+
+**可验证性总览（2026-12-10 补）**：复盘新增「可验证性总览」章节，71 序列一张表（可检验性 / n / 平衡 / n_eff / MDE / 赔率五态 / 20 日 IC），支持状态筛选与 key/名称搜索；只读 `research_cards`，缺产物降级。`testable` 只表示可做检验，不代表已验证。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）

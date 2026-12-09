@@ -30,6 +30,7 @@ data/
 ├─ research_cards.json/.js   研究校验卡片元数据（可检验性/赔率五态/IC；daily 构建时由 cards.publish 自动发布）
 ├─ signal_panel.csv / positions.csv  研究信号导出（PIT 分位 + 70/30 示例位置；按需生成，不进 DAG）
 ├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
+├─ research/refresh_state.json  研究周频刷新状态（last_week / 完成项 / 可删）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
 ├─ stock_daily/              统一逐股日线缓存（date,close,amount,volume；2026-11-30 起默认）
 ├─ breadth_prices/           旧版逐股收盘价缓存（legacy，只读保留 30 天）
