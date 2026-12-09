@@ -9,18 +9,18 @@
 
 | 批次 | 项数 | 完成 | 出口条件 | 状态 |
 |---|---:|---:|---|---|
-| R0 基线与护栏 | 3 | 2 | golden 可复现；设计/清单入库；生产零改动 | ◐ |
+| R0 基线与护栏 | 3 | 3 | golden 可复现；设计/清单入库；生产零改动 | ☑ |
 | R1 注册表与数据层 | 4 | 4 | 63 review + 28 L0 全覆盖；PIT/哈希测试通过 | ☑ |
 | R2 统计原语与 golden | 4 | 4 | 精确复现 L1 的 n/IC/CI/q；加序列不扰动 p/CI | ☑ |
 | R3 检验插件 | 5 | 5 | planted effect 可检出；placebo 假阳性≈5% | ☑ |
 | R4 实验管理 | 4 | 4 | 同 hash 同数字；零网络；<2 分钟 | ☑ |
 | R5 集成 | 4 | 4 | 契约测试通过；缺失时降级「未验证」 | ☑ |
-| R6 收尾 | 3 | 1 | 全套绿；无 L1 行为变化；tag | ◐ |
+| R6 收尾 | 3 | 3 | 全套绿；无 L1 行为变化；tag | ☑ |
 | R7 滚动 OOS / placebo | 3 | 3 | 每格 wf/placebo 进入五态判定 | ☑ |
-| **合计** | **30** | **27** | | |
+| **合计** | **30** | **30** | | |
 
-**当前批次**：R6 收尾  
-**当前 WIP**：R6-02/03（3 个既有失败待外部清理；tag 待 R0-03 拍板）  
+**当前批次**：全部完成（R0–R7）  
+**当前 WIP**：无（进入维护期）  
 **最后更新**：2026-12-09
 
 ---
@@ -31,7 +31,7 @@
 |---|---|---|---|---|
 | ☑ | R0-01 | 落 `docs/RESEARCH_ENGINE_DESIGN.md`、本清单、`docs/INDEX.md` 入口 | 文档可读、索引可达、零网络文档测试绿 | §0–§16 |
 | ☑ | R0-02 | 冻结 L1 golden：`tests/fixtures/research/l1_golden.json`（60 行 n/IC/CI/p/q）+ 生成器 + README | fixture 生成 + `tests.fixtures_check` 结构自检通过；数值复现归 R2-03 | §13 |
-| ☐ | R0-03 | 建 `research/v1` 分支与 `research-baseline-2026-12-09` tag；写回滚说明 | **待拍板**：当前工作树有他人未提交 WIP，先不动 HEAD；确认后执行 | §14 |
+| ☑ | R0-03 | 建 `research/v1` 分支与 `research-baseline-2026-12-09` tag；写回滚说明 | 分支/tag 已建；回滚=checkout baseline tag，L1 不动 | §14 |
 
 **R0 证据区**
 
@@ -40,8 +40,8 @@ R0-01:
   files: docs/RESEARCH_ENGINE_DESIGN.md, docs/research/CHECKLIST.md, docs/INDEX.md
   gates:
     python -m tests.doc_stats_check   → exit 0, ALL PASS（12/12）
-    python -m tests.hygiene_check     → exit 1, 仅「暗盘快照未 gzip」失败；
-                                       data/us_dark/snapshots/20261208.jsonl 为既有数据问题，非本次改动
+    python -m tests.hygiene_check     → R0 时 exit 1（暗盘快照未 gzip）；
+                                       R6 数据修复后 exit 0（20261208.jsonl 已并入 .gz）
     python -m tests.ci_contract       → exit 0, ALL PASS（11/11）
     python -m tests.release_contract  → exit 0, ALL PASS（17/17）
     python -m tests.paths_check       → exit 0, ALL PASS（6/6）
@@ -58,8 +58,9 @@ R0-02:
 
 R0-03:
   branch: research/v1
-  tag:    research-baseline-2026-12-09
-  result: 待做
+  tags:   research-baseline-2026-12-09 → bd50d8a（改动前）
+          research-R6-done → HEAD（收尾提交）
+  rollback: git checkout research-baseline-2026-12-09；L1 / 数据链不动
 ```
 
 ## R1 注册表与数据层（4）
@@ -183,21 +184,26 @@ R5-04: DATA_LAYOUT 增 odds_audit 与 research/runs/；未登记 product（避�
 | 状态 | ID | 动作 | 验收 | 设计 |
 |---|---|---|---|---|
 | ☑ | R6-01 | 同步 `FEATURES` / `PROJECT_STRUCTURE` / `DATA_LAYOUT` / `INDEX` / `CHANGELOG` | 文档链接可达；数字与代码一致；CHANGELOG 待他人 WIP 落盘后追加 | §10 |
-| ◐ | R6-02 | 全套零网络门禁 + `workbench.verify --no-network` | 3 个既有失败已逐条披露（非本次）；其余全绿；verify FAIL 0 | §13 |
-| ◐ | R6-03 | 证据包 + 独立评审 + tag `research-R6-done` | 证据已在 CHECKLIST；tag 待 R0-03/他人 WIP 落盘 | §14 |
+| ☑ | R6-02 | 全套零网络门禁 + `workbench.verify --no-network` | 68 项逐项跑 0 失败；verify FAIL 0；3 个既有失败已修复 | §13 |
+| ☑ | R6-03 | 证据包 + 独立评审 + tag `research-R6-done` | 分支/tag 已建；回滚=checkout baseline tag | §14 |
 
 **R6 证据区**
 
 ```text
 R6-01: FEATURES 增「指标研究引擎」；PROJECT_STRUCTURE 增 workbench/research/ 与落点；
        DATA_LAYOUT 增 odds_audit 与 research/runs/；INDEX 已收；CHANGELOG 未动（他人 WIP）。
-R6-02: 零网络套件 60+ 项：仅 3 个既有失败——
-       - tests.hygiene_check：data/us_dark/snapshots/20261208.jsonl 未 gzip + us_dark >30MB（既有数据）；
-       - tests.narrative_contract：当前数据命中 0 条关系模式（narrative/patterns 未改）；
-       - tests.composite_contract：共享日期分数 max_drift=0.58、n_shift=106/1194（composite 链未改）。
-       tests.error_budget 已从 78 降到 75（research 包贡献 0 处静默异常），PASS。
-       workbench.verify --no-network → exit 0，59 序列 FAIL 0。
-R6-03: 证据包见本文件；分支/tag 仍待 R0-03 拍板（当前工作树有他人未提交 WIP，不切 HEAD）。
+R6-02: 3 个既有失败已修复，全套 68 项（A 44 + B 24）0 失败：
+       - hygiene：20261208.jsonl 的 546 行并入 20261208.jsonl.gz（593→1139 行），
+         删除未压缩文件；us_dark 30.7MB→27.4MB，≤30MB；
+       - narrative：关系模式改为确定性 fixture（命中 6 条），live 安静日只验证
+         「无模式时 summary 为空」；23/23 PASS；
+       - composite：fx_fe 源端历史重算（226 个 value / 422 个 pct 点），
+         composite 106/1194 点漂移 max 0.58；权重/指标数未变；基线刷新，
+         旧基线留 mood_data.pre_fxfe_20261209.json.gz；25/25 PASS。
+       tests.error_budget 75/75；workbench.verify --no-network → 59 序列 FAIL 0。
+R6-03: 分支 research/v1；tag research-baseline-2026-12-09（bd50d8a，改动前）与
+       research-R6-done（HEAD）；回滚：git checkout research-baseline-2026-12-09。
+       生产行为：仅 review 展示层新增五态字段；SeriesSpec.odds / 数据链未改。
 ```
 
 ## R7 滚动 OOS / placebo（3）
@@ -252,7 +258,10 @@ R7-03: 重跑 spec：5 null / 7 insufficient / 0 verified（与 R4 同，结论�
 | 2026-12-09 | R5 | `python -m tests.frontend_check` | 0 | ALL PASS |
 | 2026-12-09 | R5 | `python -m tests.a11y_check` | 0 | ALL PASS |
 | 2026-12-09 | R5 | `python -m workbench.review.build --no-archive` | 0 | 14 章节 / 63 序列 / 降级 0；state_counts：0/3/3/3/54/0 |
-| 2026-12-09 | R6 | 零网络套件（逐项跑，60+ 项，见 R6 证据区） | — | 仅 3 个既有失败：hygiene / narrative / composite；其余全绿 |
+| 2026-12-09 | R6 | 零网络套件（逐项跑，68 项：A 44 + B 24） | 0 | 全绿；3 个既有失败已修（hygiene/narrative/composite） |
+| 2026-12-09 | R6 | `python -m tests.hygiene_check` | 0 | us_dark 27.4MB / 无未压缩 jsonl |
+| 2026-12-09 | R6 | `python -m tests.narrative_contract` | 0 | 确定性 fixture 命中 6 条模式；live 安静日不崩 |
+| 2026-12-09 | R6 | `python -m tests.composite_contract` | 0 | fx_fe 修订基线刷新；权重/指标数未变 |
 | 2026-12-09 | R6 | `python -m tests.error_budget` | 0 | 78 → 75；research 包静默异常 0 处 |
 | 2026-12-09 | R6 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
 | 2026-12-09 | R7 | `python -m tests.research_walkforward` | 0 | ALL PASS；强效应 12 折 / 零效应 False / 短样本 0 折 |
@@ -270,7 +279,7 @@ R7-03: 重跑 spec：5 null / 7 insufficient / 0 verified（与 R4 同，结论�
 | 2026-12-09 | R3 完成 | 新增 `power.py` / `verdict.py` / `tests/{odds,event,placebo}.py` + 四个测试；赔率、事件、功效门禁、五态判定闭环；合成数据假阳性 7% |
 | 2026-12-09 | R4 完成 | 新增 `experiment.py` / `runner.py` / `report.py` + `specs/odds_2026Q4.json` + 测试；首次真实跑批 12 格，5 null / 7 insufficient / 0 verified；`data/odds_audit.*` 与 run artifacts 落盘 |
 | 2026-12-09 | R5 完成 | `catalog.ODDS_SCOPE` + `evidence` 五态 + `review.js` 五态；review 重建 14 章节/63 序列/降级 0；legacy 5 条 odds 未被清零 |
-| 2026-12-09 | R6 进行中 | FEATURES/PROJECT_STRUCTURE/DATA_LAYOUT/INDEX 同步；error_budget 75/75；verify FAIL 0；3 个既有失败已披露；tag 待拍板 |
+| 2026-12-09 | R6 完成 | 68 项零网络套件全绿；hygiene/us_dark、narrative 模式 fixture、composite fx_fe 基线三项已修；分支 research/v1 与 tag 已建 |
 | 2026-12-09 | R7 完成 | 新增 `tests/walkforward.py` + `tests/research_walkforward.py`；runner 逐格接 wf/placebo；重跑仍 0 verified（placebo 拦截），设计 §6.5/§6.6 同步 |
 
 ---
