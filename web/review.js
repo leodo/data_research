@@ -264,6 +264,53 @@
     return h + rvFoot(sec);
   }
 
+  function rvVerifiability(sec) {
+    if (!sec.available) {
+      return rvWarn("本轮没有 data/research_cards.json 或研究校验为空；不显示可验证性结论。") +
+        rvFoot(sec);
+    }
+    var c = sec.counts || {}, m = sec.meta || {};
+    var h = '<div class="kpi-grid">' +
+      rvKpi("可检验", esc(c.testable || 0), "平衡通过且 MDE≤阈值") +
+      rvKpi("尾部失衡", esc(c.unbalanced || 0), "70/30 分组不可读") +
+      rvKpi("功效不足", esc(c.low_power || 0), "MDE 超过最小效应") +
+      rvKpi("序列", esc(m.n_keys || 0), "赔率 " + esc(m.n_odds || 0) + " / IC " + esc(m.n_ic || 0)) +
+      '</div>';
+    h += rvWarn("可检验性不是有效性；testable 只表示这张卡能做 20 日赔率检验。审计日 " +
+      (m.as_of || "—") + "；0 verified 时不翻 catalog，unbalanced/low_power 不是反向信号。");
+    h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0">' +
+      '<select id="rvVerifyStatus" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)">' +
+      '<option value="all">全部状态</option><option value="testable">可检验</option>' +
+      '<option value="unbalanced">尾部失衡</option><option value="low_power">功效不足</option>' +
+      '<option value="no_data">无数据</option></select>' +
+      '<input id="rvVerifyQ" placeholder="搜索 key / 名称" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:220px">' +
+      '<span class="src">共 ' + (sec.rows || []).length + ' 条</span></div>';
+    h += '<div class="tables"><table class="d" id="rvVerifyTable"><thead><tr>' +
+      '<th>序列</th><th>组</th><th>可检验性</th><th>n</th><th>平衡</th><th>n_eff</th>' +
+      '<th>MDE(pp)</th><th>赔率五态</th><th>IC(20d/q)</th></tr></thead><tbody>';
+    (sec.rows || []).forEach(function (r) {
+      var label = r.status === "testable" ? "可检验"
+        : (r.status === "unbalanced" ? "尾部失衡"
+          : (r.status === "low_power" ? "功效不足" : "无数据"));
+      var odds = r.odds_state
+        ? (r.odds_state === "verified" ? "已验证"
+          : (r.odds_state === "null" ? "无显著" : "样本不足"))
+        : "—";
+      var text = (String(r.key || "") + " " + String(r.name || "")).toLowerCase();
+      h += '<tr data-status="' + escAttr(r.status || "") + '" data-text="' + escAttr(text) + '">' +
+        '<td><b>' + esc(r.name || r.key) + '</b> <span class="src">' + esc(r.key) + '</span></td>' +
+        '<td>' + esc(r.group || "—") + '</td><td>' + esc(label) + '</td>' +
+        '<td>' + esc(r.n === null || r.n === undefined ? "—" : r.n) + '</td>' +
+        '<td>' + esc(r.balance === null || r.balance === undefined ? "—" : rvN(r.balance, 2)) + '</td>' +
+        '<td>' + esc(r.n_eff === null || r.n_eff === undefined ? "—" : rvN(r.n_eff, 1)) + '</td>' +
+        '<td>' + esc(r.mde_pp === null || r.mde_pp === undefined ? "—" : rvN(r.mde_pp, 2)) + '</td>' +
+        '<td>' + esc(odds) + '</td>' +
+        '<td>' + esc(r.ic === null || r.ic === undefined ? "—" : rvN(r.ic, 3) + " / " + rvN(r.ic_q, 3)) + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    return h + rvFoot(sec);
+  }
+
   function rvAudit(sec) {
     if (!sec.available) {
       return rvWarn("本轮没有 data/odds_audit.json 或审计为空；赔率轴只显示 catalog 的历史依据，不给新结论。") +
@@ -694,7 +741,8 @@
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
   // 顺序 = 四段：今天 → 账本 → 派生 → 口径与边界（后端 order 见 sections/__init__.py）
   var RV_ORDER = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
-    "capital", "etf_share", "basis", "options", "regimes", "scorecard", "audit", "hygiene", "lineage"];
+    "capital", "etf_share", "basis", "options", "regimes", "scorecard", "verifiability", "audit",
+    "hygiene", "lineage"];
   var RV_META = {
     narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "三段话 + 10 张指标卡", home: true },
     anomalies: { group: "① 今天发生了什么", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
@@ -708,6 +756,7 @@
     options: { group: "③ 派生", label: "期权 PCR", sub: "只比 PIT 分位" },
     regimes: { group: "③ 派生", label: "状态转移", sub: "体制变化是过程，不是事件" },
     scorecard: { group: "③ 派生", label: "判断结算", sub: "昨日判断今天对没对" },
+    verifiability: { group: "④ 口径与边界", label: "可验证性总览", sub: "71 序列：能不能检验 / MDE / 平衡" },
     audit: { group: "④ 口径与边界", label: "研究审计", sub: "赔率/IC 证据、OOS 与五态判定" },
     hygiene: { group: "④ 口径与边界", label: "失真与降级", sub: "哪些卡片今天不能照常读" },
     lineage: { group: "④ 口径与边界", label: "数据血缘", sub: "每个数字的出处与截止日" }
@@ -852,7 +901,7 @@
   var RV_RENDER = {
     narrative: rvNarrative,
     anomalies: rvAnomalies, scorecard: rvScorecard, hygiene: rvHygiene,
-    evidence: rvEvidence, audit: rvAudit, structure: rvStructure, breadth: rvBreadth,
+    evidence: rvEvidence, audit: rvAudit, verifiability: rvVerifiability, structure: rvStructure, breadth: rvBreadth,
     volatility: rvVolatility, capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
     options: rvOptions, regimes: rvRegimes, lineage: rvLineage
   };
@@ -1199,12 +1248,29 @@
     app.onchange = function (e) {
       var t = e.target;
       if (t.id === "dateSel") { rvLoadDate(t.value); return; }
+      if (t.id === "rvVerifyStatus") {
+        var vt = document.getElementById("rvVerifyTable");
+        if (!vt) return;
+        Array.prototype.forEach.call(vt.querySelectorAll("tbody tr[data-status]"), function (tr) {
+          tr.style.display = (t.value === "all" || tr.getAttribute("data-status") === t.value) ? "" : "none";
+        });
+        return;
+      }
       var tableId = t.id === "evGroup" ? "evTable" : (t.id === "linGroup" ? "linTable" : "");
       if (!tableId) return;
       var table = document.getElementById(tableId);
       if (!table) return;
       Array.prototype.forEach.call(table.querySelectorAll("tbody tr[data-group]"), function (tr) {
         tr.style.display = (t.value === "all" || tr.getAttribute("data-group") === t.value) ? "" : "none";
+      });
+    };
+    app.oninput = function (e) {
+      if (!e.target || e.target.id !== "rvVerifyQ") return;
+      var vt = document.getElementById("rvVerifyTable");
+      if (!vt) return;
+      var q = String(e.target.value || "").toLowerCase();
+      Array.prototype.forEach.call(vt.querySelectorAll("tbody tr[data-text]"), function (tr) {
+        tr.style.display = (tr.getAttribute("data-text") || "").indexOf(q) >= 0 ? "" : "none";
       });
     };
     // toggle 不冒泡，用捕获阶段；展开图表所在折叠卡后重算尺寸

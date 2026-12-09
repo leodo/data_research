@@ -15,6 +15,7 @@ from workbench.research import cards as C
 from workbench.research import experiment as X
 from workbench.research import refresh as RF
 from workbench.research import registry as R
+from workbench.review.sections import verifiability as VS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,6 +53,22 @@ def _refresh_case(s: Suite) -> None:
             daily_py.index("run_if_due()") < daily_py.index("publish_research_cards()"))
 
 
+def _overview_case(s: Suite, payload: dict) -> None:
+    class Ctx:
+        def payload(self, name):
+            return payload if name == "research_cards" else {}
+
+    sec = VS.build(Ctx())
+    s.check("总览 71 行", len(sec["rows"]) == 71, str(len(sec["rows"])))
+    s.check("总览计数", sec["counts"].get("testable") == 29 and
+            sec["counts"].get("unbalanced") == 38, str(sec["counts"]))
+    s.check("总览按状态排序", sec["rows"][0]["status"] == "testable" and
+            sec["rows"][-1]["status"] != "testable")
+    reviewjs = (ROOT / "web" / "review.js").read_text(encoding="utf-8")
+    s.check("总览前后端注册", '"verifiability"' in reviewjs and "rvVerifiability" in reviewjs)
+    s.check("总览筛选控件", "rvVerifyStatus" in reviewjs and "rvVerifyTable" in reviewjs)
+
+
 def main() -> int:
     s = Suite("research cards")
     if not (ROOT / "data" / "verifiability.json").exists():
@@ -85,6 +102,8 @@ def main() -> int:
     s.check("赔率带审计日", bool(by["below_net_ratio"]["odds"]["as_of"]))
     s.check("pcr 有 IC", "ic" in by["pcr"] and "20" in by["pcr"]["ic"]["cells"])
     s.check("composite 在表", "composite" in by)
+
+    _overview_case(s, p)
 
     p2 = C.build()
     s.check("构建确定性", json.dumps(p, sort_keys=True, ensure_ascii=False) ==

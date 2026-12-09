@@ -62,7 +62,7 @@ workbench/core.py                     复用 pct_rank / write_json_js / atomic_w
 （无 `source_keys`、坐标表分两处、血缘内联 `note`）时，按当日快照降级渲染，不用今天规则重算。
 `lag_days` 单位是**交易观测点**（以序列日期并集近似），不是自然日，见 `sources.load_frame` 文档。
 章节顺序为四段：① 今天发生了什么（`narrative`/`anomalies`）→ ② 账本（`evidence`）→
-③ 派生（`structure`…`scorecard`）→ ④ 口径与边界（`audit`/`hygiene`/`lineage`），见 §15。
+③ 派生（`structure`…`scorecard`）→ ④ 口径与边界（`verifiability`/`audit`/`hygiene`/`lineage`），见 §15。
 
 ### 3.2 PIT（point-in-time）硬规则
 
@@ -94,6 +94,7 @@ class Section:
 | 章节 | 核心口径 | 主要原料 |
 |---|---|---|
 | `anomalies` | 全序列 expanding 分位 + **当日变化**的 250 日 robust z（水平 z 会被长期趋势污染）；相关性破裂取 60 日 Δ 相关 ≥0.35、且**两条序列共同最后一日** Δ 反向的配对；每行附历史同分位日期 | 全 catalog |
+| `verifiability` | 71 序列的 20 日赔率检验可检验性（n_eff / MDE / 尾部平衡）+ 赔率五态与 20 日 IC；只读 `research_cards`，不重算、不给方向 | `research_cards` |
 | `scorecard` | 观察清单 → 二元事件 → PIT 条件基率 p → 已完结 & 可证伪 outcome → Brier；平凡事件剔除；对照「恒 0.5」「in-sample 全历史基率」两条基线；单档 <5 条不解读、总条数 <20 只报总分 | `daily_reports/*.json` |
 | `evidence` | **状态轴 + 赔率轴**两列分开：状态对所有序列给同期冷热，赔率只对带 `evidence` 的 5 条给结论，其余显式标「未验证」；**不给综合分**（加权会抹平分歧） | catalog |
 | `structure` | 状态×赔率四象限、跨市场共识/分歧（先按 `stance` 归一成「状态偏热程度分位」再比）、便宜度股债归因、历史同分位坐标、机械结构主线 | catalog + analytics |

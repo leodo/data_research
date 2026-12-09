@@ -26,9 +26,10 @@
 | R14 点击联动 | 1 | 1 | 徽章→复现行高亮 | ☑ |
 | R15 过期提醒 | 1 | 1 | 30 天未更新置灰/标注 | ☑ |
 | R16 周频研究刷新 | 1 | 1 | verifiability 周频；odds/IC 变更才跑 | ☑ |
-| **合计** | **53** | **53** | | |
+| R17 可验证性总览 | 1 | 1 | 71 序列可筛选（复盘章节） | ☑ |
+| **合计** | **54** | **54** | | |
 
-**当前批次**：全部完成（R0–R16）  
+**当前批次**：全部完成（R0–R17）  
 **当前 WIP**：维护期；工作树另有「板块/模块化」WIP（非研究线，未碰）  
 **最后更新**：2026-12-10
 
@@ -410,6 +411,23 @@ R16-01: python -m workbench.research.refresh --dry-run → week=2026-W50 due=Tru
         边界：只在 build_daily_report 构建时触发；不写 mood_*.csv、不翻 catalog；失败只记日志。
 ```
 
+## R17 可验证性总览（1）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R17-01 | 复盘新增 `verifiability` 章节：71 序列一张表（status/n/balance/n_eff/MDE/赔率五态/IC），状态筛选 + key/名称搜索；只读 `research_cards`，缺产物降级 | `review_contract` 全绿；浏览器 71 行、29 testable；筛选 38 unbalanced；搜索 pcr 命中 3 条 | §15 |
+
+**R17 证据区**
+
+```text
+R17-01: python -m workbench.review.build --no-archive --publish → 16 章节、63 序列、降级 0；
+        review.html 新增「可验证性总览」details：表格 71 行、testable 29；
+        状态筛选 unbalanced → 38 行；搜索 "pcr" → pcr / pcr_hs300 / pcr_zz1000 三条。
+        tests.research_cards 48 条（含总览 build/注册/筛选控件）；
+        review_contract / a11y_check / browser_smoke 全绿。
+        边界：并入复盘审计面，不新增路由/页数；只读同一份 research_cards，不重算。
+```
+
 ---
 
 ## 门禁记录
@@ -489,6 +507,10 @@ R16-01: python -m workbench.research.refresh --dry-run → week=2026-W50 due=Tru
 | 2026-12-10 | R14/R15 | `python -m tests.browser_smoke` | 0 | 11 页全 PASS；过期/高亮浏览器实测 |
 | 2026-12-10 | R16 | `python -m workbench.research.refresh --dry-run` | 0 | due=True；verifiability + odds 变更；IC/event 不跑 |
 | 2026-12-10 | R16 | `python -m tests.research_cards` | 0 | ALL PASS（43 条；含 refresh 计划/state/mock 执行） |
+| 2026-12-10 | R17 | `python -m workbench.review.build --no-archive --publish` | 0 | 16 章节；可验证性总览 71 行 |
+| 2026-12-10 | R17 | `python -m tests.research_cards` | 0 | ALL PASS（48 条；含总览 build/注册/筛选） |
+| 2026-12-10 | R17 | `python -m tests.review_contract` + browser_smoke | 0 | 全绿；筛选/搜索实测 |
+| 2026-12-10 | R17 | 全量零网络套件（73 项 + 新增 module/storage/PIT/adj 5 项） | 0 | 0 失败 |
 
 ## 变更记录
 
@@ -511,6 +533,7 @@ R16-01: python -m workbench.research.refresh --dry-run → week=2026-W50 due=Tru
 | 2026-12-10 | R14 完成 | 校验徽章→复盘审计行高亮（`research_link.js`）；清单 51/51 |
 | 2026-12-10 | R15 完成 | 30 天过期提醒（`research_age.js`，两页实时算）；清单 52/52 |
 | 2026-12-10 | R16 完成 | 周频刷新（`refresh.py`：verifiability 周频、odds/IC 变更才跑、state 去重、daily 钩子）；清单 53/53 |
+| 2026-12-10 | R17 完成 | 复盘新增「可验证性总览」章节（71 序列、状态筛选、搜索）；清单 54/54 |
 
 ---
 
