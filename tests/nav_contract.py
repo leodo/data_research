@@ -24,8 +24,8 @@ def main() -> int:
     for href in ("index.html", "refresh.html", "indicators.html", "mood.html", "daily.html",
                  "review.html", "vix.html", "option.html", "futures.html", "us.html", "cb.html"):
         s.check(f"nav 含 {href}", f'"{href}"' in nav, href)
-    s.check("nav 顺序：工具指标在期权前",
-            nav.find('"indicators.html"') < nav.find('"option.html"') < nav.find('"futures.html"'))
+    s.check("nav 顺序：市场数据在工具指标前，工具指标在期权前",
+            nav.find('"futures.html"') < nav.find('"indicators.html"') < nav.find('"option.html"'))
     s.check("nav 只声明一次", nav.count("var NAV =") == 1)
     return s.finish()
 

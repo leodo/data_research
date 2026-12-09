@@ -114,13 +114,16 @@ def main() -> int:
     s.check("综合情绪分走势默认全历史",
             'dataZoom:dataZoomOpt({bottom:10,filterMode:"none",start:0})' in moodjs
             and "默认全历史 · 鼠标拖拽平移" in moodjs)
-    s.check("全部分项/结构/信号卡默认全历史（adv_ratio / mcclellan 例外）",
+    s.check("全部分项/结构/信号卡默认全历史（adv_ratio / mcclellan / arms 例外）",
             "function isAllHistoryKey(k)" in moodjs
             and "var startPct = isAllHistoryKey(key) ? 0" in moodjs
             and "D.macro_order || Object.keys(D.macro_panels" in moodjs
             and "D.signal_order || Object.keys(D.signal_panels" in moodjs)
     s.check("麦克莱伦默认最近两年 + 区间按钮可覆盖",
             'if(k==="mcclellan") return false;' in moodjs
+            and 'range==="all" ? recentYearsStart(dates, 2) : 0' in moodjs)
+    s.check("阿姆氏指标默认最近两年 + 区间按钮可覆盖",
+            'if(k==="arms") return false;' in moodjs
             and 'range==="all" ? recentYearsStart(dates, 2) : 0' in moodjs)
     s.check("麦克莱伦图辅助线走右轴（动能/宽度量级不同）",
             'var auxAxis = (key==="mcclellan")' in moodjs

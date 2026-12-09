@@ -91,8 +91,9 @@
 .toc-res:hover,.toc-res.on{background:var(--brand-soft);color:var(--brand-deep)}
 .toc-res mark{background:transparent;color:var(--brand);font-weight:800}
 .toc-empty{padding:12px;font-size:11.5px;color:var(--text-3);text-align:center}
-/* 侧栏二级树 */
-.toc-side{margin:2px 0 4px 8px;border-left:1px solid var(--line);padding-left:8px}
+/* 侧栏二级树：限高内部滚动，卡片再多也不把后面的「期权」等一级分组顶出视口 */
+.toc-side{margin:2px 0 4px 8px;border-left:1px solid var(--line);padding-left:8px;
+  max-height:min(240px,32vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .toc-side-hd{font-size:10.5px;color:var(--text-3);padding:4px 6px 6px;letter-spacing:.4px}
 .toc-side-hd span{background:var(--bg-soft);border-radius:999px;padding:0 5px;margin-left:3px}
 .toc-side-g{margin-bottom:2px}

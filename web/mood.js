@@ -21,7 +21,7 @@
                  "情绪分在近 10 年窗口内的排名",
                  "原始值的全历史 expanding 分位；与前三格口径不同，反向指标方向相反，不可横向比较"];
   // 默认显示全历史的卡片：主分项/结构/信号卡默认全显，值同时用作图下提示语。
-  // 例外：adv_ratio（上涨家数占比与动能广度）、mcclellan 按日频主卡惯例默认只显示最近两年。
+  // 例外：adv_ratio（上涨家数占比与动能广度）、mcclellan、arms（阿姆氏指标 TRIN）按日频主卡惯例默认只显示最近两年。
   var ALL_HISTORY_HINT = {
     holder_change: "月频序列自 2015-12 以来的完整周期",
     below_net: "历次大底的破净峰值",
@@ -38,6 +38,7 @@
     if(!k) return false;
     if(k==="adv_ratio") return false;  // 上涨家数占比与动能广度：默认最近 2 年
     if(k==="mcclellan") return false;  // 麦克莱伦摆动值：默认最近 2 年，长历史会把当前波动压平
+    if(k==="arms") return false;       // 阿姆氏指标 TRIN：默认最近 2 年，长历史会把当前波动压平
     if(ALL_HISTORY_HINT[k] !== undefined) return true;
     if(k==="crowding" || k==="margin_index" || k==="turning") return true;
     if(order.indexOf(k)>=0) return true;
@@ -772,6 +773,8 @@
     }
     if(k==="mcclellan"){
       h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认只显示<b>最近两年</b>（摆动值是快慢 EMA 之差、量纲小，展开全历史会把当前波动压平）；<b>左轴＝摆动值（动能）</b>，<b style="color:#d98a2b">右轴＝当日净广度（宽度水平）</b>，两条线量级不同、请各看各轴，<b>交点没有含义</b>。顶部「查看区间」可切到 3/5/10 年或全部。</div>';
+    } else if(k==="arms"){
+      h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认只显示<b>最近两年</b>（TRIN 历史极值会被长周期压平，聚焦近两年更易读当前量能分配）；顶部「查看区间」可切到 3/5/10 年或全部，图上滚轮/滑块可继续缩放细节。</div>';
     } else if(isAllHistoryKey(k) && k!=="holder_change"){
       h += '<div style="color:var(--text-3);font-size:11px;margin:-10px 0 6px">本图默认显示<b>全历史</b>（'+(ALL_HISTORY_HINT[k] || "便于看完整周期")+'）；顶部「查看区间」仍可主动收窄，图上滚轮/滑块可继续缩放细节。</div>';
     }
@@ -1482,7 +1485,7 @@
       // 例外：重要股东增减持是月频（2015-12 起仅百余点），全量展示不会被远古极值压平，
       // 且产业资本行为需要跨周期对照，故从 0% 起点显示全部已有历史；
       // 顶部「查看区间」仍通过 rangeData 生效（用户主动选择时才收窄）。
-      // 默认只显示最近两年（adv_ratio / mcclellan）；用户主动点了「查看区间」时
+      // 默认只显示最近两年（adv_ratio / mcclellan / arms）；用户主动点了「查看区间」时
       // rangeData 已把数据裁到该窗口，起点回到 0，避免 3/5/10 年按钮对这两张卡失效。
       var startPct = isAllHistoryKey(key) ? 0 : (range==="all" ? recentYearsStart(dates, 2) : 0);
       var isQschsl = (key==="qschsl");

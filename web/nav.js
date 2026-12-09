@@ -3,6 +3,11 @@
   "use strict";
   var NAV = [
     { title: "工作台", items: [["index.html", "◈", "首页"], ["refresh.html", "◷", "更新说明"]] },
+    { title: "市场数据", items: [
+      ["futures.html", "⇄", "期指持仓"],
+      ["us.html", "◭", "暗盘行情"],
+      ["cb.html", "◎", "可转债"]
+    ] },
     { title: "工具指标", items: [
       ["indicators.html", "⚑", "恐贪指数"],
       ["mood.html", "◉", "情绪面板"],
@@ -10,12 +15,7 @@
       ["review.html", "◫", "每日复盘", "结算"],
       ["vix.html", "∿", "VIX 面板"]
     ] },
-    { title: "期权", items: [["option.html", "⌥", "波动率曲面"]] },
-    { title: "市场数据", items: [
-      ["futures.html", "⇄", "期指持仓"],
-      ["us.html", "◭", "暗盘行情"],
-      ["cb.html", "◎", "可转债"]
-    ] }
+    { title: "期权", items: [["option.html", "⌥", "波动率曲面"]] }
   ];
   function current() {
     var f = (location.pathname.split("/").pop() || "index.html").toLowerCase();
