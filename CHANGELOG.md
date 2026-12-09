@@ -7,6 +7,14 @@
 - 边界：只说明「这张卡的 70/30 赔率读法能不能检验」，不是方向信号；0 verified 不翻，未验证 ≠ 反向。
 - 验证：`tests.research_cards` 20 条、浏览器冒烟 11 页 × 390/1440 无错、`frontend_check` / `a11y_check` / `css_contract` / `check_web` 全绿。
 
+## 2026-12-10 — 新：研究引擎 v1.5（构建联动：日报 / 复盘读同一份校验）
+
+- `build_daily_report` 构建时自动 `cards.publish()`：有 `verifiability.json` 才刷新 `research_cards`，缺产物返回 `available:false` 且不写空文件（不覆盖旧产物、不阻塞日报）；发布点不新增 DAG 步。
+- 每日报告「全指标总览」新增「校验」列（可检验 / 尾部失衡 / 功效不足 / 赔率样本不足 / 赔率无显著）；复盘「研究审计」新增「可检验性」列与 `research` 元数据（`sources.RAW_FILES` 纳入 `research_cards`）。
+- 情绪卡片、每日报告、复盘审计读同一份 aliases/by_key；三处都显示审计日，产物缺失时显式降级。
+- 边界：动态只保证「发布最新一次审计」，不改变统计判定；0 verified 不翻，未验证 ≠ 反向。
+- 验证：日报构建 `meta.research` 可用；`tests.research_cards` 24 条；全量零网络套件 73/73；浏览器冒烟 11 页 × 390/1440 无错。
+
 ## 2026-12-09 — 新：研究引擎 v1.3（信号导出 / us_dark 快照清理）
 
 - `workbench/research/export.py`：按 hypothesis 的 `transform` 导出 `signal_panel.csv`（PIT 分位 + sign）与 `positions.csv`（70/30 示例位置，-1/0/+1）；不产生 PnL、不算仓位/成本；同一 key 的 sign/transform 冲突会拒绝导出。
