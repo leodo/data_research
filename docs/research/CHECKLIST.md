@@ -21,7 +21,7 @@
 | **合计** | **33** | **33** | | |
 
 **当前批次**：全部完成（R0–R8）  
-**当前 WIP**：维护期；仅 CHANGELOG 待他人 WIP 落盘后追加  
+**当前 WIP**：维护期；CHANGELOG 中他人 WIP 的侧栏条目仍未提交（未碰）  
 **最后更新**：2026-12-09
 
 ---
@@ -184,7 +184,7 @@ R5-04: DATA_LAYOUT 增 odds_audit 与 research/runs/；未登记 product（避�
 
 | 状态 | ID | 动作 | 验收 | 设计 |
 |---|---|---|---|---|
-| ☑ | R6-01 | 同步 `FEATURES` / `PROJECT_STRUCTURE` / `DATA_LAYOUT` / `INDEX` / `CHANGELOG` | 文档链接可达；数字与代码一致；CHANGELOG 待他人 WIP 落盘后追加 | §10 |
+| ☑ | R6-01 | 同步 `FEATURES` / `PROJECT_STRUCTURE` / `DATA_LAYOUT` / `INDEX` / `CHANGELOG` | 文档链接可达；数字与代码一致；CHANGELOG 已追加研究条目（他人侧栏 WIP 未提交） | §10 |
 | ☑ | R6-02 | 全套零网络门禁 + `workbench.verify --no-network` | 68 项逐项跑 0 失败；verify FAIL 0；3 个既有失败已修复 | §13 |
 | ☑ | R6-03 | 证据包 + 独立评审 + tag `research-R6-done` | 分支/tag 已建；回滚=checkout baseline tag | §14 |
 
@@ -289,6 +289,10 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
 | 2026-12-09 | R7 | `python -m workbench.research.runner --spec specs/odds_2026Q4.json` | 0 | 重跑含 wf/placebo；仍 0 verified（placebo 拦截 0.133/0.30/0.167） |
 | 2026-12-09 | R7 | `python -m tests.research_contract` | 0 | ALL PASS；新增 verified 必须 wf/placebo 的契约 |
 | 2026-12-09 | R7 | `python -m ruff check workbench/research ...` | 0 | All checks passed |
+| 2026-12-09 | R8 | `python -m tests.research_experiment` | 0 | 主/alt 两套 spec；alt 6/6 可测 |
+| 2026-12-09 | R8 | `python -m workbench.research.runner --spec specs/odds_2026Q4_alt.json --out odds_audit_alt` | 0 | pct_r250 6/6 null，q_min=0.969，0 verified |
+| 2026-12-09 | R8 | 全量零网络套件（68 项）复跑 | 0 | 0 失败 |
+| 2026-12-09 | R8 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
 
 ## 变更记录
 
@@ -302,6 +306,7 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
 | 2026-12-09 | R5 完成 | `catalog.ODDS_SCOPE` + `evidence` 五态 + `review.js` 五态；review 重建 14 章节/63 序列/降级 0；legacy 5 条 odds 未被清零 |
 | 2026-12-09 | R6 完成 | 68 项零网络套件全绿；hygiene/us_dark、narrative 模式 fixture、composite fx_fe 基线三项已修；分支 research/v1 与 tag 已建 |
 | 2026-12-09 | R7 完成 | 新增 `tests/walkforward.py` + `tests/research_walkforward.py`；runner 逐格接 wf/placebo；重跑仍 0 verified（placebo 拦截），设计 §6.5/§6.6 同步 |
+| 2026-12-09 | R8 完成 | 新增 `Hypothesis.transform` + `--out` 多产物；`odds_2026Q4_alt`（pct_r250）6/6 可测全 null；「中期」定为 20 日主检验/60 日稳健性；CHANGELOG 已追加 |
 
 ---
 
