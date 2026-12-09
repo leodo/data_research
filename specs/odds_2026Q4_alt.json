@@ -1,0 +1,33 @@
+{
+ "name": "odds_2026Q4_alt",
+ "as_of": "2026-12-09",
+ "benchmark": "hs300",
+ "transform": "pct_exp",
+ "n_boot": 2000,
+ "min_blocks": 30,
+ "min_balance": 0.5,
+ "alpha": 0.05,
+ "preregistered_at": "2026-12-09T21:35:00+08:00",
+ "author": "lead",
+ "note": "趋势型序列第二口径：pct_r250（rolling 250 日分位）。只作稳健性对照，不替代 UI 的 pct_exp 断言；不翻 catalog。",
+ "hypotheses": [
+  {"key": "below_net_ratio", "sign": 1, "horizon": 20, "min_effect_pp": 4.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "pct_exp 下尾部失衡（balance 0.04），改用年度相对位置"},
+  {"key": "below_net_ratio", "sign": 1, "horizon": 60, "min_effect_pp": 12.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "60 日稳健性"},
+  {"key": "erp", "sign": 1, "horizon": 20, "min_effect_pp": 4.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "pct_exp 下尾部失衡（balance 0.07），改用年度相对位置"},
+  {"key": "erp", "sign": 1, "horizon": 60, "min_effect_pp": 10.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "60 日稳健性"},
+  {"key": "safety_gap", "sign": 1, "horizon": 20, "min_effect_pp": 4.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "pct_exp 下 balance 0.44；pct_r250 看年度相对位置"},
+  {"key": "safety_gap", "sign": 1, "horizon": 60, "min_effect_pp": 12.0,
+   "kind": "odds", "transform": "pct_r250",
+   "note": "60 日稳健性"}
+ ]
+}

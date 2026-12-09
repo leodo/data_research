@@ -15,16 +15,19 @@ from workbench.research import runner as RUN
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "specs" / "odds_2026Q4.json"
+ALT = ROOT / "specs" / "odds_2026Q4_alt.json"
 
 
 def main() -> int:
     s = Suite("research experiment")
     spec = X.ExperimentSpec.from_json(SPEC)
 
-    s.section("1/3 spec 与 hash")
+    s.section("1/4 spec 与 hash")
     s.check("12 个 hypothesis", len(spec.hypotheses) == 12, str(len(spec.hypotheses)))
     s.check("6 条序列", len(spec.series) == 6, str(spec.series))
     s.check("已预登记", spec.preregistered)
+    s.check("主 spec 默认 pct_exp",
+            all(h.transform == "pct_exp" for h in spec.hypotheses))
     s.check("sha1 稳定", spec.sha1() == X.ExperimentSpec.from_json(SPEC).sha1())
     s.check("canonical 稳定",
             X.canonical_json(spec.canonical())
@@ -38,7 +41,7 @@ def main() -> int:
     s.check("重复 hypothesis 报错", ok, detail)
     s.check("min_balance 默认 0.5", spec.min_balance == 0.5, str(spec.min_balance))
 
-    s.section("2/3 只读跑批与 payload")
+    s.section("2/4 只读跑批与 payload")
     payload, manifest, results = RUN.run(spec, write=False, artifacts=False, trial_log=False)
     s.check("12 个结果", len(results) == 12, str(len(results)))
     s.check("manifest spec_sha1 一致", manifest.spec_sha1 == spec.sha1())
@@ -53,8 +56,10 @@ def main() -> int:
     s.check("JSON 严格可序列化",
             bool(json.dumps(payload, ensure_ascii=False, allow_nan=False)))
     s.check("结果含 balance", all("balance" in r.as_dict() for r in results))
+    s.check("payload 记录 transform", payload["meta"].get("transforms") == ["pct_exp"],
+            str(payload["meta"].get("transforms")))
 
-    s.section("3/3 产物与 trial_log（临时目录）")
+    s.section("3/4 产物与 trial_log（临时目录）")
     with temp_dir() as tmp:
         with patched(R, DATA=tmp):
             paths = R.write_run_artifacts("test-run", spec, manifest, results,
@@ -66,6 +71,21 @@ def main() -> int:
             s.check("trial_log append", log["entries"][-1]["spec_sha1"] == manifest.spec_sha1,
                     str(entry))
             s.check("trial_log 有 n_tests", "n_tests" in log["entries"][-1])
+
+    s.section("4/4 第二口径 spec（pct_r250）")
+    alt = X.ExperimentSpec.from_json(ALT)
+    s.check("6 个 hypothesis", len(alt.hypotheses) == 6, str(len(alt.hypotheses)))
+    s.check("全部 pct_r250",
+            all(h.transform == "pct_r250" for h in alt.hypotheses))
+    p_alt, m_alt, r_alt = RUN.run(alt, write=False, artifacts=False,
+                                  trial_log=False, out_name="odds_audit_alt")
+    s.check("6 个结果", len(r_alt) == 6, str(len(r_alt)))
+    s.check("全部可测（无尾部失衡）", p_alt["meta"]["n_tested"] == 6,
+            str(p_alt["meta"]))
+    s.check("alt payload transform", p_alt["meta"].get("transforms") == ["pct_r250"],
+            str(p_alt["meta"].get("transforms")))
+    s.check("alt JSON 严格", bool(json.dumps(p_alt, ensure_ascii=False, allow_nan=False)))
+    s.check("alt 0 verified", p_alt["meta"]["n_verified"] == 0)
 
     return s.finish()
 

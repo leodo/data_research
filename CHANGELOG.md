@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-09 — 新：指标研究引擎（IC/赔率/事件 + OOS/placebo + 五态展示）
+
+- 需求：L0/L1 是生产审计，不能回答"任意指标的赔率/IC 是否成立、样本够不够、是不是时期/价格代理"。
+- 新增 `workbench/research/`：registry（71 key / 17 alias）、panel（PIT/ffill/hash）、IC/odds/event/walkforward/placebo、power/verdict、experiment/runner/report；零网络、不进 DAG。
+- 新增 `specs/odds_2026Q4.json`（12 格）与 `specs/odds_2026Q4_alt.json`（`pct_r250` 6 格）；产物 `data/odds_audit.json` / `odds_audit_alt.json`（`data/` 不入库）。
+- 复盘：`catalog.ODDS_SCOPE` + `evidence` 五态 + `review.js` 五态；`SeriesSpec.odds` 保持 display-only，未翻 catalog。
+- 验证：L1 60/60 行 maxΔ=0；12 个 research 测试；68 项零网络套件 + verify 59/0；error_budget 75/75。
+- 结论：首跑 0 verified；`below_net_ratio`/`erp`/`safety_gap` 在 `pct_exp` 下尾部失衡，`pct_r250` 第二口径 6/6 null（q_min=0.969）；"中期"定为 20 日主检验、60 日稳健性。
+- 边界：不是策略回测；`verified` 必须 OOS + placebo + 控价全过。
+
 ## 2026-12-09 — 新：首次抓取时的「数据准备中」按页面开放（bootstrap readiness）
 
 - 需求：新 clone 首次要抓 2–3 小时，这段时间页面各卡片各自降级成「—」，读者分不清「没数据」还是「没信号」；希望全站准备中 → 抓一批开放一批。

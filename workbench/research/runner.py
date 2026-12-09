@@ -30,7 +30,7 @@ from workbench.research.tests import walkforward as WF
 
 def run(spec: X.ExperimentSpec, *, as_of: str | None = None,
         write: bool = True, artifacts: bool = True,
-        trial_log: bool = True) -> tuple[dict, X.Manifest, list]:
+        trial_log: bool = True, out_name: str = "odds_audit") -> tuple[dict, X.Manifest, list]:
     started = X.utc_now()
     if as_of and as_of != spec.as_of:
         spec = replace(spec, as_of=as_of)
@@ -42,13 +42,21 @@ def run(spec: X.ExperimentSpec, *, as_of: str | None = None,
         raise SystemExit(f"缺少基准：{spec.benchmark}")
     cal = pd.DatetimeIndex(hs.index)
     panel = panel.align(cal)
-    pct = panel.pct_exp()
     price = (hs.expanding(min_periods=250).rank(pct=True) * 100.0).reindex(cal)
     fwd = {h: (hs.shift(-h) / hs - 1.0) for h in spec.horizons}
+    pct_cache: dict[str, pd.DataFrame] = {}
+
+    def _pct(name: str) -> pd.DataFrame:
+        if name not in pct_cache:
+            pct_cache[name] = panel.transform(name)
+        return pct_cache[name]
 
     results = []
     for hyp in spec.hypotheses:
-        seed = stats.random_seed(spec.name, hyp.key, "odds", hyp.horizon)
+        pct = _pct(hyp.transform)
+        if hyp.key not in pct.columns:
+            raise SystemExit(f"transform={hyp.transform} 无法生成 {hyp.key}（可能样本不足）")
+        seed = stats.random_seed(spec.name, hyp.key, "odds", hyp.horizon, hyp.transform)
         x = pct[hyp.key].to_numpy(float)
         y = fwd[hyp.horizon].reindex(cal).to_numpy(float)
         r = O.odds_test(
@@ -65,7 +73,8 @@ def run(spec: X.ExperimentSpec, *, as_of: str | None = None,
         if r.p is not None:
             pr = PL.placebo_rate(
                 x, y, sign=hyp.sign, horizon=hyp.horizon, n_rep=30, n_boot=150,
-                seed=stats.random_seed(spec.name, hyp.key, "placebo", hyp.horizon),
+                seed=stats.random_seed(spec.name, hyp.key, "placebo", hyp.horizon,
+                                       hyp.transform),
                 min_blocks=10, min_effect_pp=1e9)
             r.placebo_rate = pr["rate"]
             r.placebo_ok = PL.placebo_ok(pr["rate"])
@@ -82,7 +91,7 @@ def run(spec: X.ExperimentSpec, *, as_of: str | None = None,
     payload = R.build_payload(spec, manifest, results, fam)
     run_id = X.new_run_id(spec.name)
     if write:
-        R.write(payload)
+        R.write(payload, name=out_name, var=out_name.upper())
     if artifacts:
         R.write_run_artifacts(run_id, spec, manifest, results, fam)
     if trial_log:
@@ -119,11 +128,13 @@ def main(argv=None) -> int:
     ap.add_argument("--no-write", action="store_true", help="不写 data/odds_audit.*")
     ap.add_argument("--no-artifacts", action="store_true", help="不写 run artifacts")
     ap.add_argument("--no-trial-log", action="store_true", help="不追加 trial_log")
+    ap.add_argument("--out", default="odds_audit", help="产物名（默认 odds_audit）")
     args = ap.parse_args(argv)
     spec = X.ExperimentSpec.from_json(args.spec)
     payload, _manifest, results = run(
         spec, as_of=args.as_of or None, write=not args.no_write,
-        artifacts=not args.no_artifacts, trial_log=not args.no_trial_log)
+        artifacts=not args.no_artifacts, trial_log=not args.no_trial_log,
+        out_name=args.out)
     _print_summary(payload, results)
     return 0
 

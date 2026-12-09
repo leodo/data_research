@@ -17,10 +17,11 @@
 | R5 集成 | 4 | 4 | 契约测试通过；缺失时降级「未验证」 | ☑ |
 | R6 收尾 | 3 | 3 | 全套绿；无 L1 行为变化；tag | ☑ |
 | R7 滚动 OOS / placebo | 3 | 3 | 每格 wf/placebo 进入五态判定 | ☑ |
-| **合计** | **30** | **30** | | |
+| R8 趋势型第二口径 | 3 | 3 | pct_r250 对照 + 20 日主检验定案 | ☑ |
+| **合计** | **33** | **33** | | |
 
-**当前批次**：全部完成（R0–R7）  
-**当前 WIP**：无（进入维护期）  
+**当前批次**：全部完成（R0–R8）  
+**当前 WIP**：维护期；仅 CHANGELOG 待他人 WIP 落盘后追加  
 **最后更新**：2026-12-09
 
 ---
@@ -224,6 +225,26 @@ R7-02: runner 每格算 wf（12 折）+ placebo（30 次平移，n_boot=150）�
 R7-03: 重跑 spec：5 null / 7 insufficient / 0 verified（与 R4 同，结论未因 OOS 放宽）；
        bottom_score 20d：wf_pass=True 但 placebo_rate=0.133 -> 不能 verified（正确拦截）；
        bottom_score 60d placebo_rate=0.30；pcr 20d placebo_rate=0.167。
+```
+
+## R8 趋势型第二口径 / 周期定案（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R8-01 | `Hypothesis.transform` + runner 按 transform 取数 + `--out` 多产物 | `tests.research_experiment` 覆盖主/alt 两套 spec | §6.2/§8 |
+| ☑ | R8-02 | `specs/odds_2026Q4_alt.json`（`pct_r250`，6 格）并跑批 | 6/6 可测、0 verified；`data/odds_audit_alt.json` | §15 |
+| ☑ | R8-03 | 定案 20 日主检验 / 60 日稳健性；文档同步 | §6.2/§15/FEATURES 写明操作定义与 alt 结论 | §15 |
+
+**R8 证据区**
+
+```text
+R8-01: Hypothesis 增 transform（默认 pct_exp）；runner 按 hyp.transform 取 panel.transform，
+       支持 --out odds_audit_alt；种子含 transform，主/alt 互不串扰。
+R8-02: odds_2026Q4_alt（below_net_ratio/erp/safety_gap × 20/60，pct_r250）：
+       6/6 可测、全部 null、q_min=0.969、效应 −0.7~+1.2pp；0 verified。
+       结论：pct_exp 的尾部失衡掩盖的是"无信号"，不是"藏了 edge"；第二口径只作稳健性。
+R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insufficient/0 verified）；
+       「中期」= 20 个交易日；60 日只作方向一致性；文档已同步。
 ```
 
 ---

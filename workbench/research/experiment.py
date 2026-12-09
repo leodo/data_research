@@ -54,6 +54,7 @@ class Hypothesis:
     horizon: int
     min_effect_pp: float
     kind: str = "odds"          # odds | ic
+    transform: str = "pct_exp"  # pct_exp | pct_r250 | ...
     note: str = ""
 
     def __post_init__(self):
@@ -67,6 +68,8 @@ class Hypothesis:
             raise ValueError(f"{self.key}: kind 只能是 odds/ic")
         if self.min_effect_pp < 0:
             raise ValueError(f"{self.key}: min_effect_pp 不能为负")
+        if not self.transform:
+            raise ValueError(f"{self.key}: transform 不能为空")
 
 
 @dataclass(frozen=True)

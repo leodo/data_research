@@ -399,6 +399,8 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **首跑（2026-12-09，odds_2026Q4）**：6 条候选 × 20/60 日 = 12 格；5 null、7 insufficient、0 verified。`below_net_ratio`/`erp`/`safety_gap` 在 `pct_exp` 下 70/30 分组严重失衡（balance 0.04/0.07/0.44），被判"尾部不平衡"而不是硬给显著——趋势型序列的 expanding 分位比的是"近期 vs 早期"，不是"高 vs 低"。首跑未翻 catalog；`verified` 需要 OOS + placebo + 控价全部通过。
 
+**第二口径（odds_2026Q4_alt，2026-12-09）**：上述 3 条趋势型序列改用 `pct_r250` 重跑，**6/6 可测、全部 null**（`q_min=0.969`，效应 −0.7~+1.2pp）。说明 `pct_exp` 的失衡掩盖的是"无信号"，不是"藏了 edge"；第二口径只作稳健性对照，不替代 UI 的 `pct_exp` 断言。主周期已定为 **20 日主检验、60 日只作稳健性**。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）
