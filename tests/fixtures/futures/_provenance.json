@@ -5,8 +5,8 @@
  "note": "one-day subset derived from production; no hand-written values; PIT skipped when history <20",
  "sha256": {
   "futures_data.json": "39d297597410ab341d972c305e56590e4e9e43766218ce79ac1ba5531293eb6a",
-  "futures_net.csv": "36dd4d052b24f7c54535be5eb81cb28ee4e5074482d19f0777340e919362e276",
-  "futures_history/index.csv": "eb3dbb051f4ee595d6c867e93bad32ca33d0f6fc5ce7f766818353aba474e7de",
+  "futures_net.csv": "41839bbcf373c467061f98bf1f648fb02111b33de287b1079301157f4861f866",
+  "futures_history/index.csv": "ec327ee02c5a66a35b0799730e6615788dc7bb12451a5a47d54371f5dd6037ce",
   "futures_history/2026-11-30.json": "505a508aa490774185291879b1b5f5bbaa97c31ee6091333c89d4f6026a6d311"
  }
 }

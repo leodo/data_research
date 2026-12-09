@@ -58,9 +58,15 @@ def main() -> int:
     fdir = HERE / "futures"
     prov = json.loads((fdir / "_provenance.json").read_text(encoding="utf-8"))
     import hashlib
+
+    def _sha256(path: Path) -> str:
+        # CRLF→LF 后再取哈希：夹具在仓库里是 LF，Windows 检出会转成 CRLF；
+        # 哈希只证明「没被手改」，与行尾无关，否则同一夹具在两种 OS 上摘要不同。
+        return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
     for rel, want in prov["sha256"].items():
-        got = hashlib.sha256((fdir / rel).read_bytes()).hexdigest()
-        s.check(f"futures {rel} 校验和", got == want, rel)
+        got = _sha256(fdir / rel)
+        s.check(f"futures {rel} 校验和", got == want, f"{got[:12]} != {want[:12]}")
     fpay = json.loads((fdir / "futures_data.json").read_text(encoding="utf-8"))
     s.check("futures n_dates 与 history 一致",
             fpay["meta"]["n_dates"] == len(fpay["history"]["date"]),

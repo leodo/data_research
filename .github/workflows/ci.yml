@@ -127,7 +127,10 @@ jobs:
         if: hashFiles('data/mood_data.json') != ''
         run: python -m tests.smoke
       - name: Verify no-network (local data only)
-        if: hashFiles('data/_manifest.json') != ''
+        # 哨兵用真实产物 mood_data.json，而不是 _manifest.json：
+        # truth_check 会经 core.trade_dates 写日历缓存并盖章 _manifest.json，
+        # 无数据 runner 也会因此误触发全量 verify（59 序列全缺 → 必红）。
+        if: hashFiles('data/mood_data.json') != ''
         run: python -m workbench.verify --no-network
       - name: Governance gate (static drift traps)
         run: python -m tests.governance_gate
