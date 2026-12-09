@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-09 — 新：研究引擎 v1.3（信号导出 / us_dark 快照清理）
+
+- `workbench/research/export.py`：按 hypothesis 的 `transform` 导出 `signal_panel.csv`（PIT 分位 + sign）与 `positions.csv`（70/30 示例位置，-1/0/+1）；不产生 PnL、不算仓位/成本；同一 key 的 sign/transform 冲突会拒绝导出。
+- `tools/us_dark_snapshot_cleanup.py`：把遗留未压缩 `.jsonl` 追加合并进同名 `.gz`，默认 dry-run，行数校验 `after ≥ before + raw_lines` 通过才删 raw（只增不减）。
+- 测试：`tests.research_export`（11 条，含 alt `pct_r250` 逐点对账）、`tests.us_dark_cleanup`（7 条）；登记 `.github/workflows/ci.yml` 与 `AGENTS.md`。
+- 验证：R11 提交时全量零网络套件 72/72、`workbench.verify --no-network` 59/0；CLI 实测 signal/positions 各 15,259 行。
+- 边界：导出只是策略层信号接口，不决定仓位/执行；指标判定仍以 `odds_audit` 五态为准，禁止用策略 PnL 反挑指标。
+
 ## 2026-12-09 — 调：每日复盘信息架构 v3（去重 / 分类收敛 / 章节四段）
 
 - 需求：复盘 15 章里同一份 63 条序列账本被渲染多遍（页首摘要 / 今日异常 / 两轴证据 / 数据血缘），且 `group`、`CONSENSUS_GROUPS`、页面板块三套分组对同一批序列各判一次"组内是否一致"，同日出现「波动率偏冷」与「波动/压力 分散」两个结论。
