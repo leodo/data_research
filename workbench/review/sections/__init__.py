@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from workbench.review.contract import Section
-from workbench.review.sections import (anomalies, basis, breadth, capital, etf_share,
+from workbench.review.sections import (anomalies, audit, basis, breadth, capital, etf_share,
                                        evidence, hygiene, lineage, narrative, options,
                                        regimes, scorecard, structure, volatility)
 
@@ -12,6 +12,7 @@ SECTIONS: tuple[Section, ...] = (
     Section("anomalies", "今日异常", anomalies.build, 10),
     Section("scorecard", "判断结算", scorecard.build, 20),
     Section("evidence", "两轴证据表", evidence.build, 30),
+    Section("audit", "研究审计", audit.build, 32),
     Section("structure", "结构解读", structure.build, 35),
     Section("hygiene", "失真与降级标注", hygiene.build, 40),
     Section("breadth", "宽广度结构", breadth.build, 50),

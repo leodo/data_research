@@ -401,6 +401,8 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **第二口径（odds_2026Q4_alt，2026-12-09）**：上述 3 条趋势型序列改用 `pct_r250` 重跑，**6/6 可测、全部 null**（`q_min=0.969`，效应 −0.7~+1.2pp）。说明 `pct_exp` 的失衡掩盖的是"无信号"，不是"藏了 edge"；第二口径只作稳健性对照，不替代 UI 的 `pct_exp` 断言。主周期已定为 **20 日主检验、60 日只作稳健性**。
 
+**可验证性地图 / 组级合并 / 研究审计（2026-12-09 补）**：`python -m workbench.research.verifiability` 输出 71 序列的 `n_eff/MDE/balance` 地图（29 testable / 38 unbalanced / 4 low_power）；`python -m workbench.research.pooling` 用 DL 随机效应给组级区间；复盘页新增「研究审计」章节（15 章节），表格含 effect/CI/q/n_eff/MDE/OOS/placebo/五态。所有产物在 `data/`，可重建。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）

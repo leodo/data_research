@@ -148,6 +148,35 @@ def subperiods(x, y, dates, segments=DEFAULT_SEGMENTS,
     return out
 
 
+def shift_null(x, y, hi: float = 70.0, lo: float = 30.0,
+               n_boot: int = 1000, seed: int = 0) -> dict:
+    """循环平移 y 的零分布：保留 y 自相关，只打破 x↔y 对齐。
+
+    作为块 bootstrap 的第二 p 值（诊断，不参与 verdict）；块数少时它通常更保守。
+    """
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    x, y = x[ok], y[ok]
+    obs = tail_stats(x, y, hi, lo)["effect"]
+    n = len(y)
+    if not np.isfinite(obs) or n < 60:
+        return {"p": None, "ci": (None, None), "p_floor": 1.0 / (n_boot + 1.0)}
+    rng = np.random.default_rng(int(seed))
+    null = np.empty(n_boot, float)
+    for b in range(n_boot):
+        shift = int(rng.integers(1, n))
+        null[b] = tail_stats(x, np.roll(y, shift), hi, lo)["effect"]
+    null = null[np.isfinite(null)]
+    if len(null) < 50:
+        return {"p": None, "ci": (None, None), "p_floor": 1.0 / (n_boot + 1.0)}
+    lo_v, hi_v = np.percentile(null * 100.0, [2.5, 97.5])
+    p = 2.0 * min(float((null >= obs).mean()), float((null <= obs).mean()))
+    return {"p": min(1.0, max(0.0, p)),
+            "ci": (round(float(lo_v), 2), round(float(hi_v), 2)),
+            "p_floor": 1.0 / (n_boot + 1.0)}
+
+
 @dataclass
 class OddsResult:
     key: str
@@ -163,6 +192,9 @@ class OddsResult:
     sigma_pp: float
     min_effect_pp: float = 0.0
     balance: float = 0.0
+    p_shift: float | None = None
+    shift_ci_pp: tuple[float | None, float | None] = (None, None)
+    shift_p_floor: float | None = None
     thresholds: tuple[float, float] = (70.0, 30.0)
     excess_hi_pp: float | None = None
     win_hi_pct: float | None = None
@@ -194,6 +226,9 @@ class OddsResult:
             "effect_pp": _f(self.effect_pp),
             "ci_pp": [_f(self.ci_pp[0]), _f(self.ci_pp[1])],
             "p": _f(self.p), "q": _f(self.q), "sigma_pp": _f(self.sigma_pp),
+            "p_shift": _f(self.p_shift),
+            "shift_ci_pp": [_f(self.shift_ci_pp[0]), _f(self.shift_ci_pp[1])],
+            "shift_p_floor": _f(self.shift_p_floor),
             "n_eff": _f(self.power.n_eff), "mde_group_pp": _f(self.power.mde_group_pp),
             "min_effect_pp": _f(self.min_effect_pp),
             "balance": _f(self.balance),
@@ -247,6 +282,8 @@ def odds_test(x, y, *, key: str = "", sign: int = 1, horizon: int = 60,
     boot = stats.block_boot(x, y, stat, block=horizon, n_boot=n_boot,
                             seed=seed or 0, null=0.0)
     ci = (boot["lo"] * 100.0, boot["hi"] * 100.0) if boot["lo"] is not None else (None, None)
+    sp = shift_null(x, y, hi, lo, n_boot=min(1000, max(200, n_boot // 2)),
+                    seed=(seed or 0) + 1)
     pc = price_control(x, y, price, hi, lo) if price is not None else \
         {"effect_pp": None, "retention": None}
     sub = subperiods(x, y, dates, segments, hi, lo) if dates is not None else []
@@ -257,6 +294,7 @@ def odds_test(x, y, *, key: str = "", sign: int = 1, horizon: int = 60,
                round(ci[1], 2) if ci[1] is not None else None),
         p=boot["p"], power=gate, sigma_pp=round(sigma_pp, 2),
         min_effect_pp=min_effect_pp, balance=bal,
+        p_shift=sp["p"], shift_ci_pp=sp["ci"], shift_p_floor=sp["p_floor"],
         thresholds=(hi, lo),
         excess_hi_pp=round(t["excess_hi"] * 100.0, 2),
         win_hi_pct=round(t["win_hi"] * 100.0, 1),

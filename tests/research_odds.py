@@ -31,6 +31,11 @@ def main() -> int:
     s.check("功效门禁通过", r.power.passed, r.power.reason)
     s.check("effect_pp > 4", r.effect_pp > 4.0, str(r.effect_pp))
     s.check("p < 0.05", r.p is not None and r.p < 0.05, str(r.p))
+    s.check("循环平移 p_shift < 0.05", r.p_shift is not None and r.p_shift < 0.05,
+            str(r.p_shift))
+    s.check("观测值在平移零分布之外",
+            r.shift_ci_pp[1] is not None and r.effect_pp > r.shift_ci_pp[1],
+            f"{r.effect_pp} vs {r.shift_ci_pp}")
     s.check("CI 排除 0", r.ci_pp[0] is not None and r.ci_pp[0] > 0, str(r.ci_pp))
     s.check("高低分组各约 30%", abs(r.n_hi / r.n - 0.3) < 0.05 and abs(r.n_lo / r.n - 0.3) < 0.05,
             f"{r.n_hi}/{r.n_lo}/{r.n}")
@@ -45,6 +50,8 @@ def main() -> int:
     r0 = O.odds_test(x, y0, key="null", sign=1, horizon=60, n_boot=400, seed=2,
                      min_effect_pp=5.0)
     s.check("零效应 p 可解读", r0.p is not None and 0.02 <= r0.p <= 1.0, str(r0.p))
+    s.check("零效应 p_shift 可解读",
+            r0.p_shift is not None and 0.0 <= r0.p_shift <= 1.0, str(r0.p_shift))
     price2 = rng.uniform(0, 100, n)
     x2 = np.clip(price2 + rng.normal(0, 5, n), 0, 100)
     y2 = 0.001 * (price2 - 50) + rng.normal(0, 0.005, n)

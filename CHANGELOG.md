@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-09 — 新：研究引擎 v1.1（可验证性地图 / 第二 p / 组级合并 / 审计章节）
+
+- 可验证性地图：71 序列 29 testable / 38 unbalanced / 4 low_power；月/周频按原生更新点计，不把 ffill 重复日当独立样本。
+- odds 增 `p_shift` 循环平移第二 p（保留 y 自相关，只打破 x↔y 对齐）；当前只作诊断，不参与 verdict。
+- `pooling.py`：DerSimonian-Laird 随机效应组级合并；主 audit 顶底 20/60、alt 宏观 20/60 的 CI 均含 0。
+- 复盘新增「研究审计」章节（15 章节），表格含 effect/CI/q/n_eff/MDE/OOS/placebo/五态；缺产物时降级。
+- 14 个 research 测试登记 `.github/workflows/ci.yml` 与 `AGENTS.md`；全套 70 项零网络门禁 0 失败，verify 59/0。
+- 边界：`p_shift` 与组级合并仍是诊断；`catalog.odds` 仍 display-only，0 verified 不翻。
+
 ## 2026-12-09 — 新：指标研究引擎（IC/赔率/事件 + OOS/placebo + 五态展示）
 
 - 需求：L0/L1 是生产审计，不能回答"任意指标的赔率/IC 是否成立、样本够不够、是不是时期/价格代理"。

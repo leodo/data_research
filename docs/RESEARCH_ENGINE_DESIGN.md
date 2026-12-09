@@ -189,6 +189,7 @@ class ExperimentSpec:
   - `effect = mean(y | p>=70) - mean(y | p<=30)`；
   - 辅助：`mean(y | p>=70) - mean(y)`、胜率差、70/80/90 阈值敏感性、分位单调性。
 - **推断**：块 bootstrap（块长 = h）对 `effect` 取 CI/p；循环平移作为零分布稳健性（事件检验主用）；BH-FDR。
+- **第二零分布（诊断）**：另算 `p_shift`（随机平移 y，保留自相关，只打破 x↔y 对齐）。当前不参与 verdict；placebo 已显示块 bootstrap 在少块时偏乐观，后续再把 `p_shift` 纳入硬门槛。
 - **控制**：用价格位置（200 日线偏离的 expanding 分位）的 10 档哑变量做饱和回归，取残差再比尾部分组；报告 `price_controlled_pp` 与保留率。等价于层内均值调整，但对与价格共线的指标仍有定义。
 - **最小样本**：`n_eff >= min_blocks`（默认 30）。
 - **平衡门禁**：`min(n_hi, n_lo) / max(n_hi, n_lo) < min_balance`（默认 0.5）判 `insufficient`。趋势型序列的 expanding 分位会天然失衡（高分组占 50%+、低分组只剩早期几年），这时 70/30 比的不是"高 vs 低"，而是"近期 vs 早期"；应改用 rolling 分位/变化量，或明确判不可测。
@@ -430,11 +431,12 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 ## 15. 未决问题
 
 1. **赔率主周期（已定，2026-12-09）**：20 日主检验、60 日只作稳健性；「中期」的操作定义 = 20 个交易日，60 日用于方向一致性。理由：20 日 MDE≈3.6pp，60 日≈11pp，后者只可能验证极强效应。
-2. **层次合并**：v1 是否加入 beta-binomial / 正态 partial pooling？建议 R3 先做逐条频率派，R4 再加组级收缩。
+2. **层次合并（v1 已做）**：`pooling.py` 用 DerSimonian-Laird 随机效应，把同组同周期的 effect 合并成组级区间；完整 beta-binomial / 正态 partial pooling 仍可后续。
 3. **策略层对接**：是否把 `signal_panel.csv` 接到 backtest-tool？建议 v1 只导出，不做 PnL。
 4. **页面接入**：`odds_audit` 是否进复盘页？建议 R5 先做 `evidence` 表的五态标签，独立章节后置。
 5. **旧研究脚本**：`research/` 下 50 多个脚本是否迁移/归档？建议只迁移被新引擎覆盖的统计部分，其余保留为一次性探针，不删。
 6. **趋势型序列的第二口径（已做，2026-12-09）**：`below_net_ratio` / `erp` / `safety_gap` 在 `pct_exp` 下尾部分组失衡（balance 0.04/0.07/0.44），改跑 `pct_r250` 的 `odds_2026Q4_alt`：6/6 可测、全部 `null`、`q_min=0.969`、效应 −0.7~+1.2pp。结论：失衡不是"藏了 edge"，而是掩盖了"无信号"；第二口径只作稳健性对照，不替代 UI 的 `pct_exp` 断言。
+7. **可验证性地图（已做，2026-12-09）**：全量 71 序列在 20 日主检验下：29 `testable`、38 `unbalanced`、4 `low_power`。结论：多数指标不是"没信号"，是当前 `pct_exp` 尾部结构下不可测；先看 `data/verifiability.md` 再决定要不要跑。 
 
 ## 16. 术语
 

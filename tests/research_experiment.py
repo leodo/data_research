@@ -20,6 +20,9 @@ ALT = ROOT / "specs" / "odds_2026Q4_alt.json"
 
 def main() -> int:
     s = Suite("research experiment")
+    if not (ROOT / "data" / "mood_data.json").exists():
+        print("  SKIP  无生产 data/mood_data.json（CI 正常）")
+        return s.finish()
     spec = X.ExperimentSpec.from_json(SPEC)
 
     s.section("1/4 spec 与 hash")

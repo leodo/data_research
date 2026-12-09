@@ -281,6 +281,40 @@
     return h + rvFoot(sec);
   }
 
+  function rvAudit(sec) {
+    if (!sec.available) {
+      return rvWarn("本轮没有 data/odds_audit.json 或审计为空；赔率轴只显示 catalog 的历史依据，不给新结论。") +
+        rvFoot(sec);
+    }
+    var c = sec.counts || {}, m = sec.meta || {};
+    var h = '<div class="kpi-grid">' +
+      rvKpi("研究审计 verified", esc(c.verified || 0), "OOS + placebo + 控价全过") +
+      rvKpi("weak", esc(c.weak || 0), "方向一致但证据不足") +
+      rvKpi("null", esc(c.null || 0), "CI 可排除最小效应") +
+      rvKpi("insufficient", esc(c.insufficient || 0), "样本/平衡/功效不足") +
+      rvKpi("可测格子", esc(m.n_tested || 0), "共 " + esc(m.n_cells || 0) + " 格") +
+      '</div>';
+    h += rvWarn("研究审计是历史证据，不是次日方向；" + (m.experiment || "—") +
+      " @ " + (m.as_of || "—") + "；0 verified 时不翻 catalog。");
+    var rows = (sec.rows || []).map(function (r) {
+      var ci = Array.isArray(r.ci_pp) && r.ci_pp[0] !== null
+        ? "[" + rvN(r.ci_pp[0], 2) + ", " + rvN(r.ci_pp[1], 2) + "]"
+        : "—";
+      var yn = function (v) { return v === true ? "✓" : (v === false ? "×" : "—"); };
+      return [esc(r.name || r.key) + ' <span class="src">' + esc(r.key) + '</span>',
+        esc(r.h || "—") + "日", esc(rvS(r.effect_pp, 2)),
+        ci, esc(r.q === null || r.q === undefined ? "—" : rvN(r.q, 3)),
+        esc(r.n_eff === null || r.n_eff === undefined ? "—" : rvN(r.n_eff, 1)),
+        esc(r.mde_group_pp === null || r.mde_group_pp === undefined ? "—" : rvN(r.mde_group_pp, 1)),
+        yn(r.wf_pass), yn(r.placebo_ok),
+        rvPill(r.status || "—", r.status === "verified" ? "bull" : "mid") +
+        (r.reason ? ' <span class="src">' + esc(r.reason) + '</span>' : '')];
+    });
+    h += rvTable(["序列", "周期", "效应(pp)", "95%CI", "q", "n_eff", "MDE(pp)",
+      "OOS", "placebo", "判定"], rows);
+    return h + rvFoot(sec);
+  }
+
   function rvStructure(sec) {
     var h = '';
     if ((sec.lines || []).length) {
@@ -658,12 +692,13 @@
   }
 
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
-  var RV_ORDER = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
+  var RV_ORDER = ["narrative", "anomalies", "evidence", "audit", "structure", "breadth", "volatility",
     "capital", "etf_share", "basis", "options", "regimes", "scorecard", "hygiene", "lineage"];
   var RV_META = {
     narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "三段话 + 10 张指标卡", home: true },
     anomalies: { group: "① 今天发生了什么", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
     evidence: { group: "② 结构与宽度", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
+    audit: { group: "② 结构与宽度", label: "研究审计", sub: "赔率/IC 证据、OOS 与五态判定" },
     structure: { group: "② 结构与宽度", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
     breadth: { group: "② 结构与宽度", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
     volatility: { group: "② 结构与宽度", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
@@ -822,7 +857,7 @@
   var RV_RENDER = {
     narrative: rvNarrative,
     anomalies: rvAnomalies, scorecard: rvScorecard, hygiene: rvHygiene,
-    evidence: rvEvidence, structure: rvStructure, breadth: rvBreadth,
+    evidence: rvEvidence, audit: rvAudit, structure: rvStructure, breadth: rvBreadth,
     volatility: rvVolatility, capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
     options: rvOptions, regimes: rvRegimes, lineage: rvLineage
   };

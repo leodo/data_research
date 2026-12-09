@@ -18,9 +18,10 @@
 | R6 收尾 | 3 | 3 | 全套绿；无 L1 行为变化；tag | ☑ |
 | R7 滚动 OOS / placebo | 3 | 3 | 每格 wf/placebo 进入五态判定 | ☑ |
 | R8 趋势型第二口径 | 3 | 3 | pct_r250 对照 + 20 日主检验定案 | ☑ |
-| **合计** | **33** | **33** | | |
+| R9 可验证性 / 第二 p / 组级合并 / 页面 | 5 | 5 | 地图、p_shift、DL、CI、审计章节 | ☑ |
+| **合计** | **38** | **38** | | |
 
-**当前批次**：全部完成（R0–R8）  
+**当前批次**：全部完成（R0–R9）  
 **当前 WIP**：维护期；CHANGELOG 中他人 WIP 的侧栏条目仍未提交（未碰）  
 **最后更新**：2026-12-09
 
@@ -247,6 +248,29 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
        「中期」= 20 个交易日；60 日只作方向一致性；文档已同步。
 ```
 
+## R9 可验证性 / 第二 p / 组级合并 / 页面（5）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R9-01 | `workbench/research/verifiability.py`：71 序列原生频率的 n_eff/MDE/balance 地图 | `tests.research_verifiability` exit 0；`data/verifiability.md` | §15 |
+| ☑ | R9-02 | odds 增 `p_shift` 循环平移第二 p（诊断，不参与 verdict） | 强效应 p_shift<0.05；null 可解读 | §6.2 |
+| ☑ | R9-03 | `pooling.py`：DL 随机效应组级合并 | `tests.research_pooling` exit 0；`data/pooling.md` | §15 |
+| ☑ | R9-04 | 14 个 research 测试登记 CI/AGENTS；`research_experiment` 无数据 SKIP | CI 列表含 14 项；本地全绿 | §13 |
+| ☑ | R9-05 | 复盘新增「研究审计」章节（15 章节） | `review_contract`/frontend/a11y 绿；12 行审计表 | §7.5 |
+
+**R9 证据区**
+
+```text
+R9-01: 71 序列：29 testable / 38 unbalanced / 4 low_power；月/周频按原生更新点计，
+       不再把 ffill 重复日当独立样本；data/verifiability.json/.md。
+R9-02: odds_audit 每格增 p_shift 与 shift_ci；5 个 tested 格子 p_shift 0.37~0.904，
+       p_shift 通常比块 bootstrap 更保守；不参与 verdict，作为后续硬门槛候选。
+R9-03: DL 合并：主 audit 顶底 20/60（k=2，CI 含 0）；alt 宏观 20/60（k=2，CI 含 0）。
+R9-04: .github/workflows/ci.yml 与 AGENTS.md 均加 14 个 research 测试；
+       research_experiment 无 data 时 SKIP；本地 14 项全绿。
+R9-05: review build → 15 章节 / 63 序列 / 降级 0；audit 章节 12 行（0 verified/5 null/7 insufficient）。
+```
+
 ---
 
 ## 门禁记录
@@ -293,6 +317,11 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
 | 2026-12-09 | R8 | `python -m workbench.research.runner --spec specs/odds_2026Q4_alt.json --out odds_audit_alt` | 0 | pct_r250 6/6 null，q_min=0.969，0 verified |
 | 2026-12-09 | R8 | 全量零网络套件（68 项）复跑 | 0 | 0 失败 |
 | 2026-12-09 | R8 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
+| 2026-12-09 | R9 | `python -m tests.research_verifiability` | 0 | 71 序列：29/38/4/0 |
+| 2026-12-09 | R9 | `python -m tests.research_pooling` | 0 | DL 已知答案 + 审计输入 |
+| 2026-12-09 | R9 | `python -m workbench.review.build --no-archive` | 0 | 15 章节 / 63 序列 / 降级 0；audit 12 行 |
+| 2026-12-09 | R9 | 全量零网络套件（70 项）复跑 | 0 | 0 失败 |
+| 2026-12-09 | R9 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
 
 ## 变更记录
 
@@ -307,6 +336,7 @@ R8-03: 主 spec 重跑 spec_sha1=03a72ee92a5d（q_min=0.6112，5 null/7 insuffic
 | 2026-12-09 | R6 完成 | 68 项零网络套件全绿；hygiene/us_dark、narrative 模式 fixture、composite fx_fe 基线三项已修；分支 research/v1 与 tag 已建 |
 | 2026-12-09 | R7 完成 | 新增 `tests/walkforward.py` + `tests/research_walkforward.py`；runner 逐格接 wf/placebo；重跑仍 0 verified（placebo 拦截），设计 §6.5/§6.6 同步 |
 | 2026-12-09 | R8 完成 | 新增 `Hypothesis.transform` + `--out` 多产物；`odds_2026Q4_alt`（pct_r250）6/6 可测全 null；「中期」定为 20 日主检验/60 日稳健性；CHANGELOG 已追加 |
+| 2026-12-09 | R9 完成 | 可验证性地图（29/38/4/0）、p_shift 第二 p、DL 组级合并、复盘「研究审计」章节、14 个 research 测试入 CI/AGENTS；全套 70 项 0 失败 |
 
 ---
 

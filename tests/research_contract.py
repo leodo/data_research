@@ -16,6 +16,7 @@ from workbench.research import registry as RB
 from workbench.research import verdict as V
 from workbench.review import catalog as CAT
 from workbench.review.contract import SectionContext
+from workbench.review.sections import audit as AU
 from workbench.review.sections import evidence
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,6 +101,15 @@ def main() -> int:
     s.check("state_counts 求和一致",
             sum(out["odds_state_counts"].values()) == len(out["rows"]),
             f'{sum(out["odds_state_counts"].values())} vs {len(out["rows"])}')
+
+    a = AU.build(ctx)
+    s.check("audit 章节有行", a["available"] and len(a["rows"]) == 1, str(a.get("meta")))
+    s.check("audit counts insufficient", a["counts"]["insufficient"] == 1,
+            str(a.get("counts")))
+    empty_ctx = SectionContext(
+        frame=frame, specs=CAT.SPECS, lineage=[], turning=pd.DataFrame(),
+        reports={}, as_of=dates[-1], raw={})
+    s.check("缺 audit 时降级不崩", AU.build(empty_ctx)["available"] is False)
 
     return s.finish()
 

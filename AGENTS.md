@@ -73,6 +73,20 @@ python -m tests.css_contract
 python -m tests.r7_contract
 python -m tests.ci_contract
 python -m tests.release_contract
+python -m tests.research_registry
+python -m tests.research_panel
+python -m tests.research_stats
+python -m tests.research_seed
+python -m tests.research_golden
+python -m tests.research_power
+python -m tests.research_odds
+python -m tests.research_event
+python -m tests.research_engine
+python -m tests.research_experiment
+python -m tests.research_contract
+python -m tests.research_walkforward
+python -m tests.research_verifiability
+python -m tests.research_pooling
 python tools/check_web.py
 python -m tests.hygiene_check
 python -m tests.stockcache_check
