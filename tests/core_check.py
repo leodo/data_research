@@ -54,7 +54,6 @@ def main() -> int:
             "bad", {"x": float("nan")}, "BAD", data_dir=tmp)))
 
     s.section("4/7 序列读写兼容两种布局")
-    import pandas as pd
 
     with temp_dir("wb_core_") as tmp:
         s1 = pd.Series([1.0, 2.0], index=pd.to_datetime(["2026-11-27", "2026-11-30"]),
@@ -69,10 +68,8 @@ def main() -> int:
         s.check("date 格式可读", list(core.read_series(out, "turnover_rate")) == [1.0, 2.0])
 
     s.section("5/6 force_refresh 动态判断")
-    import os
     from unittest.mock import patch
 
-    from tests._harness import patched
 
     with patched(core, FORCE_REFRESH=None), patch.dict(os.environ, {"WORKBENCH_FORCE_REFRESH": "1"}):
         s.check("env 1 为真", core.force_refresh() is True)
@@ -82,7 +79,6 @@ def main() -> int:
         s.check("测试覆盖优先", core.force_refresh() is True)
 
     s.section("6/7 坏缓存：merge/get_or_fetch 不覆盖")
-    import pandas as pd
 
     with temp_dir("wb_core_") as tmp:
         p = tmp / "mood_bad.csv"

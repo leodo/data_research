@@ -100,13 +100,13 @@ def main() -> int:
         w = pd.read_csv(wide_file, dtype={"date": str})
         w["date"] = pd.to_datetime(w["date"]).dt.strftime("%Y%m%d")
         w = w.set_index("date")
-        l = pd.read_csv(legacy, dtype={"date": str}).set_index("date")
-        common = sorted(set(w.index) & set(l.index))
+        lg = pd.read_csv(legacy, dtype={"date": str}).set_index("date")
+        common = sorted(set(w.index) & set(lg.index))
         overlap = ["510300", "510310", "510330"]
         diffs = []
         for d in common:
             for c in overlap:
-                a, b = w.loc[d, c], l.loc[d, c]
+                a, b = w.loc[d, c], lg.loc[d, c]
                 if pd.notna(a) and pd.notna(b):
                     diffs.append(abs(float(a) - float(b)) / max(abs(float(b)), 1))
         s.check("三只重叠份额与旧缓存逐日一致", bool(diffs) and max(diffs) < 1e-8,
