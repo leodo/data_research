@@ -52,9 +52,27 @@ def _odds_item(cells: dict) -> dict:
     return out
 
 
-def build(data_dir=DATA) -> dict:
+def _empty(reason: str) -> dict:
+    return {
+        "schema_version": 1,
+        "available": False,
+        "meta": {
+            "as_of": None, "verifiability_as_of": None,
+            "odds_as_of": None, "ic_as_of": None,
+            "n_keys": 0, "counts": {}, "n_odds": 0, "n_ic": 0,
+            "reason": reason,
+            "note": "研究校验产物缺失；卡片降级为不显示校验，不阻塞构建。",
+        },
+        "aliases": {},
+        "by_key": {},
+    }
+
+
+def build(data_dir=DATA, allow_missing: bool = False) -> dict:
     ver = _load("verifiability.json", data_dir)
     if ver is None:
+        if allow_missing:
+            return _empty(f"缺少 {Path(data_dir) / 'verifiability.json'}")
         raise SystemExit(f"缺少 {Path(data_dir) / 'verifiability.json'}，先跑 "
                          "python -m workbench.research.verifiability")
     odds = _load("odds_audit.json", data_dir) or {}
@@ -107,6 +125,7 @@ def build(data_dir=DATA) -> dict:
         counts[it["status"]] = counts.get(it["status"], 0) + 1
     return {
         "schema_version": 1,
+        "available": True,
         "meta": {
             "as_of": (ver.get("meta") or {}).get("as_of"),
             "verifiability_as_of": (ver.get("meta") or {}).get("as_of"),
@@ -130,11 +149,24 @@ def write(payload: dict, data_dir=DATA) -> dict:
     return {"json_bytes": njson, "js_bytes": njs}
 
 
+def publish(data_dir=DATA) -> dict:
+    """构建链调用：有输入就发布，缺输入返回 available=False 且不写空文件。"""
+    payload = build(data_dir, allow_missing=True)
+    if payload.get("available"):
+        write(payload, data_dir)
+    return payload
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="研究校验 -> 卡片元数据")
     ap.add_argument("--data-dir", default=str(DATA))
+    ap.add_argument("--allow-missing", action="store_true",
+                    help="缺 verifiability.json 时输出 available=False（构建链用）")
     args = ap.parse_args(argv)
-    payload = build(args.data_dir)
+    payload = build(args.data_dir, allow_missing=args.allow_missing)
+    if not payload.get("available"):
+        print(f"研究校验不可用：{payload['meta'].get('reason')}")
+        return 0
     size = write(payload, args.data_dir)
     m = payload["meta"]
     print(f"=== research cards {m['as_of']} ===")

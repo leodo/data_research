@@ -278,23 +278,33 @@
       rvKpi("可测格子", esc(m.n_tested || 0), "共 " + esc(m.n_cells || 0) + " 格") +
       '</div>';
     h += rvWarn("研究审计是历史证据，不是次日方向；" + (m.experiment || "—") +
-      " @ " + (m.as_of || "—") + "；0 verified 时不翻 catalog。");
+      " @ " + (m.as_of || "—") + "；0 verified 时不翻 catalog。" +
+      (sec.research && sec.research.available
+        ? " 可检验性 " + (sec.research.counts.testable || 0) + " / 尾部失衡 " +
+          (sec.research.counts.unbalanced || 0) + " / 功效不足 " +
+          (sec.research.counts.low_power || 0) + "（" + (sec.research.as_of || "—") +
+          "，与情绪卡片/日报同一份 research_cards）"
+        : " 研究校验暂不可用。"));
     var rows = (sec.rows || []).map(function (r) {
       var ci = Array.isArray(r.ci_pp) && r.ci_pp[0] !== null
         ? "[" + rvN(r.ci_pp[0], 2) + ", " + rvN(r.ci_pp[1], 2) + "]"
         : "—";
       var yn = function (v) { return v === true ? "✓" : (v === false ? "×" : "—"); };
+      var power = r.power === "testable" ? "可检验"
+        : (r.power === "unbalanced" ? "尾部失衡"
+          : (r.power === "low_power" ? "功效不足" : "—"));
       return [esc(r.name || r.key) + ' <span class="src">' + esc(r.key) + '</span>',
         esc(r.h || "—") + "日", esc(rvS(r.effect_pp, 2)),
         ci, esc(r.q === null || r.q === undefined ? "—" : rvN(r.q, 3)),
         esc(r.n_eff === null || r.n_eff === undefined ? "—" : rvN(r.n_eff, 1)),
         esc(r.mde_group_pp === null || r.mde_group_pp === undefined ? "—" : rvN(r.mde_group_pp, 1)),
+        '<span class="src">' + esc(power) + '</span>',
         yn(r.wf_pass), yn(r.placebo_ok),
         rvPill(r.status || "—", r.status === "verified" ? "bull" : "mid") +
         (r.reason ? ' <span class="src">' + esc(r.reason) + '</span>' : '')];
     });
     h += rvTable(["序列", "周期", "效应(pp)", "95%CI", "q", "n_eff", "MDE(pp)",
-      "OOS", "placebo", "判定"], rows);
+      "可检验性", "OOS", "placebo", "判定"], rows);
     return h + rvFoot(sec);
   }
 

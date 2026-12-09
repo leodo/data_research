@@ -23,6 +23,7 @@ def main() -> int:
 
     p = C.build()
     m = p["meta"]
+    s.check("available", p.get("available") is True)
     s.check("schema_version", p["schema_version"] == 1)
     s.check("71 序列", m["n_keys"] == len(R.SPECS), f"{m['n_keys']} vs {len(R.SPECS)}")
     s.check("状态计数守恒", sum(m["counts"].values()) == m["n_keys"], str(m["counts"]))
@@ -62,6 +63,15 @@ def main() -> int:
         s.check("js 前缀", js.startswith("window.RESEARCH_CARDS=") and js.endswith(";"))
         s.check("js/json 同源", js[len("window.RESEARCH_CARDS="):-1] == raw)
         s.check("JSON 可解析", json.loads(raw)["schema_version"] == 1)
+
+    with temp_dir() as empty:
+        q = C.build(data_dir=empty, allow_missing=True)
+        s.check("缺产物降级", q.get("available") is False and q["meta"]["n_keys"] == 0,
+                str(q.get("meta")))
+        s.check("降级不写文件", not (Path(empty) / "research_cards.json").exists())
+        r = C.publish(data_dir=empty)
+        s.check("publish 缺产物不写", r.get("available") is False and
+                not (Path(empty) / "research_cards.js").exists())
 
     return s.finish()
 

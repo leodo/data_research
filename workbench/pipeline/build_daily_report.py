@@ -333,7 +333,29 @@ def build_report(m, c, cf, idx, t, cur, hs):
                                            "fear_greed_n": n_fg, "unavailable": idx.get("unavailable", [])}, hz
 
 
-def build_overview(m, composite_date=None):
+def _research_for(key, research):
+    """把 research_cards 的单行压成日报展示字段；缺失返回 None（不是空结论）。"""
+    if not research or not research.get("available"):
+        return None
+    canon = (research.get("aliases") or {}).get(key, key)
+    item = (research.get("by_key") or {}).get(canon)
+    if not item:
+        return None
+    odds = (item.get("odds") or {}).get("cells") or {}
+    cell = odds.get("20") or (next(iter(odds.values())) if odds else {})
+    return {
+        "key": canon,
+        "status": item.get("status"),
+        "mde_pp": item.get("mde_pp"),
+        "balance": item.get("balance"),
+        "odds_state": cell.get("state"),
+        "effect_pp": cell.get("effect_pp"),
+        "q": cell.get("q"),
+        "as_of": (research.get("meta") or {}).get("as_of"),
+    }
+
+
+def build_overview(m, composite_date=None, research=None):
     rows = []
     groups = ((m.get("order") or []), "分项指标"), ((m.get("macro_order") or []), "结构观察"), ((m.get("signal_order") or []), "顶底信号")
     for keys, gname in groups:
@@ -351,7 +373,8 @@ def build_overview(m, composite_date=None):
             rows.append({"key": k, "name": p.get("name", k), "group": gname,
                          "value": p.get("value"), "unit": p.get("unit", ""),
                          "pct": p.get("pct_all"), "score": p.get("score"), "state": p.get("state"),
-                         "role": p.get("research_role"), "data_date": last.get("date"),
+                         "role": p.get("research_role"), "research": _research_for(k, research),
+                         "data_date": last.get("date"),
                          "delta_pct": dp, "delta_span": (prev.get("date") and last.get("date") and
                                                            (pd.Timestamp(last["date"]) - pd.Timestamp(prev["date"])).days) or None,
                          "link": f"mood.html#toc_{k}"})
@@ -361,13 +384,15 @@ def build_overview(m, composite_date=None):
         rows.append({"key": "crowding", "name": cd.get("name", "交易拥挤度"), "group": "交易拥挤度",
                      "value": cd.get("value"), "unit": cd.get("unit", ""), "pct": cd.get("pct_all"),
                      "score": cd.get("score"), "state": cd.get("state"),
-                     "role": cd.get("research_role"), "data_date": h[-1].get("date") if h else None,
+                     "role": cd.get("research_role"), "research": _research_for("crowding", research),
+                     "data_date": h[-1].get("date") if h else None,
                      "delta_pct": None, "delta_span": None, "link": "mood.html#toc_crowding"})
     comp = m.get("composite") or {}
     rows.insert(0, {"key": "composite", "name": "综合情绪分", "group": "总览",
                     "value": comp.get("score"), "unit": "", "pct": None,
                     "score": comp.get("score"), "state": comp.get("state"),
                     "role": comp.get("research_role"),
+                    "research": _research_for("composite", research),
                     "data_date": composite_date or (comp.get("history") or [{}])[-1].get("date"),
                     "delta_pct": None, "delta_span": None, "link": "mood.html#toc_overview"})
     return rows
@@ -411,6 +436,9 @@ def build_observations(t, m, cur=None):
 def main():
     t0 = time.time()
     m, c, cf, idx = load()
+    # 构建联动：把研究校验发布成单一事实源（缺产物则 available=False，不写空文件）
+    from workbench.research.cards import publish as publish_research_cards
+    research = publish_research_cards()
     t = build_frame(m)
     cd = composite_date_of(m)
     if cd:
@@ -419,8 +447,9 @@ def main():
     else:
         cur = t.iloc[-1]
     sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
-    overview = build_overview(m, composite_date=cd)
+    overview = build_overview(m, composite_date=cd, research=research)
     obs = build_observations(t, m, cur=cur)
+    rm = research.get("meta") or {}
     out = {
         "meta": {
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -431,6 +460,8 @@ def main():
             "horizons": HORIZONS,
             "k_analog": K_ANALOG,
             "method": "严格同状态 → 放宽 → 相似历史日(k=200)；历史条件分布，非点位预测",
+            "research": {"available": bool(research.get("available")),
+                         "as_of": rm.get("as_of"), "counts": rm.get("counts") or {}},
         },
         "snapshot": {
             "date": cd or t.index[-1].date().isoformat(),

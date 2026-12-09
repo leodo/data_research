@@ -15,10 +15,14 @@ _ORDER = {"verified": 0, "weak": 1, "null": 2, "insufficient": 3, "n/a": 4}
 
 def build(ctx) -> dict:
     audit = ctx.payload("odds_audit") or {}
+    cards = ctx.payload("research_cards") or {}
+    cmeta = cards.get("meta") or {}
+    power = cards.get("by_key") or {}
     rows = []
     for r in audit.get("results") or []:
         key = r.get("key")
         spec = ctx.spec(key) if key else None
+        pc = power.get(key) or {}
         rows.append({
             "key": key, "name": spec.name if spec else key,
             "group": spec.group if spec else "?",
@@ -32,6 +36,8 @@ def build(ctx) -> dict:
             "balance": A.fnum(r.get("balance"), 2),
             "wf_pass": r.get("wf_pass"), "placebo_ok": r.get("placebo_ok"),
             "status": r.get("status"), "reason": r.get("reason"),
+            "power": pc.get("status"), "power_balance": A.fnum(pc.get("balance"), 2),
+            "power_mde_pp": A.fnum(pc.get("mde_pp"), 2),
         })
     rows.sort(key=lambda x: (_ORDER.get(x["status"], 9), -(abs(x["effect_pp"] or 0))))
     counts = Counter(x["status"] for x in rows)
@@ -50,6 +56,9 @@ def build(ctx) -> dict:
         "rows": rows,
         "counts": {k: counts.get(k, 0) for k in
                    ("verified", "weak", "null", "insufficient", "n/a")},
+        "research": {"available": bool(cards.get("available")),
+                     "as_of": cmeta.get("as_of"),
+                     "counts": cmeta.get("counts") or {}},
         "method": ("研究层只读 data/odds_audit.json：20 日主检验、70/30 尾部分组、"
                    "控价 + 分半 + walk-forward + placebo；五态判定不合成综合分。"),
         "disclaimer": "这是历史证据与判定，不是次日方向；0 verified 时不翻 catalog。",

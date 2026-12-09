@@ -35,6 +35,24 @@
     return '<span class="ptag '+lv+'" title="'+esc(r.note||"")+'">'+esc(r.role||"—")+'</span>';
   }
 
+  // 研究校验列：与情绪卡片同一份 data/research_cards；缺失显示 —。
+  function dailyResearchBadge(r){
+    if(!r) return '<span class="muted">—</span>';
+    var label, tip;
+    if(r.odds_state){
+      label = r.odds_state==="verified" ? "赔率已验证"
+        : (r.odds_state==="null" ? "赔率无显著" : "赔率样本不足");
+    } else {
+      label = r.status==="testable" ? "可检验"
+        : (r.status==="unbalanced" ? "尾部失衡" : "功效不足");
+    }
+    tip = "可检验性="+(r.status||"—")+
+      "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+
+      "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+
+      "；审计="+(r.as_of||"—")+"；只说明 70/30 赔率读法可不可测，不是方向";
+    return '<span class="ptag" style="cursor:help;background:var(--bg-soft);color:var(--text-2)" title="'+esc(tip)+'">'+esc(label)+'</span>';
+  }
+
   // 视角切换与跳转共用当前回看日，避免用户从历史日跳过去后落回最新。
   function dailyReviewHref(){
     return "review.html" + (/^\d{4}-\d{2}-\d{2}$/.test(curDate) ? "?d="+encodeURIComponent(curDate) : "");
@@ -166,7 +184,7 @@
   function overviewHtml(){
     var h='<div class="card" data-toc="全指标总览" data-toc-group="总览"><div class="sec-head"><span class="sec-title">全指标总览</span><span class="sec-sub">'+dailyFmt((D.overview||[]).length,0)+' 张卡 · 现值 / 情绪分 / 角色在此看 · <a href="'+esc(dailyReviewHref())+'" style="color:var(--brand-deep)">PIT 分位与赔率依据见每日复盘</a>（分位口径不同，勿直接对照）· 点击指标名跳情绪面板</span></div>';
     h+='<div class="filters" id="ovFilters"><button class="active" data-group="all">全部</button><button data-group="分项指标">分项</button><button data-group="结构观察">结构</button><button data-group="顶底信号">顶底</button><button data-group="交易拥挤度">拥挤</button></div>';
-    h+='<div class="ov-wrap"><table class="ov"><thead><tr><th>组</th><th>指标</th><th>现值</th><th>全历史分位</th><th>情绪分</th><th>状态</th><th>角色</th><th>今日 Δ分位</th><th>数据至</th></tr></thead><tbody>';
+    h+='<div class="ov-wrap"><table class="ov"><thead><tr><th>组</th><th>指标</th><th>现值</th><th>全历史分位</th><th>情绪分</th><th>状态</th><th>角色</th><th>校验</th><th>今日 Δ分位</th><th>数据至</th></tr></thead><tbody>';
     (D.overview||[]).forEach(function(r){
       var v = r.value;
       var unit = r.unit||"";
@@ -175,12 +193,12 @@
       h+='<td class="muted">'+esc(r.group)+'</td>';
       h+='<td><a href="'+esc(r.link)+'">'+esc(r.name)+'</a></td>';
       h+='<td>'+vs+'</td><td>'+dailyFmt(r.pct,0)+'</td><td><b style="color:'+stateColor(r.state)+'">'+dailyFmt(r.score,0)+'</b></td>';
-      h+='<td>'+esc(r.state||"—")+'</td><td>'+dailyRoleBadge(r.role)+'</td>';
+      h+='<td>'+esc(r.state||"—")+'</td><td>'+dailyRoleBadge(r.role)+'</td><td>'+dailyResearchBadge(r.research)+'</td>';
       h+='<td class="'+dailyCls(r.delta_pct)+'"'+(r.delta_span?' title="跨 '+r.delta_span+' 天"':'')+'>'+(r.delta_pct===null||r.delta_pct===undefined?"—":dailySigned(r.delta_pct,1))+'</td>';
       h+='<td class="muted">'+esc(r.data_date||"—")+'</td></tr>';
     });
     h+='</tbody></table></div>';
-    h+='<div class="match-note">角色徽章来自 2026-11-29 顶底状态标签审计：绿 A=较稳锚，黄 B=候选/位置，灰 C=状态依赖/机械/弱，浅灰 D=观察项/未入日频审计；悬停看依据。</div></div>';
+    h+='<div class="match-note">角色徽章来自 2026-11-29 顶底状态标签审计：绿 A=较稳锚，黄 B=候选/位置，灰 C=状态依赖/机械/弱，浅灰 D=观察项/未入日频审计；悬停看依据。校验列来自研究引擎同一份 <span class="src">research_cards</span>：只说明 70/30 赔率读法可不可测，不是方向。</div></div>';
     return h;
   }
 
@@ -198,10 +216,13 @@
   }
 
   function footHtml(){
-    var s=D.sources||{};
+    var s=D.sources||{}, rmeta=D.meta.research||{};
+    var rline = rmeta.available && rmeta.as_of
+      ? '研究校验截至 '+esc(rmeta.as_of)+'（可检验 '+dailyFmt((rmeta.counts||{}).testable,0)+' / 尾部失衡 '+dailyFmt((rmeta.counts||{}).unbalanced,0)+' / 功效不足 '+dailyFmt((rmeta.counts||{}).low_power,0)+'）'
+      : '研究校验暂不可用（缺 data/verifiability.json）';
     return '<div class="card foot"><b>方法与边界：</b>'+esc(D.meta.method)+'。所有概率/分位/区间都是历史条件分布，不是收益预测；样本重叠、未计交易成本与分红，1/5 日通常无显著优势，20/60 日有效样本很少。恐贪指数当前 '+dailyFmt(s.fear_greed_n,0)+'/7 可用、数据至 '+esc(s.fear_greed||"—")+'；其余数据日见卡片。'+
       '<br><b>数据源：</b>情绪面板 '+esc(s.mood||"—")+'、确认层 '+esc(s.confirm||"—")+'、可信度 '+esc(s.confidence||"—")+'。'+
-      '<br><b>研究依据：</b><a href="../reports/顶底状态标签审计-20261129.md" target="_blank" rel="noopener" style="color:var(--brand-deep)">顶底状态标签审计（Markdown）</a> · 仅供研究参考，不构成投资建议。</div>';
+      '<br><b>研究依据：</b><a href="../reports/顶底状态标签审计-20261129.md" target="_blank" rel="noopener" style="color:var(--brand-deep)">顶底状态标签审计（Markdown）</a> · '+rline+' · 校验只说明赔率读法可不可测，不是方向；仅供研究参考，不构成投资建议。</div>';
   }
 
   function dailyRender(){

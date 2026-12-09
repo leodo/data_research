@@ -18,8 +18,8 @@ from workbench.review.contract import SeriesSpec
 
 RAW_FILES = (
     "mood_data", "index_data", "confirm_data", "cn_stress", "futures_data",
-    "own_iv", "vix_panel", "efficacy_audit", "odds_audit", "daily_report",
-    "option_chain", "home_summary", "fear_greed_qvix_market",
+    "own_iv", "vix_panel", "efficacy_audit", "odds_audit", "research_cards",
+    "daily_report", "option_chain", "home_summary", "fear_greed_qvix_market",
 )
 
 SPOT_FILES = {

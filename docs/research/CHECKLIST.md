@@ -22,9 +22,10 @@
 | R10 IC/事件 runner + 多指数 | 4 | 4 | runner_alt + IC/event spec + ZZ500/ZZ1000 | ☑ |
 | R11 信号导出 / 快照清理 | 2 | 2 | signal_panel/positions + us_dark 工具 | ☑ |
 | R12 卡片研究校验 | 3 | 3 | research_cards 元数据 + 卡片徽章/详情 | ☑ |
-| **合计** | **47** | **47** | | |
+| R13 构建联动 | 3 | 3 | daily 构建自动发布 + 日报/复盘同源 | ☑ |
+| **合计** | **50** | **50** | | |
 
-**当前批次**：全部完成（R0–R12）  
+**当前批次**：全部完成（R0–R13）  
 **当前 WIP**：维护期；工作树另有「板块/模块化」WIP（非研究线，未碰）  
 **最后更新**：2026-12-10
 
@@ -339,6 +340,28 @@ R12-03: python -m tests.research_cards → exit 0, ALL PASS（20 条）；browse
         设计边界：徽章只说明「这张卡的 70/30 赔率读法可不可测」，不是方向；0 verified 不翻。
 ```
 
+## R13 构建联动（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R13-01 | `cards.publish()`：有输入就写 `research_cards`，缺 `verifiability` 返回 `available:false` 且不写空文件；`build_daily_report` 构建时自动调用（不新增 DAG 步、不改进程计数） | 日报构建后 `research_cards` 刷新；缺产物不覆盖旧文件 | §15 |
+| ☑ | R13-02 | 日报「全指标总览」加校验列（与卡片同一份 aliases/by_key）；复盘审计加「可检验性」列与 `research` 元数据（`sources.RAW_FILES` 纳入） | 日报表头含「校验」、行显示赔率状态；复盘表头含「可检验性」 | §15 |
+| ☑ | R13-03 | 测试扩展 `available/allow_missing`；全量门禁；FEATURES/DATA_LAYOUT/DESIGN/CHANGELOG 同步 | 全量套件绿；浏览器 11 页无错 | §13 |
+
+**R13 证据区**
+
+```text
+R13-01: python -m workbench.pipeline.build_daily_report → exit 0；meta.research =
+        {available:true, as_of:2026-12-09, counts:{testable:29,unbalanced:38,low_power:4}}；
+        data/research_cards.json 在构建中被刷新；空目录 publish → available:false 且不写文件
+        （tests.research_cards 24 条覆盖）。
+R13-02: 浏览器实测 daily 表头：组/指标/现值/全历史分位/情绪分/状态/角色/校验/今日Δ/数据至；
+        A股风险溢价行「赔率样本不足」；review 审计表头含「可检验性」，
+        首行 top_score=可检验（balance 0.81 / MDE 3.15pp）；两处 as_of 均为 2026-12-09。
+R13-03: 全量零网络套件（含 research_cards）0 失败；browser_smoke 11 页 × 390/1440 全 PASS。
+        边界：daily 构建是发布点（非独立 DAG 步）；研究产物缺失时页面降级，不阻塞构建。
+```
+
 ---
 
 ## 门禁记录
@@ -409,6 +432,11 @@ R12-03: python -m tests.research_cards → exit 0, ALL PASS（20 条）；browse
 | 2026-12-10 | R12 | `python -m ruff check workbench/research/cards.py tests/research_cards.py` | 0 | All checks passed |
 | 2026-12-10 | R12 | 全量零网络套件（73 项，含 `research_cards`） | 0 | 0 失败 |
 | 2026-12-10 | R12 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
+| 2026-12-10 | R13 | `python -m workbench.pipeline.build_daily_report` | 0 | 29 卡；meta.research available=true；research_cards 刷新 |
+| 2026-12-10 | R13 | `python -m workbench.review.build --no-archive --publish` | 0 | 15 章；审计含「可检验性」 |
+| 2026-12-10 | R13 | `python -m tests.research_cards` | 0 | ALL PASS（24 条） |
+| 2026-12-10 | R13 | `python -m tests.browser_smoke` | 0 | 11 页 × 390/1440 全 PASS |
+| 2026-12-10 | R13 | 全量零网络套件（73 项，含 `research_cards`） | 0 | 0 失败 |
 
 ## 变更记录
 
@@ -427,6 +455,7 @@ R12-03: python -m tests.research_cards → exit 0, ALL PASS（20 条）；browse
 | 2026-12-09 | R10 完成 | `runner_alt` + IC 20 格 / event 6 格；多指数 ZZ500/ZZ1000 复跑；IC/event 均 0 显著，无新 edge |
 | 2026-12-09 | R11 完成 | 新增 `workbench/research/export.py`（按 hypothesis transform 导出 signal_panel/positions，不算 PnL）与 `tools/us_dark_snapshot_cleanup.py`（raw 合并只增不减）；两个测试登记 CI/AGENTS；清单 44/44 |
 | 2026-12-10 | R12 完成 | 新增 `workbench/research/cards.py`（可检验性+赔率五态+IC → `research_cards.json/.js`）与 `mood.js` 卡片「校验」徽章/详情；`tests.research_cards` 入 CI/AGENTS；清单 47/47 |
+| 2026-12-10 | R13 完成 | 构建联动：daily 构建自动 `cards.publish()`（缺产物 `available:false` 不写空文件）；日报加校验列、复盘审计加可检验性列；清单 50/50 |
 
 ---
 

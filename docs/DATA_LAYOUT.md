@@ -27,7 +27,7 @@ data/
 ├─ odds_audit_zz500/zz1000   多指数赔率产物（可重建）
 ├─ verifiability.json/.md    研究引擎可验证性地图（71 序列 n_eff/MDE/balance）
 ├─ pooling.json/.md          研究引擎组级 DL 合并
-├─ research_cards.json/.js   研究校验卡片元数据（可检验性/赔率五态/IC；卡片「校验」徽章用）
+├─ research_cards.json/.js   研究校验卡片元数据（可检验性/赔率五态/IC；daily 构建时由 cards.publish 自动发布）
 ├─ signal_panel.csv / positions.csv  研究信号导出（PIT 分位 + 70/30 示例位置；按需生成，不进 DAG）
 ├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
