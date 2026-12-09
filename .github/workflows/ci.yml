@@ -52,53 +52,59 @@ jobs:
       - name: Frontend static checks
         run: python -m tests.frontend_check
       - name: Cache/composite contracts
+        # 46 个门禁打包成一步：任一失败整步红，用 ::error:: 标注具体模块，
+        # Annotations 里直接可见是哪个 gate 挂的（无需翻整段日志）。
+        shell: bash
         run: |
-          python -m tests.composite_contract
-          python -m tests.cache_contract
-          python -m tests.qivix_guard
-          python -m tests.page_publish_gate
-          python -m tests.dag_contract
-          python -m tests.manifest_contract
-          python -m tests.verify_report_contract
-          python -m tests.verify_repair_e2e
-          python -m tests.paths_check
-          python -m tests.global_throttle_check
-          python -m tests.lock_check
-          python -m tests.ops_check
-          python -m tests.security_http
-          python -m tests.security_api
-          python -m tests.deps_check
-          python -m tests.option_state_check
-          python -m tests.frontend_budget
-          python -m tests.frontend_contract
-          python -m tests.nav_contract
-          python -m tests.doc_stats_check
-          python -m tests.review_contract
-          python -m tests.narrative_contract
-          python -m tests.readiness_check
-          python -m tests.etf_share_contract
-          python -m tests.a11y_check
-          python -m tests.css_contract
-          python -m tests.r7_contract
-          python -m tests.ci_contract
-          python -m tests.release_contract
-          python -m tests.research_registry
-          python -m tests.research_panel
-          python -m tests.research_stats
-          python -m tests.research_seed
-          python -m tests.research_golden
-          python -m tests.research_power
-          python -m tests.research_odds
-          python -m tests.research_event
-          python -m tests.research_engine
-          python -m tests.research_experiment
-          python -m tests.research_contract
-          python -m tests.research_walkforward
-          python -m tests.research_verifiability
-          python -m tests.research_pooling
-          python -m tests.research_runner_alt
-          python -m tests.research_export
-          python -m tests.us_dark_cleanup
+          gate() {
+            python -m "$1" || { echo "::error title=零网络门禁失败::python -m $1"; exit 1; }
+          }
+          gate tests.composite_contract
+          gate tests.cache_contract
+          gate tests.qivix_guard
+          gate tests.page_publish_gate
+          gate tests.dag_contract
+          gate tests.manifest_contract
+          gate tests.verify_report_contract
+          gate tests.verify_repair_e2e
+          gate tests.paths_check
+          gate tests.global_throttle_check
+          gate tests.lock_check
+          gate tests.ops_check
+          gate tests.security_http
+          gate tests.security_api
+          gate tests.deps_check
+          gate tests.option_state_check
+          gate tests.frontend_budget
+          gate tests.frontend_contract
+          gate tests.nav_contract
+          gate tests.doc_stats_check
+          gate tests.review_contract
+          gate tests.narrative_contract
+          gate tests.readiness_check
+          gate tests.etf_share_contract
+          gate tests.a11y_check
+          gate tests.css_contract
+          gate tests.r7_contract
+          gate tests.ci_contract
+          gate tests.release_contract
+          gate tests.research_registry
+          gate tests.research_panel
+          gate tests.research_stats
+          gate tests.research_seed
+          gate tests.research_golden
+          gate tests.research_power
+          gate tests.research_odds
+          gate tests.research_event
+          gate tests.research_engine
+          gate tests.research_experiment
+          gate tests.research_contract
+          gate tests.research_walkforward
+          gate tests.research_verifiability
+          gate tests.research_pooling
+          gate tests.research_runner_alt
+          gate tests.research_export
+          gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
       - name: Data hygiene
