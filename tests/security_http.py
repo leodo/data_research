@@ -1,16 +1,25 @@
 # -*- coding: utf-8 -*-
 """R4-01 静态站安全：docroot/`/data` 文件白名单、Host、目录列表、穿越。
 
+用**临时 docroot**（不依赖本地 data/）跑：CI 的零网络作业没有 data，而安全边界
+是「路径策略」而不是「文件是否存在」。为了让 404 断言真正可证伪，所有应当被拒的
+路径都放了**诱饵文件**——若策略失效，它们会被 200 命中而不是因文件缺失而 404。
+
+`SiteHandler.translate_path` 会把 docroot 与模块级 `ROOT` 做包含校验（防越界），
+所以临时 docroot 必须同时替换 `server.ROOT`，并在整个请求期间保持 patch 生效。
+
 运行：python -m tests.security_http
 """
 from __future__ import annotations
 
+import functools
 import http.client
 import socketserver
 import threading
+from pathlib import Path
 
-from tests._harness import Suite
-from workbench.web.server import SiteHandler
+from tests._harness import Suite, patched, temp_dir
+from workbench.web import server as srv
 
 
 class _Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -32,34 +41,70 @@ def _get(port: int, path: str, host: str | None = None):
     return r.status, r.getheader("Location"), body
 
 
+# 允许命中的最小文件集
+ALLOWED = {
+    "web/index.html": "<!doctype html><title>t</title>\n",
+    "data/mood_data.js": "window.MOOD={};\n",
+    "data/daily_reports/2026-11-30.json": "{}\n",
+    "data/futures_history/2026-11-30.json": "{}\n",
+    "data/option_chain/cache/eod/2026-11-30.json": "{}\n",
+}
+# 必须被路径策略拒绝的诱饵（真实存在，命中 200 即策略失效）
+DECOYS = {
+    "data/mood_qvix.csv": "date,x\n",
+    "data/stock_daily/000001.csv": "date,close\n",
+    "data/_manifest.json": "{}\n",
+    "data/_verify_report.json": "{}\n",
+    "data/futures_history/index.csv": "date\n",
+    ".git/config": "[core]\n",
+    "workbench/core.py": "x = 1\n",
+}
+
+
+def _seed(root: Path) -> None:
+    for rel, text in {**ALLOWED, **DECOYS}.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    gz = root / "data/option_chain/cache/eod/2026-11-27.json.gz"
+    gz.parent.mkdir(parents=True, exist_ok=True)
+    gz.write_bytes(b"\x1f\x8b\x08\x00\x00\x00\x00\x00")
+
+
 def main() -> int:
     s = Suite("security http")
-    httpd = _Server(("127.0.0.1", 0), SiteHandler)
-    port = httpd.server_address[1]
-    t = threading.Thread(target=httpd.serve_forever, daemon=True)
-    t.start()
-    try:
-        s.check("根路径 302 到 /web/index.html",
-                _get(port, "/")[0] == 302 and _get(port, "/")[1] == "/web/index.html")
-        s.check("页面 200", _get(port, "/web/index.html")[0] == 200)
-        s.check("页面数据 200", _get(port, "/data/mood_data.js")[0] == 200)
-        for p in ("/data/mood_qvix.csv", "/data/stock_daily/000001.csv",
-                  "/data/_manifest.json", "/data/_verify_report.json",
-                  "/.git/config", "/workbench/core.py", "/tests/../workbench/core.py",
-                  "/data/", "/../web/index.html", "/%2e%2e/web/index.html",
-                  "/web/%5c..%5cworkbench/core.py"):
-            s.check(f"{p} 404", _get(port, p)[0] == 404, p)
-        s.check("Host evil 403", _get(port, "/web/index.html", "evil.example")[0] == 403)
-        s.check("/data/futures_history/index.csv 404",
-                _get(port, "/data/futures_history/index.csv")[0] == 404)
-        for p in ("/data/daily_reports/2026-11-30.json",
-                  "/data/futures_history/2026-11-30.json",
-                  "/data/option_chain/cache/eod/2026-11-30.json",
-                  "/data/option_chain/cache/eod/2026-11-27.json.gz"):
-            s.check(f"{p} 200", _get(port, p)[0] == 200, p)
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
+    with temp_dir("wb_sec_") as tmp:
+        _seed(tmp)
+        with patched(srv, ROOT=tmp):
+            httpd = _Server(("127.0.0.1", 0),
+                            functools.partial(srv.SiteHandler, directory=str(tmp)))
+            port = httpd.server_address[1]
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            try:
+                s.check("根路径 302 到 /web/index.html",
+                        _get(port, "/")[0] == 302
+                        and _get(port, "/")[1] == "/web/index.html")
+                s.check("页面 200", _get(port, "/web/index.html")[0] == 200)
+                s.check("页面数据 200", _get(port, "/data/mood_data.js")[0] == 200)
+                for p in ("/data/mood_qvix.csv", "/data/stock_daily/000001.csv",
+                          "/data/_manifest.json", "/data/_verify_report.json",
+                          "/.git/config", "/workbench/core.py",
+                          "/tests/../workbench/core.py", "/data/",
+                          "/../web/index.html", "/%2e%2e/web/index.html",
+                          "/web/%5c..%5cworkbench/core.py"):
+                    s.check(f"{p} 404", _get(port, p)[0] == 404, p)
+                s.check("Host evil 403",
+                        _get(port, "/web/index.html", "evil.example")[0] == 403)
+                s.check("/data/futures_history/index.csv 404",
+                        _get(port, "/data/futures_history/index.csv")[0] == 404)
+                for p in ("/data/daily_reports/2026-11-30.json",
+                          "/data/futures_history/2026-11-30.json",
+                          "/data/option_chain/cache/eod/2026-11-30.json",
+                          "/data/option_chain/cache/eod/2026-11-27.json.gz"):
+                    s.check(f"{p} 200", _get(port, p)[0] == 200, p)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
     return s.finish()
 
 

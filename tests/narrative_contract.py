@@ -25,6 +25,12 @@ VERDICTS = {"样本不足", "时期依赖", "与常态无异", "有历史差异"
 def main() -> int:
     s = Suite("narrative contract")
 
+    # 这个契约要用真实序列生成叙事（mood_hs300.csv 等）；CI 的零网络作业没有 data/，
+    # 显式跳过并不伪装通过——本地/生产机照常全跑。
+    if not (ROOT / "data" / "mood_hs300.csv").exists():
+        print("  SKIP  无本地 data/mood_hs300.csv，跳过叙事契约（仅在有数据的机器跑）")
+        return s.finish()
+
     s.section("1/6 只读：不写数据、不发请求")
     for bad in ("to_csv", "to_json", "requests", "urlopen", "akshare"):
         s.check(f"源码不含 {bad}", bad not in SRC)
