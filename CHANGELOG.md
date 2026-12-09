@@ -7,6 +7,24 @@
 - 边界：只说明「这张卡的 70/30 赔率读法能不能检验」，不是方向信号；0 verified 不翻，未验证 ≠ 反向。
 - 验证：`tests.research_cards` 20 条、浏览器冒烟 11 页 × 390/1440 无错、`frontend_check` / `a11y_check` / `css_contract` / `check_web` 全绿。
 
+## 2026-12-10 — 新：研究引擎 v1.8（可验证性总览）
+
+- 复盘新增 `verifiability` 章节：71 序列一张表（可检验性 / n / 平衡 / n_eff / MDE / 赔率五态 / 20 日 IC），支持状态筛选与 key/名称搜索。
+- 只读 `data/research_cards.json`，缺产物降级；并入复盘审计面，不新增路由/页数，不重算、不给方向。
+- 验证：`review.build` 16 章节、71 行、testable 29；筛选 unbalanced 38；`tests.research_cards` 48 条；review_contract/a11y/browser 全绿。
+
+## 2026-12-10 — 新：研究引擎 v1.7（周频研究刷新）
+
+- 新增 `workbench/research/refresh.py`：verifiability 每周一次；odds/IC 仅 `spec_sha1` 或 `data_sha1` 变更时重跑；state 落 `data/research/refresh_state.json`，同周去重。
+- `build_daily_report` 先 `run_if_due()` 再发布 cards；失败只记日志，不阻塞日报；研究跑批仍由 runner 追加 `trial_log`。
+- 验证：dry-run 显示 week=2026-W50、verifiability + odds 变更、IC/event 不跑；`tests.research_cards` 43 条覆盖计划/state/mock 执行/顺序。
+
+## 2026-12-10 — 新：研究引擎 v1.6（点击联动 + 过期提醒）
+
+- 情绪卡片/日报的校验徽章链到 `review.html?k=<canonical>#audit`；新增 `web/lib/research_link.js` 按 key 定位并高亮审计行。
+- 新增 `web/lib/research_age.js`（30 天阈值，页面按 `as_of` 实时算）；超期显示「过期·」并虚线置灰，详情提示已 N 天未更新。
+- 验证：mood/daily 链接实测；review?k=erp 行 outline 高亮；未来时钟下两页出现「过期·」；`tests.research_cards` 30→43 条。
+
 ## 2026-12-10 — 新：研究引擎 v1.5（构建联动：日报 / 复盘读同一份校验）
 
 - `build_daily_report` 构建时自动 `cards.publish()`：有 `verifiability.json` 才刷新 `research_cards`，缺产物返回 `available:false` 且不写空文件（不覆盖旧产物、不阻塞日报）；发布点不新增 DAG 步。
