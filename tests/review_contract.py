@@ -38,12 +38,14 @@ def main() -> int:
                                            REQUIRED_KEYS, SCHEMA_VERSION, SectionContext,
                                            SeriesSpec)
     from workbench.review.sections import SECTIONS
+    from workbench.review.sections.lineage import KEEP_FIELDS
 
     # ---------------------------------------------------------- 1/8 契约与目录
     s.section("1/8 契约与声明式序列目录")
     s.check("PRODUCT_NAME 与归档名", PRODUCT_NAME == "review_data" and ARCHIVE_NAME == "review")
-    s.check("必需键含 sections/sources/history_index",
-            {"meta", "sections", "sources", "narrative", "history_index"} <= set(REQUIRED_KEYS))
+    s.check("必需键含 sections/source_keys/history_index",
+            {"meta", "sections", "source_keys", "narrative", "history_index"} <= set(REQUIRED_KEYS))
+    s.check("顶层不再复制序列血缘", "sources" not in REQUIRED_KEYS)
     s.check("catalog 键唯一", len({x.key for x in SPECS}) == len(SPECS), str(len(SPECS)))
     s.check("catalog 文件/字段非空", all(x.file and x.field for x in SPECS))
     s.check("catalog 两轴方向合法", all(x.stance in (-1, 0, 1) and x.odds in (-1, 0, 1)
@@ -84,7 +86,12 @@ def main() -> int:
     s.check("RV_RENDER 每章节有渲染器", not missing_js, str(missing_js))
     s.check("渲染器不硬编码未来章节", "RV_RENDER[k] || rvFallback" in js)
     s.check("前端两轴 pill 与结构解读", "rvStancePill" in js and "rvOddsPill" in js
-            and "rvStructure" in js and "今日结构主线" in js)
+            and "rvStructure" in js and "历史同分位坐标" in js)
+    # v3：同一段内容只渲染一次——结构主线只在页首摘要，坐标表只在结构章。
+    s.check("结构主线不做第二遍渲染", "今日结构主线" not in js)
+    s.check("历史同分位坐标只有一张表",
+            js.count('<span class="sec-title">历史同分位坐标</span>') == 1)
+    s.check("叙事摘要表不再渲染", "这个位置说明了什么" not in js)
     s.check("前端对 v1 归档降级标注", "v1 单轴方向口径" in js and "旧口径" in js)
     s.check("前端展示平凡事件剔除", "剔除的平凡事件" in js and "baseline_note" in js)
     s.check("ETF 份额章节接入堆积图与双口径表",
@@ -289,6 +296,41 @@ def main() -> int:
             and "死源缓存 QVIX" in counted
             and "期权逐合约曲面历史不足" not in counted)
 
+    # ---------------------------------------------------------- 附：结构坐标表唯一化
+    s.section("附：结构坐标表唯一化（合成数据）")
+    from workbench.review.sections import structure as st_mod
+    idx = pd.date_range("2026-01-05", periods=80, freq="B")
+    rng = np.random.default_rng(7)
+    frame = pd.DataFrame(
+        {k: np.cumsum(rng.normal(0, 1, len(idx))) for k in st_mod.ANCHOR_KEYS}, index=idx)
+    ctx = SectionContext(frame=frame, specs=tuple(x for x in SPECS if x.key in st_mod.ANCHOR_KEYS),
+                         lineage=[], raw={}, turning=pd.DataFrame(), reports={}, as_of=idx[-1])
+    co = st_mod._coordinates(ctx)
+    co_keys = [r["key"] for r in co]
+    s.check("坐标表覆盖全部锚点", set(st_mod.ANCHOR_KEYS) <= set(co_keys), str(co_keys))
+    s.check("坐标表按键去重", len(co_keys) == len(set(co_keys)))
+    s.check("坐标表不带散文副本", all("evidence" not in r for r in co))
+
+    # 分类法：group 互斥且穷尽；story 是跨组视图，显式声明取自哪些分组。
+    from workbench.review.catalog import STORY_GROUPS
+    from workbench.review.sections import evidence as ev_mod
+    frame_all = pd.DataFrame(
+        {s.key: np.cumsum(rng.normal(0, 1, len(idx))) for s in SPECS}, index=idx)
+    ctx_all = SectionContext(frame=frame_all, specs=SPECS, lineage=[], raw={},
+                             turning=pd.DataFrame(), reports={}, as_of=idx[-1])
+    ev = ev_mod.build(ctx_all)
+    s.check("分组计数与证据表行互斥且穷尽",
+            sum(g["n"] for g in ev["groups"]) == len(ev["rows"]) == len(SPECS),
+            f"{sum(g['n'] for g in ev['groups'])}/{len(ev['rows'])}/{len(SPECS)}")
+    s.check("分组不再给组内倾向", all("lean" not in g for g in ev["groups"]))
+    s.check("分组名与 catalog 一致",
+            {g["group"] for g in ev["groups"]} == {s.group for s in SPECS})
+    cs = st_mod._consensus(ctx_all)
+    s.check("故事组显式声明取自分组",
+            all(isinstance(c.get("groups"), list) and c["groups"] for c in cs))
+    s.check("故事组与 catalog.STORY_GROUPS 对齐",
+            [c["group"] for c in cs] == [x[0] for x in STORY_GROUPS])
+
     # ---------------------------------------------------------- 6/8 归档只增不减
     s.section("6/8 归档只增不减 / 快照同源")
     with temp_dir("wb_review_") as tmp:
@@ -361,11 +403,50 @@ def main() -> int:
                 and "odds_counts" in out["sections"]["evidence"])
         s.check("失真卡长期边界单列", out["sections"]["hygiene"]["n_always"] >= 3)
         s.check("免责声明进叙事", any(DISCLAIMER in x for x in out["narrative"]))
+        s.check("v3 顶层只留 source_keys", "sources" not in out
+                and isinstance(out.get("source_keys"), list) and len(out["source_keys"]) > 0)
+        s.check("source_keys 与血缘逐项一致",
+                out["source_keys"] == [x["key"] for x in out["sections"]["lineage"]["sources"]])
         s.check("血缘截止日不晚于 as_of",
-                all((x.get("as_of") or "2026-12-07") <= out["meta"]["as_of"] for x in out["sources"]))
+                all((x.get("as_of") or "2026-12-07") <= out["meta"]["as_of"]
+                    for x in out["sections"]["lineage"]["sources"]))
+        s.check("血缘只保留出处与新鲜度", all(
+            set(x) == set(KEEP_FIELDS) for x in out["sections"]["lineage"]["sources"]),
+            str([sorted(x) for x in out["sections"]["lineage"]["sources"][:1]]))
+        s.check("证据表不再重复散文阅读句", all(
+            "reading" not in x for x in out["sections"]["evidence"]["rows"]))
+        s.check("异常表不再带坐标与散文副本", all(
+            not ({"analogues", "note", "evidence"} & set(x))
+            for x in out["sections"]["anomalies"]["rows"]))
+        s.check("结构坐标表为唯一历史坐标且无散文副本",
+                isinstance(out["sections"]["structure"]["coordinates"], list)
+                and all("evidence" not in x for x in out["sections"]["structure"]["coordinates"]))
+        s.check("四象限条目不含散文副本", all(
+            "evidence" not in i for q in out["sections"]["structure"]["quadrants"]
+            for i in q.get("items") or []))
         s.check("jsonable 拒绝 NaN/Inf", jsonable({"a": float("nan"), "b": np.float64(1.2)})
                 == {"a": None, "b": 1.2})
         s.check("产物落盘", (tmp / "review_data.json").exists() and (tmp / "review_data.js").exists())
+        # P0-0：--no-archive 只算不写，避免「产物更新、归档没更新」的不同源状态。
+        with temp_dir("wb_review_nopub_") as tmp2:
+            build_payload(as_of="2026-12-07", data_dir=tmp2, do_archive=False, publish=False)
+            s.check("--no-archive 不写产物也不写归档",
+                    not (tmp2 / "review_data.json").exists()
+                    and not (tmp2 / "review_data.js").exists()
+                    and not (tmp2 / "review").exists())
+        from workbench.review import build as B
+        calls = []
+        orig = B.build_payload
+        B.build_payload = lambda **kw: calls.append(kw)
+        try:
+            B.main(["--no-archive"])
+            B.main([])
+        finally:
+            B.build_payload = orig
+        s.check("CLI --no-archive 不发布", len(calls) == 2 and calls[0]["do_archive"] is False
+                and calls[0]["publish"] is False)
+        s.check("CLI 默认归档并发布", len(calls) == 2 and calls[1]["do_archive"] is True
+                and calls[1]["publish"] is True)
         s.check("Product.validate 通过", products.validate("review", data_dir=tmp) == [],
                 str(products.validate("review", data_dir=tmp)))
         s.check("validate_step 通过", products.validate_step("review", data_dir=tmp) == [],

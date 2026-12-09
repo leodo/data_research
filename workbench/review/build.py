@@ -201,7 +201,12 @@ def _archive_index(out: dict, date: str, index_path: Path) -> list[dict]:
     return items
 
 
-def build_payload(as_of=None, data_dir=DATA, do_archive=True) -> dict:
+def build_payload(as_of=None, data_dir=DATA, do_archive=True, publish=True) -> dict:
+    """组装当日 payload。
+
+    ``do_archive=False`` 只跳过归档写入；``publish=False`` 再跳过页面产物（json/js），
+    用于避免「产物更新、归档没更新」的不同源状态（CLI 的 ``--no-archive`` 即如此）。
+    """
     t0 = time.time()
     root = Path(data_dir)
     raw = sources.load_raw(root)
@@ -247,13 +252,14 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True) -> dict:
                      "odds": "赔率轴：只有带项目内审计依据的序列给结论，其余标未验证",
                      "verified_keys": list(ODDS_VERIFIED_KEYS)},
             "compat": {"min_reader": SCHEMA_VERSION,
-                       "note": "v1 归档只有单轴 direction，回看时前端降级为「旧口径」标注，不用今天规则重算"},
+                       "note": "v1 单轴 direction / v2 无 source_keys 且坐标表分两处；"
+                               "回看按当日快照降级渲染，不用今天规则重算"},
             "archive": {"dir": f"data/{ARCHIVE_NAME}", "index": "index.json", "latest": date,
                         "policy": "只增不减，同日重跑覆盖当天"},
             "n_sections": len(SECTIONS), "n_degraded": sum(1 for s in sections.values() if s.get("degraded")),
             "build_seconds": None,
         },
-        "sources": lineage,
+        "source_keys": [x["key"] for x in lineage],
         "sections": sections,
         "narrative": _narrative(ctx, sections),
         "history_index": [],
@@ -270,6 +276,12 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True) -> dict:
     out["meta"]["build_seconds"] = round(time.time() - t0, 2)
     if do_archive:
         _archive_snapshot(root, date, out)
+    if not publish:
+        # 只算不发布：避免「产物是今天口径、归档还是昨天口径」的不同源状态。
+        log(f"完成 {date}：{len(SECTIONS)} 章节、{len(lineage)} 序列、"
+            f"降级 {out['meta']['n_degraded']}；--no-archive 未写产物/归档，"
+            f"用时 {out['meta']['build_seconds']}s")
+        return out
     n1, n2 = core.write_json_js(PRODUCT_NAME, out, "REVIEW_DATA", data_dir=data_dir)
     log(f"完成 {date}：{len(SECTIONS)} 章节、{len(lineage)} 序列、"
         f"降级 {out['meta']['n_degraded']}，json {n1}B / js {n2}B，用时 {out['meta']['build_seconds']}s")
@@ -279,12 +291,16 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True) -> dict:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description="生成每日复盘面板数据（零网络）")
     ap.add_argument("--as-of", help="指定复盘日 YYYY-MM-DD，默认取最新已落盘数据日")
-    ap.add_argument("--no-archive", action="store_true", help="不写每日归档（测试用）")
+    ap.add_argument("--no-archive", action="store_true",
+                    help="只计算并打印，不写归档也不写产物（调试用）")
+    ap.add_argument("--publish", action="store_true",
+                    help="与 --no-archive 同用时仍写页面产物（会与归档不同源，仅调试）")
     # DAG runner 在 --deep 时给每个子模块追加 --force；复盘是纯派生步，
     # 每次运行都全量重算，没有 deep/增量之分，这里只接受参数不做分支。
     ap.add_argument("--force", action="store_true", help="兼容 --deep 透传（派生步无增量口径）")
     args = ap.parse_args(argv)
-    build_payload(as_of=args.as_of, do_archive=not args.no_archive)
+    build_payload(as_of=args.as_of, do_archive=not args.no_archive,
+                  publish=(not args.no_archive) or args.publish)
 
 
 if __name__ == "__main__":

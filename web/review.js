@@ -118,22 +118,6 @@
       esc(sec.n_scanned || 0) + " 条序列。");
     h += rvTable(["序列", "分组", "当前值", "较前值", "PIT 分位", "分位变化", "变化 z",
       "状态轴", "赔率轴", "数据日"], rows);
-    // 历史同分位坐标：只列日期与当时读数，不附带之后涨跌分布
-    var ana = (sec.rows || []).filter(function (r) {
-      return r.analogues && (r.analogues.items || []).length;
-    });
-    if (ana.length) {
-      var arows = ana.map(function (r) {
-        var a = r.analogues;
-        return [esc(r.name), esc(r.pct) + " 分位 ±" + rvN(a.band[1] - a.band[0], 0) + "/2",
-          esc(a.n_total) + "（占历史 " + rvP(a.share, 1) + "）", (a.items || []).map(function (x) {
-            return esc(x.date) + "(" + rvN(x.pct, 0) + "分位/" + rvN(x.value, 2) + ")";
-          }).join("、")];
-      });
-      h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">历史同分位坐标</span>' +
-        '<span class="sec-sub">只回答「历史上还有哪几天和今天位置相仿」，不给未来分布</span></div>';
-      h += rvTable(["序列", "当前分位带", "历史同类观测点", "最近几次（间隔≥20 观测点）"], arows);
-    }
     var pairs = sec.pairs || [];
     if (pairs.length) {
       h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">相关性破裂</span>' +
@@ -230,12 +214,11 @@
         return esc(x.name) + " " + rvN(x.pct, 1) + " " + esc(x.stance);
       }).join("；") || "—";
       return [esc(g.group), esc(g.n), esc(g.hot), esc(g.cold), esc(g.neutral),
-        rvPill(g.lean, g.lean === "状态偏冷" ? "bear" : (g.lean === "状态偏热" ? "bull" : "mid")),
         '<span style="white-space:normal">' + ex + '</span>'];
     });
     h += '<div class="sec-head" style="margin-top:12px"><span class="sec-title">分组汇总</span>' +
-      '<span class="sec-sub">组内极值条目与分歧组才是复盘要看的地方</span></div>';
-    h += rvTable(["分组", "序列数", "偏热", "偏冷", "中性", "组内倾向", "分位极值"], grows);
+      '<span class="sec-sub">互斥分组的计数与极值条目；「组内是否一致」见结构解读的故事组</span></div>';
+    h += rvTable(["分组", "序列数", "偏热", "偏冷", "中性", "分位极值"], grows);
 
     var vrows = verified.map(function (r) {
       return [esc(r.name), rvBar(r.pct), rvStancePill(r.stance),
@@ -317,11 +300,7 @@
 
   function rvStructure(sec) {
     var h = '';
-    if ((sec.lines || []).length) {
-      h += '<div class="sec-head"><span class="sec-title">今日结构主线</span>' +
-        '<span class="sec-sub">规则生成、每句可回溯到下方条目，不是模型文案</span></div>';
-      h += rvBullets(sec.lines);
-    }
+    // 结构主线由页首摘要渲染（结构章不再重复同一段文字，v3）。
     // 1) 状态 × 赔率四象限
     var qs = sec.quadrants || [];
     h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">状态 × 赔率四象限</span>' +
@@ -333,20 +312,22 @@
         }).join("、") || "—") + '</span>', esc(q.text));
     }).join("") + '</div>';
 
-    // 2) 跨市场共识 / 分歧
+    // 2) 跨市场共识 / 分歧（story = 跨组视图，成员可重叠、不可求和）
     var cs = sec.consensus || [];
     var crows = cs.map(function (c) {
       var detail = (c.items || []).map(function (x) {
         return esc(x.name) + " " + rvN(x.pct, 1) +
           (x.normalized ? "→偏热 " + rvN(x.hot_pct, 1) : " (无方向)");
       }).join("；") || "—";
-      return [esc(c.group), '<span style="white-space:normal">' + esc(c.question) + '</span>',
+      var grp = '<div class="src">取自 ' + esc((c.groups || []).join(" / ") || "—") + '</div>';
+      return [esc(c.group) + grp, '<span style="white-space:normal">' + esc(c.question) + '</span>',
         esc(c.n), esc(rvN(c.spread, 1)),
         (c.verdict.indexOf("分岔") >= 0 ? rvPill(c.verdict, "warn") : rvPill(c.verdict, "mid")),
         '<span style="white-space:normal">' + detail + '</span>'];
     });
     h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">跨市场共识 / 分歧</span>' +
-      '<span class="sec-sub">先按 stance 把反向指标归一成「状态偏热程度分位」，再在同一故事内部比分歧</span></div>';
+      '<span class="sec-sub">故事是跨组视图（成员可重叠、不可求和）：先按 stance 把反向指标归一成' +
+      '「状态偏热程度分位」，再在同一故事内部比分歧</span></div>';
     h += rvTable(["故事组", "要回答的问题", "序列数", "冷热分位差", "结论", "归一后分位明细"], crows);
 
     // 3) 便宜度股债归因
@@ -630,7 +611,16 @@
     return h + rvFoot(sec);
   }
 
+  // v3：序列身份只在证据表落一份，血缘表按 key 取备注；v2 归档仍有内联 note。
+  function rvIdentity() {
+    var out = {};
+    var rows = (((D || {}).sections || {}).evidence || {}).rows || [];
+    rows.forEach(function (r) { if (r && r.key) out[r.key] = r; });
+    return out;
+  }
+
   function rvLineage(sec) {
+    var ident = rvIdentity();
     var h = '<div class="kpi-grid">' +
       rvKpi("序列总数", esc(sec.n_total || 0), "声明式目录 catalog.SPECS") +
       rvKpi("按口径到位", esc(sec.n_fresh || 0), "各自滞后口径内") +
@@ -670,7 +660,7 @@
         '<td>' + esc(r.n) + '</td><td>' + esc(r.lag_days) + '</td><td>' + esc(r.lag_obs) + '</td>' +
         '<td>' + (r.missing ? '<span class="pill warn">缺失</span>' :
           (r.fresh ? '<span class="pill ok">到位</span>' : '<span class="pill info">按口径滞后</span>')) + '</td>' +
-        '<td style="white-space:normal">' + esc(r.note || "") + '</td></tr>';
+        '<td style="white-space:normal">' + esc(r.note || (ident[r.key] || {}).note || "") + '</td></tr>';
     });
     h += '</tbody></table></div>';
     if ((sec.section_errors || []).length) {
@@ -692,24 +682,25 @@
   }
 
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
-  var RV_ORDER = ["narrative", "anomalies", "evidence", "audit", "structure", "breadth", "volatility",
-    "capital", "etf_share", "basis", "options", "regimes", "scorecard", "hygiene", "lineage"];
+  // 顺序 = 四段：今天 → 账本 → 派生 → 口径与边界（后端 order 见 sections/__init__.py）
+  var RV_ORDER = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
+    "capital", "etf_share", "basis", "options", "regimes", "scorecard", "audit", "hygiene", "lineage"];
   var RV_META = {
     narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "三段话 + 10 张指标卡", home: true },
     anomalies: { group: "① 今天发生了什么", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
-    evidence: { group: "② 结构与宽度", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
-    audit: { group: "② 结构与宽度", label: "研究审计", sub: "赔率/IC 证据、OOS 与五态判定" },
-    structure: { group: "② 结构与宽度", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
-    breadth: { group: "② 结构与宽度", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
-    volatility: { group: "② 结构与宽度", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
-    capital: { group: "③ 钱与定价", label: "资金与杠杆", sub: "价—量—杠杆归因" },
-    etf_share: { group: "③ 钱与定价", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
-    basis: { group: "③ 钱与定价", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
-    options: { group: "③ 钱与定价", label: "期权 PCR", sub: "只比 PIT 分位" },
-    regimes: { group: "④ 状态与判断", label: "状态转移", sub: "体制变化是过程，不是事件" },
-    scorecard: { group: "④ 状态与判断", label: "判断结算", sub: "昨日判断今天对没对" },
-    hygiene: { group: "④ 状态与判断", label: "失真与降级", sub: "哪些卡片今天不能照常读" },
-    lineage: { group: "⑤ 数据与血缘", label: "数据血缘", sub: "每个数字的出处与截止日" }
+    evidence: { group: "② 账本", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
+    structure: { group: "③ 派生", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
+    breadth: { group: "③ 派生", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
+    volatility: { group: "③ 派生", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
+    capital: { group: "③ 派生", label: "资金与杠杆", sub: "价—量—杠杆归因" },
+    etf_share: { group: "③ 派生", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
+    basis: { group: "③ 派生", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
+    options: { group: "③ 派生", label: "期权 PCR", sub: "只比 PIT 分位" },
+    regimes: { group: "③ 派生", label: "状态转移", sub: "体制变化是过程，不是事件" },
+    scorecard: { group: "③ 派生", label: "判断结算", sub: "昨日判断今天对没对" },
+    audit: { group: "④ 口径与边界", label: "研究审计", sub: "赔率/IC 证据、OOS 与五态判定" },
+    hygiene: { group: "④ 口径与边界", label: "失真与降级", sub: "哪些卡片今天不能照常读" },
+    lineage: { group: "④ 口径与边界", label: "数据血缘", sub: "每个数字的出处与截止日" }
   };
   // 区间尺：横轴是**分位**（0=历史最低，100=历史最高），红点是今天的分位。
   // 三处刻度 10/50/90 与标签同位置；标签写该分位对应的数值。
@@ -793,12 +784,6 @@
     if (sec.summary) {
       h += '<div style="margin:12px 0;padding:10px 12px;border-left:3px solid #5b8ff9;' +
         'background:rgba(91,143,249,.08);font-size:14px;font-weight:600">' + esc(sec.summary) + '</div>';
-    }
-    if (sec.table && sec.table.length) {
-      var trows = sec.table.map(function (r) {
-        return [esc(r.name), esc(r.now), rvBar(r.pct), esc(r.short)];
-      });
-      h += rvTable(["指标", "现在", "历史分位", "这个位置说明了什么"], trows);
     }
     if (sec.cards && sec.cards.length) {
       h += '<div style="font-size:12px;opacity:.75;margin:4px 0 2px;line-height:1.9">跳到：' +
@@ -915,7 +900,8 @@
       rvKpi("状态偏热 / 偏冷",
         esc(st["状态偏热"] === undefined ? (ev.bull || 0) : st["状态偏热"]) + " / " +
         esc(st["状态偏冷"] === undefined ? (ev.bear || 0) : st["状态偏冷"]),
-        "赔率已验证 " + esc((ev.verified || []).length) + " 条") +
+        // catalog 带项目内依据的条数 ≠ 研究审计 verified 条数，措辞分开，避免两个「已验证」打架。
+        "catalog 有依据 " + esc((ev.verified || []).length) + " 条") +
       rvKpi("判断状态变化", esc(sc.n_changed || 0), "上一归档日观察项结算") +
       rvKpi("读法约束命中", esc(hy.n_hit || 0), "长期边界 " + esc(hy.n_always || 0) + " 条") +
       '</div>';

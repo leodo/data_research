@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-09 — 调：每日复盘信息架构 v3（去重 / 分类收敛 / 章节四段）
+
+- 需求：复盘 15 章里同一份 63 条序列账本被渲染多遍（页首摘要 / 今日异常 / 两轴证据 / 数据血缘），且 `group`、`CONSENSUS_GROUPS`、页面板块三套分组对同一批序列各判一次"组内是否一致"，同日出现「波动率偏冷」与「波动/压力 分散」两个结论。
+- 量化：payload 163,002 → 137,216 字符（−15.8%）；跨章逐字重复散文 33 → 0 条；历史同分位坐标表 2 → 1；单指标最多渲染 9 次不变（维度表降级留待 P2-2）。
+- 契约：`schema_version` 2→3；顶层 `sources` → `source_keys`（序列身份只落 `evidence.rows`，血缘只留出处/新鲜度）；`CONSENSUS_GROUPS` → `STORY_GROUPS`（显式 `groups` + `keys`，导入即校验）；删 `evidence.reading`、`groups.lean`、`divergent_groups`、异常表 `analogues/note/evidence`、叙事 `table`。
+- 编排：`--no-archive` 改为只算不写（新增 `publish` 参数与 `--publish` 逃生阀），修复"产物已更新、归档没更新"的不同源；15 章重排为 今天 → 账本 → 派生 → 口径与边界。
+- 前端：`review.js` 去重渲染（结构主线只在页首、坐标表只一张、叙事只渲染卡片），血缘备注按 key join，目录四段；v2 归档降级渲染。
+- 验证：零网络套件 74/74 exit 0（系统 Python 3.12.7）、`workbench.verify --no-network` 59/0、浏览器冒烟 11 页 × 390/1440 无控制台错误；`?d=2026-12-08` 的 v2 归档正常降级。
+- 文档：新增 `docs/REVIEW_IA_PLAN.md`（度量 / 方案 / 实施记录），`REVIEW_DESIGN` §3.1 与 §15 同步。
+- 边界：不改任何数值口径与分位算法；`group` 仍是唯一互斥分类（10 组 = 63），story 可重叠不可求和；`data/` 仍不入库，产物由 `python -m workbench.review.build` 重建。
+
 ## 2026-12-09 — 新：研究引擎 v1.2（IC/事件 runner + 多指数）
 
 - 新增 `runner_alt.py`：IC / 事件单跑，不混用五态；`specs/ic_2026Q4.json`（20 格）与 `specs/event_2026Q4.json`（6 格）。

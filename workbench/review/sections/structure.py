@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from workbench.review import analytics as A
-from workbench.review.catalog import CONSENSUS_GROUPS
+from workbench.review.catalog import STORY_GROUPS
 
 TITLE = "结构解读"
 
@@ -58,8 +58,7 @@ def _quadrants(ctx) -> list[dict]:
                 continue
             row = _pct(ctx, spec.key)
             if row and row["stance"] == hot and row["odds"] == odds:
-                items.append({"name": row["name"], "pct": row["pct"],
-                              "evidence": row["evidence"]})
+                items.append({"name": row["name"], "pct": row["pct"]})
         out.append({"label": label, "text": text, "n": len(items), "items": items})
     return out
 
@@ -67,7 +66,7 @@ def _quadrants(ctx) -> list[dict]:
 # ---------------------------------------------------------------- 2. 跨市场共识
 def _consensus(ctx) -> list[dict]:
     rows = []
-    for name, question, keys in CONSENSUS_GROUPS:
+    for name, question, groups, keys in STORY_GROUPS:
         items = []
         for k in keys:
             row = _pct(ctx, k)
@@ -81,9 +80,9 @@ def _consensus(ctx) -> list[dict]:
                           "date": row["date"], "normalized": spec.stance != 0})
         usable = [x for x in items if x["hot_pct"] is not None]
         if len(usable) < 2:
-            rows.append({"group": name, "question": question, "items": items,
-                         "n": len(items), "spread": None, "verdict": "可用序列不足",
-                         "n_hot": 0, "n_cold": 0})
+            rows.append({"group": name, "question": question, "groups": list(groups),
+                         "items": items, "n": len(items), "spread": None,
+                         "verdict": "可用序列不足", "n_hot": 0, "n_cold": 0})
             continue
         vals = [x["hot_pct"] for x in usable]
         n_hot = sum(1 for v in vals if v >= 70)
@@ -97,8 +96,8 @@ def _consensus(ctx) -> list[dict]:
             verdict = "组内明显分岔（同一故事出现两种讲法）"
         else:
             verdict = "组内分散 / 中性"
-        rows.append({"group": name, "question": question, "items": items,
-                     "n": len(items), "spread": spread, "verdict": verdict,
+        rows.append({"group": name, "question": question, "groups": list(groups),
+                     "items": items, "n": len(items), "spread": spread, "verdict": verdict,
                      "n_hot": n_hot, "n_cold": n_cold})
     return rows
 
@@ -144,8 +143,13 @@ def _valuation(ctx) -> dict:
 
 # ---------------------------------------------------------------- 4. 历史坐标
 def _coordinates(ctx) -> list[dict]:
-    top = A.anomaly_scan(ctx.frame, ctx.specs, ctx.as_of, top=3)
-    keys = list(dict.fromkeys([r["key"] for r in top] + list(ANCHOR_KEYS)))[:10]
+    """全页唯一一张「历史同分位坐标」表。
+
+    v3 起把「今日异常 top-6」与「赔率/状态锚点」并成一张表，避免异常章与结构章
+    各渲染一张几乎重复的表；异常章不再携带 analogues。
+    """
+    top = A.anomaly_scan(ctx.frame, ctx.specs, ctx.as_of, top=6)
+    keys = list(dict.fromkeys([r["key"] for r in top] + list(ANCHOR_KEYS)))[:12]
     out = []
     for k in keys:
         row = _pct(ctx, k)
@@ -153,7 +157,7 @@ def _coordinates(ctx) -> list[dict]:
             continue
         out.append({"key": k, "name": row["name"], "pct": row["pct"],
                     "band": row["band"], "date": row["date"],
-                    "analogues": row["analogues"], "evidence": row["evidence"]})
+                    "analogues": row["analogues"]})
     return out
 
 

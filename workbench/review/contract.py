@@ -21,8 +21,10 @@ from typing import Any, Callable
 
 import pandas as pd
 
-SCHEMA_VERSION = 2
-REQUIRED_KEYS = ("meta", "sources", "sections", "narrative", "history_index")
+SCHEMA_VERSION = 3
+# v3：序列身份只落一处（sections.evidence.rows），顶层不再复制一份 `sources`，
+# 只留 `source_keys` 供审计与契约断言。旧归档（v2）保留原样，由前端降级渲染。
+REQUIRED_KEYS = ("meta", "source_keys", "sections", "narrative", "history_index")
 
 DISCLAIMER = (
     "本页为盘后派生复盘：只给历史位置、结构解释与已完结判断的结算，"

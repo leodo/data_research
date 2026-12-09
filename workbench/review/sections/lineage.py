@@ -6,6 +6,12 @@ from collections import Counter
 
 TITLE = "数据血缘"
 
+# v3：序列身份（unit/stance/odds/evidence/note）只在 evidence.rows 落一份，
+# 这里只留「出处与新鲜度」。name/group 保留是为了空序列日兜底：
+# 某条序列当天没有观测时 evidence 表不会出该行，血缘表仍需显示它是谁、属于哪组。
+KEEP_FIELDS = ("key", "name", "group", "file", "field", "as_of", "n",
+               "lag_days", "lag_obs", "fresh", "missing")
+
 # 上游产物 → 日期字段路径；路径不存在就显示「无日期字段」，不猜。
 RAW_DATE_KEYS = {
     "mood_data": "data_date", "index_data": "generated_at",
@@ -46,7 +52,8 @@ def build(ctx) -> dict:
                 if eod_days else "IV 逐合约曲面尚无归档，不可回填多年")
     return {
         "title": TITLE,
-        "sources": lin, "groups": dict(by_group), "products": products,
+        "sources": [{k: x.get(k) for k in KEEP_FIELDS} for x in lin],
+        "groups": dict(by_group), "products": products,
         "raw_errors": raw_errors,
         "n_total": len(lin), "n_stale": len(stale), "n_missing": len(missing),
         "n_fresh": len(lin) - len(stale) - len(missing),

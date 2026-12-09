@@ -8,13 +8,13 @@ from workbench.review.sections import (anomalies, audit, basis, breadth, capital
                                        regimes, scorecard, structure, volatility)
 
 SECTIONS: tuple[Section, ...] = (
+    # ① 今天发生了什么
     Section("narrative", "叙事复盘", narrative.build, 5),
     Section("anomalies", "今日异常", anomalies.build, 10),
-    Section("scorecard", "判断结算", scorecard.build, 20),
+    # ② 账本：唯一的全量序列表，后面所有章节都是它的观点或引用
     Section("evidence", "两轴证据表", evidence.build, 30),
-    Section("audit", "研究审计", audit.build, 32),
-    Section("structure", "结构解读", structure.build, 35),
-    Section("hygiene", "失真与降级标注", hygiene.build, 40),
+    # ③ 派生：结构、维度、资金、定价、状态、结算
+    Section("structure", "结构解读", structure.build, 40),
     Section("breadth", "宽广度结构", breadth.build, 50),
     Section("volatility", "波动率结构", volatility.build, 60),
     Section("capital", "资金与杠杆归因", capital.build, 70),
@@ -22,7 +22,11 @@ SECTIONS: tuple[Section, ...] = (
     Section("basis", "升贴水期限结构", basis.build, 80),
     Section("options", "期权 PCR 结构", options.build, 90),
     Section("regimes", "状态转移", regimes.build, 100),
-    Section("lineage", "数据血缘", lineage.build, 110),
+    Section("scorecard", "判断结算", scorecard.build, 110),
+    # ④ 口径与边界：元信息集中在末尾，不再夹在账本与结构之间
+    Section("audit", "研究审计", audit.build, 120),
+    Section("hygiene", "失真与降级标注", hygiene.build, 125),
+    Section("lineage", "数据血缘", lineage.build, 130),
 )
 
 BY_KEY = {s.key: s for s in SECTIONS}

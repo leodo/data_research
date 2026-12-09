@@ -47,20 +47,22 @@ workbench/core.py                     复用 pct_rank / write_json_js / atomic_w
 
 ## 3. 契约
 
-### 3.1 payload（`review_data.json`，`schema_version=2`）
+### 3.1 payload（`review_data.json`，`schema_version=3`）
 
 | 顶层键 | 内容 |
 |---|---|
 | `meta` | `generated_at` / `as_of` / `data_date` / `method` / `disclaimer` / `pit` / `axes` / `compat` / `archive` |
-| `sources` | 序列血缘数组：`key, file, field, as_of, lag_days, lag_obs, unit, group, stance, odds, evidence, fresh, missing, note` |
-| `sections` | 章节字典，键为章节 `key`，值含 `title` + 章节自己的字段（12 个） |
+| `source_keys` | 序列键数组（顺序 = `catalog.SPECS`）。**v3 起不再复制整份血缘**：序列身份只落 `sections.evidence.rows`，出处与新鲜度只在 `sections.lineage.sources` |
+| `sections` | 章节字典，键为章节 `key`，值含 `title` + 章节自己的字段（15 个） |
 | `narrative` | 规则生成的一句话数组（不调 LLM），含 `structure.lines` 的结构主线 |
 | `history_index` | 最近 60 个归档日的精简索引（v2 记录 `hot/cold/n_verified/n_conflicts`） |
 
-`products.py` 登记 `Product(..., schema=2)`，`review_contract` 断言它与 `contract.SCHEMA_VERSION` 同步。
-`meta.compat` 声明最低 reader 版本：`?d=` 回看遇到 v1 归档（只有单轴 `direction`）时，
-前端标「旧口径」并按当日快照原样展示，不用今天规则重算。
+`products.py` 登记 `Product(..., schema=3)`，`review_contract` 断言它与 `contract.SCHEMA_VERSION` 同步。
+`meta.compat` 声明最低 reader 版本：`?d=` 回看遇到 v1 归档（只有单轴 `direction`）或 v2 归档
+（无 `source_keys`、坐标表分两处、血缘内联 `note`）时，按当日快照降级渲染，不用今天规则重算。
 `lag_days` 单位是**交易观测点**（以序列日期并集近似），不是自然日，见 `sources.load_frame` 文档。
+章节顺序为四段：① 今天发生了什么（`narrative`/`anomalies`）→ ② 账本（`evidence`）→
+③ 派生（`structure`…`scorecard`）→ ④ 口径与边界（`audit`/`hygiene`/`lineage`），见 §15。
 
 ### 3.2 PIT（point-in-time）硬规则
 
@@ -284,7 +286,7 @@ v0 **不改 scheduler**，避免制造半成品结论；`review` 步登记在 DA
 ### 12.2 做的是什么（A：入口收敛，零数据层改动）
 
 1. **共享视角切换条**：`web/app.js` 的 `dailyViewSwitch(view, date)` 是唯一事实源，两页共用同一份「每日工作流」定义；当前视角高亮，另一视角是可点击链接并透传 `?d=YYYY-MM-DD`。样式在 `web/app.css`。**新增视角 = 改一处数组**，不在两个页面各写一份。
-2. **侧栏语义标注**：`web/nav.js` 给两个入口加「发布 / 结算」角标，让「一个工作流、两个视角」在导航上可读；不改 `NAV` 的条目、顺序与数量，`tests.nav_contract` 的单一来源断言不变。
+2. **侧栏语义标注**：`web/nav.js` 给两个入口加「发布 / 结算」角标，让「一个工作流、两个视角」在导航上可读；该次入口收敛未改 `NAV` 的条目、顺序与数量，`tests.nav_contract` 的单一来源断言不变（2026-12-09 应易用性反馈单独调整了分组顺序：市场数据上移至工具指标之前，并限高侧栏二级目录）。
 3. **表级分工互链**：`daily.js` 的「全指标总览」标注「PIT 分位 / 赔率依据见复盘」；`review.js` 的「逐序列证据」标注「现值 / 情绪分 / 角色见日报总览」。两表**分位口径不同**（日报 `pct_all` 全历史，复盘 `pct_rank` expanding PIT）、集合也不同（28 张卡 vs 61 条序列），因此**不删列**——删列会损失「多少分位对应什么读数」的可解释性，也会造成口径误读。去重靠显式分工与跳转，不靠隐藏数据。
 4. **历史日期降级**：日报归档自 2026-11-27、复盘自 2026-12-07，日数不齐。从日报历史日跳复盘可能无归档，目标页在加载失败时明确提示「该日尚无复盘归档，已显示最新复盘」并回到最新 URL，不静默 404。
 
@@ -310,3 +312,32 @@ v0 **不改 scheduler**，避免制造半成品结论；`review` 步登记在 DA
 区别在于**序列来源**：ETF 份额是本次明确要回答的新问题（用户问「国家队是否回补仓位」），公开数据只有份额，没有申赎主体。因此按 `AGENTS.md` 规则 2 走完整六步准入，新增 `etf_share_total` / `etf_share_index` 两条 REGISTRY 序列和 DAG 步 `etf_share`（lag=1，与 `etf_ratio` 同口径）。这不是「复盘章节顺手加一个源」，而是**数据层先合规入库，复盘再只读消费**；两套规则的边界不变。
 
 口径红线写进章节与前端：份额≠资金额（各 ETF 净值不同，横向相加只表示份额结构）；公开数据不能识别申赎主体，季报汇金持仓只作人工锚点且只给「当前总份额低于该持仓 ⇒ 至少已减持」的下界推断，高于时**不能**反推「已回补」；沪市日频峰值与深市东财季末峰值分表、分口径，绝不跨源相除。详见 [ETF_SHARE_DESIGN.md](ETF_SHARE_DESIGN.md)。
+
+## 15. v3 信息架构收敛（2026-12-09）
+
+触发：用户反馈「不同分类内容里有很多重复，组织不够合理」。全量测量、方案与实施记录见
+[REVIEW_IA_PLAN.md](REVIEW_IA_PLAN.md)；本节只记契约级变更与边界。
+
+### 15.1 改了什么
+
+| 项 | v2 | v3 |
+|---|---|---|
+| 序列身份 | 顶层 `sources` 与 `lineage.sources` 各一份（逐字节相同，占 payload 9.9%） | 顶层只留 `source_keys`；身份落 `evidence.rows`，血缘只留 `key/name/group/file/field/as_of/n/lag_days/lag_obs/fresh/missing` |
+| 历史同分位坐标 | 异常章与结构章各一张表（`analogues` 重算重发） | 只有 `structure.coordinates` 一张（异常 top-6 ∪ 7 个锚点） |
+| 组内一致性 | `evidence.groups[].lean` 与 story `verdict` 各判一次，同日可给出矛盾结论 | 只由 story 层判；证据表只给互斥分组的计数与极值 |
+| 分类 | `CONSENSUS_GROUPS`（5 组，与 `SeriesSpec.group` 词名冲突） | `STORY_GROUPS`（5 个跨组视图，显式 `groups` + `keys`，导入即校验） |
+| 渲染重复 | 叙事摘要表 + 10 张卡；结构主线与页首摘要逐字重复；坐标表两张 | 各只渲染一次；`structure.lines` 仅由编排层生成页首摘要 |
+| 章节顺序 | 元信息（audit/hygiene）夹在账本与结构之间 | 四段：今天 → 账本 → 派生 → 口径与边界 |
+| 发布 | `--no-archive` 仍写产物，会与归档不同源 | `--no-archive` 只算不写；需要时用 `--publish` 显式逃生 |
+
+### 15.2 量化结果（2026-12-09 实测）
+
+payload 163,002 → 137,216 字符（−15.8%）；跨章逐字重复的散文 33 → 0 条；历史坐标表 2 → 1；
+归档与页面产物从「14 章 vs 15 章」恢复为逐字节同源（均 v3 / 15 章）。
+页面 27 张表、目录四段；`tests.review_contract` 与浏览器冒烟（11 页 × 390/1440）均通过。
+
+### 15.3 边界
+
+- 不改任何数值口径与分位算法；不删任何列；不合并日报/复盘（§12 不变）。
+- `group` 仍是唯一**互斥**分类（10 组，和 = 63）；`story` 是**跨组视图**，成员可重叠、**不可求和**。
+- v2 归档（2026-12-07 / 12-08）只读保留，新 reader 对缺失字段降级渲染，不重写历史。

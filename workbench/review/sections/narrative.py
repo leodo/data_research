@@ -20,6 +20,7 @@ def build(ctx) -> dict:
                 "n_cards": 0, "degraded": f"{type(exc).__name__}: {exc}"}
 
     cards = [N.card_to_dict(c) for c in rep["cards"]]
+    # v3：不再输出 10 行摘要表——它与 10 张卡逐项同名同值，页面只渲染卡片。
     return {
         "title": TITLE,
         "market": rep["market"],
@@ -27,7 +28,5 @@ def build(ctx) -> dict:
         "summary": rep["summary"],
         "cards": cards,
         "n_cards": len(cards),
-        "table": [{"name": c["name"], "now": c["now"], "pct": c["pct"],
-                   "band": c["band"], "short": c["short"]} for c in cards],
         "as_of": rep["as_of"],
     }

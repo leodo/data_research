@@ -219,12 +219,34 @@ DIVERGENCE_PAIRS: tuple[tuple[str, str], ...] = (
     ("rv20", "qvix"),
 )
 
-# 跨市场共识分组：只在同一「故事」内部比 PIT 分位，不做跨组加权。
-CONSENSUS_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("估值/赔率", "便宜是不是真的便宜", ("below_net_ratio", "erp", "bottom_score", "pcr")),
-    ("参与/宽度", "多数票有没有参与", ("adv_share", "up_vol_share", "net_pct",
-                                  "breadth_score", "pct_above_ma200")),
-    ("波动/压力", "风险定价是否同步", ("rv20", "qvix", "iv_hs300", "stress_level")),
-    ("杠杆/资金", "增量资金是否跟随", ("margin_bal", "mnt_chg20", "part_rate", "etf_ratio")),
-    ("期权结构", "三标的 PCR 是否同向", ("pcr", "pcr_hs300", "pcr_zz1000")),
+# 跨市场「故事」视图（v3）：与 ``SeriesSpec.group`` 正交，不是第二套分类。
+#
+# * ``group`` 是**互斥**的序列分类（10 组，和恰为 63），用于证据表/血缘表的分组与筛选；
+# * ``story`` 是**跨组**的阅读视角（5 个），成员可重叠（``pcr`` 同时属于估值与期权结构）、
+#   **不可求和**；它只回答「这几条序列今天讲的是不是同一个故事」。
+#
+# 每条 story 显式声明 ``groups``（取自哪些互斥分组）与 ``keys``（成员），
+# 让「故事 ≠ 分组」在数据结构上可见，而不是靠两个同名词组骗过读者。
+STORY_GROUPS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("估值/赔率", "便宜是不是真的便宜", ("宏观", "顶底", "期权"),
+     ("below_net_ratio", "erp", "bottom_score", "pcr")),
+    ("参与/宽度", "多数票有没有参与", ("宽度",),
+     ("adv_share", "up_vol_share", "net_pct", "breadth_score", "pct_above_ma200")),
+    ("波动/压力", "风险定价是否同步", ("波动率", "压力"),
+     ("rv20", "qvix", "iv_hs300", "stress_level")),
+    ("杠杆/资金", "增量资金是否跟随", ("杠杆", "资金"),
+     ("margin_bal", "mnt_chg20", "part_rate", "etf_ratio")),
+    ("期权结构", "三标的 PCR 是否同向", ("期权",),
+     ("pcr", "pcr_hs300", "pcr_zz1000")),
 )
+
+# 导入即校验：story 是「视图」不是分类，写错就该在 import 时炸，而不是在页面上看起来像分类。
+_GROUP_NAMES = {s.group for s in SPECS}
+_SPEC_KEYS = {s.key for s in SPECS}
+for _story, _question, _groups, _keys in STORY_GROUPS:
+    if len(_keys) < 2:
+        raise ValueError(f"story {_story}: 至少要有 2 个成员")
+    if not set(_groups) <= _GROUP_NAMES:
+        raise ValueError(f"story {_story}: groups={_groups} 不在 catalog.group 里")
+    if not set(_keys) <= _SPEC_KEYS:
+        raise ValueError(f"story {_story}: 成员不在 catalog.SPECS 里")

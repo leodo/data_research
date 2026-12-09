@@ -48,25 +48,6 @@ def _audit_label(state: str, audit_row, legacy: str) -> str:
     }.get(state, legacy)
 
 
-def _reading(name, p, stance, odds_label, odds_state) -> str:
-    bits = [f"{name} {A.fnum(p, 0)} 分位（{A.pct_band(p)}）"]
-    if stance in (_HOT, _COLD):
-        bits.append(stance)
-    if odds_state == "n/a":
-        bits.append("状态量，不提供赔率结论")
-    elif odds_state == "insufficient":
-        bits.append("赔率样本不足")
-    elif odds_state == "null":
-        bits.append("赔率无显著证据")
-    elif odds_state == "weak":
-        bits.append("赔率仅先验方向")
-    elif odds_state == "verified":
-        bits.append(odds_label)
-    elif odds_label in (_FAV, _BAD):
-        bits.append(odds_label)
-    return "，".join(bits)
-
-
 def build(ctx) -> dict:
     audit = ctx.payload("odds_audit") or {}
     audit_map = {}
@@ -108,7 +89,6 @@ def build(ctx) -> dict:
                 "reason": audit_row.get("reason"),
             },
             "evidence": spec.evidence or None,
-            "reading": _reading(spec.name, p, stance, label, state) if p is not None else "样本不足",
             "change": A.delta(s), "note": spec.note,
         }
         rows.append(row)
@@ -124,11 +104,12 @@ def build(ctx) -> dict:
             continue
         c = Counter(x["stance"] for x in items)
         extreme = sorted(items, key=lambda x: -abs((x["pct"] or 50) - 50))[:3]
+        # v3：这里只做「互斥分组的计数 + 极值条目」，不再给「组内倾向」——
+        # 组内是否一致由 structure 的 story 层回答（一张表一个答案），
+        # 否则同一屏会出现「波动率偏冷」与「波动/压力 分散」两套判定。
         group_summary.append({
             "group": g, "n": len(items),
             "hot": c.get(_HOT, 0), "cold": c.get(_COLD, 0), "neutral": c.get(_NEU, 0),
-            "lean": _HOT if c.get(_HOT, 0) > c.get(_COLD, 0) else
-                    (_COLD if c.get(_COLD, 0) > c.get(_HOT, 0) else "分歧/中性"),
             "extreme": [{"name": x["name"], "pct": x["pct"], "stance": x["stance"]}
                         for x in extreme],
         })
@@ -172,7 +153,6 @@ def build(ctx) -> dict:
                         "赔率中性": odds_counts.get("赔率中性", 0)},
         "odds_state_counts": {k: state_counts.get(k, 0) for k in
                               ("verified", "weak", "null", "insufficient", "n/a", "unverified")},
-        "divergent_groups": [g["group"] for g in group_summary if g["lean"] == "分歧/中性"],
         "method": "状态轴：所有序列按 PIT 分位 + catalog.stance 给同期冷热描述；"
                   "赔率轴：优先读 data/odds_audit.json 的五态判定"
                   "（verified / weak / null / insufficient / n/a），缺审计时回退 catalog 旧口径。"
