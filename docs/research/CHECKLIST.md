@@ -1,0 +1,278 @@
+# 研究引擎执行清单（2026-12-09 基线）
+
+> 配套：[../RESEARCH_ENGINE_DESIGN.md](../RESEARCH_ENGINE_DESIGN.md)（设计冻结 v1.0）、[AGENTS.md](../../AGENTS.md)。  
+> 状态：☐ 未开始 / ◐ 进行中 / ☑ 完成 / ⊘ 取消（必须写理由）。  
+> 规则：一批一个提交或一组小提交；完成前必须过该批目标测试 + 相关零网络门禁；证据写命令、退出码、hash/diff。  
+> 中断恢复：先读「当前批次」与未勾选项，再跑 `python -m tests.governance_gate` + `python -m workbench.verify --no-network` 确认基线。
+
+## 总进度
+
+| 批次 | 项数 | 完成 | 出口条件 | 状态 |
+|---|---:|---:|---|---|
+| R0 基线与护栏 | 3 | 2 | golden 可复现；设计/清单入库；生产零改动 | ◐ |
+| R1 注册表与数据层 | 4 | 4 | 63 review + 28 L0 全覆盖；PIT/哈希测试通过 | ☑ |
+| R2 统计原语与 golden | 4 | 4 | 精确复现 L1 的 n/IC/CI/q；加序列不扰动 p/CI | ☑ |
+| R3 检验插件 | 5 | 5 | planted effect 可检出；placebo 假阳性≈5% | ☑ |
+| R4 实验管理 | 4 | 4 | 同 hash 同数字；零网络；<2 分钟 | ☑ |
+| R5 集成 | 4 | 4 | 契约测试通过；缺失时降级「未验证」 | ☑ |
+| R6 收尾 | 3 | 1 | 全套绿；无 L1 行为变化；tag | ◐ |
+| R7 滚动 OOS / placebo | 3 | 3 | 每格 wf/placebo 进入五态判定 | ☑ |
+| **合计** | **30** | **27** | | |
+
+**当前批次**：R6 收尾  
+**当前 WIP**：R6-02/03（3 个既有失败待外部清理；tag 待 R0-03 拍板）  
+**最后更新**：2026-12-09
+
+---
+
+## R0 基线与护栏（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R0-01 | 落 `docs/RESEARCH_ENGINE_DESIGN.md`、本清单、`docs/INDEX.md` 入口 | 文档可读、索引可达、零网络文档测试绿 | §0–§16 |
+| ☑ | R0-02 | 冻结 L1 golden：`tests/fixtures/research/l1_golden.json`（60 行 n/IC/CI/p/q）+ 生成器 + README | fixture 生成 + `tests.fixtures_check` 结构自检通过；数值复现归 R2-03 | §13 |
+| ☐ | R0-03 | 建 `research/v1` 分支与 `research-baseline-2026-12-09` tag；写回滚说明 | **待拍板**：当前工作树有他人未提交 WIP，先不动 HEAD；确认后执行 | §14 |
+
+**R0 证据区**
+
+```text
+R0-01:
+  files: docs/RESEARCH_ENGINE_DESIGN.md, docs/research/CHECKLIST.md, docs/INDEX.md
+  gates:
+    python -m tests.doc_stats_check   → exit 0, ALL PASS（12/12）
+    python -m tests.hygiene_check     → exit 1, 仅「暗盘快照未 gzip」失败；
+                                       data/us_dark/snapshots/20261208.jsonl 为既有数据问题，非本次改动
+    python -m tests.ci_contract       → exit 0, ALL PASS（11/11）
+    python -m tests.release_contract  → exit 0, ALL PASS（17/17）
+    python -m tests.paths_check       → exit 0, ALL PASS（6/6）
+  scope: 仅新增 2 个 md + 改 docs/INDEX.md；未改 .py / HTML / 数据；生产行为零变化
+
+R0-02:
+  baseline: data/efficacy_audit.json (60 行, base 2026-12-09, start 2016-01-11)
+            data/factor_matrix.csv 2651×241
+  fixture:  tests/fixtures/research/l1_golden.json（60 行, 12,607 bytes,
+            source_sha256=86525538916456f17096f7f838debb9046775b83e8d9a9f333c0668c50733a63）
+  maker:    python tests/fixtures/research/_make_golden.py → exit 0
+  check:    python -m tests.fixtures_check → exit 0, ALL PASS（3c/4 五条断言）
+  note:     数值复现（tests.research_golden）在 R2-03 接；CI 不重算生产矩阵。
+
+R0-03:
+  branch: research/v1
+  tag:    research-baseline-2026-12-09
+  result: 待做
+```
+
+## R1 注册表与数据层（4）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R1-01 | `workbench/research/registry.py`：canonical key、aliases、原生频率、lag、start；从 `review.catalog.SPECS` 继承 file/field，补 L0-only 因子 | 63 review + 28 L0 全部可解析；未知 key 报错 | §5 |
+| ☑ | R1-02 | `panel.py`：原生取数、日历对齐、`ffill_limit` + `filled` 掩码、变换、稳定 hash | 同输入同 hash；未来数据不改变 as_of 前结果 | §5 |
+| ☑ | R1-03 | `universe.py`：HS300/ZZ500/ZZ1000/CYB 的日历与基准价；默认 HS300 | 多指数标签可算；缺数据显式降级 | §6 |
+| ☑ | R1-04 | `tests/research_registry.py` + `tests/research_panel.py`：覆盖/别名/PIT/哈希稳定性 | 两个测试 exit 0；生产文件零改动 | §10 |
+
+**R1 证据区**
+
+```text
+R1-01: canonical 71 = 63 review + 8 L0-only；alias 17；L0 28 全部可解析。
+        tests.research_registry → exit 0, ALL PASS（含生产 factor_matrix 28 key 对账）
+R1-02: Panel.load / align（ffill_limit + filled）/ pct_exp / transform / hash。
+        PIT：追加未来行后 as_of 前 hash 不变；as_of 推进后 hash 变。
+R1-03: universe：hs300（mood_confirm.csv，缺失回退 mood_data.hs300_close）、
+        zz500/zz1000/cyb（index_px/*.csv）；available() → 4 个基准。
+R1-04: tests.research_panel → exit 0, ALL PASS（含生产 71 序列全量冒烟、hash 稳定）。
+        生产文件零改动；仅新增 workbench/research/{__init__,registry,panel,universe}.py 与两个测试。
+```
+
+## R2 统计原语与 golden（4）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R2-01 | `stats.py`：收敛 `spearman` / `bh_fdr` / `block_boot_p`；新增 `circular_shift_p` / `wilson` / `n_eff` / `mde` | 与 `factor_utils` 数值一致；无重复实现 | §7 |
+| ☑ | R2-02 | `tests/research_stats.py`：BH 固定向量、Spearman 单调、PIT、MDE 模拟、bootstrap 覆盖率 | 全部 known-answer 通过 | §13 |
+| ☑ | R2-03 | `tests/ic.py`：移植 L1 主检验；复现 60 个 n/IC/CI/p/q | 与 `efficacy_audit.json` 逐行一致（容差内） | §6.1 |
+| ☑ | R2-04 | per-test seed：`sha1(experiment, key, test, label, horizon)`；回归测试「加序列不扰动已有格子」 | 加一条序列后已有 p/CI 逐字节一致；q 随族系变化是预期 | §3.7 |
+
+**R2 证据区**
+
+```text
+R2-01: stats.py 直接复用 factor_utils 的 spearman/bh_fdr/block_boot_p；
+       新增 n_eff / mde_ic / mde_group / wilson_ci / block_boot / circular_shift_p /
+       random_seed / resolution_ok / min_boot。
+R2-02: tests.research_stats → exit 0, ALL PASS（22 条；BH known-answer、MDE≈0.395/11.17pp、
+       Wilson 5/10、强效应 CI 排除 0、planted 事件 p<0.05、seed 确定性）。
+R2-03: tests.research_golden → exit 0, ALL PASS（60/60 行完全一致；maxΔIC=maxΔp=maxΔq=0；
+       FDR 后显著 0，与 L1 基线一致）。
+R2-04: tests.research_seed → exit 0, ALL PASS（同 seed p/CI 相同；不同 seed CI 改变；
+       加序列后旧格子 p/CI 完全一致）。
+```
+
+## R3 检验插件（5）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R3-01 | `tests/odds.py`：70/30 尾部分组、控价调整、分半、阈值敏感性 | 输出 `effect/CI/q/price_controlled_pp/subperiod` | §6.2 |
+| ☑ | R3-02 | `tests/event.py`：事件研究、命中率/基准率/Wilson、循环平移、20 日去重 | 与 target audit 口径一致；事件数不足显式标 | §6.3 |
+| ☑ | R3-03 | `power.py`：`n_eff`、`MDE`、门禁 | 门禁结果可复现；gated 格子不进入 FDR | §7.1–7.2 |
+| ☑ | R3-04 | `verdict.py`：五态枚举、判定规则、catalog 映射 | 枚举封闭；规则可单测 | §7.4–7.5 |
+| ☑ | R3-05 | 合成数据：planted effect 可检出；null 假阳性 2–12%（100 次实测 7%）；placebo 通过率 ≤ α+0.03 | `tests/research_engine` exit 0 | §13 |
+
+**R3 证据区**
+
+```text
+R3-01: tests.research_odds → exit 0, ALL PASS（强效应 effect 5.6pp、p<0.05、CI 排除 0；
+       控价调整后仍为正；共线场景控价后收缩 >40%；4 段分半；3 档阈值敏感性；FDR 后 verified）。
+R3-02: tests.research_event → exit 0, ALL PASS（首次进入/20 日去重/超额 + Wilson/循环平移 p<0.05；
+       短样本 insufficient；族内 FDR q 赋值）。
+R3-03: tests.research_power → exit 0, ALL PASS（60 日 n_eff≈48、MDE≈11.13pp 被挡；
+       20 日 + min_effect 5pp 通过；sigma=0 / n_eff 不足被挡）。
+R3-04: 同上；verified/weak/null/insufficient/n/a 五态；catalog_odds 只对 verified 非零；
+       label() 与 UI 文案一致。
+R3-05: tests.research_engine → exit 0, ALL PASS（100 次 null 模拟假阳性 7%；
+       planted/null 的 placebo 通过率 6.7% / 3.3%（≤α+0.03）；
+       3 格 2 测 1 门禁，verified/insufficient 闭环）。
+```
+
+## R4 实验管理（4）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R4-01 | `experiment.py`：`ExperimentSpec`、`spec_sha1`、`data_sha1`、manifest | manifest 字段齐全；改 spec 后 `exploratory` | §8 |
+| ☑ | R4-02 | `runner.py` CLI：`python -m workbench.research.runner --spec ...` | 零网络；任意 as_of；只读 | §8.3 |
+| ☑ | R4-03 | `report.py`：`odds_audit.json/.js` 原子写；schema 固定 | 产物可被契约测试消费 | §8.3 |
+| ☑ | R4-04 | `trial_log` 自动追加；`specs/odds_2026Q4.json` 首次真实跑批 | append-only；n_tests 与族系一致；<2 分钟 | §8.4 |
+
+**R4 证据区**
+
+```text
+R4-01: ExperimentSpec.sha1 稳定；重复 hypothesis 报错；manifest 含 spec/data/git/python/n_tests。
+R4-02: runner --no-write/--no-artifacts/--no-trial-log 可跑；零网络；as_of 可覆盖（会改 spec_sha1）。
+R4-03: data/odds_audit.json 20,227B + .js 20,246B；JSON allow_nan=False 通过；
+       meta 含 n_cells=12 / n_tested=5 / n_gated=7 / n_verified=0；by_key 6 组。
+R4-04: 首次真实跑批 exit 0；run artifacts：manifest.json / results.csv / report.md；
+       trial_log append 一条（spec_sha1=c5d34a152895，n_tests=5，n_verified=0）。
+       首跑结论：5 null、7 insufficient（其中 below_net/erp/safety_gap 因尾部不平衡被门禁挡），
+       0 verified；OOS/placebo 未接入，本轮不翻 catalog。
+```
+
+## R5 集成（4）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R5-01 | `catalog`：`odds_scope`（none/weak/strong）+ audit verdict 查询；**先 display-only**，强制 `odds=verified` 待 OOS/placebo 完整后再切 | 契约测试绿；legacy 5 条不被首跑清零 | §7.5 |
+| ☑ | R5-02 | `review/sections/evidence.py`：五态计数、reading 文案；缺 `odds_audit` 时降级 | 页面无「58 行未验证」；降级不报错 | §7.5 |
+| ☑ | R5-03 | `web/review.js`：五态标签与颜色；不新增自由文本 | `tests.frontend_check` 绿；无 JS 报错 | §7.5 |
+| ☑ | R5-04 | `products.py` 登记 `odds_audit`（可选，本轮不登记以免 CI fixtures 缺文件）；`DATA_LAYOUT` 更新 | 缺文件时不影响其他产品；DATA_LAYOUT 有条目 | §8.3 |
+
+**R5 证据区**
+
+```text
+R5-01: catalog.ODDS_SCOPE：strong 6 / weak 3 / none 54；odds!=0 一律 strong；
+       tests.research_contract → exit 0, ALL PASS（scope + audit schema + evidence 五态）。
+R5-02: evidence.py 增 odds_scope / odds_state / odds_label / odds_audit / odds_state_counts；
+       缺 odds_audit 时回退旧口径；review build → exit 0，14 章节 / 63 序列 / 降级 0。
+       state_counts：verified 0 / weak 3 / null 3 / insufficient 3 / n/a 54 / unverified 0。
+       narrative 改为「verified 0、先验 3、无结论 6、不适用 54」。
+R5-03: web/review.js rvOddsPill 接受 (label,state)，KPI 改为「赔率已验证 / 赔率无结论」，
+       历史证据区改名「历史赔率依据（catalog）」；frontend_check / a11y_check / review_contract 全绿。
+R5-04: DATA_LAYOUT 增 odds_audit 与 research/runs/；未登记 product（避免 products_check --fixtures 缺文件）。
+```
+
+## R6 收尾（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R6-01 | 同步 `FEATURES` / `PROJECT_STRUCTURE` / `DATA_LAYOUT` / `INDEX` / `CHANGELOG` | 文档链接可达；数字与代码一致；CHANGELOG 待他人 WIP 落盘后追加 | §10 |
+| ◐ | R6-02 | 全套零网络门禁 + `workbench.verify --no-network` | 3 个既有失败已逐条披露（非本次）；其余全绿；verify FAIL 0 | §13 |
+| ◐ | R6-03 | 证据包 + 独立评审 + tag `research-R6-done` | 证据已在 CHECKLIST；tag 待 R0-03/他人 WIP 落盘 | §14 |
+
+**R6 证据区**
+
+```text
+R6-01: FEATURES 增「指标研究引擎」；PROJECT_STRUCTURE 增 workbench/research/ 与落点；
+       DATA_LAYOUT 增 odds_audit 与 research/runs/；INDEX 已收；CHANGELOG 未动（他人 WIP）。
+R6-02: 零网络套件 60+ 项：仅 3 个既有失败——
+       - tests.hygiene_check：data/us_dark/snapshots/20261208.jsonl 未 gzip + us_dark >30MB（既有数据）；
+       - tests.narrative_contract：当前数据命中 0 条关系模式（narrative/patterns 未改）；
+       - tests.composite_contract：共享日期分数 max_drift=0.58、n_shift=106/1194（composite 链未改）。
+       tests.error_budget 已从 78 降到 75（research 包贡献 0 处静默异常），PASS。
+       workbench.verify --no-network → exit 0，59 序列 FAIL 0。
+R6-03: 证据包见本文件；分支/tag 仍待 R0-03 拍板（当前工作树有他人未提交 WIP，不切 HEAD）。
+```
+
+## R7 滚动 OOS / placebo（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R7-01 | `tests/walkforward.py`：滚动起点 2019-01 起每 6 个月，测试后续 2 年；最后一折 + 同号率 ≥2/3 | `tests.research_walkforward` exit 0 | §6.5 |
+| ☑ | R7-02 | `runner` 逐格接 `wf_pass` / `placebo_ok`；`finalize` 读 per-result 证据 | 缺证据降级 weak；全证据才 verified | §6.6/§7.4 |
+| ☑ | R7-03 | 重跑 `odds_2026Q4` + 产物/trial_log + 设计文档同步 | `odds_audit` 含 wf/placebo 字段；0 verified 仍诚实 | §8 |
+
+**R7 证据区**
+
+```text
+R7-01: tests.research_walkforward → exit 0, ALL PASS（强效应 12 折、sign_rate=1.0、last pass；
+       零效应 wf_pass=False；短样本 0 折）。
+R7-02: runner 每格算 wf（12 折）+ placebo（30 次平移，n_boot=150）；
+       finalize 读 r.wf_pass / r.placebo_ok；缺证据 -> weak。
+R7-03: 重跑 spec：5 null / 7 insufficient / 0 verified（与 R4 同，结论未因 OOS 放宽）；
+       bottom_score 20d：wf_pass=True 但 placebo_rate=0.133 -> 不能 verified（正确拦截）；
+       bottom_score 60d placebo_rate=0.30；pcr 20d placebo_rate=0.167。
+```
+
+---
+
+## 门禁记录
+
+| 日期 | 批次 | 命令 | 退出码 | 备注 |
+|---|---|---|---:|---|
+| 2026-12-09 | R0 | `python -m tests.doc_stats_check` | 0 | ALL PASS；仅加文档，页面/DAG/序列计数未变 |
+| 2026-12-09 | R0 | `python -m tests.hygiene_check` | 1 | 仅 `data/us_dark/snapshots/20261208.jsonl` 未 gzip；既有数据问题，非本次改动 |
+| 2026-12-09 | R0 | `python -m tests.ci_contract` | 0 | ALL PASS |
+| 2026-12-09 | R0 | `python -m tests.release_contract` | 0 | ALL PASS |
+| 2026-12-09 | R0 | `python -m tests.paths_check` | 0 | ALL PASS |
+| 2026-12-09 | R0 | `python -m tests.fixtures_check` | 0 | ALL PASS；含新增 3c/4 研究 golden 结构断言 |
+| 2026-12-09 | R1 | `python -m tests.research_registry` | 0 | ALL PASS；71 canonical / 17 alias / 28 L0 全覆盖 |
+| 2026-12-09 | R1 | `python -m tests.research_panel` | 0 | ALL PASS；含生产 71 序列全量冒烟、PIT/哈希稳定 |
+| 2026-12-09 | R2 | `python -m tests.research_stats` | 0 | ALL PASS；22 条 known-answer |
+| 2026-12-09 | R2 | `python -m tests.research_golden` | 0 | ALL PASS；60/60 行 maxΔ=0，FDR 后显著 0 |
+| 2026-12-09 | R2 | `python -m tests.research_seed` | 0 | ALL PASS；同 seed 确定、加序列不扰动 p/CI |
+| 2026-12-09 | R2 | `python -m tests.governance_gate` | 0 | ALL PASS；新增 research 包未触发治理门禁 |
+| 2026-12-09 | R2 | `python -m tests.data_governance` | 0 | ALL PASS |
+| 2026-12-09 | R3 | `python -m tests.research_power` | 0 | ALL PASS；功效门禁 + 五态判定 19 条 |
+| 2026-12-09 | R3 | `python -m tests.research_odds` | 0 | ALL PASS；强效应/零效应/控价/分半/阈值/FDR 20 条 |
+| 2026-12-09 | R3 | `python -m tests.research_event` | 0 | ALL PASS；首次进入/去重/Wilson/循环平移/FDR 13 条 |
+| 2026-12-09 | R3 | `python -m tests.research_engine` | 0 | ALL PASS；null 100 次假阳性 7%、placebo 6.7%/3.3% |
+| 2026-12-09 | R4 | `python -m tests.research_experiment` | 0 | ALL PASS；spec/manifest/payload/artifacts/trial_log 18 条 |
+| 2026-12-09 | R4 | `python -m workbench.research.runner --spec specs/odds_2026Q4.json` | 0 | 12 格 / 5 测 / 7 门禁 / 0 verified；产物与 trial_log 落盘 |
+| 2026-12-09 | R4 | `python -m tests.governance_gate` | 0 | ALL PASS；research 包仍不触发治理门禁 |
+| 2026-12-09 | R4 | `python -m ruff check ...`（research 全部新文件） | 0 | All checks passed |
+| 2026-12-09 | R5 | `python -m tests.research_contract` | 0 | ALL PASS；scope + audit schema + evidence 五态 |
+| 2026-12-09 | R5 | `python -m tests.review_contract` | 0 | ALL PASS |
+| 2026-12-09 | R5 | `python -m tests.frontend_check` | 0 | ALL PASS |
+| 2026-12-09 | R5 | `python -m tests.a11y_check` | 0 | ALL PASS |
+| 2026-12-09 | R5 | `python -m workbench.review.build --no-archive` | 0 | 14 章节 / 63 序列 / 降级 0；state_counts：0/3/3/3/54/0 |
+| 2026-12-09 | R6 | 零网络套件（逐项跑，60+ 项，见 R6 证据区） | — | 仅 3 个既有失败：hygiene / narrative / composite；其余全绿 |
+| 2026-12-09 | R6 | `python -m tests.error_budget` | 0 | 78 → 75；research 包静默异常 0 处 |
+| 2026-12-09 | R6 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
+| 2026-12-09 | R7 | `python -m tests.research_walkforward` | 0 | ALL PASS；强效应 12 折 / 零效应 False / 短样本 0 折 |
+| 2026-12-09 | R7 | `python -m workbench.research.runner --spec specs/odds_2026Q4.json` | 0 | 重跑含 wf/placebo；仍 0 verified（placebo 拦截 0.133/0.30/0.167） |
+| 2026-12-09 | R7 | `python -m tests.research_contract` | 0 | ALL PASS；新增 verified 必须 wf/placebo 的契约 |
+| 2026-12-09 | R7 | `python -m ruff check workbench/research ...` | 0 | All checks passed |
+
+## 变更记录
+
+| 日期 | 变更 | 说明 |
+|---|---|---|
+| 2026-12-09 | 初版 | 设计冻结 v1.0；R0-01 完成（文档+索引+门禁）；R0-02 完成（golden 60 行 + 结构自检）；R0-03 待拍板 |
+| 2026-12-09 | R1 完成 | 新增 `workbench/research/{__init__,registry,panel,universe}.py` + `tests/research_{registry,panel}.py`；71 序列全量可加载；生产零改动 |
+| 2026-12-09 | R2 完成 | 新增 `stats.py` / `tests/ic.py` + 三个测试；L1 的 60 个结果逐行复现（maxΔ=0）；per-test seed 落地 |
+| 2026-12-09 | R3 完成 | 新增 `power.py` / `verdict.py` / `tests/{odds,event,placebo}.py` + 四个测试；赔率、事件、功效门禁、五态判定闭环；合成数据假阳性 7% |
+| 2026-12-09 | R4 完成 | 新增 `experiment.py` / `runner.py` / `report.py` + `specs/odds_2026Q4.json` + 测试；首次真实跑批 12 格，5 null / 7 insufficient / 0 verified；`data/odds_audit.*` 与 run artifacts 落盘 |
+| 2026-12-09 | R5 完成 | `catalog.ODDS_SCOPE` + `evidence` 五态 + `review.js` 五态；review 重建 14 章节/63 序列/降级 0；legacy 5 条 odds 未被清零 |
+| 2026-12-09 | R6 进行中 | FEATURES/PROJECT_STRUCTURE/DATA_LAYOUT/INDEX 同步；error_budget 75/75；verify FAIL 0；3 个既有失败已披露；tag 待拍板 |
+| 2026-12-09 | R7 完成 | 新增 `tests/walkforward.py` + `tests/research_walkforward.py`；runner 逐格接 wf/placebo；重跑仍 0 verified（placebo 拦截），设计 §6.5/§6.6 同步 |
+
+---
+
+*本清单是执行状态的事实来源；设计口径以 [RESEARCH_ENGINE_DESIGN.md](../RESEARCH_ENGINE_DESIGN.md) 为准。*

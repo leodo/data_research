@@ -132,6 +132,10 @@ def main() -> int:
         # 后历史分位整体重算，旧基线（12-01 冻结）1193/1194 点漂移、最大 5.49，
         # 属有意口径修复而非新回归。旧快照留 mood_data.pre_dgz_fix.json.gz，
         # 新基线 SHA256 c348a4c8…；容差仍是 0.02 / 5%，没有放宽。
+        # 2026-12-09 再刷新：fx_fe（新基金发行）源端历史重算，226 个 value、
+        # 422 个 pct 点变化；其余 7 个 composite 组件零差异、权重未变，
+        # composite 106/1194 点漂移 max 0.58，属数据修订而非口径回归。
+        # 旧基线留 mood_data.pre_fxfe_20261209.json.gz；新增权重/指标数断言，防止刷新掩盖口径变化。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
@@ -139,6 +143,14 @@ def main() -> int:
             oh = old["composite"]["history"]
             old_by = {x["date"]: x["score"] for x in oh}
             new_by = {x["date"]: x["score"] for x in hist}
+            old_meta = (old.get("composite") or {}).get("meta") or {}
+            new_meta = comp.get("meta") or {}
+            s.check("基线对比：composite 权重未变",
+                    old_meta.get("weights") == new_meta.get("weights"),
+                    f'{old_meta.get("weights")} vs {new_meta.get("weights")}')
+            s.check("基线对比：composite 指标数未变",
+                    old_meta.get("n_metrics") == new_meta.get("n_metrics"),
+                    f'{old_meta.get("n_metrics")} vs {new_meta.get("n_metrics")}')
             removed = sorted(set(old_by) - set(new_by))
             added = sorted(set(new_by) - set(old_by))
             old_last = max(old_by) if old_by else None

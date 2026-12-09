@@ -106,11 +106,20 @@ def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
         out.append("今日最反常：" + (top or "无有效分位") + "。异常只表示历史上少见，不是方向信号。")
     ev = sections.get("evidence", {}) or {}
     st_c, od_c = ev.get("stance_counts") or {}, ev.get("odds_counts") or {}
+    os_c = ev.get("odds_state_counts") or {}
+    if os_c:
+        no_concl = (os_c.get("null", 0) + os_c.get("insufficient", 0)
+                    + os_c.get("unverified", 0))
+        odds_text = (f"赔率轴 verified {os_c.get('verified', 0)} 项、"
+                     f"先验 {os_c.get('weak', 0)} 项、无结论 {no_concl} 项、"
+                     f"不适用 {os_c.get('n/a', 0)} 项；")
+    else:
+        odds_text = (f"赔率轴有项目内依据 {len(ev.get('verified') or [])} 项、"
+                     f"未验证 {od_c.get('未验证', 0)} 项；")
     out.append(
         f"两轴证据：状态偏热 {st_c.get('状态偏热', 0)} 项、偏冷 {st_c.get('状态偏冷', 0)} 项、"
         f"中性/无方向 {st_c.get('状态中性', 0) + st_c.get('无方向', 0)} 项；"
-        f"赔率轴有项目内依据 {len(ev.get('verified') or [])} 项、"
-        f"未验证 {od_c.get('未验证', 0)} 项；"
+        + odds_text +
         f"状态与赔率反向 {len(ev.get('conflicts') or [])} 项。刻意不给综合分。")
     for line in ((sections.get("structure", {}) or {}).get("lines") or [])[:4]:
         out.append(line)
@@ -172,12 +181,13 @@ def _archive_index(out: dict, date: str, index_path: Path) -> list[dict]:
     a = (out["sections"].get("anomalies") or {}).get("rows") or []
     ev = out["sections"].get("evidence") or {}
     st_c = ev.get("stance_counts") or {}
+    os_c = ev.get("odds_state_counts") or {}
     summary = {
         "date": date,
         "generated_at": out["meta"]["generated_at"],
         "top": [r["name"] for r in a[:3]],
         "hot": st_c.get("状态偏热"), "cold": st_c.get("状态偏冷"),
-        "n_verified": len(ev.get("verified") or []),
+        "n_verified": os_c.get("verified", len(ev.get("verified") or [])),
         "n_conflicts": len(ev.get("conflicts") or []),
         "n_changed": (out["sections"].get("scorecard") or {}).get("n_changed"),
         "n_hygiene": (out["sections"].get("hygiene") or {}).get("n_hit"),

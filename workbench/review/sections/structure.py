@@ -174,7 +174,7 @@ def _lines(consensus, valuation, quadrants) -> list[str]:
         items = [x for q in conflicts for x in q["items"]]
         head = "、".join(f"{x['name']} {x['pct']} 分位" for x in items[:3])
         more = f" 等 {len(items)} 条" if len(items) > 3 else ""
-        out.append("状态与赔率反向的已验证条目：" + head + more +
+        out.append("状态与赔率反向的历史依据条目：" + head + more +
                    "；当下悲观与历史同位置赔率是两件事同时成立，不是方向搞反。")
     return out
 

@@ -182,6 +182,30 @@ BY_KEY = {s.key: s for s in SPECS}
 # 赔率轴只在这些有项目内审计依据的序列上成立；章节/前端据此显式标「未验证」。
 ODDS_VERIFIED_KEYS = tuple(s.key for s in SPECS if s.odds)
 
+# 赔率轴的需求分级（v1，2026-12-09 研究引擎接入时新增）：
+#   strong = 产品上有赔率断言/需要审计结论；weak = 只有方向先验；none = 状态量，不适用。
+# 这不是"已验证"；验证结果只看 data/odds_audit.json 的 verdict。
+ODDS_SCOPE: dict[str, str] = {
+    "below_net_ratio": "strong",
+    "erp": "strong",
+    "bottom_score": "strong",
+    "top_score": "strong",
+    "pcr": "strong",
+    "safety_gap": "strong",
+    "mnt_chg20": "weak",
+    "part_rate": "weak",
+    "fund_position": "weak",
+}
+
+
+def odds_scope(key: str) -> str:
+    """返回 none / weak / strong；未登记一律 none，不在展示层临时发明口径。"""
+    scope = ODDS_SCOPE.get(key, "none")
+    if scope not in ("none", "weak", "strong"):
+        raise ValueError(f"{key}: 非法 odds_scope {scope!r}")
+    return scope
+
+
 # 相关性破裂只在这些「同属一个故事」的配对里找，避免全组合碰出伪相关。
 DIVERGENCE_PAIRS: tuple[tuple[str, str], ...] = (
     ("adv_share", "up_vol_share"),

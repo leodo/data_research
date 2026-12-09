@@ -380,6 +380,27 @@ python start_site.py             # 正常启动会自动带上这两步（DAG �
 
 **边界**：本层不证明任何变换更有效；KS 降低是分位压平分布的设计使然；条件 IC 状态含阈值、样本重叠、未经样本外检验，显著格子只作假设生成。详见 `reports/指标效力审计与回测方案-20261121.html` 与 `reports/因子预处理与量纲漂移诊断-20261121.html`。
 
+## 指标研究引擎（IC / 赔率，2026-12-09 新增）
+
+解决的问题：L0/L1 是**生产审计**（固定 20 因子、固定 IC 口径、跑在 DAG），不回答"任意指标的赔率方向是否成立、样本够不够、会不会是时期/价格代理"。研究引擎把这件事拆成独立的一层：零网络、只读 `data/`、不进 DAG，输出证据表与五态判定，不输出 PnL。
+
+| 层 | 模块 | 职责 |
+|---|---|---|
+| 数据/注册 | `workbench/research/registry.py`、`panel.py`、`universe.py` | 71 个 canonical key（63 review + 8 L0-only）、17 个别名、原生频率/发布滞后、PIT 对齐、稳定 hash |
+| 检验 | `tests/{ic,odds,event}.py`、`power.py`、`verdict.py` | IC、70/30 尾部分组、事件研究、n_eff/MDE 门禁、五态判定（verified/weak/null/insufficient/n/a） |
+| 实验 | `experiment.py`、`runner.py`、`report.py` | `spec_sha1`/`data_sha1`、manifest、预登记、run artifacts、trial_log append-only |
+
+```bash
+python -m workbench.research.runner --spec specs/odds_2026Q4.json
+# 只读试跑：--no-write --no-artifacts --no-trial-log
+```
+
+产物：`data/odds_audit.json/.js`（`window.ODDS_AUDIT`）+ `data/research/runs/<run_id>/{manifest.json,results.csv,report.md}`；`data/trial_log.json` 追加一条。复盘页 `evidence` 章节已接入 `odds_state`/`odds_label` 五态（display-only；`SeriesSpec.odds` 尚未强制切换）。
+
+**首跑（2026-12-09，odds_2026Q4）**：6 条候选 × 20/60 日 = 12 格；5 null、7 insufficient、0 verified。`below_net_ratio`/`erp`/`safety_gap` 在 `pct_exp` 下 70/30 分组严重失衡（balance 0.04/0.07/0.44），被判"尾部不平衡"而不是硬给显著——趋势型序列的 expanding 分位比的是"近期 vs 早期"，不是"高 vs 低"。首跑未翻 catalog；`verified` 需要 OOS + placebo + 控价全部通过。
+
+**边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
+
 ## 可转债栏目（2026-11-21 新增）
 
 `build_cb.py` 独立成链，输出 `data/cb_data.json` / `data/cb_data.js`，页面为 `cb.html` + `cb.js`。所有源均为免登录公开接口（2026-11-21 实测）：

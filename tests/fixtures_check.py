@@ -66,6 +66,19 @@ def main() -> int:
             fpay["meta"]["n_dates"] == len(fpay["history"]["date"]),
             f"{fpay['meta']['n_dates']} vs {len(fpay['history']['date'])}")
 
+    s.section("3c/4 研究 golden 夹具")
+    rg = HERE / "research" / "l1_golden.json"
+    robj = json.loads(rg.read_text(encoding="utf-8"))
+    rows = robj.get("rows") or []
+    meta = robj.get("_meta") or {}
+    s.check("l1_golden 60 行", len(rows) == 60, str(len(rows)))
+    s.check("l1_golden meta 计数一致", meta.get("n_tests") == len(rows),
+            f'{meta.get("n_tests")} vs {len(rows)}')
+    s.check("l1_golden 排序固定", rows == sorted(rows, key=lambda r: (r["key"], r["h"])))
+    need = {"key", "h", "n", "ic", "ci_lo", "ci_hi", "p", "q", "verdict"}
+    s.check("l1_golden 字段齐全", all(need <= set(r) for r in rows))
+    s.check("l1_golden horizons 合法", all(r["h"] in (20, 60, 120) for r in rows))
+
     s.section("4/4 确定性")
     a = (HERE / "products" / "mood_data.json").read_bytes()
     b = (HERE / "products" / "mood_data.json").read_bytes()

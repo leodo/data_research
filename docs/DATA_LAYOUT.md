@@ -21,6 +21,8 @@ data/
 ├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）
 ├─ _verify_report.json       校验器最近一次报告（L1/L2/L3 + 逐股抽样）
 ├─ _repair_log.json          修复器最近一次日志（隔离件/重采计划/逐日 diff）
+├─ odds_audit.json / .js     研究引擎赔率审计产物（五态判定；可重建）
+├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
 ├─ stock_daily/              统一逐股日线缓存（date,close,amount,volume；2026-11-30 起默认）
 ├─ breadth_prices/           旧版逐股收盘价缓存（legacy，只读保留 30 天）
@@ -75,7 +77,7 @@ data/
 | 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
-| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json` | 可保留，供报告复现 |
+| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit.json/.js`、`research/runs/` | 可保留，供报告复现；`odds_audit` 可由 `python -m workbench.research.runner --spec ...` 重建；`research/runs/` 可删 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl.gz，gzip 压缩） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |
 
@@ -86,7 +88,8 @@ data/
 - **压力面板**：`mood_cn_stress.csv` + `cn_stress.json/js`；中债原始长表 `cn_stress/cbond_yield.csv`（固定文件名，不按日分文件）；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
 - **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl.gz`，一行一次 5 秒快照（gzip 压缩，7 天约 23MB）；
-- **临时探针输出**：以 `_` 开头（如 `_conditional_probe.json`），便于和正式产物区分。
+- **临时探针输出**：以 `_` 开头（如 `_conditional_probe.json`），便于和正式产物区分；
+- **研究产物**：`odds_audit.json` + 同名 `.js`（`window.ODDS_AUDIT`）；跑批明细落 `research/runs/<run_id>/`，不按日期命名，不带源缓存含义。
 
 ## 与代码的对应关系
 

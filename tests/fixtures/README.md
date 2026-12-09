@@ -6,6 +6,7 @@
 - `series/`：3 条日频序列（hs300 / breadth / turnover）
 - `products/`：3 个最小页面产物（mood_data / index_data / confirm_data），字段与真实产物同名
 - `futures/`：期指门禁的 1 日生产快照裁剪（`_provenance.json` 记录来源/sha256；非合成）
+- `research/`：研究引擎的 L1 golden 快照（生产输出，非合成；见该目录 README）
 
 约定：
 - `stocks/series/products` 为**合成数据**，数值无经济含义，禁止用于任何分析或对照。

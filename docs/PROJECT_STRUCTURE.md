@@ -19,7 +19,8 @@ data_research/
 │  ├─ entry/start_site.py                  新鲜度判定 + DAG 编排 + 站点
 │  ├─ entry/serve.py                       只起静态服务（可带端口）
 │  ├─ web/server.py                        SiteHandler：旧 URL 302 → /web/
-│  └─ audit/transform.py                   可重复审计（原 audit_transform.py）
+│  ├─ audit/transform.py                   可重复审计（原 audit_transform.py）
+│  └─ research/                            指标研究引擎（IC/赔率；零网络、不进 DAG）
 ├─ web/                                    纯静态前端
 │  ├─ index.html / indicators.html / mood.html / daily.html / futures.html / vix.html / option.html / cb.html / us.html
 │  ├─ app.css / app.js                     主题变量 + 统一一级导航（body 顶部注入）+ 二级目录 mountToc
@@ -93,6 +94,7 @@ python -m tests.option_governance               # 期权治理专项（零网络
 - 新页面：`web/xxx.html` + `web/xxx.js`，引入 `app.css`/`app.js` 即自动获得统一一级导航（2026-11-30 起：
   栏目导航由 app.js 注入 body 顶部，含波动率曲面；各页不再维护自己的 subnav）；侧栏入口可选；旧 URL 若要保留，加进 `PAGE_MAP`；
 - 新报告：`reports/`；新预览：`docs/previews/`；
+- 研究引擎：`workbench/research/`；实验 spec 放 `specs/`；产物 `data/odds_audit.json/.js` 与 `data/research/runs/<run_id>/`，不进 DAG、不碰源缓存；
 - 一次性分析：`research/`，文件名以 `_` 开头；
 - 旧版本快照：`archive/backups/`。
 

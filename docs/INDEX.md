@@ -5,6 +5,8 @@
 | [README](../README.md) | 快速开始、目录结构、常用命令 |
 | [FEATURES](FEATURES.md) | 每日报告/每日复盘/自建IV/VIX/期指/拐点/因子/可转债/暗盘 |
 | [REVIEW_DESIGN](REVIEW_DESIGN.md) | 每日复盘子系统：分层架构、PIT 契约、章节插件、口径表、与每日报告的边界（不合并）、v1 边界 |
+| [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md) | 指标研究引擎：IC/赔率/事件、功效门禁、预登记、五态判定、迁移路线 |
+| [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R6 批次、验收、证据与门禁记录 |
 | [OPERATIONS](OPERATIONS.md) | 首次启动、定时增量、数据校验修复、更新策略、口径局限 |
 | [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) | 代码分层与目录职责 |
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |

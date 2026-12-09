@@ -41,10 +41,11 @@
     if (d === "状态偏冷") return rvPill(d, "bear");
     return rvPill(d || "中性", "mid");
   }
-  function rvOddsPill(d) {
-    if (d === "赔率偏有利") return rvPill(d, "bull");
-    if (d === "赔率偏差") return rvPill(d, "bear");
-    if (d === "未验证" || !d) return rvPill("未验证", "mid");
+  function rvOddsPill(d, state) {
+    if (state === "verified" || d === "赔率偏有利" || d === "赔率偏差") {
+      return rvPill(d || "已验证", d === "赔率偏差" ? "bear" : "bull");
+    }
+    if (!d) return rvPill("未验证", "mid");
     return rvPill(d, "mid");
   }
   function rvLevelPill(level, hit, always) {
@@ -110,7 +111,7 @@
       return [esc(r.name), esc(r.group),
         esc(rvN(r.value, 2)) + esc(r.unit || ""), esc(rvS(r.change, 2)),
         rvBar(r.pct) + " " + rvPill(r.band, "mid"), esc(rvS(r.delta_pct, 1)),
-        esc(rvS(r.z, 2)), rvStancePill(r.stance), rvOddsPill(r.odds),
+        esc(rvS(r.z, 2)), rvStancePill(r.stance), rvOddsPill(r.odds_label || r.odds, r.odds_state),
         '<span class="src">' + esc(r.date || "—") + '</span>'];
     });
     var h = rvWarn("异常 = 历史上少见，不等于方向信号；状态与赔率是两件事，必须结合两轴证据表读。共扫描 " +
@@ -206,14 +207,19 @@
   }
 
   function rvEvidence(sec) {
-    var sc = sec.stance_counts || {}, oc = sec.odds_counts || {};
+    var sc = sec.stance_counts || {}, oc = sec.odds_counts || {}, os = sec.odds_state_counts || {};
     var verified = sec.verified || [], conflicts = sec.conflicts || [];
+    var hasState = Object.keys(os).length > 0;
+    var verifiedN = hasState ? (os.verified || 0) : verified.length;
+    var noConclusion = hasState
+      ? (os["null"] || 0) + (os.insufficient || 0) + (os.unverified || 0)
+      : (oc["未验证"] || 0);
     var h = '<div class="kpi-grid">' +
       rvKpi("状态偏热", esc(sc["状态偏热"] || 0), "当下状态，不是预测") +
       rvKpi("状态偏冷", esc(sc["状态偏冷"] || 0), "当下状态，不是预测") +
       rvKpi("中性/无方向", esc((sc["状态中性"] || 0) + (sc["无方向"] || 0)), "分位居中或方向未定义") +
-      rvKpi("赔率已验证", esc(verified.length), "带项目内审计依据") +
-      rvKpi("赔率未验证", esc(oc["未验证"] || 0), "显式标灰，不给多空结论") +
+      rvKpi("赔率已验证", esc(verifiedN), "研究审计 verified") +
+      rvKpi("赔率无结论", esc(noConclusion), "样本不足/无显著证据/未测；不适用 " + (os["n/a"] || 0)) +
       rvKpi("两轴反向", esc(conflicts.length), "分歧本身是信息，不加权") +
       '</div>';
     h += '<div id="chart-rv-evidence" style="height:220px;width:100%"></div>';
@@ -232,12 +238,13 @@
     h += rvTable(["分组", "序列数", "偏热", "偏冷", "中性", "组内倾向", "分位极值"], grows);
 
     var vrows = verified.map(function (r) {
-      return [esc(r.name), rvBar(r.pct), rvStancePill(r.stance), rvOddsPill(r.odds),
+      return [esc(r.name), rvBar(r.pct), rvStancePill(r.stance),
+        rvOddsPill(r.odds_label || r.odds, r.odds_state),
         '<span style="white-space:normal">' + esc(r.evidence || "—") + '</span>',
         '<span class="src">' + esc(r.date || "—") + '</span>'];
     });
-    h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">已验证赔率条目</span>' +
-      '<span class="sec-sub">只有这些序列允许谈赔率，其余一律标「未验证」</span></div>';
+    h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">历史赔率依据（catalog）</span>' +
+      '<span class="sec-sub">catalog 里带 evidence 的条目；不等同于本轮研究审计 verified</span></div>';
     h += rvTable(["序列", "PIT 分位", "状态轴", "赔率轴", "项目内依据", "数据日"], vrows);
     if (conflicts.length) {
       h += '<div class="sec-head" style="margin-top:12px"><span class="sec-title">状态 × 赔率反向</span>' +
@@ -265,7 +272,7 @@
         '<td>' + esc(rvN(r.value, 2)) + esc(r.unit || "") + '</td>' +
         '<td>' + rvBar(r.pct) + '</td><td>' + esc(rvS(r.delta_pct, 1)) + '</td>' +
         '<td>' + rvPill(r.band, "mid") + '</td>' +
-        '<td>' + rvStancePill(r.stance) + '</td><td>' + rvOddsPill(r.odds) + '</td>' +
+        '<td>' + rvStancePill(r.stance) + '</td><td>' + rvOddsPill(r.odds_label || r.odds, r.odds_state) + '</td>' +
         '<td><span class="src">' + esc(r.date || "—") + '</span></td>' +
         '<td style="white-space:normal" title="' + esc(r.evidence || r.note || "") + '">' +
         esc(r.note || "") + '</td></tr>';
