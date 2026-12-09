@@ -11,6 +11,9 @@
  */
 (function () {
   "use strict";
+  // 模块化按需建立的页面由 module_gate.js 全权处理引导（consent + 拉取），
+  // 全站 bootstrap 遮罩不能再叠加，否则两个弹层互相打架。
+  if (window.MODULE_GATE_PAGE) return;
   var PAGE = (location.pathname.split("/").pop() || "").replace(/\.html?$/i, "");
   var POLL_MS = 10000;
   var timer = null;

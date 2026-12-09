@@ -19,6 +19,10 @@ PORT = 8040
 STOCK_CACHE_SOURCE = os.environ.get("STOCK_CACHE_SOURCE", "stock_daily")
 # P2 R1-01 迁移窗口：默认双写；stockcache_audit 通过后改为 "0" 并删除该默认。
 STOCK_CACHE_DUAL = os.environ.get("STOCK_CACHE_DUAL", "1")
+# 全市场逐股缓存"完整"下界（2026-12-10 实测 5583 只，留 3% 余量）。
+# 消费方（模块清单边际量评估、sector 缺失补齐、行业映射完整性）统一引用，
+# 禁止各自写 4000/4320/5400 等不同口径造成重复抓取或漏补。
+STOCK_FULL_CODES = 5400
 
 # ---------------- 期权专栏 ----------------
 OPTION_POLL_SEC = 60            # 盘中东财快照轮询间隔（秒），2026-11-29 实测全市场约3秒/轮

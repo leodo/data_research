@@ -17,6 +17,16 @@ data/
 ├─ *.json / *.js             页面数据产物（mood_data、index_data、cb_data、confirm_data…）
 ├─ last_update.json          启动器最近一次更新的汇总标记（人读用，判据已不依赖它）
 ├─ step_state.json           启动器逐步骤当日尝试次数与结果（失败节流用）
+├─ module_catalog.json       模块化首次引导清单（各模块依赖/边际数据量/是否需 consent；可重建）
+├─ module_build_status.json  模块按需构建的进度状态（运行时产物，不入库）
+├─ sw_industry_cons.json     申万一级行业成分映射（31 行业 / 约 4900 只；可重建）
+├─ sw_industry_hist.json     申万点时行业历史（5944 只 / 12942 条变更，消除前视偏差；可重建）
+├─ stock_daily_adj/          后复权收盘价缓存（腾讯 hfq，date+close；回测底座，独立 asset，不入共享层）
+├─ stock_daily_adj_bad/      复权坏文件隔离区（bj 残留 / 负价 / >50% 跳空；禁删，可追溯）
+├─ delisted/                 退市股历史池（list.json + 逐股 hfq 收盘 + quality.json 跳空标记；与看板隔离）
+├─ delisted_bad/             退市股坏文件隔离区（腾讯 hfq 源返回负价；禁删，可追溯）
+├─ sector_crowding.json/.js  板块韭菜浓度页面产物（纯派生，零网络；可重建）
+├─ storage_report.json/.js   数据体检报告（只读扫描 data/ 元数据 + manifest；可重建，零网络）
 ├─ _trade_calendar.csv       官方交易日历缓存（7 天有效，供无网络校验复用）
 ├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）
 ├─ _verify_report.json       校验器最近一次报告（L1/L2/L3 + 逐股抽样）
@@ -49,9 +59,10 @@ data/
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
-├─ etf_share_wide.csv         16 只宽基 ETF 份额宽表（date + 16 代码，单位份；沪市日频回填 + 深市接入日起快照，只增不减）
+├─ etf_share_wide.csv         16 只宽基 ETF 份额宽表（date + 16 代码，单位份；沪市交易所日频 + 深市 TDX F10 回填，只增不减）
 ├─ etf_share_index.csv        按 7 个指数分组的份额（亿份，REGISTRY 序列）
 ├─ etf_share_total.csv        16 只合计份额（亿份，REGISTRY 序列）
+├─ etf_share_tdx_cnfebd.csv   通达信 F10 日频份额原表（code,date,shares,change_wan,change_pct；万份→份，需本机终端）
 ├─ etf_share_quarterly.csv    东财 F10 季末份额锚点（date,code,shares_yi；季末口径，不进日频图）
 ├─ etf_share_audit.json       份额宽表日期覆盖审计（深市起点/硬缺口，T+1 口径）
 ├─ etf_share_anchor.csv       人工录入的季报持有人锚点（可缺省；不是日频源）
@@ -78,13 +89,15 @@ data/
 | 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次补最近 500 个交易日约 15–25 分钟（逐日节流），回看快照约 50 秒（约 27MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
-| 宽基 ETF 份额 | `etf_share_wide.csv`、`etf_share_index.csv`、`etf_share_total.csv`、`etf_share_quarterly.csv`、`etf_share_audit.json` | 可重生成但**慢**：沪市 10 只 2018 起逐日回填约 2165 次请求（≈17 分钟），深市 6 只官方接口只有当日快照、历史不可回填；删掉宽表会永久丢失深市接入前的快照历史，尽量只补不删 |
+| 宽基 ETF 份额 | `etf_share_wide.csv`、`etf_share_index.csv`、`etf_share_total.csv`、`etf_share_tdx_cnfebd.csv`、`etf_share_quarterly.csv`、`etf_share_audit.json` | 可重生成但**慢**：沪市 10 只 2018 起逐日回填约 2168 次请求（≈17 分钟）；深市约一年日频来自本机通达信 F10，无终端时会降级为官网当日快照；更早深市无免费日频源，删掉宽表会永久丢失该段历史，尽量只补不删 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
 | 破净率审计 | `mood_below_net_audit.json` | 可重生成；登记乐咕乐股源内缺失的 16 个交易日的插值日期，重跑 `build_below_net` 即重建 |
 | 治理元数据 | `_manifest.json`、`_verify_report.json`、`_repair_log.json`、`_trade_calendar.csv` | 可重生成；manifest 删后已有数据会被校验器标「出处未知」WARN，重采或校验后恢复 |
 | 修复隔离件 | `_quarantine/<name>.<UTC时间戳>` | 保留 30 天自动清理；是修复前旧数据的唯一备份，评审期内**不要手动删** |
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
+| 回测底座 | `stock_daily_adj/`、`delisted/` | 可重建但贵（首次约 30 分钟 / 逐股抓取），**不建议删**；`build_adj_close --repair` / `build_delisted` 断点续抓；看板不消费，删了只影响严谨回测 |
+| 回测坏文件隔离 | `stock_daily_adj_bad/`、`delisted_bad/` | **禁删**（评审期）：源数据异常的保留证据，`--repair` 自动隔离而非删除；确认源端修复后再按策略清理 |
 | 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit*.json/.js`、`ic_audit.*`、`event_audit.*`、`verifiability.json/.md`、`pooling.json/.md`、`research_cards.json/.js`、`signal_panel.csv`、`positions.csv`、`research/runs/` | 可保留，供报告复现；研究产物可由对应 `workbench.research.*` 重建；`research_cards` 由 cards.py 从 verifiability/odds/ic 重建；`signal_panel.csv`/`positions.csv` 按需导出（不算 PnL、不进 DAG）；`research/runs/` 可删 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl.gz，gzip 压缩） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |

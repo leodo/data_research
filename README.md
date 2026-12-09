@@ -17,6 +17,8 @@
 | 波动率曲面 | `http://localhost:8040/option.html` | 期权链微笑/持仓、历史回看、盘中快照；55 条 REGISTRY 中的期权源 |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
 | 暗盘行情 | `http://localhost:8040/us.html` | Hyperliquid 的美股 + 黄金/白银/布伦特油/WTI 油 + 比特币/以太坊 24 小时报价、迷你走势、选中标的 K 线与盘口 |
+| 板块韭菜浓度 | `http://localhost:8040/sector.html` | 申万一级行业的交易拥挤/追涨代理分（行为代理，非真实散户比例）；按模块首次引导建立，共享逐股缓存 |
+| 数据体检 | `http://localhost:8040/storage.html` | 各功能数据大小/位置/可清理性分级（A自由/B昂贵/C禁删/D共享），只读体检+命令提示，不删文件 |
 
 情绪面板的 12 张结构观察卡片（均**不计入综合情绪分**）：头部 300ETF 占比、融资余额 60 日增速、**两融担保比例·安全垫缺口（2026-11-26 新增）**、两融交易额占成交额、两融账户参与率、全 A 站上 200 日均线占比、全 A 市净率中位数（月频）、**ERP 股债归因**、公募基金股票仓位（周频）、M1-M2 剪刀差（月频）、A 股回购规模（月频）、**重要股东增减持（月频，紧邻回购）**。其中 ERP 归因是 2026-11-20 的重点项：把 rp 变动拆成股票端(1/PE)与债券端(10 年国债)贡献，专门识别「低利率造成的便宜错觉」，并在「A股风险溢价」主卡上联动显示结论。两融卡 2026-11-26 新增：主图双轴叠加平均维持担保比例与上证综指，对维保低于 240% 的时段把指数线段标红并画 240% 虚线警戒线；副图为**安全垫缺口 = 担保比例 750 日滚动中枢 − 当前值**（正=安全垫偏薄、强平压力上升），主副图缩放与竖向准星联动。副图口径已从初版「20 日变化的滚动回归残差」改为水平口径：实测残差在 8 个历史大底的平均分位 85、在 5 个顶部平均 98（顶部反而更极端，区分度 −12），无法作顶底参照；水平缺口底部 94、顶部 49，区分度 +45。残差列仍保留在 `mood_margin.csv` 供对照。回购与增减持同属产业资本行为、在「估值·杠杆·市场结构」栏目末尾连排：回购是**公司自己**买回股份，增减持是**大股东/董监高**买卖，主体不同、可互相印证。
 
@@ -34,10 +36,10 @@
 | 项 | 值 |
 |---|---|
 | Python | 3.12+ |
-| 页面 | 11 个（含首页） |
-| DAG | 31 步 |
+| 页面 | 13 个（含首页） |
+| DAG | 33 步 |
 | REGISTRY | 59 条序列（含三条 PCR：综合 / 沪深300 / 中证1000） |
-| 页面产物 | 18 个 |
+| 页面产物 | 20 个 |
 
 数字由 `python tools/doc_stats.py` 从代码/目录实测生成；改代码后请先跑该脚本再改文档。
 
@@ -58,7 +60,7 @@
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，31 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，33 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
@@ -81,13 +83,13 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            28 个 pipeline 脚本；DAG 31 步
+│  ├─ pipeline/                            34 个 pipeline 脚本；DAG 33 步
 │  ├─ review/                              每日复盘子系统（契约/目录/取数/原语/章节插件/编排）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
 │  └─ audit/transform.py                   原 audit_transform.py
-├─ web/                                    11 个页面 + app.css/app.js/nav.js + 渲染器
+├─ web/                                    13 个页面 + app.css/app.js/nav.js + 渲染器
 ├─ data/                                   派生数据（gitignore，不入库）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                9 份评估/方案报告（HTML）+ 1 份研究备忘（Markdown）
@@ -137,9 +139,9 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          11 页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          12 页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
-展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / review.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
+展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / review.html / sector.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
          review.js                        每日复盘渲染器（读 data/review_data.js + data/review/YYYY-MM-DD.json）
          daily.js                         每日报告渲染器（读 data/daily_report.js）
          cb.js                            可转债栏目渲染器（读 data/cb_data.js）

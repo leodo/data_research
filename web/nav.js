@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var NAV = [
-    { title: "工作台", items: [["index.html", "◈", "首页"], ["refresh.html", "◷", "更新说明"]] },
+    { title: "工作台", items: [["index.html", "◈", "首页"], ["refresh.html", "◷", "更新说明"], ["storage.html", "▤", "数据体检"]] },
     { title: "市场数据", items: [
       ["futures.html", "⇄", "期指持仓"],
       ["us.html", "◭", "暗盘行情"],
@@ -13,6 +13,7 @@
       ["mood.html", "◉", "情绪面板"],
       ["daily.html", "▦", "每日报告", "发布"],
       ["review.html", "◫", "每日复盘", "结算"],
+      ["sector.html", "◧", "板块韭菜浓度"],
       ["vix.html", "∿", "VIX 面板"]
     ] },
     { title: "期权", items: [["option.html", "⌥", "波动率曲面"]] }

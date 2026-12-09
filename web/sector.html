@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){void e;}})();</script>
+<title>板块韭菜浓度 · 交易拥挤代理 · 投研工作台</title>
+<script src="../vendor/echarts.min.js"></script>
+<script src="lib/format.js"></script>
+<script src="lib/date.js"></script>
+<script src="lib/chart.js"></script>
+<script src="lib/ui.js"></script>
+<script src="nav.js"></script>
+<script src="app.js"></script>
+<script>window.MODULE_GATE_PAGE = true;</script>
+<script src="lib/readiness.js"></script>
+<script src="lib/module_gate.js"></script>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<style>
+*{box-sizing:border-box}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 26px 60px}
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.theme-toggle:hover{border-color:var(--brand);color:var(--brand)}
+.card{background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:16px}
+.hero h1{font-size:25px;margin:0 0 6px;letter-spacing:-.4px}
+.hero .sub{color:var(--text-2);font-size:12.5px;line-height:1.8;max-width:900px}
+.hero .stamp{color:var(--text-3);font-size:11.5px;text-align:right;line-height:1.7}
+.disclaim{background:var(--bg-soft);border:1px solid var(--line);border-left:3px solid var(--cau);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:11.5px;line-height:1.8;color:var(--text-2)}
+.disclaim b{color:var(--cau)}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sec-title{font-size:15px;font-weight:700;color:var(--ink)}
+.sec-sub{font-size:11.5px;color:var(--text-3)}
+.rank{width:100%;border-collapse:collapse;font-size:12.5px}
+.rank th,.rank td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.rank th{font-size:11px;color:var(--text-3);font-weight:600;background:var(--bg-soft);position:sticky;top:0;z-index:1}
+.rank td.num{text-align:right;font-variant-numeric:tabular-nums}
+.rank tbody tr{cursor:pointer}
+.rank tbody tr:hover{background:var(--nav-hover)}
+.rank tbody tr.active{background:var(--brand-soft)}
+.bar-cell{width:42%}
+.bar-track{height:8px;border-radius:4px;background:rgba(128,128,128,.16);overflow:hidden;min-width:60px}
+.bar-fill{height:100%;border-radius:4px}
+.pill-hot{color:var(--cau);font-weight:700}
+.pill-cold{color:var(--pos);font-weight:700}
+.hot{color:var(--cau);background:var(--cau-bg);border-radius:999px;padding:1px 7px;font-size:10px}
+.cold{color:var(--pos);background:var(--pos-bg);border-radius:999px;padding:1px 7px;font-size:10px}
+.chartbox{width:100%;height:320px}
+.ctrl{display:flex;gap:6px;flex-wrap:wrap}
+.ctrl button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+.ctrl button.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.note{font-size:11px;color:var(--text-3);line-height:1.8;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.empty{padding:40px;text-align:center;color:var(--text-3);font-size:13px}
+@media(max-width:820px){.sidebar{display:none}.wrap{padding:14px}.hero h1{font-size:21px}.rank th,.rank td{padding:6px}.bar-cell{display:none}}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group"><div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+      <a class="nav-item" href="refresh.html"><span class="ico">◷</span> 更新说明</a></div>
+    <div class="nav-group"><div class="nav-title">市场数据</div>
+      <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a></div>
+    <div class="nav-group"><div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告</a>
+      <a class="nav-item" href="review.html"><span class="ico">◫</span> 每日复盘</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
+      <a class="nav-item active" href="sector.html"><span class="ico">◧</span> 板块韭菜浓度</a></div>
+    <div class="nav-group"><div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a></div>
+  </aside>
+  <div class="main" id="main" role="main" tabindex="-1">
+    <div class="topbar">
+      <div class="brand"><span class="brand-dot"></span><span>投研工作台</span><span class="sep">/</span><span class="crumb">板块韭菜浓度</span></div>
+      <div class="right"><button class="theme-toggle" id="themeBtn"><span class="tt-ico">◐</span><span id="themeTxt">主题</span></button></div>
+    </div>
+    <main class="wrap">
+      <div class="card">
+        <div class="hero">
+          <div><h1>板块韭菜浓度</h1>
+            <div class="sub">申万一级行业的交易拥挤 / 追涨代理分。数值越高，表示该板块成分股近期越呈现"追涨 + 成交额突增 + 资金扎堆"的散户行为特征；越低则越冷清。点击任一行业查看历史曲线。</div></div>
+          <div class="stamp" id="stamp"></div>
+        </div>
+        <div class="disclaim"><b>口径边界</b>：这是<b>行为代理</b>，不是真实散户持股比例（账户级数据不可得）。仅供描述当下盘面结构，<b>不构成预测信号或投资建议</b>。因子基于不复权收盘价，除权跳空会小幅污染追涨项。</div>
+      </div>
+
+      <div class="card" data-toc="行业浓度排行" data-toc-group="面板">
+        <div class="sec-head"><span class="sec-title">行业浓度排行</span>
+          <span class="sec-sub" id="rankSub"></span></div>
+        <div style="overflow:auto"><table class="rank">
+          <thead><tr><th>#</th><th>行业</th><th>浓度分</th><th>行业分位</th><th class="bar-cell">相对强度</th><th>成分数</th></tr></thead>
+          <tbody id="rankBody"></tbody>
+        </table></div>
+        <div class="note">浓度分 = 20日涨幅、成交额突增、行业内成交额分位三者横截面百分位的等权平均（0–100）；行业分位 = 该行业浓度分在当日 31 个行业中的排名百分位。</div>
+      </div>
+
+      <div class="card" data-toc="行业历史曲线" data-toc-group="面板">
+        <div class="sec-head"><span class="sec-title" id="histTitle">行业历史曲线</span>
+          <div class="ctrl"><button data-win="60">近3月</button><button data-win="120" class="active">近6月</button><button data-win="250">近1年</button><button data-win="0">全历史</button></div></div>
+        <div id="histChart" class="chartbox"></div>
+        <div class="note" id="histNote"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="../data/sector_crowding.js"></script>
+<script>
+(function(){
+  "use strict";
+  var D = window.SECTOR_CROWDING;
+  var app = document.getElementById("app");
+  var body = document.getElementById("rankBody");
+  if (!D) {
+    body.innerHTML = '<tr><td colspan="6" class="empty">模块尚未建立数据。如已确认建立请稍候刷新。</td></tr>';
+    return;
+  }
+  var meta = D.meta || {}, latest = D.latest || [], series = D.series || {};
+  document.getElementById("stamp").innerHTML =
+    "数据截至 " + esc(meta.as_of || "—") + "<br>构建于 " + esc(meta.built_at || "—") +
+    "<br>" + (meta.n_industries || 0) + " 行业 · " + (meta.n_stocks || 0) + " 只股票";
+  document.getElementById("rankSub").textContent =
+    (meta.n_days || 0) + " 个交易日 · " + (meta.start || "—") + " 起";
+
+  function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function sectorColor(v){var h=Math.max(0,Math.min(1,(v-40)/40));return "hsl("+(120-120*h)+",65%,45%)";}
+
+  var charts = {};
+  function renderRank(){
+    body.innerHTML = latest.map(function(x,i){
+      var hot = x.pct>=80, cold = x.pct<=20;
+      return '<tr data-code="'+esc(x.code)+'" class="'+(i===0?"active":"")+'">' +
+        '<td class="num">'+(i+1)+'</td><td>'+esc(x.name)+'</td>' +
+        '<td class="num '+(hot?"pill-hot":cold?"pill-cold":"")+'">'+x.score.toFixed(1)+'</td>' +
+        '<td class="num">'+(hot?'<span class="hot">'+x.pct.toFixed(0)+'</span>':cold?'<span class="cold">'+x.pct.toFixed(0)+'</span>':x.pct.toFixed(0))+'</td>' +
+        '<td class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:'+x.pct.toFixed(0)+'%;background:'+sectorColor(x.pct)+'"></div></div></td>' +
+        '<td class="num">'+x.n+'</td></tr>';
+    }).join("");
+    Array.prototype.forEach.call(body.querySelectorAll("tr"),function(tr){
+      tr.addEventListener("click",function(){
+        Array.prototype.forEach.call(body.querySelectorAll("tr"),function(t){t.classList.remove("active");});
+        tr.classList.add("active");
+        renderHist(tr.getAttribute("data-code"));
+      });
+    });
+  }
+
+  var currentCode = latest.length ? latest[0].code : "";
+  var currentWin = 120;
+  function renderHist(code){
+    if(!code) return;
+    currentCode = code;
+    var obj = series[code]; if(!obj){return;}
+    document.getElementById("histTitle").textContent = obj.name + " · 浓度分历史";
+    var dates = obj.date, vals = obj.score, pcts = obj.pct;
+    var n = currentWin || dates.length;
+    var s = Math.max(0, dates.length-n);
+    var d = dates.slice(s), v = vals.slice(s), p = pcts.slice(s);
+    document.getElementById("histNote").textContent =
+      "区间 " + d[0] + " → " + d[d.length-1] + " · 当前 " + v[v.length-1].toFixed(1) +
+      " 分 / 行业分位 " + p[p.length-1].toFixed(0) + "% · 越高越像散户扎堆追涨";
+    var el = document.getElementById("histChart");
+    var ch = echarts.getInstanceByDom(el) || echarts.init(el);
+    var axisColor = getComputedStyle(document.documentElement).getPropertyValue("--text-3") || "#888";
+    var lineColor = getComputedStyle(document.documentElement).getPropertyValue("--brand") || "#e64340";
+    ch.setOption({
+      animation:false,
+      grid:{left:48,right:48,top:24,bottom:36},
+      tooltip:{trigger:"axis"},
+      xAxis:{type:"category",data:d,axisLabel:{color:axisColor,fontSize:10},axisLine:{lineStyle:{color:axisColor}}},
+      yAxis:[
+        {type:"value",min:0,max:100,name:"浓度分",axisLabel:{color:axisColor,fontSize:10},splitLine:{lineStyle:{opacity:.15}}},
+        {type:"value",min:0,max:100,name:"分位",axisLabel:{color:axisColor,fontSize:10},splitLine:{show:false}}
+      ],
+      series:[
+        {name:"浓度分",type:"line",data:v,showSymbol:false,smooth:true,lineStyle:{color:lineColor,width:2},itemStyle:{color:lineColor},areaStyle:{opacity:.08}},
+        {name:"行业分位",type:"line",yAxisIndex:1,data:p,showSymbol:false,smooth:true,lineStyle:{color:axisColor,width:1,type:"dashed"},itemStyle:{color:axisColor}}
+      ]
+    },true);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".ctrl button"),function(b){
+    b.addEventListener("click",function(){
+      Array.prototype.forEach.call(document.querySelectorAll(".ctrl button"),function(x){x.classList.remove("active");});
+      b.classList.add("active");
+      currentWin = parseInt(b.getAttribute("data-win"),10)||0;
+      renderHist(currentCode);
+    });
+  });
+
+  document.getElementById("themeBtn").addEventListener("click",function(){
+    var cur = document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
+    document.documentElement.setAttribute("data-theme",cur);
+    localStorage.setItem("fg_theme",cur);
+    renderHist(currentCode);
+  });
+
+  renderRank();
+  if(currentCode) renderHist(currentCode);
+})();
+</script>
+</body>
+</html>

@@ -22,7 +22,7 @@ def main() -> int:
     from workbench import core
     from workbench.pipeline import build_etf_share as M
 
-    s.section("1/7 清单与分组")
+    s.section("1/8 清单与分组")
     s.check("16 只齐全且代码唯一", len(M.FUNDS) == 16 and len(set(M.CODES)) == 16, str(len(M.CODES)))
     s.check("沪市 10 / 深市 6", len(M.SSE_CODES) == 10 and len(M.SZSE_CODES) == 6,
             f"{len(M.SSE_CODES)}/{len(M.SZSE_CODES)}")
@@ -33,7 +33,7 @@ def main() -> int:
             {f[2] for f in M.FUNDS if f[3] == "SZSE"}
             == {"hs300", "zz500", "zz1000", "cyb", "a500"})
 
-    s.section("2/7 单位换算与源解析（合成帧，零网络）")
+    s.section("2/8 单位换算与源解析（合成帧，零网络）")
     raw = pd.DataFrame({"基金代码": ["510300", "510310", "159919"],
                         "基金份额": [5.793439e10, 3.3678644e10, 2.1330216676e10]})
     import akshare as ak
@@ -45,7 +45,86 @@ def main() -> int:
             str({k: v / 1e8 for k, v in got.items()}))
     s.check("亿份换算量级", abs(got["510300"] / 1e8 - 579.3439) < 0.001)
 
-    s.section("3/7 深市快照日期标记（无历史源，按最近收盘交易日）")
+    s.section("3/8 通达信 F10 cnfebd 日频份额（合成响应，零网络）")
+
+    class FakeTable:
+        def __init__(self, rows):
+            self.rows = rows
+
+    class FakeResp:
+        def __init__(self, tables):
+            self.tables = tables
+
+    class FakeF10:
+        def params(self, entry, sub, code, *args):
+            assert entry == M.TDX_ENTRY and sub == M.TDX_SUB
+            if code != "159915":
+                return FakeResp([FakeTable([{"N001": "普通基金"}]), FakeTable([])])
+            return FakeResp([
+                FakeTable([{"N001": "交易所基金"}]),
+                FakeTable([{"JYRQ": 20261209, "JZRFE": 5993745.49,
+                            "FEBD": -100, "FEBHL": 0},
+                           {"JYRQ": 20261208, "JZRFE": 5993845.49,
+                            "FEBD": -5100, "FEBHL": -0.09}]),
+            ])
+
+    with patched(core, throttle=lambda: None, retry=lambda fn, **kw: fn()):
+        tdx = M.fetch_tdx_cnfebd("159915", client=FakeF10())
+        empty = M.fetch_tdx_cnfebd("000001", client=FakeF10())
+    s.check("cnfebd 只收交易所基金门控", len(tdx) == 2 and empty.empty,
+            f"{len(tdx)}/{len(empty)}")
+    s.check("万份→份且日期归一", abs(tdx.iloc[1]["shares"] - 59938454900.0) < 1
+            and tdx.iloc[1]["date"] == "2026-12-08", str(tdx.iloc[1].to_dict()))
+    s.check("份额变动/变化率原样保留", tdx.iloc[1]["change_wan"] == -5100
+            and tdx.iloc[1]["change_pct"] == -0.09)
+
+    old_tdx = pd.DataFrame([
+        {"code": "159915", "date": "2026-12-08", "shares": 1.0,
+         "change_wan": 0.0, "change_pct": 0.0},          # 同键旧值，应被新值覆盖
+        {"code": "159915", "date": "2026-12-07", "shares": 2.0,
+         "change_wan": 0.0, "change_pct": 0.0},          # 本轮未返回的历史行，应保留
+    ])
+    merged = M.merge_tdx(old_tdx, tdx)
+    s.check("TDX 原表只增不减且同键新值优先",
+            len(merged) == 3
+            and abs(float(merged.loc[merged.date == "2026-12-08", "shares"].iloc[0])
+                    - 59938454900.0) < 1
+            and "2026-12-07" in set(merged["date"]), str(merged.to_dict()))
+
+    wide = pd.DataFrame({c: [np.nan, np.nan, np.nan] for c in M.CODES},
+                        index=["2026-12-04", "2026-12-08", "2026-12-09"])
+    wide.loc["2026-12-08", "510300"] = 5.94535877e10   # 沪市官方值不可被 TDX 覆盖
+    wide.loc["2026-12-09", "159915"] = 59938454900.0   # 旧快照晚标一天的错值
+    tdx["code"] = "159915"
+    # 另一只深市 ETF 的 TDX 段止于 12-08，12-09 残留的官网快照实为 12-08 错位值。
+    late_snap = pd.DataFrame([{"code": "159919", "date": "2026-12-08",
+                               "shares": 2.1330216676e10, "change_wan": 0.0,
+                               "change_pct": 0.0}])
+    wide.loc["2026-12-09", "159919"] = 2.1330216676e10
+    wide2, info = M.apply_tdx(wide.copy(), pd.concat([tdx, late_snap], ignore_index=True))
+    s.check("TDX 覆盖段深市整段纠正（错标日换成真实截止日值）",
+            abs(wide2.loc["2026-12-09", "159915"] - 59937454900.0) < 1
+            and abs(wide2.loc["2026-12-08", "159915"] - 59938454900.0) < 1,
+            str(wide2[["159915"]].to_dict()))
+    s.check("TDX 段外错位快照被清除（不只是段内）",
+            pd.isna(wide2.loc["2026-12-09", "159919"])
+            and abs(wide2.loc["2026-12-08", "159919"] - 2.1330216676e10) < 1,
+            str(wide2[["159919"]].to_dict()))
+    many = pd.DataFrame([
+        {"code": c, "date": f"2026-11-{d:02d}", "shares": 1e10,
+         "change_wan": 0.0, "change_pct": 0.0}
+        for c in ("159915", "159338") for d in range(10, 20)
+    ])
+    sparse_wide, sparse_info = M.apply_tdx(
+        wide.copy(), pd.concat([many, late_snap], ignore_index=True))
+    s.check("残缺 TDX 源不抹掉已有缓存",
+            pd.notna(sparse_wide.loc["2026-12-09", "159919"])
+            and "159919" not in sparse_info, str(sparse_info))
+    s.check("沪市官方值不被 TDX 覆盖",
+            wide2.loc["2026-12-08", "510300"] == 5.94535877e10)
+    s.check("回填元数据进审计", info.get("159915", ("", "", 0))[2] == 2, str(info))
+
+    s.section("4/8 深市快照日期标记（降级源，按最近收盘交易日）")
     class FakeClock:
         def __init__(self, cal):
             self.cal = tuple(cal)
@@ -64,7 +143,7 @@ def main() -> int:
     s.check("快照标记最近收盘交易日", snap == "20261207", snap)
     s.check("深市 6 只快照齐全", len(vals) == 6 and set(vals) == set(M.SZSE_CODES))
 
-    s.section("4/7 只增不减合并与派生口径")
+    s.section("5/8 只增不减合并与派生口径")
     old = pd.DataFrame({c: [1e10 + i * 1e8] for i, c in enumerate(M.CODES)},
                        index=["2026-12-04"])
     fresh = {"2026-12-07": {"510300": 2e10}, "2026-12-04": {"510300": 1.5e10}}
@@ -83,7 +162,7 @@ def main() -> int:
     s.check("深市接入前只算沪市（口径变化由 catalog 标注）",
             abs(float(pre_total.iloc[-1]) - float(sse_sum)) < 1e-6)
 
-    s.section("5/7 日历审计硬缺口（不静默插值）")
+    s.section("6/8 日历审计硬缺口（不静默插值）")
     cal = [d.strftime("%Y%m%d") for d in pd.date_range("2026-11-20", "2026-12-07", freq="B")]
     rep = core.audit_presence(["2026-11-20", "2026-11-23", "2026-12-07"], cal,
                               label="etf_share_test", expected_start=cal[0])
@@ -93,7 +172,7 @@ def main() -> int:
                                expected_start=cal[0])
     s.check("齐全序列无硬缺口", full["hard_gaps"] == [], str(full))
 
-    s.section("6/7 生产缓存同源一致（存在才比）")
+    s.section("7/8 生产缓存同源一致（存在才比）")
     wide_file = ROOT / "data" / "etf_share_wide.csv"
     legacy = ROOT / "data" / "mood_etf_shares_raw.csv"
     if wide_file.exists() and legacy.exists():
@@ -122,7 +201,7 @@ def main() -> int:
     else:
         print("  SKIP  季末锚点不存在")
 
-    s.section("7/7 指标层：留存比 / 异常申赎 / 堆积抽样 / 目录注册")
+    s.section("8/8 指标层：留存比 / 异常申赎 / 堆积抽样 / 目录注册")
     from workbench.review import analytics as A
     from workbench.review.catalog import BY_KEY as SPEC_BY_KEY
     idx = pd.date_range("2025-01-01", periods=4, freq="B")

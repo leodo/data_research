@@ -86,6 +86,11 @@ PRODUCTS: tuple[Product, ...] = (
             _today_date, max_lag_days=10),
     Product("home_summary", "home_summary.json", "home_summary",
             ("as_of", "fg", "mood", "futures", "cb"), _top("as_of")),
+    Product("sector", "sector_crowding.json", "sector",
+            ("meta", "latest", "series"), _meta("as_of")),
+    # 存储体检报告：纯派生只读快照，无数据日期（generated_at 是扫描时刻）。
+    Product("storage", "storage_report.json", "storage",
+            ("assets", "summary", "levels", "generated_at")),
 )
 
 BY_KEY = {p.key: p for p in PRODUCTS}

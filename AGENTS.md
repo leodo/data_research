@@ -68,6 +68,11 @@ python -m tests.review_contract
 python -m tests.narrative_contract
 python -m tests.readiness_check
 python -m tests.etf_share_contract
+python -m tests.module_contract
+python -m tests.module_coldstart
+python -m tests.storage_contract
+python -m tests.point_in_time
+python -m tests.adj_contract
 python -m tests.a11y_check
 python -m tests.css_contract
 python -m tests.r7_contract

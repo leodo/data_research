@@ -519,14 +519,16 @@
     var h = '<div class="grid2">' +
       rvMini("纳入标的", esc(lin.n_funds || 0) + " 只",
         "按指数分组的份额堆积；份额≠资金额") +
-      rvMini("历史可回填 / 仅快照", esc(lin.n_history_full || 0) + " / " + esc(lin.n_snapshot_only || 0),
-        "沪市交易所日频 / 深市接入日起快照") +
+      rvMini("日频覆盖 / 降级快照", esc(lin.n_history_full || 0) + " / " + esc(lin.n_snapshot_only || 0),
+        "沪市交易所日频 / 深市 TDX cnfebd 回填") +
+      rvMini("TDX 回填", esc(lin.n_tdx_backfill || 0) + " 只 / " + esc(lin.tdx_rows || 0) + " 行",
+        "按真实截止日回填，与官方表逐份对账") +
       rvMini("深市起点", esc(lin.szse_start || "—"),
-        "接入日之前留空，不伪造历史") +
+        "更早无免费日频源，留空不伪造") +
       '</div>';
     h += '<div id="chart-rv-etf-share" style="height:270px;width:100%"></div>';
     h += '<div class="note"><b>读图</b>：纵轴为<b>亿份</b>（各 ETF 净值不同，份额相加不是资金额）；'
-      + '周频抽样只做展示，<b>深市成分自接入日起计入</b>，接入点前后成分变化不等于申购潮。'
+      + '周频抽样只做展示，<b>深市成分自 2025-12 起由 TDX 回填</b>，起点前后成分变化不等于申购潮。'
       + '</div>';
     var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500"];
     var gname = {hs300: "沪深300", sz50: "上证50", zz500: "中证500", zz1000: "中证1000",
@@ -539,21 +541,22 @@
         '<span>' + esc(r.note || "") + '</span>'];
     });
     h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">指数分组 · 同口径留存比</span>' +
-      '<span class="sec-sub">当前 ÷ 同序列历史峰值；沪深300/500/1000/A500 组内深市成分自接入日起计入</span></div>';
+      '<span class="sec-sub">当前 ÷ 同序列日频历史峰值；沪深300/500/1000/A500 组内深市成分自 2025-12 起计入</span></div>';
     h += rvTable(["指数组", "当前亿份", "峰值亿份", "留存比", "峰值日", "口径", "提示"], irows);
     var frows = (sec.fund_retention || []).map(function (r) {
       return [esc(r.code), esc(r.name), esc(r.index),
-        esc(rvN(r.cur_daily_yi, 1)), esc(rvN(r.cur, 2)), esc(rvN(r.peak, 2)),
-        rvBar(r.retention_pct), '<span class="src">' + esc(r.peak_date || "—") + '</span>',
+        esc(rvN(r.cur, 1)), esc(rvN(r.peak, 2)),
+        rvBar(r.retention_pct), rvBar(r.quarter_retention),
+        '<span class="src">' + esc(r.peak_date || "—") + '</span>',
         esc(rvS(r.daily_z, 1)),
         '<span class="pill ' + (r.exchange === "SSE" ? "ok" : "info") + '">' +
           esc(r.basis || "") + '</span>'];
     });
     h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">逐只留存比</span>' +
-      '<span class="sec-sub">沪市=日频自身峰值；深市=东财 F10 季末自身峰值，两种口径不互除；'
-      + '「日频当前」另列只作接入后增量展示，与「同口径当前」绝对值不可比</span></div>';
-    h += rvTable(["代码", "名称", "指数", "日频当前", "同口径当前", "同口径峰值",
-      "留存比", "峰值日", "日变更 z", "口径"], frows);
+      '<span class="sec-sub">沪市=交易所日频；深市=TDX F10 日频（与官方表逐份对账一致）；'
+      + '东财季末份额只作交叉锚点，口径不同、绝不互除</span></div>';
+    h += rvTable(["代码", "名称", "指数", "当前亿份", "日频峰值", "日频留存比",
+      "季末锚点留存比", "峰值日", "日变更 z", "口径"], frows);
     h += rvBullets(sec.lines);
     return h + rvFoot(sec);
   }

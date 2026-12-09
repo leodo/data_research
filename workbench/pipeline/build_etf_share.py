@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-"""16 只宽基 ETF 份额：沪市日频历史回填 + 深市接入日起快照累积 + 东财季末锚点。
+"""16 只宽基 ETF 份额：沪市官方日频 + 通达信 F10 日频回填 + 东财季末锚点。
 
 口径边界（见 docs/ETF_SHARE_DESIGN.md）：
   1. 公开的是**基金总份额**（一级市场净申赎结果），不知道谁在申赎；本模块不做
      国家队归因，季报持有人只作人工锚点，不自动抓、不插值。
-  2. 沪市 10 只走上交所官方 ETF 规模表，可逐日回填；深市 6 只官方接口只有
-     当日快照，历史不可回填，接入日之前留 NaN（不伪造）。
-  3. 东财 F10「股本变动」是**季末口径**，单独落表，只用于深市历史峰值锚点，
+  2. 沪市 10 只走上交所官方 ETF 规模表，可回填至 2018；深交所官网接口只有当日
+     快照，但**通达信 F10「规模份额 → 份额变动」(cnfebd) 可取约一年日频份额**
+     （万份），与本仓库沪市官方表逐份对账一致。TDX 覆盖段优先于深市快照，
+     更早仍无免费日频源，留 NaN 不伪造。
+  3. 东财 F10「股本变动」是**季末口径**，单独落表，只作历史峰值交叉锚点，
      绝不混入日频堆积图、绝不与日频数值相除。
   4. 所有落盘文件只增不减；同日重抓只覆盖当天，旧日期与旧列一律保留。
 
 采集全部走 workbench.core.throttle / retry / stamp_collected，禁止自建第二套。
+TDX 依赖本机通达信终端（7615 F10 通道），不可用时自动降级为原快照方案。
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ import requests
 from workbench import core
 from workbench.clock import Clock
 from workbench.etf_universe import CODES, FUNDS, GROUPS, SSE_CODES, SZSE_CODES
-from workbench.paths import DATA
+from workbench.paths import DATA, ROOT
 
 START = "20180102"                       # 沪市历史回填起点（A500 上市前自然为空）
 LAG = 1                                  # 份额清算后披露，与 etf_ratio 同口径
@@ -35,10 +38,13 @@ WIDE = DATA / "etf_share_wide.csv"       # date + 16 只代码，单位：份
 INDEX_FILE = DATA / "etf_share_index.csv"  # date + 7 个指数分组，单位：亿份
 TOTAL_FILE = DATA / "etf_share_total.csv"  # date + total_yi，单位：亿份
 QUARTER_FILE = DATA / "etf_share_quarterly.csv"  # 东财季末口径：date,code,shares_yi
+TDX_FILE = DATA / "etf_share_tdx_cnfebd.csv"    # TDX F10 日频原始份额：code,date,shares,change_wan,change_pct
 AUDIT = DATA / "etf_share_audit.json"
 
 F10_URL = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code={code}"
 F10_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://fundf10.eastmoney.com/"}
+TDX_ENTRY = "CWServ.skef10_jj_fxsy"             # F10「规模份额 → 份额变动」页
+TDX_SUB = "cnfebd"                              # JYRQ / JZRFE(万份) / FEBD / FEBHL
 
 
 # ---------------------------------------------------------------- 采集
@@ -125,6 +131,130 @@ def fetch_f10_quarters(code: str) -> list[dict]:
     return out
 
 
+def _tdx_client():
+    """本机通达信 7615 F10 通道；vendored 在 research/_vendor_eltdx，不污染全局环境。"""
+    import sys
+
+    vendor = ROOT / "research" / "_vendor_eltdx"
+    if str(vendor) not in sys.path:
+        sys.path.insert(0, str(vendor))
+    from eltdx.f10 import F10Client  # noqa: PLC0415
+
+    return F10Client(timeout=10)
+
+
+def fetch_tdx_cnfebd(code: str, client=None) -> pd.DataFrame:
+    """通达信 F10「份额变动」日频序列。
+
+    页面脚本 skef10_jj_gmfe.js 定义：JYRQ=截止日、JZRFE=截止日份额(万份)、
+    FEBD=份额变动(万)、FEBHL=变化率(%)。第一张表必须是「交易所基金」门控。
+    返回列 shares 已换算为**份**，与交易所官方表同单位、逐日对账一致。
+    """
+    c = client or _tdx_client()
+    core.throttle()
+    resp = core.retry(lambda: c.params(TDX_ENTRY, TDX_SUB, code, ""),
+                      attempts=2, base=0.5, factor=1.0)
+    tables = list(getattr(resp, "tables", []) or [])
+    if len(tables) < 2 or not tables[0].rows:
+        return pd.DataFrame(columns=["code", "date", "shares", "change_wan", "change_pct"])
+    if str(tables[0].rows[0].get("N001") or "") != "交易所基金":
+        return pd.DataFrame(columns=["code", "date", "shares", "change_wan", "change_pct"])
+    recs = []
+    for row in tables[1].rows:
+        ds = str(row.get("JYRQ") or "")
+        if len(ds) != 8 or not ds.isdigit():
+            continue
+        shares = float(row["JZRFE"]) * 1e4          # 万份 → 份
+        if not np.isfinite(shares) or shares <= 0:
+            continue
+        recs.append({"code": code,
+                     "date": pd.Timestamp(ds).strftime("%Y-%m-%d"),
+                     "shares": shares,
+                     "change_wan": float(row.get("FEBD") or 0),
+                     "change_pct": float(row.get("FEBHL") or 0)})
+    return pd.DataFrame(recs)
+
+
+def fetch_tdx_all(codes=None) -> tuple[pd.DataFrame, list[str]]:
+    """逐只抓 TDX cnfebd；单只失败不影响其它标的，失败清单进审计。"""
+    client = _tdx_client()
+    frames, failed = [], []
+    for code in (codes or CODES):
+        try:
+            df = fetch_tdx_cnfebd(code, client=client)
+            if not df.empty:
+                frames.append(df)
+            else:
+                failed.append(code)
+        except Exception as e:
+            core.log(f"[etf_share] TDX {code} 失败: {type(e).__name__}: {e}")
+            failed.append(code)
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
+        columns=["code", "date", "shares", "change_wan", "change_pct"])
+    return out, failed
+
+
+def merge_tdx(old: pd.DataFrame, fresh: pd.DataFrame) -> pd.DataFrame:
+    """TDX 原始表只增不减：保留历史抓取行，同 (code,date) 以新值为准。
+
+    通达信最近一日是逐只陆续披露的，两次请求间同一只的末日可能前后移动；
+    若直接覆盖原表，已入库的合法日会消失，违反宽表「只增不减」。
+    """
+    cols = ["code", "date", "shares", "change_wan", "change_pct"]
+    if old is None or old.empty:
+        return fresh[cols].copy() if not fresh.empty else pd.DataFrame(columns=cols)
+    if fresh.empty:
+        return old[cols].copy()
+    new = fresh[cols].copy()
+    both = pd.concat([new, old[cols]], ignore_index=True)
+    both["code"] = both["code"].astype(str)
+    both = both.drop_duplicates(["code", "date"], keep="first")
+    return both.sort_values(["date", "code"]).reset_index(drop=True)
+
+
+def apply_tdx(wide: pd.DataFrame, tdx: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """TDX 覆盖段回填：深市整列以 TDX 正确截止日替换（消掉快照晚标一天）。
+
+    沪市官方表更完整，TDX 只填其缺口，绝不覆盖已有官方值。
+    深市旧快照按「发布日」标记、比真实截止日晚一天；若只在 TDX 段内清空，
+    TDX 覆盖段之后残留的那一行仍是错位值（例：TDX 到 12-08、快照 12-09
+    实际就是 12-08）。因此深市在 TDX 可用时整列只用 TDX 值重填。
+
+    防御：单只行数不足同批中位数的一半时视为残缺源，保持原样并跳过，
+    避免上游只回一行就把整列历史抹掉。
+    """
+    info: dict[str, tuple[str, str, int]] = {}
+    if tdx.empty:
+        return wide, info
+    counts = tdx.groupby(tdx["code"].astype(str)).size()
+    typical = float(counts.median()) if len(counts) else 0.0
+    for code in CODES:
+        sub = tdx[tdx["code"].astype(str) == code]
+        if sub.empty:
+            continue
+        s = pd.Series(sub["shares"].to_numpy(dtype=float),
+                      index=pd.to_datetime(sub["date"]).dt.strftime("%Y-%m-%d"),
+                      dtype=float).dropna()
+        if s.empty:
+            continue
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+        if typical and len(s) < typical * 0.5:
+            core.log(f"[etf_share] TDX {code} 仅 {len(s)} 行（中位 {typical:.0f}），"
+                     "判为残缺源，跳过回填以保留已有缓存")
+            continue
+        lo, hi = s.index.min(), s.index.max()
+        extra = sorted(set(s.index) - set(wide.index))
+        if extra:
+            wide = wide.reindex(wide.index.union(extra))
+        if code in SZSE_CODES:
+            # 整列替换：段前/段后的旧快照都是错位值，不能留下。
+            wide[code] = np.nan
+        mask = wide.index.isin(s.index) & wide[code].isna()
+        wide.loc[mask, code] = s.reindex(wide.index[mask]).to_numpy()
+        info[code] = (lo, hi, int(len(s)))
+    return wide[list(CODES)].dropna(how="all"), info
+
+
 # ---------------------------------------------------------------- 落盘工具
 def _read_wide() -> pd.DataFrame:
     if not WIDE.exists():
@@ -182,7 +312,7 @@ def _write_frame(path, df: pd.DataFrame, value_name: str | None = None) -> None:
 
 
 def _stamp(start: str, audit_note: str) -> None:
-    common = dict(source="sse ETFGM 日频 + szse 1000_lf 当日快照 + em F10 季末锚点",
+    common = dict(source="sse ETFGM 日频 + tdx F10 cnfebd 日频回填 + szse 当日快照(降级) + em F10 季末锚点",
                   collector="workbench.pipeline.build_etf_share.main",
                   start=start, audit="etf_share_audit.json", note=audit_note)
     # stamp_manifest 是 stamp_collected 的兼容别名；治理门禁按此字面量识别采集盖章路径。
@@ -193,7 +323,8 @@ def _stamp(start: str, audit_note: str) -> None:
 
 # ---------------------------------------------------------------- 主流程
 def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
-                 include_snapshot: bool = True) -> tuple[pd.DataFrame, int]:
+                 include_snapshot: bool = True, include_tdx: bool = True
+                 ) -> tuple[pd.DataFrame, int, dict]:
     cal = core.trade_dates(START, _target_end())
     # 交易日历用 YYYYMMDD，宽表索引用 YYYY-MM-DD；统一后再判断断点，避免重跑全量。
     known = {pd.Timestamp(d).strftime("%Y%m%d") for d in wide.index}
@@ -222,15 +353,43 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
             fresh_rows = {}
             core.log(f"[etf_share] 沪市进度 {i}/{len(pending)}")
     wide = _merge_wide(wide, fresh_rows)
-    if include_snapshot:
+    tdx_info: dict = {}
+    tdx_ok = False
+    if include_tdx:
+        try:
+            tdx, failed = fetch_tdx_all()
+            if not tdx.empty:
+                tdx_ok = True
+                old_tdx = pd.DataFrame()
+                if TDX_FILE.exists():
+                    old_tdx = pd.read_csv(TDX_FILE, dtype={"code": str})
+                tdx = merge_tdx(old_tdx, tdx)
+                core.atomic_write_text(
+                    TDX_FILE,
+                    tdx.sort_values(["date", "code"]).to_csv(index=False))
+                core.stamp_manifest(
+                    "etf_share_tdx", source="tdx F10 cnfebd 日频份额(万份→份，只增不减)",
+                    collector="workbench.pipeline.build_etf_share.run_backfill",
+                    start=str(tdx["date"].min()), freq="D",
+                    note=f"失败代码 {','.join(failed) if failed else '无'}")
+                wide, tdx_info = apply_tdx(wide, tdx)
+                core.log(f"[etf_share] TDX cnfebd {len(tdx)} 行 / {len(tdx_info)} 只"
+                         f"（失败 {len(failed)}），深市历史已按真实截止日回填")
+            else:
+                core.log("[etf_share] TDX cnfebd 全空，降级为深市当日快照")
+        except Exception as e:
+            core.log(f"[etf_share] TDX cnfebd 不可用，降级为深市快照: "
+                     f"{type(e).__name__}: {e}")
+    # TDX 成功时深市段已由正确截止日覆盖，不再合并可能晚标一天的官网快照。
+    if include_snapshot and not tdx_ok:
         try:
             snap, sz = fetch_szse_snapshot()
             wide = _merge_wide(wide, {snap: sz})
-            core.log(f"[etf_share] 深市快照 {snap}：{len(sz)}/{len(SZSE_CODES)} 只")
+            core.log(f"[etf_share] 深市快照(降级) {snap}：{len(sz)}/{len(SZSE_CODES)} 只")
         except Exception as e:
             core.log(f"[etf_share] 深市快照失败: {type(e).__name__}: {e}")
     _write_wide(wide)
-    return wide, len(pending)
+    return wide, len(pending), {"tdx": tdx_info, "tdx_ok": tdx_ok}
 
 
 def run_quarters() -> int:
@@ -264,7 +423,7 @@ def run_quarters() -> int:
     return added
 
 
-def write_derived(wide: pd.DataFrame) -> None:
+def write_derived(wide: pd.DataFrame, meta: dict | None = None) -> None:
     index_df, total = _derive(wide)
     # 派生序列必须与日频口径一致：深市快照可能比沪市披露早一天，那天只有 6 只，
     # 若混入「全组合计」会让留存比与堆积图骤降。只保留沪市已披露的交易日；
@@ -278,31 +437,36 @@ def write_derived(wide: pd.DataFrame) -> None:
     rep = core.audit_presence(wide.index, cal_w, label="etf_share_wide",
                               expected_start=START)
     sz_cols = list(SZSE_CODES)
+    tdx = (meta or {}).get("tdx") or {}
     rep.update(generated_at=datetime.now().isoformat(timespec="seconds"),
                n_funds=len(CODES), n_sse=len(SSE_CODES), n_szse=len(SZSE_CODES),
                szse_start=(wide[sz_cols].notna().any(axis=1).pipe(
                    lambda s: s[s].index.min()) if wide[sz_cols].notna().any().any() else None),
-               note="深市接入日之前为 NaN；季末口径单列 etf_share_quarterly.csv")
+               tdx_ok=bool((meta or {}).get("tdx_ok")),
+               tdx_codes=len(tdx), tdx_rows=sum(v[2] for v in tdx.values()),
+               tdx_span=(min(v[0] for v in tdx.values()), max(v[1] for v in tdx.values()))
+               if tdx else None,
+               note="深市日频由 TDX F10 cnfebd 按真实截止日回填（约一年）；更早为 NaN。"
+                    "季末口径单列 etf_share_quarterly.csv，绝不互除")
     core.atomic_write_text(AUDIT, json.dumps(rep, ensure_ascii=False, indent=1))
     core.log(f"[etf_share] 连续审计 硬缺口 {len(rep['hard_gaps'])} 个，"
              f"覆盖 {rep['n_present']}/{rep['n_calendar']} 日")
 
 
 def l3_fetch_day(ds: str):
-    """L3 统一接口：重抓某日沪市 10 只合计（亿份）。
+    """L3 统一接口：重抓某日 16 只合计（亿份），走与采集同一套 fetcher。
 
-    深市无历史接口，接入日之后无法逐日重抓，返回 None 让 L3 跳过该样本；
-    这样 L3 只验证可证的沪市段，不把「不可回填」伪装成「已验证」。
+    TDX cnfebd 覆盖段（含深市）可直接重抓；更早的沪市历史仍走上交所官方表。
+    TDX 不可用时回退沪市口径，返回 None 让 L3 跳过该样本，不把降级伪装成验证。
     """
-    wide = _read_wide()
-    sz_start = None
-    if not wide.empty:
-        sz_cols = list(SZSE_CODES)
-        sz_seen = wide[sz_cols].notna().any(axis=1)
-        sz_start = sz_seen[sz_seen].index.min() if sz_seen.any() else None
     day = pd.to_datetime(ds, format="%Y%m%d").strftime("%Y-%m-%d")
-    if sz_start and day >= sz_start:
-        return None
+    try:
+        tdx, _ = fetch_tdx_all()
+        sub = tdx[tdx["date"] == day]
+        if len(sub) >= len(CODES) - 2:
+            return float(sub["shares"].sum()) / 1e8
+    except Exception as e:
+        core.log(f"[etf_share] L3 TDX 不可用，回退 SSE: {type(e).__name__}")
     core.throttle()
     r = fetch_sse_day(ds)
     if not r:
@@ -313,13 +477,14 @@ def l3_fetch_day(ds: str):
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description="16 只宽基 ETF 份额（沪市日频 + 深市快照 + 季末锚点）")
     ap.add_argument("--max-days", type=int, default=None, help="本次最多补抓最近 N 个新交易日")
-    ap.add_argument("--skip-snapshot", action="store_true", help="不抓深市当日快照")
+    ap.add_argument("--skip-snapshot", action="store_true", help="不抓深市当日快照（TDX 失败时的降级源）")
+    ap.add_argument("--skip-tdx", action="store_true", help="不抓通达信 F10 cnfebd（仅调试/降级演练）")
     ap.add_argument("--skip-quarter", action="store_true", help="不更新东财 F10 季末锚点")
-    ap.add_argument("--probe", action="store_true", help="只探测三个源，不写任何文件")
+    ap.add_argument("--probe", action="store_true", help="只探测各源，不写任何文件")
     args = ap.parse_args(argv)
 
     core.log("=" * 56)
-    core.log("宽基 ETF 份额：沪市历史 / 深市快照 / 季末锚点")
+    core.log("宽基 ETF 份额：沪市官方 / TDX 日频回填 / 季末锚点")
     core.log("=" * 56)
     if args.probe:
         r = fetch_sse_day(_target_end())
@@ -328,15 +493,19 @@ def main(argv=None) -> None:
         core.log(f"SZSE 快照 {snap} 命中 {len(sz)}/{len(SZSE_CODES)}")
         q = fetch_f10_quarters("159915")
         core.log(f"F10 159915 季末 {len(q)} 期，最近 {q[-1] if q else None}")
+        tdx = fetch_tdx_cnfebd("159915")
+        core.log(f"TDX 159915 cnfebd {len(tdx)} 日，"
+                 f"{tdx['date'].min() if len(tdx) else '—'}~{tdx['date'].max() if len(tdx) else '—'}")
         return
 
     wide = _read_wide()
-    wide, _ = run_backfill(wide, max_days=args.max_days,
-                           include_snapshot=not args.skip_snapshot)
+    wide, _, meta = run_backfill(wide, max_days=args.max_days,
+                                 include_snapshot=not args.skip_snapshot,
+                                 include_tdx=not args.skip_tdx)
     if not args.skip_quarter:
         run_quarters()
-    write_derived(wide)
-    _stamp(START, "深市自接入日起累积；季末口径见 etf_share_quarterly.csv")
+    write_derived(wide, meta)
+    _stamp(START, "深市日频由 TDX cnfebd 回填；季末口径见 etf_share_quarterly.csv")
     core.log(f"[etf_share] 完成：宽表 {len(wide)} 日 "
              f"{wide.index.min() if len(wide) else '—'}~{wide.index.max() if len(wide) else '—'}")
 

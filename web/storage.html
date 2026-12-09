@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){void e;}})();</script>
+<title>数据体检 · 存储空间管理 · 投研工作台</title>
+<script src="lib/format.js"></script>
+<script src="lib/ui.js"></script>
+<script src="nav.js"></script>
+<script src="app.js"></script>
+<script src="lib/readiness.js"></script>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<link rel="stylesheet" href="storage.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group"><div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+      <a class="nav-item" href="refresh.html"><span class="ico">◷</span> 更新说明</a>
+      <a class="nav-item" href="storage.html"><span class="ico">▤</span> 数据体检</a></div>
+    <div class="nav-group"><div class="nav-title">市场数据</div>
+      <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a></div>
+    <div class="nav-group"><div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告</a>
+      <a class="nav-item" href="review.html"><span class="ico">◫</span> 每日复盘</a>
+      <a class="nav-item" href="sector.html"><span class="ico">◧</span> 板块韭菜浓度</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a></div>
+    <div class="nav-group"><div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a></div>
+  </aside>
+  <main id="main" class="wrap">
+    <div class="hero card">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h1>数据体检 · 存储空间管理</h1>
+          <div class="sub">按「删了会怎样」给 data/ 下每项资产分级：多大、在哪、能不能清理。<br />
+            这是<b>只读体检</b>，页面不会删除任何文件；可清理项只给出命令提示，由你在终端自行执行。</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+          <button class="theme-toggle" id="themeBtn">◐ 切换主题</button>
+          <div class="stamp" id="stamp"></div>
+        </div>
+      </div>
+      <div class="disclaim">
+        <b>为什么不能像微信那样一键清理？</b>　项目硬规则：死源孤本（QVIX）删了永久丢失；逐股缓存重建需 20–33 分钟；
+        <code>stock_daily</code> 被多个页面共享。所以本页把「能否清理」分成四级 + 未分类（保守禁删），
+        B/C/D 级只给受控命令、不提供删除。分级依据见 <code>docs/DATA_LAYOUT.md</code>。
+      </div>
+    </div>
+
+    <div id="content">
+      <div class="empty">正在读取数据体检报告…</div>
+    </div>
+  </main>
+</div>
+<script src="../data/storage_report.js"></script>
+<script>
+(function(){
+  "use strict";
+  var LV = {
+    A:{name:"可自由清理",cls:"A",tip:"零网络 / 秒级重建"},
+    B:{name:"重建昂贵",cls:"B",tip:"分钟级抓取，不建议删"},
+    C:{name:"受保护",cls:"C",tip:"硬规则禁删，删了找不回"},
+    D:{name:"共享核心",cls:"D",tip:"多页面消费，删了连累其他功能"},
+    U:{name:"未分类",cls:"U",tip:"未登记，保守禁删，勿动"}
+  };
+  var ORDER = ["D","B","C","A","U"];
+  var state = {level:"ALL", open:{}};
+  var D = window.STORAGE_REPORT;
+
+  function stEsc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function stFmtMB(v){return v>=1024?(v/1024).toFixed(2)+" GB":v.toFixed(1)+" MB";}
+
+  function stRenderMetrics(s){
+    return '<div class="sumgrid">'+
+      '<div class="metric"><div class="lb">data/ 总占用</div><div class="vl">'+stFmtMB(s.total_mb)+'</div><div class="ex">'+s.n_assets+' 项资产</div></div>'+
+      '<div class="metric free"><div class="lb">可自由清理</div><div class="vl">'+stFmtMB(s.free_mb)+'</div><div class="ex">零网络 / 秒级重建</div></div>'+
+      '<div class="metric costly"><div class="lb">重建昂贵</div><div class="vl">'+stFmtMB(s.costly_mb)+'</div><div class="ex">可重建，但需分钟级抓取</div></div>'+
+      '<div class="metric shared"><div class="lb">共享核心</div><div class="vl">'+stFmtMB(s.shared_mb)+'</div><div class="ex">多页面消费，勿删</div></div>'+
+      '<div class="metric protected"><div class="lb">受保护 + 未分类</div><div class="vl">'+stFmtMB(s.protected_mb)+'</div><div class="ex">禁删 · 未分类 '+s.n_unclassified+' 项</div></div>'+
+      '</div>';
+  }
+
+  function stFilters(){
+    var h='<div class="filter">';
+    h+='<button data-lv="ALL" class="'+(state.level==="ALL"?"active":"")+'">全部</button>';
+    ORDER.forEach(function(lv){
+      var n=(D.assets||[]).filter(function(a){return a.level===lv;}).length;
+      h+='<button data-lv="'+lv+'" class="'+(state.level===lv?"active":"")+'">'+LV[lv].name+' '+n+'</button>';
+    });
+    return h+'</div>';
+  }
+
+  function stRow(a){
+    var key=a.name, open=!!state.open[key], lv=LV[a.level]||LV.U;
+    var h='<div class="row summary-row'+(open?" open":"")+'" data-key="'+stEsc(key)+'">';
+    h+='<div class="rowtop">';
+    h+='<span class="badge '+lv.cls+'" title="'+stEsc(lv.tip)+'">'+a.level+'</span>';
+    h+='<span class="rowname">'+stEsc(a.label||a.name)+'</span>';
+    h+='<span class="rowpath">'+stEsc(a.path)+'</span>';
+    h+='<span class="rowsize">'+a.mb.toFixed(1)+' MB</span>';
+    h+='<span class="rowmeta">'+(a.files>1?a.files+' 文件 · ':'')+stEsc(a.updated)+'</span>';
+    h+='<span class="chevron">▸</span>';
+    h+='</div>';
+    h+='<div class="detail"><div class="kv">';
+    h+='<span class="k">分级</span><span class="v"><b>'+lv.name+'</b> · '+stEsc(lv.tip)+'</span>';
+    h+='<span class="k">位置</span><span class="v"><code>'+stEsc(a.path)+'</code></span>';
+    h+='<span class="k">体积</span><span class="v">'+a.mb.toFixed(1)+' MB / '+a.files+' 个文件 · 最后更新 '+stEsc(a.updated||"—")+'</span>';
+    h+='<span class="k">判定理由</span><span class="v">'+stEsc(a.reason||"—")+'</span>';
+    if(a.consumers&&a.consumers.length){
+      h+='<span class="k">消费方</span><span class="v consumers">'+a.consumers.map(function(c){return '<span>'+stEsc(c)+'</span>';}).join("")+'</span>';
+    }
+    if(a.source){
+      h+='<span class="k">采集出处</span><span class="v">'+stEsc(a.source)+'</span>';
+      if(a.collector) h+='<span class="k">采集器</span><span class="v"><code>'+stEsc(a.collector)+'</code></span>';
+    }
+    if(a.note) h+='<span class="k">备注</span><span class="v">'+stEsc(a.note)+'</span>';
+    if(a.level==="C"||a.level==="U"){
+      h+='<span class="k">清理</span><span class="v"><b style="color:var(--neg)">禁止直接删除。</b> '+stEsc(a.rebuild||"")+'</span>';
+    }else if(a.level==="D"){
+      h+='<span class="k">清理</span><span class="v">禁止直接删（共享层）。如需归档走受控工具：<code>'+stEsc(a.rebuild)+'</code></span>';
+    }else{
+      h+='<span class="k">重建命令</span><span class="v"><code>'+stEsc(a.rebuild)+'</code></span>';
+      if(a.level==="B") h+='<span class="k">提示</span><span class="v" style="color:var(--cau)">重建需分钟级抓取，确认确实不用后再清理。</span>';
+    }
+    h+='</div></div></div>';
+    return h;
+  }
+
+  function stRender(){
+    if(!D||!D.assets){document.getElementById("content").innerHTML='<div class="card empty">数据体检报告尚未生成。运行 <code>python -m workbench.pipeline.build_storage_report</code> 生成。</div>';return;}
+    document.getElementById("stamp").textContent="扫描于 "+stEsc(D.generated_at)+" · 分级依据: "+stEsc(D.policy_source||"");
+    var list=D.assets.filter(function(a){return state.level==="ALL"||a.level===state.level;});
+    list.sort(function(x,y){
+      var li=ORDER.indexOf(x.level), lj=ORDER.indexOf(y.level);
+      if(li!==lj) return li-lj;
+      return y.mb-x.mb;
+    });
+    var h=stRenderMetrics(D.summary)+'<div class="card">'+stFilters();
+    if(!list.length) h+='<div class="empty">该分级下暂无资产</div>';
+    var lastGroup=null;
+    list.forEach(function(a){
+      if(a.group!==lastGroup){lastGroup=a.group;h+='<div class="grp-title">'+stEsc(a.group)+'</div>';}
+      h+=stRow(a);
+    });
+    h+='<div class="note">分级来自 workbench/storage.py 的 STORAGE_POLICY（单一来源），与 docs/DATA_LAYOUT.md 可删性表一致。'
+      +'未分类资产默认按禁删处理——发现未登记的大文件时，应先在分级表登记再决定清理。<br>'
+      +'本页零网络、只读扫描，不打开数据文件内容，不删除任何文件。</div>';
+    h+='</div>';
+    document.getElementById("content").innerHTML=h;
+    stBind();
+  }
+
+  function stBind(){
+    var f=document.querySelectorAll(".filter button");
+    Array.prototype.forEach.call(f,function(b){b.addEventListener("click",function(){state.level=b.getAttribute("data-lv");stRender();});});
+    var rows=document.querySelectorAll(".row.summary-row");
+    Array.prototype.forEach.call(rows,function(r){r.addEventListener("click",function(){
+      var k=r.getAttribute("data-key");state.open[k]=!state.open[k];stRender();
+    });});
+  }
+
+  document.getElementById("themeBtn").addEventListener("click",function(){
+    var cur=document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light";
+    var next=cur==="dark"?"light":"dark";
+    document.documentElement.setAttribute("data-theme",next);
+    try{localStorage.setItem("fg_theme",next);}catch(e){void e;}
+  });
+  stRender();
+})();
+</script>
+</body>
+</html>

@@ -83,6 +83,11 @@ jobs:
           gate tests.narrative_contract
           gate tests.readiness_check
           gate tests.etf_share_contract
+          gate tests.module_contract
+          gate tests.module_coldstart
+          gate tests.storage_contract
+          gate tests.point_in_time
+          gate tests.adj_contract
           gate tests.a11y_check
           gate tests.css_contract
           gate tests.r7_contract

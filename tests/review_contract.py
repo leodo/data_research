@@ -97,7 +97,7 @@ def main() -> int:
     s.check("ETF 份额章节接入堆积图与双口径表",
             "function rvEtfShare" in js and "etf_share: rvEtfShare" in js
             and "chart-rv-etf-share" in js and "同口径留存比" in js
-            and "两种口径不互除" in js)
+            and "季末锚点留存比" in js and "绝不互除" in js)
     html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
     for needle in ('src="review.js"', 'src="../data/review_data.js"', 'src="nav.js"',
                    'src="app.js"', 'id="tocBar"', 'id="tocSide"', 'class="skip-link"',

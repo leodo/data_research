@@ -34,7 +34,15 @@ MANIFEST = DATA / "_manifest.json"
 MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
     "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
-    "option_trade_cal", "etf_share",
+    "option_trade_cal", "etf_share", "etf_share_tdx",
+    # 申万行业成分映射：字典型元数据（代码→行业），非日频数值序列，
+    # 由 build_sector_cons 盖章；不进 REGISTRY（无 value 列/range/L2 语义）。
+    "sw_industry_cons",
+    # 申万点时行业历史：字典型元数据（股票→[(日期,行业)]），非日频序列，
+    # 由 build_sector_hist 盖章；不进 REGISTRY。
+    "sw_industry_hist",
+    # 后复权收盘缓存 + 退市股名单：独立回测底座资产，非 REGISTRY 日频报告。
+    "stock_daily_adj", "delisted_list",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。

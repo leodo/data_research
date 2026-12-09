@@ -349,6 +349,18 @@ STEPS_RAW = [
          probe=_p_futures, lag=0,
          audit="futures_audit.json"),
 
+    # ---- 板块韭菜浓度：纯派生步，只读 stockcache 共享层 + 行业映射，零网络 ----
+    dict(key="sector", group="mood", label="板块韭菜浓度(交易拥挤代理)",
+         module="workbench.pipeline.build_sector_crowding",
+         probe=_p_json("sector_crowding.json", "meta.as_of"), lag=0,
+         depends=("crowding",)),
+
+    # ---- 存储体检：纯派生步，只读扫 data/ 元数据 + manifest，零网络、只读、不删文件 ----
+    dict(key="storage", group="mood", label="数据体检(存储占用/可清理性分级)",
+         module="workbench.pipeline.build_storage_report",
+         probe=_p_json("storage_report.json", "generated_at"), lag=0,
+         depends=("sector",)),
+
     # ---- 首页摘要：只读上面四个页面产物，产出 <2KB 首页数据 ----
     dict(key="home_summary", group="mood", label="首页摘要(轻量)",
          module="workbench.pipeline.build_home_summary",

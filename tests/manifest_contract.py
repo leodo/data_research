@@ -33,6 +33,8 @@ def main() -> int:
             "option_trade_cal" in V.MANIFEST_EXEMPT)
     s.check("etf_share 宽表盖章在显式豁免（原始采集缓存，非 REGISTRY 序列）",
             "etf_share" in V.MANIFEST_EXEMPT)
+    s.check("etf_share_tdx 原始表盖章在显式豁免（非 REGISTRY 序列）",
+            "etf_share_tdx" in V.MANIFEST_EXEMPT)
     s.check("etf_share 两条派生序列已登记",
             {"etf_share_total", "etf_share_index"} <= reg)
     e = next((x for x in V.REGISTRY if x["key"] == "cb_history"), None)

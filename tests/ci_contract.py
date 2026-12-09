@@ -17,7 +17,9 @@ def main() -> int:
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     s.check("permissions contents:read", "permissions:\n  contents: read" in ci)
     for cmd in ("tests.futures_history_gate", "tests.verify_fixture",
-                "tests.smoke_static", "tests.smoke", "workbench.verify --no-network"):
+                "tests.smoke_static", "tests.smoke", "workbench.verify --no-network",
+                "tests.module_contract", "tests.module_coldstart",
+                "tests.storage_contract", "tests.point_in_time", "tests.adj_contract"):
         s.check(f"CI 含 {cmd}", cmd in ci, cmd)
     s.check("Actions 固定 SHA", "actions/checkout@11bd719" in ci
             and "actions/setup-python@a26af69" in ci)

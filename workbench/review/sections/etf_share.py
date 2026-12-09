@@ -3,8 +3,9 @@
 
 硬边界：
   * 份额是基金总份额（净申赎结果），**不知道谁在申赎**；季报持有人只作人工锚点。
-  * 留存比只能同源同口径：沪市用交易所日频自身峰值，深市用东财 F10 季末
-    自身峰值；两个源的数值绝不互除，季末口径不混入日频堆积图。
+  * 留存比只能同源同口径：沪市用交易所日频，深市用通达信 F10 cnfebd 日频
+    （两者逐日对账一致），各自只与自身历史峰值比；东财季末份额另列交叉锚点，
+    绝不混入日频堆积图、绝不与日频数值互除。
   * 份额相加不是资金额（各 ETF 净值不同），A500 上市短、峰值参考意义有限。
 """
 from __future__ import annotations
@@ -48,7 +49,9 @@ def build(ctx) -> dict:
     index_df = pd.DataFrame(index=wide.index) if not wide.empty else pd.DataFrame()
     # 深市快照可能比沪市披露早一天：那天只有 6 只，不能当「全组合计」画进堆积图。
     if not wide.empty:
-        sse_days = wide[list(SSE_CODES)].dropna(how="all").index
+        # 必须是 10 只沪市**全部**已披露的交易日；TDX 会让深市提前一天有值，
+        # 若只要求「非全空」，12-09 只剩部分沪市成分，会把残缺截面画成骤降。
+        sse_days = wide[list(SSE_CODES)].dropna(how="any").index
         if len(sse_days):
             index_df = index_df.loc[index_df.index <= sse_days.max()]
     for g in GROUPS:
@@ -64,18 +67,19 @@ def build(ctx) -> dict:
                if len(daily) else None,
                "daily_start": daily.index.min().date().isoformat() if len(daily) else None,
                "n_daily": int(len(daily)), "daily_z": A.share_change_z(daily)}
-        if exch == "SSE":
-            row.update(A.share_retention(daily))
-            row.update({"basis": "交易所日频", "basis_date": row["daily_start"],
-                        "quarters": None})
-        else:
-            # 深市：留存比取季末序列自身（同一源同一口径），日频当前值只作增量展示。
-            qret = A.share_retention(qtr, scale=1) if len(qtr) >= 2 else {
-                "cur": None, "peak": None, "peak_date": None,
-                "retention_pct": None, "gap": None}
-            row.update(qret)
-            row.update({"basis": "东财F10季末", "basis_date": qtr.index.max().date().isoformat()
-                        if len(qtr) else None, "quarters": int(len(qtr))})
+        # 日频序列统一口径：沪市交易所表、深市 TDX cnfebd（与交易所逐份对账一致）。
+        row.update(A.share_retention(daily) if len(daily) >= 2 else {
+            "cur": None, "peak": None, "peak_date": None,
+            "retention_pct": None, "gap": None})
+        qret = A.share_retention(qtr, scale=1) if len(qtr) >= 2 else {
+            "cur": None, "peak": None, "peak_date": None,
+            "retention_pct": None, "gap": None}
+        row.update({"basis": "交易所日频" if exch == "SSE" else "TDX F10 日频(cnfebd)",
+                    "basis_date": row["daily_start"],
+                    "quarters": int(len(qtr)) if exch == "SZSE" else None,
+                    "quarter_retention": qret["retention_pct"] if exch == "SZSE" else None,
+                    "quarter_peak": qret["peak"] if exch == "SZSE" else None,
+                    "quarter_peak_date": qret["peak_date"] if exch == "SZSE" else None})
         fund_rows.append(row)
 
     index_total = {}
@@ -84,17 +88,23 @@ def build(ctx) -> dict:
         r = A.share_retention(s, scale=1)
         exch = {f[3] for f in FUNDS if f[2] == g}
         basis = "交易所日频" if exch == {"SSE"} else (
-            "交易所日频(仅深市快照)" if exch == {"SZSE"} else "交易所日频(深市成分自接入日起)")
+            "TDX F10 日频(2025-12 起)" if exch == {"SZSE"}
+            else "交易所日频 + TDX 回填(深市 2025-12 起)")
         note = "峰值日组内可能不含深市成分，成分变化影响可比性"
+        if exch != {"SSE"}:
+            note += "；深市峰值仅为 TDX 约一年窗口，与沪市长历史峰值不可横比"
         if g == "a500":
             note += "；A500 上市时间短，峰值参考意义有限"
         r.update({"name": GROUP_LABELS[g], "basis": basis, "note": note})
         index_total[g] = r
 
     stack = A.index_stack(index_df)
+    tdx_ok = bool(audit.get("tdx_ok"))
     lineage = {
         "n_funds": len(FUNDS), "n_history_full": len(SSE_CODES),
-        "n_snapshot_only": len(SZSE_CODES),
+        "n_snapshot_only": 0 if tdx_ok else len(SZSE_CODES),
+        "n_tdx_backfill": int(audit.get("tdx_codes") or 0),
+        "tdx_rows": int(audit.get("tdx_rows") or 0),
         "szse_start": audit.get("szse_start"),
         "n_calendar": audit.get("n_calendar"), "n_present": audit.get("n_present"),
         "hard_gaps": len(audit.get("hard_gaps") or []),
@@ -111,12 +121,14 @@ def build(ctx) -> dict:
                      f"为日频表历史峰值（{r['peak']:.0f} 亿份，{r['peak_date']}）的 "
                      f"{r['retention_pct']:.1f}%；峰值日组内成分可能不同，只作同表刻度。")
     lines.append("A500 组上市时间短，峰值参考意义有限，不与其他指数横向比较。")
-    lines.append("沪市 10 只可回填至 2018 年；深市 6 只官方接口无历史日期参数，"
-                 "只有接入日起的逐日快照，接入段之前留空、不伪造；"
-                 "深市快照可能早于沪市披露一天，那天不进全组合计。")
-    lines.append("深市留存比取东财 F10 季末份额自身峰值（季末口径），"
-                 "与沪市日频序列分表存放；两源绝对值受口径/份额折算影响不可比，"
-                 "绝不互除、不混入同一堆积图，各自只与同源自身历史比。")
+    lines.append("沪市 10 只交易所日频可回填至 2018 年；深市 6 只官网接口虽无历史日期参数，"
+                 "但通达信 F10「份额变动」可取约一年日频份额，已按真实截止日回填"
+                 "（与沪市官方表逐份对账一致）；更早无免费日频源，留空、不伪造。")
+    lines.append("东财 F10 季末份额只作交叉锚点，单独存放在季末表；"
+                 "受份额折算与季末口径影响，绝对值不与日频互除、不混入堆积图，"
+                 "逐只表另列季末留存比供对照。深市日频峰值仅覆盖约一年窗口"
+                 "（如 159915 期间发生份额折算），与季末锚点差距大时按口径差异处理，"
+                 "不能当成「已回补」结论。")
     lines.append("份额是基金总份额的净申赎结果，不等于资金额、也不代表国家队仓位；"
                  "本卡只给可观测刻度，不给「已回补/未回补」结论。")
     if anchors:
@@ -135,8 +147,8 @@ def build(ctx) -> dict:
         "title": TITLE, "as_of": ctx.date, "lineage": lineage,
         "index_total": index_total, "fund_retention": fund_rows, "stack": stack,
         "unit": "亿份（非资金额）", "lines": lines,
-        "method": "当前份额 ÷ 同一序列历史峰值；沪市=交易所日频，深市=东财F10季末；"
-                  "堆积图按指数分组、周频抽样，深市接入点单独标注。",
+        "method": "当前份额 ÷ 同一序列历史峰值；沪市=交易所日频，深市=TDX F10 cnfebd 日频；"
+                  "东财季末份额只作交叉锚点、不互除；堆积图按指数分组、周频抽样。",
         "disclaimer": "份额≠资金额；公开数据不揭示申赎主体。季报持有人为滞后锚点，"
                       "只给可证伪的下界判断，不冒充每日持仓。",
     }

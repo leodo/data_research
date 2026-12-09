@@ -1,0 +1,175 @@
+# -*- coding: utf-8 -*-
+"""
+板块韭菜浓度（散户行为代理，纯派生层）
+========================================
+定位：日频、申万一级行业的「交易拥挤/追涨」代理分，0–100，越高越像散户扎堆追涨。
+      **不是真实散户持股比例**（账户级数据不可得），页面必须明示这是行为代理。
+
+数据共享约定（用户 2026-12-09 明确要求）：
+  - 逐股行情只读 `workbench.stockcache`（统一缓存 stock_daily 四列），
+    不自己抓、不写任何 mood_*.csv、不碰共享目录；
+  - 行业归属只读 `build_sector_hist.ensure()` 的 sw_industry_hist.json（点时
+    分类历史，消除前视偏差）；当前成分快照 sw_industry_cons 仅用于行业名称；
+  - 所有输入都是共享 asset，本脚本是纯消费者；重采由各自生产者负责。
+
+口径（三因子，全部在当日合格股票池内做横截面百分位，越高越"韭菜"）：
+  1. chase20  = 20 交易日收益（追涨）
+  2. amt_spike= 20 日均成交额 / 120 日均成交额（资金突然涌入）
+  3. amt_rank = 个股当日成交额在**所属行业内**的百分位（板块内资金扎堆）
+  个股分 = 三者百分位等权平均；行业分 = 行业内个股分的均值（再映射 0–100）。
+
+局限：不复权价（除权跳空会污染 chase20，抽样 0.47% 观测，看板可接受、
+      回测需复权）；无资金流/龙虎榜（拿不到历史）。行业归属已升级为点时
+      （按交易日查申万历史分类），但退市股未纳入，回测仍有幸存者偏差。
+      因此本指标仅用于描述当下盘面，不作预测信号。
+
+输出：data/sector_crowding.json + .js（window.SECTOR_CROWDING），经 core.write_json_js。
+"""
+from __future__ import annotations
+
+import time
+from collections import defaultdict
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from workbench.core import DATA, log, write_json_js
+from workbench import stockcache
+from workbench.pipeline import build_sector_cons, build_sector_hist
+
+MIN_OBS = 60          # 个股至少 60 个交易日才纳入
+WIN_SHORT = 20
+WIN_LONG = 120
+
+OUT_NAME = "sector_crowding"
+VAR = "SECTOR_CROWDING"
+
+
+def _stock_factors(code: str) -> pd.DataFrame | None:
+    """读统一缓存算单只股票的三因子原始值；只读，不写。"""
+    df = stockcache.read(code)
+    if len(df) < MIN_OBS:
+        return None
+    c = pd.to_numeric(df["close"], errors="coerce")
+    a = pd.to_numeric(df["amount"], errors="coerce")
+    d = pd.to_datetime(df["date"])
+    out = pd.DataFrame({"date": d})
+    out["chase20"] = c / c.shift(WIN_SHORT) - 1
+    out["amt_spike"] = (a.rolling(WIN_SHORT).mean() /
+                        a.rolling(WIN_LONG).mean().replace(0, np.nan))
+    out["amt"] = a
+    return out.dropna(subset=["date"]).set_index("date")
+
+
+def _pct(s: pd.Series) -> pd.Series:
+    """横截面百分位 0–1；并列取平均秩。"""
+    return s.rank(pct=True, na_option="keep")
+
+
+def build(*, start: str | None = None, max_days: int | None = None) -> dict[str, Any]:
+    """从共享层派生板块浓度序列。纯函数式消费，不写共享数据。"""
+    t0 = time.time()
+    cons = build_sector_cons.ensure()
+    ind_names = {i["code"]: i["name"] for i in cons["industries"]}
+    # 点时行业历史：每只股票在每个交易日按当日申万一级归属，消除"用当前
+    # 成分回算历史"的前视偏差。历史资产由 sector 步统一维护，此处只读。
+    hist = build_sector_hist.ensure(cons)
+    q = build_sector_hist.IndustryAt(hist)
+
+    # stockcache 文件名带市场前缀（sh600000/bj920000），历史键是纯 6 位。
+    codes = [c for c in stockcache.codes() if c[-6:] in hist["hist"]]
+    code_to_key = {c: c[-6:] for c in codes}
+
+    # 逐股因子（列：date, code, industry, chase20, amt_spike, amt）
+    frames = []
+    for code in codes:
+        f = _stock_factors(code)
+        if f is None or f.empty:
+            continue
+        if start:
+            f = f[f.index >= pd.Timestamp(start)]
+        if f.empty:
+            continue
+        f = f.reset_index()
+        f["code"] = code
+        # 时点查询：把每个交易日的日期映射为当日行业码；None（旧口径/未分类）
+        # 记为 NaN，后续 dropna 剔除，绝不用未来成分回填。
+        f["industry"] = [q.at(code_to_key[code], str(d.date()))
+                         for d in f["date"]]
+        frames.append(f)
+    if not frames:
+        raise ValueError("无有效个股因子")
+    panel = pd.concat(frames, ignore_index=True)
+    log(f"[sector] 个股因子 {len(panel)} 行 / {panel['code'].nunique()} 只，耗时 {time.time()-t0:.0f}s")
+
+    # 横截面百分位：追涨、额比在全市场；成交额分位在行业内。
+    # 用 transform 保留原有 date/industry 列，避免 groupby.apply 丢列。
+    panel["p_chase"] = panel.groupby("date")["chase20"].transform(_pct)
+    panel["p_spike"] = panel.groupby("date")["amt_spike"].transform(_pct)
+    panel["p_amt"] = panel.groupby(["date", "industry"])["amt"].transform(_pct)
+    panel = panel.dropna(subset=["p_chase", "p_spike", "p_amt", "industry"])
+    panel["score"] = (panel[["p_chase", "p_spike", "p_amt"]]
+                      .mean(axis=1) * 100)
+
+    # 行业日频聚合：行业内个股分均值 + 覆盖只数。
+    daily = (panel.groupby(["date", "industry"])["score"]
+                  .agg(score="mean", n="size").reset_index())
+    # 行业分再映射为全行业横截面百分位（0–100），便于跨行业比较。
+    daily["pct"] = daily.groupby("date")["score"].rank(pct=True) * 100
+
+    # 输出结构：按行业组织的时间序列 + 最新横截面。
+    dates = sorted(daily["date"].unique())
+    if max_days:
+        dates = dates[-max_days:]
+    series: dict[str, dict[str, list]] = {}
+    for ind, sub in daily[daily["date"].isin(dates)].groupby("industry"):
+        sub = sub.sort_values("date")
+        name = ind_names.get(ind, ind)
+        series[ind] = {
+            "name": name,
+            "date": [str(d.date()) for d in sub["date"]],
+            "score": [round(float(v), 2) for v in sub["score"]],
+            "pct": [round(float(v), 2) for v in sub["pct"]],
+            "n": [int(v) for v in sub["n"]],
+        }
+    latest_date = str(dates[-1].date()) if dates else ""
+    latest = []
+    for ind, obj in series.items():
+        if obj["date"] and obj["date"][-1] == latest_date:
+            latest.append({"code": ind, "name": obj["name"],
+                           "score": obj["score"][-1], "pct": obj["pct"][-1],
+                           "n": obj["n"][-1]})
+    latest.sort(key=lambda x: x["score"], reverse=True)
+
+    return {
+        "meta": {
+            "as_of": latest_date,
+            "built_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "n_industries": len(series),
+            "n_stocks": int(panel["code"].nunique()),
+            "n_days": len(dates),
+            "start": str(dates[0].date()) if dates else "",
+            "source": "workbench.stockcache + sw_industry_hist（点时行业，纯派生零网络）",
+            "point_in_time": True,
+            "disclaimer": "散户行为代理，非真实散户持股比例；行业归属按当日申万分类（点时）；仅供描述盘面，不作预测信号",
+        },
+        "latest": latest,
+        "series": series,
+    }
+
+
+def main() -> None:
+    obj = build()
+    n, _ = write_json_js(OUT_NAME, obj, VAR)
+    # 产物落盘后必须刷新模块清单，否则前端一直认为未建立 → consent 死循环。
+    # 刷新失败必须传播（非零退出码），让服务端把状态写成 error 而非 done。
+    from workbench.pipeline.build_module_catalog import main as refresh_catalog
+    refresh_catalog()
+    log(f"[sector] 输出 {OUT_NAME}.json/.js（{n} 字符），"
+        f"{obj['meta']['n_industries']} 行业 / {obj['meta']['n_days']} 日 / "
+        f"止于 {obj['meta']['as_of']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -29,6 +29,8 @@ PAGES = {
     "index": "home_summary.json",
     "mood": "mood_data.json",
     "review": "review_data.json",
+    "sector": "sector_crowding.json",
+    "storage": "storage_report.json",
     "daily": "daily_report.json",
     "futures": "futures_data.json",
     "cb": "cb_data.json",

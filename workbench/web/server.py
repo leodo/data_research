@@ -23,6 +23,8 @@ PAGE_MAP = {
     "/mood.html": "/web/mood.html",
     "/daily.html": "/web/daily.html",
     "/review.html": "/web/review.html",
+    "/sector.html": "/web/sector.html",
+    "/storage.html": "/web/storage.html",
     "/futures.html": "/web/futures.html",
     "/vix.html": "/web/vix.html",
     "/option.html": "/web/option.html",
@@ -100,6 +102,10 @@ class SiteHandler(SimpleHTTPRequestHandler):
         if not self._host_ok():
             self.send_error(403, "Forbidden host")
             return
+        # 模块状态 API：只认本机 + 白名单路径，先于静态路由处理。
+        from workbench.services import module_build
+        if module_build.handle_api(self, "GET"):
+            return
         if not self._path_allowed(self.path):
             self.send_error(404)
             return
@@ -114,6 +120,15 @@ class SiteHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             return
         super().do_GET()
+
+    def do_POST(self):
+        # 受控写接口：仅 localhost + 模块白名单（module_build 内校验）。
+        if not self._host_ok():
+            self.send_error(403, "Forbidden host")
+            return
+        from workbench.services import module_build
+        if not module_build.handle_api(self, "POST"):
+            self.send_error(404)
 
     def send_head(self):
         if not self._host_ok() or not self._path_allowed(self.path):

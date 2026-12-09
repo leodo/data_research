@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-10 — 补：回测底座质量自愈（复权 / 退市 / 点时行业）
+
+- `build_adj_close` 新增 `quality_reason/quarantine/repair_cache/--repair`：已有缓存也校验，bj 残留、负价、>50% 跳空一律隔离到 `data/stock_daily_adj_bad/` 后重抓，不再因“已有文件”永久跳过坏数据；eligible 股票口径改为 5225（排除 358 只北交所）。全量补齐 29 分钟，最终 5200/5225 可用（25 只被质量门禁拒绝：3 负价 + 22 跳空），2 次 ReadTimeout 经定向重试补齐。
+- `build_delisted` 区分**源错误**与**真实尾部行情**：18 只 hfq 负价隔离到 `data/delisted_bad/`，113 只极端跳空保留并逐日写入 `data/delisted/quality.json`；可用池 351 只，避免抹掉退市整理期的真实波动。名单 end 日期改用 `TODAY_TAG`，不再硬编码。
+- 数据体检分级表登记两个新底座为 B 重建昂贵、两个隔离区为 C 禁删；`tests/storage_contract` 同步断言。`tests/adj_contract` 升级为纯函数 + 临时目录自愈测试 + 全量文件扫描（不再只查前 50 个）。
+- 停掉使用旧代码运行的后台复权进程，避免旧逻辑继续写入坏文件；文档 `FEATURES` / `DATA_LAYOUT` 同步质量口径。
+
+## 2026-12-10 — 修：ETF 份额接入通达信 F10，深市补回约一年日频
+
+- 用户指出 159915 是深市且通达信 F10 有份额变化。核查确认：此前「深市无历史」只对**深交所官网接口**成立；本机通达信 7615 F10 的 `CWServ.skef10_jj_fxsy` 子表 `cnfebd` 提供 242 个交易日（2025-12-09~2026-12-09）日频份额（万份），16/16 命中。
+- 对账证据：510300/510050/588000 与交易所官方表 240/240、241/241、240/240 日**逐份一致**；159915 TDX 12-07 份额 5,998,945.49 万份 = 本地快照 59,989,454,936 份（差 36 份为取整）。另发现官网快照按发布日记日、比真实截止日晚一天（本地 12-09 行实为 TDX 12-08），TDX 覆盖段按真实截止日整段替换。
+- 实现：`build_etf_share.py` 新增 `fetch_tdx_cnfebd/fetch_tdx_all/apply_tdx`，全部经 `core.throttle/retry/stamp_manifest`；原始表落 `data/etf_share_tdx_cnfebd.csv` 并盖章；TDX 失败自动降级为官网快照；`l3_fetch_day` 覆盖段改走同一 TDX fetcher。审计 json 增 `tdx_ok/tdx_codes/tdx_rows/tdx_span`。
+- 复盘：逐只留存比统一为**日频口径**（沪市交易所、深市 TDX），东财 F10 季末列降为交叉锚点 `quarter_retention`，仍不互除、不入堆积图；`catalog` / `sections/etf_share.py` / `web/review.js` 文案与表格同步。
+- 回填结果：宽表 2168 日（2018-01-02~2026-12-09），TDX 3872 行/16 只，深市起点 2025-12-09，硬缺口 0。159915 现有 242 个日频点（此前仅 2 个）。
+- 验证：`tests.etf_share_contract` 新增合成响应断言（门控/单位/错标日纠正/官方值不覆盖/审计元数据），零网络全绿；文档 `ETF_SHARE_DESIGN` §10 / `DATA_LAYOUT` / `FEATURES` 同步。
+- review 补修：TDX 各标的末日不同且同一只的末日会在连续请求间前后移动（实测 159915 首轮到 12-09、次轮只到 12-08），原实现只清段内深市值，段后残留的官网快照仍是错位值（12-09 行的值实为 12-08），且直接覆盖原始表会丢已入库日。改为 TDX 可用时深市整列只用 TDX 值重填、原始表按 `(code,date)` 与旧表合并只增不减（同键新值优先）；加残缺源守卫（不足同批中位数一半则跳过，避免一行抹掉整列）。`registry.py` 源描述同步改为 TDX 口径；测试补段外错位快照清除、残缺源跳过、原表合并三条断言。
+
 ## 2026-12-10 — 新：研究引擎 v1.4（卡片研究校验）
 
 - 新增 `workbench/research/cards.py`：只读 join `verifiability` + `odds_audit` + `ic_audit` + registry 别名，输出 `data/research_cards.json/.js`（`window.RESEARCH_CARDS`）；71 序列、6 组赔率、10 组 IC。
