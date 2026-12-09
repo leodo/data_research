@@ -1,0 +1,148 @@
+# -*- coding: utf-8 -*-
+"""把研究引擎的「可检验性 / 赔率五态 / IC」压成卡片可直接消费的校验元数据。
+
+设计边界（docs/RESEARCH_ENGINE_DESIGN.md §15）：
+* 只做**展示用校验**：告诉读者这张卡的 70/30 赔率读法是否可测、检验结论是什么；
+* 不产生方向信号、不重算 p 值；未验证 ≠ 反向；
+* 只读 `data/verifiability.json` / `odds_audit.json` / `ic_audit.json`，零网络；
+* 输出 `data/research_cards.json/.js`（`window.RESEARCH_CARDS` 前缀），页面缺失时静默降级。
+
+用法：python -m workbench.research.cards
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+from workbench import core
+from workbench.paths import DATA
+from workbench.research import registry as R
+
+
+def _num(x, nd=3):
+    if x is None or isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    f = float(x)
+    if not math.isfinite(f):
+        return None
+    return round(f, nd)
+
+
+def _load(name: str, data_dir=DATA) -> dict | None:
+    p = Path(data_dir) / name
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _odds_item(cells: dict) -> dict:
+    out = {}
+    for h, c in sorted(cells.items(), key=lambda kv: int(kv[0])):
+        out[str(h)] = {
+            "h": c.get("h"),
+            "state": c.get("status"),
+            "effect_pp": _num(c.get("effect_pp"), 2),
+            "q": _num(c.get("q"), 4),
+            "balance": _num(c.get("balance"), 3),
+            "n_eff": _num(c.get("n_eff"), 1),
+            "reason": c.get("reason") or "",
+        }
+    return out
+
+
+def build(data_dir=DATA) -> dict:
+    ver = _load("verifiability.json", data_dir)
+    if ver is None:
+        raise SystemExit(f"缺少 {Path(data_dir) / 'verifiability.json'}，先跑 "
+                         "python -m workbench.research.verifiability")
+    odds = _load("odds_audit.json", data_dir) or {}
+    ic = _load("ic_audit.json", data_dir) or {}
+    odds_by = odds.get("by_key") or {}
+    ic_by = ic.get("by_key") or {}
+
+    rows = {}
+    for row in ver.get("rows") or []:
+        key = row.get("key")
+        if not key:
+            continue
+        item = {
+            "key": key,
+            "name": row.get("name") or key,
+            "group": row.get("group") or "",
+            "scope": row.get("scope") or "none",
+            "status": row.get("status") or "no_data",
+            "n": row.get("n"),
+            "balance": _num(row.get("balance"), 3),
+            "n_eff": _num(row.get("n_eff"), 1),
+            "mde_pp": _num(row.get("mde_pp"), 2),
+            "power_reason": row.get("power_reason") or "",
+        }
+        oc = odds_by.get(key)
+        if oc:
+            item["odds"] = {
+                "as_of": (odds.get("meta") or {}).get("as_of"),
+                "cells": _odds_item(oc),
+            }
+        icc = ic_by.get(key)
+        if icc:
+            cells = {}
+            for c in icc:
+                cells[str(c.get("h"))] = {
+                    "h": c.get("h"),
+                    "ic": _num(c.get("ic"), 4),
+                    "ci": [_num(c.get("ci_lo"), 4), _num(c.get("ci_hi"), 4)],
+                    "q": _num(c.get("q"), 4),
+                }
+            item["ic"] = {
+                "as_of": (ic.get("meta") or {}).get("as_of"),
+                "cells": cells,
+            }
+        rows[key] = item
+
+    aliases = {a: c for a, c in R.ALIASES.items() if c in rows}
+    counts = {}
+    for it in rows.values():
+        counts[it["status"]] = counts.get(it["status"], 0) + 1
+    return {
+        "schema_version": 1,
+        "meta": {
+            "as_of": (ver.get("meta") or {}).get("as_of"),
+            "verifiability_as_of": (ver.get("meta") or {}).get("as_of"),
+            "odds_as_of": (odds.get("meta") or {}).get("as_of"),
+            "ic_as_of": (ic.get("meta") or {}).get("as_of"),
+            "n_keys": len(rows),
+            "counts": counts,
+            "n_odds": len(odds_by),
+            "n_ic": len(ic_by),
+            "note": "展示用研究校验：status=可检验性；odds=20/60 日赔率五态；"
+                    "ic=20/60 日 IC。只读产物，未验证不等于反向，禁止用 effect 符号挑方向。",
+        },
+        "aliases": dict(sorted(aliases.items())),
+        "by_key": rows,
+    }
+
+
+def write(payload: dict, data_dir=DATA) -> dict:
+    njson, njs = core.write_json_js("research_cards", payload, "RESEARCH_CARDS",
+                                    data_dir=data_dir)
+    return {"json_bytes": njson, "js_bytes": njs}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="研究校验 -> 卡片元数据")
+    ap.add_argument("--data-dir", default=str(DATA))
+    args = ap.parse_args(argv)
+    payload = build(args.data_dir)
+    size = write(payload, args.data_dir)
+    m = payload["meta"]
+    print(f"=== research cards {m['as_of']} ===")
+    print(f"序列 {m['n_keys']}；可检验性 {m['counts']}；"
+          f"赔率 {m['n_odds']} 组；IC {m['n_ic']} 组")
+    print(f"输出 data/research_cards.json ({size['json_bytes']}B) / .js")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

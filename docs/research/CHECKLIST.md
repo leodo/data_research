@@ -21,11 +21,12 @@
 | R9 可验证性 / 第二 p / 组级合并 / 页面 | 5 | 5 | 地图、p_shift、DL、CI、审计章节 | ☑ |
 | R10 IC/事件 runner + 多指数 | 4 | 4 | runner_alt + IC/event spec + ZZ500/ZZ1000 | ☑ |
 | R11 信号导出 / 快照清理 | 2 | 2 | signal_panel/positions + us_dark 工具 | ☑ |
-| **合计** | **44** | **44** | | |
+| R12 卡片研究校验 | 3 | 3 | research_cards 元数据 + 卡片徽章/详情 | ☑ |
+| **合计** | **47** | **47** | | |
 
-**当前批次**：全部完成（R0–R11）  
-**当前 WIP**：维护期；CHANGELOG 中他人 WIP 的侧栏条目仍未提交（未碰）  
-**最后更新**：2026-12-09
+**当前批次**：全部完成（R0–R12）  
+**当前 WIP**：维护期；工作树另有「板块/模块化」WIP（非研究线，未碰）  
+**最后更新**：2026-12-10
 
 ---
 
@@ -314,6 +315,30 @@ R11-02: python -m tests.us_dark_cleanup → exit 0, ALL PASS（7 条）：
         无 raw 时返回空。生产仓当前无未压缩 .jsonl，工具输出「无需清理」。
 ```
 
+## R12 卡片研究校验（3）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R12-01 | `workbench/research/cards.py`：只读 join `verifiability` + `odds_audit` + `ic_audit` + registry 别名，输出 `data/research_cards.json/.js`（`window.RESEARCH_CARDS`）；只做校验，不产生方向信号 | 71 序列、29/38/4 计数、6 组赔率/10 组 IC；确定性；缺失可选文件降级 | §7.4/§15 |
+| ☑ | R12-02 | `mood.html` 载入 `research_cards.js`；`mood.js` 卡片头「校验·」徽章 + 详情「研究校验」段（可检验性/赔率五态/IC）；回放 `p.__asOf` 隐藏 | 浏览器实测 28 个徽章；`below_net` 详情显示平衡 0.05/样本不足/IC 0.079；无 JS 报错 | §15 |
+| ☑ | R12-03 | `tests.research_cards` + CI/AGENTS 登记；FEATURES/DATA_LAYOUT/DESIGN/CHANGELOG 同步 | 测试 exit 0；全量套件绿；浏览器冒烟 11 页无错 | §13 |
+
+**R12 证据区**
+
+```text
+R12-01: python -m workbench.research.cards → 71 keys；counts testable 29 / unbalanced 38 /
+        low_power 4；odds 6 组、IC 10 组；research_cards.json 16,626B。
+        aliases: below_net→below_net_ratio、rp→erp、margin_index→safety_gap。
+R12-02: 浏览器（1440px）实测 28 个「校验·」徽章（27 张卡 + 综合分；crowding 未进注册表）；
+        破净卡详情：「可检验性：尾部失衡（平衡 0.05，n_eff 143.9，MDE 3.6pp）；赔率五态：
+        20 日 样本不足，effect -1.72pp；60 日 样本不足；20 日 IC 0.079（CI -0.062~0.214，
+        q 0.867，不显著）；未验证 ≠ 反向信号」；回放对象 p.__asOf 不渲染；无 research_cards.js
+        时 researchInfo 返回 null、页面静默降级。
+R12-03: python -m tests.research_cards → exit 0, ALL PASS（20 条）；browser_smoke 11 页 ×
+        390/1440 全 PASS；frontend_check / a11y_check / css_contract / check_web 全绿。
+        设计边界：徽章只说明「这张卡的 70/30 赔率读法可不可测」，不是方向；0 verified 不翻。
+```
+
 ---
 
 ## 门禁记录
@@ -377,6 +402,13 @@ R11-02: python -m tests.us_dark_cleanup → exit 0, ALL PASS（7 条）：
 | 2026-12-09 | R11 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
 | 2026-12-09 | R11 | 全量零网络套件（72 项，含新增 `research_export` / `us_dark_cleanup`） | 0 | 0 失败 |
 | 2026-12-09 | R11 | `python -m ruff check workbench/research/export.py tests/research_export.py tools/us_dark_snapshot_cleanup.py tests/us_dark_cleanup.py` | 0 | All checks passed（仅本轮 4 个文件） |
+| 2026-12-10 | R12 | `python -m workbench.research.cards` | 0 | 71 keys / 29-38-4 / odds 6 / IC 10；16,626B |
+| 2026-12-10 | R12 | `python -m tests.research_cards` | 0 | ALL PASS（20 条） |
+| 2026-12-10 | R12 | `python -m tests.browser_smoke` | 0 | 11 页 × 390/1440 全 PASS；28 个校验徽章 |
+| 2026-12-10 | R12 | `python -m tests.frontend_check / a11y_check / css_contract / tools.check_web` | 0 | 全绿 |
+| 2026-12-10 | R12 | `python -m ruff check workbench/research/cards.py tests/research_cards.py` | 0 | All checks passed |
+| 2026-12-10 | R12 | 全量零网络套件（73 项，含 `research_cards`） | 0 | 0 失败 |
+| 2026-12-10 | R12 | `python -m workbench.verify --no-network` | 0 | 59 序列，FAIL 0 |
 
 ## 变更记录
 
@@ -394,6 +426,7 @@ R11-02: python -m tests.us_dark_cleanup → exit 0, ALL PASS（7 条）：
 | 2026-12-09 | R9 完成 | 可验证性地图（29/38/4/0）、p_shift 第二 p、DL 组级合并、复盘「研究审计」章节、15 个 research 测试入 CI/AGENTS；R10 后全套 71 项 0 失败 |
 | 2026-12-09 | R10 完成 | `runner_alt` + IC 20 格 / event 6 格；多指数 ZZ500/ZZ1000 复跑；IC/event 均 0 显著，无新 edge |
 | 2026-12-09 | R11 完成 | 新增 `workbench/research/export.py`（按 hypothesis transform 导出 signal_panel/positions，不算 PnL）与 `tools/us_dark_snapshot_cleanup.py`（raw 合并只增不减）；两个测试登记 CI/AGENTS；清单 44/44 |
+| 2026-12-10 | R12 完成 | 新增 `workbench/research/cards.py`（可检验性+赔率五态+IC → `research_cards.json/.js`）与 `mood.js` 卡片「校验」徽章/详情；`tests.research_cards` 入 CI/AGENTS；清单 47/47 |
 
 ---
 

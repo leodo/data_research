@@ -489,6 +489,8 @@
     // 6~8) 静态判读知识
     var d=DETAIL[k]||{};
     add("判读逻辑 · 这个指标在衡量什么",d.logic||"请结合卡片下方的指标说明与数据源理解该指标的构造与方向。",true);
+    var rs=researchSection(k,p);
+    if(rs) add("研究校验 · 这张卡能不能做赔率/IC 检验",rs,false);
     add("联动观察 · 该和哪些卡片一起看",d.cross||"建议与本页其他宽度/估值/资金类卡片交叉验证，避免单一指标下结论。",false);
     add("使用边界 · 常见误读",'<span class="warn">注意：</span>'+(d.caveat||"分位为全历史 expanding 口径，随数据更新会小幅变化；极值可长期钝化，不等于立刻反转。所有卡片仅供研究参考，不构成投资建议。"),false);
     return out;
@@ -751,7 +753,7 @@
     var h = "";
     h += '<div class="panel" data-panel="'+esc(k)+'" style="border-style:dashed" data-toc="'+escAttr(p.name)+'" data-toc-group="'+esc(group)+'" id="toc_'+k+'">';
     var freqTag = p.freq ? '<span class="ptag" style="margin-left:6px">'+(p.freq==="monthly"?"月频":(p.freq==="weekly"?"周频":esc(p.freq)))+'</span>' : '';
-    h += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag exact">公开自算</span><span class="ptag proxy" style="margin-left:6px">'+esc(tag)+'</span>'+freqTag+staleTag(p,p.freq)+scaleBadge(k)+moodRoleBadge(p)+'</div></div>';
+    h += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag exact">公开自算</span><span class="ptag proxy" style="margin-left:6px">'+esc(tag)+'</span>'+freqTag+staleTag(p,p.freq)+scaleBadge(k)+moodRoleBadge(p)+researchBadge(p.key,p)+'</div></div>';
     h += '<span class="pstate" data-cell="badge" style="background:var(--bg-soft);color:var(--text-2)">'+esc(badge||group)+'</span></div>';
     h += '<div class="panel-body"><div class="panel-val"><div class="v"><span data-cell="value">'+moodFmt(p.value,2)+'</span><span class="u">'+esc(p.unit||"")+'</span></div>';
     // 麦克莱伦的 score_hint 在数据端写的是「短期买盘越强」，容易被读成当日涨跌家数；
@@ -961,6 +963,72 @@
     return '<span class="ptag '+cls+'" title="'+escAttr(r.note||"")+'" style="'+sty+'">'+esc(r.role)+'</span>';
   }
 
+  // 2026-12-09 研究校验：只回答「这张卡的 70/30 赔率读法能不能检验、结论是什么」，
+  // 不是方向信号；数据来自 data/research_cards.js，缺失时静默降级。
+  function researchInfo(key){
+    var R = window.RESEARCH_CARDS; if(!R || !key) return null;
+    var aliases = R.aliases || {};
+    return (R.by_key || {})[aliases[key] || key] || null;
+  }
+  function researchCell(cells){
+    if(!cells) return null;
+    return cells["20"] || cells[Object.keys(cells)[0]] || null;
+  }
+  function researchStateText(s, full){
+    if(s==="verified") return "已验证";
+    if(s==="weak") return full ? "先验方向（未达显著）" : "先验";
+    if(s==="null") return full ? "无显著证据" : "无显著";
+    if(s==="n/a") return "不适用";
+    return "样本不足";
+  }
+  function researchBadge(key,p){
+    if(p && p.__asOf) return "";
+    var r = researchInfo(key); if(!r) return "";
+    var o = r.odds || {}, c = researchCell(o.cells), label, tip;
+    var asOf = (window.RESEARCH_CARDS.meta || {}).as_of || "—";
+    if(c){
+      label = "赔率" + researchStateText(c.state);
+      tip = "研究引擎 " + (c.h||20) + " 日赔率检验：" + label +
+            (c.reason ? "（"+c.reason+"）" : "") +
+            "；20 日 MDE " + (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") +
+            "，尾部平衡 " + (r.balance==null ? "—" : moodFmt(r.balance,2)) +
+            "；审计日 " + (o.as_of||asOf);
+    } else {
+      label = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : "功效不足");
+      tip = "研究引擎可验证性：" + label + "；n_eff " +
+            (r.n_eff==null ? "—" : moodFmt(r.n_eff,1)) + "，20 日 MDE " +
+            (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + "，尾部平衡 " +
+            (r.balance==null ? "—" : moodFmt(r.balance,2)) + "；审计日 " + asOf;
+    }
+    return '<span class="ptag" title="'+escAttr(tip)+'" style="margin-left:6px;background:var(--bg-soft);color:var(--text-2);cursor:help">校验·'+esc(label)+'</span>';
+  }
+  function researchSection(key,p){
+    if(p && p.__asOf) return "";
+    var r = researchInfo(key); if(!r) return "";
+    var meta = window.RESEARCH_CARDS.meta || {};
+    var st = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : (r.status==="low_power" ? "功效不足" : "无数据"));
+    var parts = ["<b>可检验性：</b>"+st+"（尾部平衡 "+(r.balance==null?"—":moodFmt(r.balance,2))+
+      "，n_eff "+(r.n_eff==null?"—":moodFmt(r.n_eff,1))+
+      "，20 日 MDE "+(r.mde_pp==null?"—":moodFmt(r.mde_pp,1)+"pp")+"）"];
+    var o = r.odds || {}, oc = researchCell(o.cells);
+    if(oc){
+      parts.push("<b>赔率五态：</b>20 日 "+researchStateText(oc.state, true)+
+        "，effect "+(oc.effect_pp==null?"—":moodFmt(oc.effect_pp,2)+"pp")+
+        "，q "+(oc.q==null?"—":moodFmt(oc.q,3))+
+        (oc.reason?"（"+esc(oc.reason)+"）":""));
+      var c60 = o.cells && o.cells["60"];
+      if(c60) parts.push("60 日 "+researchStateText(c60.state, true)+
+        "（effect "+(c60.effect_pp==null?"—":moodFmt(c60.effect_pp,2)+"pp")+"）");
+    }
+    var ic = r.ic || {}, ic20 = researchCell(ic.cells);
+    if(ic20) parts.push("<b>20 日 IC：</b>"+(ic20.ic==null?"—":moodFmt(ic20.ic,3))+
+      "（CI "+(ic20.ci&&ic20.ci[0]!=null?moodFmt(ic20.ci[0],3)+" ~ "+moodFmt(ic20.ci[1],3):"—")+
+      "，q "+(ic20.q==null?"—":moodFmt(ic20.q,3))+"，不显著）");
+    parts.push("<span class='warn'>未验证 ≠ 反向信号</span>：研究层截至 "+(meta.as_of||"—")+
+      " 仍 0 verified；本条只说明这张卡的赔率读法可不可测，不构成方向建议。");
+    return parts.join("；")+"。";
+  }
+
   // 共振板数据时效：按沪深300交易日历数「T.data_date 之后还有几个交易日」
   function turningFresh(T){
     var last = T && T.data_date;
@@ -996,7 +1064,7 @@
     var cs = Number(comp.score)||50;
     var cst = comp.state || (cs<=30?"积极":(cs>=70?"谨慎":"中立"));
     html += '<div class="card" data-toc="市场综合情绪分" data-toc-group="总览" id="toc_overview"><div class="hero">';
-    html += '<div class="hero-left"><div style="color:var(--text-3);font-size:13px;margin-bottom:6px">市场综合情绪分 '+moodRoleBadge(D.composite)+'</div>';
+    html += '<div class="hero-left"><div style="color:var(--text-3);font-size:13px;margin-bottom:6px">市场综合情绪分 '+moodRoleBadge(D.composite)+researchBadge("composite",D.composite)+'</div>';
     html += '<div class="big-num" style="color:'+stateColor(cst)+'">'+moodFmt(cs,1)+'</div>';
     html += '<span class="badge" style="background:'+stateColor(cst)+'">'+esc(cst)+'</span>';
     var compDate=(D.composite&&D.composite.date)||D.data_date||"—";
@@ -1056,7 +1124,7 @@
       var flag = flags[k] || "精确";
       var flagCls = (flag==="精确") ? "exact" : "proxy";
       html += '<div class="panel" data-panel="'+esc(k)+'" data-toc="'+escAttr(p.name)+'" data-toc-group="分项指标" id="toc_'+k+'">';
-      html += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag '+flagCls+'">'+esc(flag)+'自算</span>'+staleTag(p)+scaleBadge(k)+moodRoleBadge(p)+'</div></div>';
+      html += '<div class="panel-hd"><div><div class="panel-name">'+esc(p.name)+'</div><div class="panel-tags"><span class="ptag '+flagCls+'">'+esc(flag)+'自算</span>'+staleTag(p)+scaleBadge(k)+moodRoleBadge(p)+researchBadge(p.key,p)+'</div></div>';
       html += '<span class="pstate '+stateCls(p.state)+'" data-cell="state">'+esc(p.state)+'</span></div>';
       html += '<div class="panel-body">';
       if(k==="pcr" && p.variants && Object.keys(p.variants).length>1){
@@ -1102,7 +1170,7 @@
       html += '<div class="sec-head sec-c" style="margin-top:22px"><span class="sec-title">交易拥挤度</span><span style="color:var(--text-3);font-size:12px">市场微观结构观察 · 反向情绪指标 · 不计入综合情绪分</span></div>';
       html += '<div class="panel-grid">';
       html += '<div class="panel" data-panel="crowding" data-toc="'+escAttr(cd.name)+'" data-toc-group="交易拥挤度" id="toc_crowding">';
-      html += '<div class="panel-hd"><div><div class="panel-name">'+esc(cd.name)+'</div><div class="panel-tags"><span class="ptag exact">精确自算</span><span class="ptag proxy" style="margin-left:6px">反向指标</span>'+moodRoleBadge(cd)+'</div></div>';
+      html += '<div class="panel-hd"><div><div class="panel-name">'+esc(cd.name)+'</div><div class="panel-tags"><span class="ptag exact">精确自算</span><span class="ptag proxy" style="margin-left:6px">反向指标</span>'+moodRoleBadge(cd)+researchBadge(cd.key,cd)+'</div></div>';
       html += '<span class="pstate '+stateCls(cd.state)+'" data-cell="state">'+esc(cd.state)+'</span></div>';
       html += '<div class="panel-body"><div class="panel-val"><div class="v"><span data-cell="value">'+moodFmt(cd.value,2)+'</span><span class="u">'+esc(cd.unit||"")+'</span></div>';
       html += '<div class="score-line">情绪分 <b style="color:'+stateColor(cd.state)+'" data-cell="score">'+moodFmt(cd.score,1)+'</b> / 100（越高=越拥挤越需警惕）</div></div>';

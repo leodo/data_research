@@ -407,6 +407,8 @@ python -m workbench.research.runner --spec specs/odds_2026Q4.json
 
 **信号导出 / 快照清理（2026-12-09 补）**：`python -m workbench.research.export --spec specs/odds_2026Q4.json --out data/signal_panel.csv --positions data/positions.csv` 只导出 PIT 分位（`date,key,group,pct,sign`）与 70/30 示例位置（`date,key,position` ∈ {-1,0,+1}），**不产生 PnL、不算仓位/成本**；每个 key 用其 hypothesis 的 `transform`（主 `pct_exp` / alt `pct_r250`），同 key 的 sign/transform 冲突会拒绝导出。`tools/us_dark_snapshot_cleanup.py` 把遗留未压缩 `.jsonl` 追加合并进同名 `.gz`（默认 dry-run，行数校验 `after ≥ before + raw_lines` 通过才删 raw）。
 
+**卡片研究校验（2026-12-10 补）**：`python -m workbench.research.cards` 把可验证性地图、赔率五态、IC 压成 `data/research_cards.js`（`window.RESEARCH_CARDS`）；情绪面板卡片头显示「校验·可检验 / 尾部失衡 / 功效不足 / 赔率样本不足」，详情弹层给出 balance、n_eff、MDE、effect、q 与审计日；回放模式隐藏、缺文件静默降级。它只回答「这张卡的 70/30 赔率读法能不能检验、结论是什么」，**不是方向信号**；未验证 ≠ 反向。
+
 **边界**：研究层只回答"有没有信息"，不是策略回测；不新增源序列、不碰采集/修复；`verified` 才允许写 `catalog.odds`，且要等 OOS/placebo 补齐。设计见 [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md)，执行清单见 [research/CHECKLIST](research/CHECKLIST.md)。
 
 ## 可转债栏目（2026-11-21 新增）

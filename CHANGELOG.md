@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-10 — 新：研究引擎 v1.4（卡片研究校验）
+
+- 新增 `workbench/research/cards.py`：只读 join `verifiability` + `odds_audit` + `ic_audit` + registry 别名，输出 `data/research_cards.json/.js`（`window.RESEARCH_CARDS`）；71 序列、6 组赔率、10 组 IC。
+- 情绪面板卡片头新增「校验·」徽章（可检验 / 尾部失衡 / 功效不足 / 赔率样本不足 / 赔率无显著），详情弹层给出 balance、n_eff、MDE、effect、q 与审计日；回放隐藏、缺文件静默降级。
+- 边界：只说明「这张卡的 70/30 赔率读法能不能检验」，不是方向信号；0 verified 不翻，未验证 ≠ 反向。
+- 验证：`tests.research_cards` 20 条、浏览器冒烟 11 页 × 390/1440 无错、`frontend_check` / `a11y_check` / `css_contract` / `check_web` 全绿。
+
 ## 2026-12-09 — 新：研究引擎 v1.3（信号导出 / us_dark 快照清理）
 
 - `workbench/research/export.py`：按 hypothesis 的 `transform` 导出 `signal_panel.csv`（PIT 分位 + sign）与 `positions.csv`（70/30 示例位置，-1/0/+1）；不产生 PnL、不算仓位/成本；同一 key 的 sign/transform 冲突会拒绝导出。

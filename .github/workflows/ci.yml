@@ -103,6 +103,7 @@ jobs:
           gate tests.research_verifiability
           gate tests.research_pooling
           gate tests.research_runner_alt
+          gate tests.research_cards
           gate tests.research_export
           gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks

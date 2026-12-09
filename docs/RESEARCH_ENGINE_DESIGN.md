@@ -406,6 +406,7 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 | R9 可验证性 / 组级合并 | `verifiability.py` / `pooling.py` / 研究审计章节 | 71 序列地图；DL 区间；页面降级 0 |
 | R10 IC/事件 runner | `runner_alt.py` + IC/event spec + 多指数 | IC/event 单跑；多指数无新 edge |
 | R11 信号导出 / 快照清理 | `export.py` + `tools/us_dark_snapshot_cleanup.py` | 只导出不 PnL；raw 合并只增不减 |
+| R12 卡片研究校验 | `cards.py` + `mood.js` 徽章/详情 | 可检验性/五态/IC 上卡；回放隐藏、缺文件降级 |
 
 每批一个提交或一组小提交，必须过该批目标测试 + 相关零网络门禁；证据写 [research/CHECKLIST](research/CHECKLIST.md)。
 
