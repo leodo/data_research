@@ -38,6 +38,9 @@
   // 研究校验列：与情绪卡片同一份 data/research_cards；缺失显示 —。
   function dailyResearchBadge(r){
     if(!r) return '<span class="muted">—</span>';
+    var meta = (D.meta||{}).research||{};
+    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
+    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
     var label, tip;
     if(r.odds_state){
       label = r.odds_state==="verified" ? "赔率已验证"
@@ -50,7 +53,15 @@
       "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+
       "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+
       "；审计="+(r.as_of||"—")+"；只说明 70/30 赔率读法可不可测，不是方向";
-    return '<span class="ptag" style="cursor:help;background:var(--bg-soft);color:var(--text-2)" title="'+esc(tip)+'">'+esc(label)+'</span>';
+    if(stale) { label = "过期·" + label; tip += "；研究审计已 " + age + " 天未更新"; }
+    var sty = "cursor:help;" + (stale
+      ? "background:var(--bg-soft);color:var(--text-3);border:1px dashed var(--text-3)"
+      : "background:var(--bg-soft);color:var(--text-2)");
+    var span = '<span class="ptag" style="'+sty+'" title="'+esc(tip)+'">'+esc(label)+'</span>';
+    var href = r.odds_state
+      ? "review.html?k="+encodeURIComponent(r.key)+"#audit"
+      : "review.html#audit";
+    return '<a href="'+href+'" style="text-decoration:none;cursor:pointer" title="点击到复盘研究审计">'+span+'</a>';
   }
 
   // 视角切换与跳转共用当前回看日，避免用户从历史日跳过去后落回最新。

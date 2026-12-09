@@ -64,6 +64,23 @@ def main() -> int:
         s.check("js/json 同源", js[len("window.RESEARCH_CARDS="):-1] == raw)
         s.check("JSON 可解析", json.loads(raw)["schema_version"] == 1)
 
+    mood = (ROOT / "web" / "mood.js").read_text(encoding="utf-8")
+    daily = (ROOT / "web" / "daily.js").read_text(encoding="utf-8")
+    review_html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
+    mood_html = (ROOT / "web" / "mood.html").read_text(encoding="utf-8")
+    daily_html = (ROOT / "web" / "daily.html").read_text(encoding="utf-8")
+    link_js = (ROOT / "web" / "lib" / "research_link.js").read_text(encoding="utf-8")
+    age_js = (ROOT / "web" / "lib" / "research_age.js").read_text(encoding="utf-8")
+    s.check("卡片/日报链到复盘", "review.html?k=" in mood and "review.html?k=" in daily)
+    s.check("过期唯一实现", "researchIsStale" in age_js and "RESEARCH_STALE_DAYS" in age_js)
+    s.check("mood 先加载 age", "lib/research_age.js" in mood_html and
+            mood_html.index("lib/research_age.js") < mood_html.index('src="mood.js"'))
+    s.check("daily 先加载 age", "lib/research_age.js" in daily_html and
+            daily_html.index("lib/research_age.js") < daily_html.index('src="daily.js"'))
+    s.check("复盘加载高亮脚本", "lib/research_link.js" in review_html)
+    s.check("高亮按 key 定位", "可检验性" in link_js and "n_eff" in link_js and
+            "location.search" in link_js)
+
     with temp_dir() as empty:
         q = C.build(data_dir=empty, allow_missing=True)
         s.check("缺产物降级", q.get("available") is False and q["meta"]["n_keys"] == 0,

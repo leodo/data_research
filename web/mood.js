@@ -985,31 +985,47 @@
     if(p && p.__asOf) return "";
     var r = researchInfo(key); if(!r) return "";
     var o = r.odds || {}, c = researchCell(o.cells), label, tip;
-    var asOf = (window.RESEARCH_CARDS.meta || {}).as_of || "—";
+    var meta = window.RESEARCH_CARDS.meta || {};
+    var asOf = meta.as_of || "—";
+    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
+    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
+    var staleTxt = stale && age !== null ? "；研究审计已 " + age + " 天未更新" : "";
     if(c){
       label = "赔率" + researchStateText(c.state);
       tip = "研究引擎 " + (c.h||20) + " 日赔率检验：" + label +
             (c.reason ? "（"+c.reason+"）" : "") +
             "；20 日 MDE " + (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") +
             "，尾部平衡 " + (r.balance==null ? "—" : moodFmt(r.balance,2)) +
-            "；审计日 " + (o.as_of||asOf);
+            "；审计日 " + (o.as_of||asOf) + staleTxt;
     } else {
       label = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : "功效不足");
       tip = "研究引擎可验证性：" + label + "；n_eff " +
             (r.n_eff==null ? "—" : moodFmt(r.n_eff,1)) + "，20 日 MDE " +
             (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + "，尾部平衡 " +
-            (r.balance==null ? "—" : moodFmt(r.balance,2)) + "；审计日 " + asOf;
+            (r.balance==null ? "—" : moodFmt(r.balance,2)) + "；审计日 " + asOf + staleTxt;
     }
-    return '<span class="ptag" title="'+escAttr(tip)+'" style="margin-left:6px;background:var(--bg-soft);color:var(--text-2);cursor:help">校验·'+esc(label)+'</span>';
+    if(stale) label = "过期·" + label;
+    var sty = "margin-left:6px;cursor:help;" + (stale
+      ? "background:var(--bg-soft);color:var(--text-3);border:1px dashed var(--text-3)"
+      : "background:var(--bg-soft);color:var(--text-2)");
+    var span = '<span class="ptag" title="'+escAttr(tip)+'" style="'+sty+'">校验·'+esc(label)+'</span>';
+    var href = r.odds
+      ? "review.html?k="+encodeURIComponent(r.key)+"#audit"
+      : "review.html#audit";
+    return '<a href="'+href+'" style="text-decoration:none;cursor:pointer" title="点击到复盘研究审计">'+span+'</a>';
   }
   function researchSection(key,p){
     if(p && p.__asOf) return "";
     var r = researchInfo(key); if(!r) return "";
     var meta = window.RESEARCH_CARDS.meta || {};
     var st = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : (r.status==="low_power" ? "功效不足" : "无数据"));
+    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
+    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
     var parts = ["<b>可检验性：</b>"+st+"（尾部平衡 "+(r.balance==null?"—":moodFmt(r.balance,2))+
       "，n_eff "+(r.n_eff==null?"—":moodFmt(r.n_eff,1))+
       "，20 日 MDE "+(r.mde_pp==null?"—":moodFmt(r.mde_pp,1)+"pp")+"）"];
+    if(stale) parts.unshift("<span class='warn'>研究审计已 " + age +
+      " 天未更新（" + (meta.as_of||"—") + "），以下结论可能过期。</span>");
     var o = r.odds || {}, oc = researchCell(o.cells);
     if(oc){
       parts.push("<b>赔率五态：</b>20 日 "+researchStateText(oc.state, true)+

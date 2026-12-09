@@ -23,9 +23,11 @@
 | R11 信号导出 / 快照清理 | 2 | 2 | signal_panel/positions + us_dark 工具 | ☑ |
 | R12 卡片研究校验 | 3 | 3 | research_cards 元数据 + 卡片徽章/详情 | ☑ |
 | R13 构建联动 | 3 | 3 | daily 构建自动发布 + 日报/复盘同源 | ☑ |
-| **合计** | **50** | **50** | | |
+| R14 点击联动 | 1 | 1 | 徽章→复现行高亮 | ☑ |
+| R15 过期提醒 | 1 | 1 | 30 天未更新置灰/标注 | ☑ |
+| **合计** | **52** | **52** | | |
 
-**当前批次**：全部完成（R0–R13）  
+**当前批次**：全部完成（R0–R15）  
 **当前 WIP**：维护期；工作树另有「板块/模块化」WIP（非研究线，未碰）  
 **最后更新**：2026-12-10
 
@@ -362,6 +364,35 @@ R13-03: 全量零网络套件（含 research_cards）0 失败；browser_smoke 11
         边界：daily 构建是发布点（非独立 DAG 步）；研究产物缺失时页面降级，不阻塞构建。
 ```
 
+## R14 点击联动（1）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R14-01 | 情绪卡片/日报「校验」徽章包成链接（有赔率→`review.html?k=<canonical>#audit`，否则 `#audit`）；新增 `web/lib/research_link.js` 在复盘页按 key 定位审计行并高亮 | `tests.research_cards` 静态断言；浏览器实测 mood/daily 链接与 review 行 outline | §15 |
+
+**R14 证据区**
+
+```text
+R14-01: mood 实测 5 个链接（below_net_ratio/erp/pcr/safety_gap/erp），daily 5 个；
+        review.html?k=erp 打开后审计表 erp 行 outline=2px solid var(--brand-deep)、背景高亮；
+        tests.research_cards 30 条（含「卡片/日报链到复盘」「高亮按 key 定位」）。
+```
+
+## R15 过期提醒（1）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R15-01 | 新增 `web/lib/research_age.js`（阈值 30 天，页面按 `as_of` 实时算）；mood/daily 徽章超期显示「过期·」并虚线置灰，详情提示「已 N 天未更新」 | 固定未来时钟实测两页出现「过期·」；正常时钟不误报 | §15 |
+
+**R15 证据区**
+
+```text
+R15-01: node 实测 researchAgeDays('2026-12-09','2026-12-10')=1、researchIsStale('2026-01-01', 12-10)=true；
+        浏览器把 Date.now 固定到 2027-12-10：mood 徽章「校验·过期·赔率样本不足」、
+        daily 徽章「过期·…」；正常时钟（as_of 2026-12-09）无过期标记。
+        边界：过期只提示，不改变判定；30 天为显示阈值，可在 research_age.js 调整。
+```
+
 ---
 
 ## 门禁记录
@@ -437,6 +468,8 @@ R13-03: 全量零网络套件（含 research_cards）0 失败；browser_smoke 11
 | 2026-12-10 | R13 | `python -m tests.research_cards` | 0 | ALL PASS（24 条） |
 | 2026-12-10 | R13 | `python -m tests.browser_smoke` | 0 | 11 页 × 390/1440 全 PASS |
 | 2026-12-10 | R13 | 全量零网络套件（73 项，含 `research_cards`） | 0 | 0 失败 |
+| 2026-12-10 | R14/R15 | `python -m tests.research_cards` | 0 | ALL PASS（30 条；链接/年龄静态断言） |
+| 2026-12-10 | R14/R15 | `python -m tests.browser_smoke` | 0 | 11 页全 PASS；过期/高亮浏览器实测 |
 
 ## 变更记录
 
@@ -456,6 +489,8 @@ R13-03: 全量零网络套件（含 research_cards）0 失败；browser_smoke 11
 | 2026-12-09 | R11 完成 | 新增 `workbench/research/export.py`（按 hypothesis transform 导出 signal_panel/positions，不算 PnL）与 `tools/us_dark_snapshot_cleanup.py`（raw 合并只增不减）；两个测试登记 CI/AGENTS；清单 44/44 |
 | 2026-12-10 | R12 完成 | 新增 `workbench/research/cards.py`（可检验性+赔率五态+IC → `research_cards.json/.js`）与 `mood.js` 卡片「校验」徽章/详情；`tests.research_cards` 入 CI/AGENTS；清单 47/47 |
 | 2026-12-10 | R13 完成 | 构建联动：daily 构建自动 `cards.publish()`（缺产物 `available:false` 不写空文件）；日报加校验列、复盘审计加可检验性列；清单 50/50 |
+| 2026-12-10 | R14 完成 | 校验徽章→复盘审计行高亮（`research_link.js`）；清单 51/51 |
+| 2026-12-10 | R15 完成 | 30 天过期提醒（`research_age.js`，两页实时算）；清单 52/52 |
 
 ---
 
