@@ -25,9 +25,10 @@
 | R13 构建联动 | 3 | 3 | daily 构建自动发布 + 日报/复盘同源 | ☑ |
 | R14 点击联动 | 1 | 1 | 徽章→复现行高亮 | ☑ |
 | R15 过期提醒 | 1 | 1 | 30 天未更新置灰/标注 | ☑ |
-| **合计** | **52** | **52** | | |
+| R16 周频研究刷新 | 1 | 1 | verifiability 周频；odds/IC 变更才跑 | ☑ |
+| **合计** | **53** | **53** | | |
 
-**当前批次**：全部完成（R0–R15）  
+**当前批次**：全部完成（R0–R16）  
 **当前 WIP**：维护期；工作树另有「板块/模块化」WIP（非研究线，未碰）  
 **最后更新**：2026-12-10
 
@@ -393,6 +394,22 @@ R15-01: node 实测 researchAgeDays('2026-12-09','2026-12-10')=1、researchIsSta
         边界：过期只提示，不改变判定；30 天为显示阈值，可在 research_age.js 调整。
 ```
 
+## R16 周频研究刷新（1）
+
+| 状态 | ID | 动作 | 验收 | 设计 |
+|---|---|---|---|---|
+| ☑ | R16-01 | `workbench/research/refresh.py`：verifiability 每周一次；odds/IC 仅在 `spec_sha1` 或 `data_sha1` 变更时重跑；state 落 `data/research/refresh_state.json`；`build_daily_report` 先 `run_if_due()` 再发布 cards，失败不阻塞日报 | `plan` 到期/未到期；`needs_rerun` 三态；mock 跑批 4 项并写 state；日报顺序静态断言 | §15 |
+
+**R16 证据区**
+
+```text
+R16-01: python -m workbench.research.refresh --dry-run → week=2026-W50 due=True；
+        计划：verifiability（weekly）+ odds_2026Q4（spec/数据变更）；IC/event 的 spec/data 未变，不跑。
+        tests.research_cards 43 条：周键/到期/首跑/同 hash 不跑/数据变跑/state 往返/同周不跑/
+        dry-run 不写 state/force 跑 4 项（mock runner）/daily 先周刷后发布。
+        边界：只在 build_daily_report 构建时触发；不写 mood_*.csv、不翻 catalog；失败只记日志。
+```
+
 ---
 
 ## 门禁记录
@@ -470,6 +487,8 @@ R15-01: node 实测 researchAgeDays('2026-12-09','2026-12-10')=1、researchIsSta
 | 2026-12-10 | R13 | 全量零网络套件（73 项，含 `research_cards`） | 0 | 0 失败 |
 | 2026-12-10 | R14/R15 | `python -m tests.research_cards` | 0 | ALL PASS（30 条；链接/年龄静态断言） |
 | 2026-12-10 | R14/R15 | `python -m tests.browser_smoke` | 0 | 11 页全 PASS；过期/高亮浏览器实测 |
+| 2026-12-10 | R16 | `python -m workbench.research.refresh --dry-run` | 0 | due=True；verifiability + odds 变更；IC/event 不跑 |
+| 2026-12-10 | R16 | `python -m tests.research_cards` | 0 | ALL PASS（43 条；含 refresh 计划/state/mock 执行） |
 
 ## 变更记录
 
@@ -491,6 +510,7 @@ R15-01: node 实测 researchAgeDays('2026-12-09','2026-12-10')=1、researchIsSta
 | 2026-12-10 | R13 完成 | 构建联动：daily 构建自动 `cards.publish()`（缺产物 `available:false` 不写空文件）；日报加校验列、复盘审计加可检验性列；清单 50/50 |
 | 2026-12-10 | R14 完成 | 校验徽章→复盘审计行高亮（`research_link.js`）；清单 51/51 |
 | 2026-12-10 | R15 完成 | 30 天过期提醒（`research_age.js`，两页实时算）；清单 52/52 |
+| 2026-12-10 | R16 完成 | 周频刷新（`refresh.py`：verifiability 周频、odds/IC 变更才跑、state 去重、daily 钩子）；清单 53/53 |
 
 ---
 

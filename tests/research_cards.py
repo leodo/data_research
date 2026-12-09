@@ -6,13 +6,50 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from tests._harness import Suite, temp_dir
 from workbench.research import cards as C
+from workbench.research import experiment as X
+from workbench.research import refresh as RF
 from workbench.research import registry as R
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _refresh_case(s: Suite) -> None:
+    s.check("周键", RF.week_key(date(2026, 12, 10)) == "2026-W50",
+            RF.week_key(date(2026, 12, 10)))
+    s.check("到期判定", RF.due(None, date(2026, 12, 10)) and
+            not RF.due("2026-W50", date(2026, 12, 10)))
+    spec = X.ExperimentSpec.from_json(ROOT / "specs" / "odds_2026Q4.json")
+    s.check("首跑必重跑", RF.needs_rerun(spec, {}, None))
+    s.check("同 spec/data 不重跑",
+            not RF.needs_rerun(spec, {"spec_sha1": spec.sha1(), "data_sha1": "x"}, "x"))
+    s.check("数据变重跑",
+            RF.needs_rerun(spec, {"spec_sha1": spec.sha1(), "data_sha1": "x"}, "y"))
+    with temp_dir() as tmp:
+        p = RF.plan(date(2026, 12, 10), tmp)
+        s.check("首次计划含周频", p["due"] and
+                any(i["task"] == "verifiability" for i in p["items"]), str(p["items"]))
+        RF.save_state({"last_week": "2026-W50"}, tmp)
+        s.check("state 往返", RF.load_state(tmp).get("last_week") == "2026-W50")
+        p2 = RF.plan(date(2026, 12, 10), tmp)
+        s.check("同周不再跑", p2["due"] is False and p2["items"] == [], str(p2))
+        s.check("dry-run 不写 state", RF.run(date(2026, 12, 10), tmp, dry_run=True).get("ran") is False)
+        with mock.patch.object(RF.VF, "build_map", return_value={"meta": {"n_series": 71}}), \
+                mock.patch.object(RF.VF, "write"), \
+                mock.patch("workbench.research.runner.run"), \
+                mock.patch("workbench.research.runner_alt.run"), \
+                mock.patch.object(RF.C, "publish"):
+            out = RF.run(date(2026, 12, 10), tmp, force=True)
+        s.check("force 执行四项", out["ran"] and len(out["done"]) == 4, str(out.get("done")))
+        s.check("执行后写 state", RF.load_state(tmp).get("last_week") == "2026-W50")
+    daily_py = (ROOT / "workbench" / "pipeline" / "build_daily_report.py").read_text(encoding="utf-8")
+    s.check("daily 先周刷后发布",
+            daily_py.index("run_if_due()") < daily_py.index("publish_research_cards()"))
 
 
 def main() -> int:
@@ -90,6 +127,7 @@ def main() -> int:
         s.check("publish 缺产物不写", r.get("available") is False and
                 not (Path(empty) / "research_cards.js").exists())
 
+    _refresh_case(s)
     return s.finish()
 
 

@@ -436,6 +436,13 @@ def build_observations(t, m, cur=None):
 def main():
     t0 = time.time()
     m, c, cf, idx = load()
+    # 周频研究刷新：非到期周立即返回；失败只记录，不阻塞日报
+    from workbench.research.refresh import run_if_due
+    rr = run_if_due()
+    if rr.get("ran"):
+        log(f"[research] 周频刷新完成：{rr.get('done')}")
+    elif rr.get("error"):
+        log(f"[research] 周频刷新失败（不影响日报）：{rr['error']}")
     # 构建联动：把研究校验发布成单一事实源（缺产物则 available=False，不写空文件）
     from workbench.research.cards import publish as publish_research_cards
     research = publish_research_cards()
