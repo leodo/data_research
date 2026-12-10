@@ -56,6 +56,12 @@ def main() -> int:
     s.check("有失败= partial", st3["state"] == R.STATE_PARTIAL, st3["state"])
     s.check("失败计数正确", st3["failed"] == 1, str(st3["failed"]))
 
+    st4 = R.snapshot(_plan("a"), {}, today=today, latest_trade_day=today)
+    s.check("快照带 latest_trade_day（前端判最新的基准）",
+            st4.get("latest_trade_day") == today, str(st4.get("latest_trade_day")))
+    s.check("未注入时 latest_trade_day 为 None（旧部署兼容）",
+            R.snapshot([], {}, today=today).get("latest_trade_day") is None)
+
     s.section("2/7 页面集合从 workbench.pages 派生（单一事实源）")
     gated_keys = {p.key for p in PAGE_SPECS if p.gated}
     s.check("readiness.PAGES 页面集合 == gated 页面", set(R.PAGES) == gated_keys,
@@ -177,8 +183,19 @@ def main() -> int:
         ("数据落后 ", "提示落后天数"),
         ("（截至 ", "提示数据截至日期"),
         ("pointer-events:none", "提示不拦截点击"),
+        ("latest_trade_day", "读取最新交易日基准"),
+        ("rdMarkFresh", "判定/标记最新日期"),
+        ("data-fresh", "给标签加醒目样式钩子"),
+        ("rdIsFresh", "顶栏与卡片共用最新判定"),
+        ("querySelectorAll(\"[data-asof]\")", "扫描全站日期标签"),
+        ("MutationObserver", "异步渲染的卡片也能被标记"),
+        ("var GATED = !!window.MODULE_GATE_PAGE", "门控页仍做日期标记"),
+        ("if (GATED) return;", "门控页不叠加全站遮罩"),
     ):
         s.check(f"前端含 {why}", needle in js, needle)
+    css = (ROOT / "web" / "app.css").read_text(encoding="utf-8")
+    s.check("公共样式含 data-fresh 醒目规则", "#topDate.data-fresh" in css
+            and "::after" in css and "var(--pos)" in css)
 
     s.section("7/7 页面接入")
     gated = [n for n in WEB_PAGES if n != "refresh.html"]

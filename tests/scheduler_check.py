@@ -41,6 +41,26 @@ def main() -> int:
     with mock.patch("workbench.entry.plan.print_plan") as m:
         ss.print_plan([], "2026-12-02", [], terse=True)
         s.check("print_plan 透传 terse", m.call_args.kwargs.get("terse") is True)
+    # 启动顺序契约：站点先绑定端口，采集在后台跑；定时检查在采集结束后才启用。
+    import ast
+    from workbench.paths import ROOT
+    src = (ROOT / "workbench" / "entry" / "start_site.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    fn = next(n for n in tree.body
+              if isinstance(n, ast.FunctionDef) and n.name == "_main_locked")
+    calls = lambda node: [(n.func.id, n.lineno) for n in ast.walk(node)
+                          if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    serve = [ln for name, ln in calls(fn) if name == "ThreadedServer"]
+    collect = [ln for name, ln in calls(fn) if name == "run_steps"]
+    s.check("站点绑定先于后台采集", bool(serve) and bool(collect) and min(serve) < min(collect))
+    inner = next(n for n in ast.walk(fn)
+                 if isinstance(n, ast.FunctionDef) and n.name == "_bootstrap_collect")
+    inner_calls = calls(inner)
+    run_ln = min(ln for name, ln in inner_calls if name == "run_steps")
+    sched_ln = min(ln for name, ln in inner_calls if name == "start_scheduler")
+    holds_lock = any(isinstance(n, ast.Global) and "_REFRESH_BUSY" in n.names
+                     for n in ast.walk(inner))
+    s.check("后台采集持锁且结束后才启用定时", holds_lock and run_ln < sched_ln)
     return s.finish()
 
 

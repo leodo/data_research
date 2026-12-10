@@ -151,11 +151,14 @@ def pages_status(data_dir: str | None = None,
 
 def snapshot(plan, state: dict, *, started_at: str | None = None,
              finished: bool = False, today: str | None = None,
-             data_dir: str | None = None) -> dict:
+             data_dir: str | None = None,
+             latest_trade_day: str | None = None) -> dict:
     """把计划与步骤状态压成前端要的一份快照。
 
     plan: [{"key","label",...}]，即本轮要跑的步骤
     state: step_state["steps"]，形如 {key: {"date","ok","at","note"}}
+    latest_trade_day: 最近已收盘交易日（由启动器注入，保持本函数纯函数），
+        前端据此把「数据至 X」且 X 等于该日的页面标成最新。
     """
     today = today or datetime.date.today().isoformat()
     steps, done, failed, last = [], 0, 0, None
@@ -188,6 +191,8 @@ def snapshot(plan, state: dict, *, started_at: str | None = None,
     return {
         "updated_at": _now(),
         "started_at": started_at,
+        # 最近已收盘交易日：前端「数据至 X = 最新」判定基准（缺字段时回退 age_days）。
+        "latest_trade_day": latest_trade_day,
         "state": state_name,
         "total": total,
         "done": done,

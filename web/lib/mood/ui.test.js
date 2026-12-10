@@ -111,7 +111,12 @@ test("staleTag: 按 dataDate 计算滞后并按频率阈值标黄", () => {
   const old = {history: [{date: "2000-01-01"}]};
   assert.ok(UI.staleTag(old, "daily").indexOf("滞后") >= 0);
   const fresh = {history: [{date: DATA.data_date}]};
-  assert.ok(UI.staleTag(fresh, "daily").indexOf("数据至") >= 0);
+  const freshTag = UI.staleTag(fresh, "daily");
+  assert.ok(freshTag.indexOf("数据至") >= 0);
+  // 末日打 data-asof 标记，供 readiness.js 判断是否最新（卡片/顶栏同一套）
+  assert.ok(freshTag.indexOf('data-asof="' + DATA.data_date + '"') >= 0, freshTag);
+  const oldTag = UI.staleTag(old, "daily");
+  assert.ok(oldTag.indexOf('data-asof="2000-01-01"') >= 0, oldTag);
   assert.equal(UI.staleTag(null), "");
   assert.equal(UI.staleTag({history: []}), "");
 });

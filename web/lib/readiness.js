@@ -14,8 +14,8 @@
 (function () {
   "use strict";
   // 模块化按需建立的页面由 module_gate.js 全权处理引导（consent + 拉取），
-  // 全站 bootstrap 遮罩不能再叠加，否则两个弹层互相打架。
-  if (window.MODULE_GATE_PAGE) return;
+  // 全站 bootstrap 遮罩不能再叠加；但「数据至 = 最新」只是顶栏标记，与遮罩无关，仍执行。
+  var GATED = !!window.MODULE_GATE_PAGE;
   var PAGE = (location.pathname.split("/").pop() || "").replace(/\.html?$/i, "");
   var POLL_MS = 10000;
   var timer = null;
@@ -62,6 +62,53 @@
       return "数据落后 " + days + " 天（截至 " + asOf + "）";
     }
     return "数据可能已过期（截至 " + (asOf || "未知日期") + "）";
+  }
+
+  // 某个数据日期是否 == 最新交易日：顶栏与卡片共用同一口径。
+  // 精确基准来自 bootstrap_status.latest_trade_day；旧状态文件回退「今天 / 周末紧邻周五」，
+  // 节假日等推断不了的场景宁可不标，也绝不把落后数据标成最新。
+  function rdIsFresh(asOf, st) {
+    asOf = String(asOf || "").slice(0, 10);
+    var latest = String((st && st.latest_trade_day) || "").slice(0, 10);
+    if (latest && asOf) return latest === asOf;
+    if (!asOf) return false;
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var a = new Date(+asOf.slice(0, 4), +asOf.slice(5, 7) - 1, +asOf.slice(8, 10));
+    var diff = Math.round((today - a) / 86400000);
+    var wd = today.getDay();
+    return diff === 0 || (wd === 6 && diff === 1) || (wd === 0 && diff === 2);
+  }
+
+  // 顶栏日期：打一个 data-asof 标记，外观统一交给 rdScanFresh（不改写 textContent，
+  // 各页 JS 异步写入日期不会把它冲掉）。
+  function rdMarkFresh(page) {
+    var el = document.getElementById("topDate");
+    if (el && page.as_of) el.setAttribute("data-asof", String(page.as_of).slice(0, 10));
+  }
+
+  // 全站扫描：凡带 data-asof 的日期标签（顶栏、情绪面板卡片等），日期==最新交易日
+  // 就加 .data-fresh。卡片是异步渲染的，用 MutationObserver 兜住「标签晚于状态出现」。
+  var _freshSt = null, _mo = null;
+  function rdScanFresh() {
+    var nodes = document.querySelectorAll("[data-asof]");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i], asOf = el.getAttribute("data-asof") || "";
+      if (_freshSt && rdIsFresh(asOf, _freshSt)) {
+        el.classList.add("data-fresh");
+        el.setAttribute("title", "已更新至最新交易日 " + asOf);
+      } else {
+        el.classList.remove("data-fresh");
+        el.removeAttribute("title");
+      }
+    }
+  }
+  function rdWatchFresh() {
+    if (_mo || typeof MutationObserver === "undefined") return;
+    var root = document.body || document.documentElement;
+    if (!root) return;
+    _mo = new MutationObserver(function () { rdScanFresh(); });
+    _mo.observe(root, { childList: true, subtree: true });
   }
 
   // stale 提示：页首/右下角常驻但不遮罩，不拦截点击（pointer-events:none）。
@@ -153,11 +200,16 @@
     if (!st || !st.pages) return;
     var page = st.pages[PAGE];
     if (!page) {                      // us / refresh 等无产物依赖的页面
-      if (st.state === "running") rdPill(st);
+      if (!GATED && st.state === "running") rdPill(st);
       return;
     }
     if (page.ready) {
       rdRemove("rdMask");
+      rdMarkFresh(page);              // 顶栏打 data-asof 标记
+      _freshSt = st;
+      rdScanFresh();                  // 顶栏 + 已渲染的卡片
+      rdWatchFresh();                 // 卡片异步渲染后再扫
+      if (GATED) return;              // 门控页的进度/提示由 module_gate.js 全权负责
       // stale：产物在但数据日期落后 → 只提示不遮罩；旧状态文件无 state 时行为不变。
       if (page.state === "stale") {
         rdRemove("rdPill");
@@ -169,6 +221,7 @@
       return;
     }
     // missing（及旧状态文件的 ready=false）：保持整页遮罩。
+    if (GATED) return;                // 门控页不叠加全站遮罩，避免两个弹层打架
     rdRemove("rdStale");
     rdMask(st);
   }

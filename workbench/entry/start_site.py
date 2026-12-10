@@ -27,6 +27,10 @@
     python start_site.py --only=cb,mood   # 只允许指定分组（或步骤名）参与更新
     python start_site.py --workers=2      # 按 depends 分层并行（默认 1；需已修跨进程节流）
     python start_site.py --no-schedule    # 关闭每日 16:10–23:10 每小时 + 周六 10:10 的定时增量
+
+启动顺序：先绑定端口开放站点，再把增量更新放到后台线程；旧产物立即可读，
+每完成一步刷新 bootstrap_status，页面刷新即可看到新数据。定时检查在后台
+增量结束后才启用，二者不会并发抓同一批源。
 """
 from __future__ import annotations
 
@@ -536,7 +540,7 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
     def _status(finished=False):
         readiness.write(BOOT_STATUS, readiness.snapshot(
             plan, _step_state().get("steps", {}), started_at=started, finished=finished,
-            data_dir=DATA))
+            data_dir=DATA, latest_trade_day=last_closed_trade_day()))
 
     def _record(key, ok, note=""):
         _record_state(key, ok, note)
@@ -744,14 +748,16 @@ def _main_locked():
         elif deep:
             print("[提示] --deep：将向子脚本传 --force 做全历史重算，耗时很长", flush=True)
 
-    if plan:
-        ok = run_steps(plan, deep=deep, force=force, workers=workers)
-        _write_stamp(ok, f"逐步骤增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
-        if not ok:
-            print("[提示] 部分步骤失败，将使用现有数据启动（相关卡片可能显示旧数据）。", flush=True)
-    else:
-        print("[跳过] 全部数据均为最新，直接启动。", flush=True)
+    # 先绑定端口：端口被占时直接失败，不启动后台采集白抓一轮。
+    try:
+        httpd = ThreadedServer(("127.0.0.1", PORT), Handler)
+    except OSError as e:
+        print(f"[错误] 端口 {PORT} 启动失败：{e}", flush=True)
+        print("[提示] 可能已有服务在运行；关闭其他实例后重试，或修改 workbench/config.py 的 PORT。", flush=True)
+        sys.exit(1)
 
+    # 站点先于更新开放：旧产物立即可访问，页面 readiness 只提示「数据落后」不遮罩；
+    # 每完成一步产物落盘 + bootstrap_status 刷新，刷新页面即可看到该步的新数据。
     url = f"http://localhost:{PORT}/index.html"
     print(f"[服务] {url}", flush=True)
     print("[提示] 按 Ctrl+C 停止服务；关闭此窗口也会停止。", flush=True)
@@ -774,16 +780,34 @@ def _main_locked():
     if "--no-browser" not in argv:
         threading.Thread(target=open_browser, daemon=True).start()
 
-    if schedule:
+    def _bootstrap_collect():
+        """后台增量：独占 _REFRESH_BUSY，结束后才启用定时检查，避免重复抓同一批源。"""
+        global _REFRESH_BUSY
+        if not plan:
+            print("[跳过] 全部数据均为最新，直接启动。", flush=True)
+        else:
+            _REFRESH_BUSY = True
+            try:
+                print(f"[后台] 开始增量更新 {len(plan)} 步；站点已开放，可边看边更新。", flush=True)
+                ok = run_steps(plan, deep=deep, force=force, workers=workers)
+                _write_stamp(ok, f"逐步骤增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
+                if not ok:
+                    print("[提示] 部分步骤失败，相关卡片可能显示旧数据（下一时点会重试）。", flush=True)
+                else:
+                    print("[后台] 增量更新全部完成。", flush=True)
+            finally:
+                _REFRESH_BUSY = False
+        if schedule:
+            start_scheduler(only=only)
+
+    if plan:
+        threading.Thread(target=_bootstrap_collect, daemon=True, name="bootstrap-collect").start()
+    elif schedule:
         start_scheduler(only=only)
 
     try:
-        with ThreadedServer(("127.0.0.1", PORT), Handler) as httpd:
+        with httpd:
             httpd.serve_forever()
-    except OSError as e:
-        print(f"[错误] 端口 {PORT} 启动失败：{e}", flush=True)
-        print("[提示] 可能已有服务在运行；关闭其他实例后重试，或修改 workbench/config.py 的 PORT。", flush=True)
-        sys.exit(1)
     except KeyboardInterrupt:
         print("\n[退出] 服务已停止。", flush=True)
 
