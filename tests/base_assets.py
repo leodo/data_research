@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""回测底座状态契约（W3 Phase 0）：状态 schema / 枚举 / stale / 索引 / dry-run / 只读。
+"""回测底座契约（W3 Phase 0 状态 + Phase 2 调度）：状态 schema / 枚举 / stale / 索引 /
+dry-run / run_due 到期判定 / 独立锁 / 失败不删旧 / start_site 钩子 / 只读。
 
 全部零网络、零仓库 data 写入：合成样本都建在临时目录；真实 data 只做只读 scan 探针，
-无数据时 SKIP。生产模块的「只读不删」用 AST 断言锁死。
+无数据时 SKIP。run_due 的执行用注入 runner（不启动真实 builder、不联网）。
+生产模块的「只读不删」用 AST 断言锁死；start_site 调度钩子只做静态断言（不实际跑站点）。
 
 运行：python -m tests.base_assets
 """
@@ -11,15 +13,18 @@ from __future__ import annotations
 import ast
 import contextlib
 import datetime
+import importlib.util
 import io
 import json
 from pathlib import Path
 
-from tests._harness import Suite, temp_dir
+from tests._harness import Suite, patched, temp_dir
 from workbench.entry import base_assets as B
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime.datetime(2026, 12, 10, 18, 20, 0)  # 周四（18:10 增量之后）
+SAT = datetime.datetime(2026, 12, 12, 10, 10, 0)  # 12 月第二个周六
+SAT_FIRST = datetime.datetime(2026, 12, 5, 10, 10, 0)  # 12 月第一个周六
 # 2026-12 上旬交易日（12/1 周二 ~ 12/10 周四，剔除周末）
 CAL = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
        "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]
@@ -121,7 +126,7 @@ def _run_fixture(s: Suite, tmp: Path) -> tuple[dict, dict, dict]:
 # 1) 常量 / 枚举 / 阈值
 # ---------------------------------------------------------------------------
 def _check_constants(s: Suite) -> None:
-    s.section("1/9 常量与状态枚举")
+    s.section("1/13 常量与状态枚举")
     s.check("状态 schema = 1", B.SCHEMA == 1)
     s.check("设计四值齐备", {"ok", "stale", "partial", "error"} <= set(B.STATES),
             str(B.STATES))
@@ -135,13 +140,33 @@ def _check_constants(s: Suite) -> None:
     s.check("delisted/sector 按自然日",
             all(B.LAG_UNIT[k] == "day"
                 for k in (B.DELISTED, B.SECTOR_HIST, B.SECTOR_CONS)))
+    # Phase 2 调度常量（设计 §5.1）
+    s.check("维护锁独立于 DAG（_base_assets.lock）", B.LOCK_NAME == "_base_assets.lock")
+    s.check("到期档期 = 设计 §5.1（18:10 / 周六 10:10）",
+            B.ADJ_SLOT == (18, 10) and B.WEEKLY_SLOT == (10, 10),
+            f"{B.ADJ_SLOT}/{B.WEEKLY_SLOT}")
+    s.check("单任务超时 5400 秒", B.TASK_TIMEOUT == 5400, str(B.TASK_TIMEOUT))
+    s.check("任务表与顺序常量一致", set(B.TASKS) == set(B.TASK_ORDER),
+            f"{sorted(B.TASKS)} vs {sorted(B.TASK_ORDER)}")
+    s.check("任务只复用现有 builder 且声明资产",
+            all(t["module"].startswith("workbench.pipeline.build_") and t["keys"]
+                for t in B.TASKS.values()))
+    for name, task in B.TASKS.items():
+        s.check(f"{name} 的 builder 模块可导入", importlib.util.find_spec(task["module"])
+                is not None, task["module"])
+    # 消费者守卫与生产状态共用同一套阈值/资产集合（防两处漂移）
+    from workbench.backtest.base import ASSETS as GUARD_ASSETS, MAX_LAG as GUARD_MAX_LAG
+    s.check("消费者守卫资产集合与生产一致", GUARD_ASSETS == B.ASSETS,
+            f"{GUARD_ASSETS} vs {B.ASSETS}")
+    s.check("消费者守卫滞后阈值与生产一致", GUARD_MAX_LAG == B.MAX_LAG,
+            f"{GUARD_MAX_LAG} vs {B.MAX_LAG}")
 
 
 # ---------------------------------------------------------------------------
 # 2) stale_days 纯函数（注入 now / 日历）
 # ---------------------------------------------------------------------------
 def _check_stale(s: Suite) -> None:
-    s.section("2/9 stale_days 纯函数（注入 now/日历）")
+    s.section("2/13 stale_days 纯函数（注入 now/日历）")
     d = datetime.date
     s.check("自然日滞后", B.natural_days_between(d(2026, 12, 6), d(2026, 12, 10)) == 4)
     s.check("未来 as_of 不产生负滞后",
@@ -186,7 +211,7 @@ def _check_stale(s: Suite) -> None:
 # 3) 状态 schema（纯函数）
 # ---------------------------------------------------------------------------
 def _check_schema(s: Suite) -> None:
-    s.section("3/9 状态记录 / 状态文件 schema")
+    s.section("3/13 状态记录 / 状态文件 schema")
     rec = B.asset_record(B.ADJ, now=NOW, as_of=datetime.date(2026, 12, 9),
                          n_files=5200, expected=5225,
                          last_run="2026-12-10T01:28:37", calendar=CAL)
@@ -215,7 +240,7 @@ def _check_schema(s: Suite) -> None:
 # 4) 索引重建
 # ---------------------------------------------------------------------------
 def _check_rebuild(s: Suite) -> None:
-    s.section("4/9 索引重建（缺失才扫描）")
+    s.section("4/13 索引重建（缺失才扫描）")
     with temp_dir() as td:
         _make_fixture(td)
         before = _snapshot(td)
@@ -286,7 +311,7 @@ def _check_rebuild(s: Suite) -> None:
 # 5) 有效索引不覆盖 / 损坏或残缺索引重建
 # ---------------------------------------------------------------------------
 def _check_index_reuse(s: Suite) -> None:
-    s.section("5/9 有效索引不覆盖 / 坏索引重建")
+    s.section("5/13 有效索引不覆盖 / 坏索引重建")
     with temp_dir() as td:
         _make_fixture(td)
         B.run(data_dir=td, now=NOW)
@@ -339,7 +364,7 @@ def _check_index_reuse(s: Suite) -> None:
 # 6) dry-run 零写盘
 # ---------------------------------------------------------------------------
 def _check_dry_run(s: Suite) -> None:
-    s.section("6/9 --dry-run 不写任何文件")
+    s.section("6/13 --dry-run 不写任何文件")
     with temp_dir() as td:
         _make_fixture(td)
         before = _snapshot(td)
@@ -374,7 +399,7 @@ def _check_dry_run(s: Suite) -> None:
 # 7) 无 data / 半成品 data：unknown/absent，不崩
 # ---------------------------------------------------------------------------
 def _check_missing_data(s: Suite) -> None:
-    s.section("7/9 无 data / 半成品 data：不崩、不猜")
+    s.section("7/13 无 data / 半成品 data：不崩、不猜")
     with temp_dir() as td:
         rc = _main_quiet(["--status", "--data-dir", str(td),
                           "--now", "2026-12-10T18:20:00"])
@@ -440,7 +465,7 @@ def _check_missing_data(s: Suite) -> None:
 # 8) 只读 AST 断言（不删不网）
 # ---------------------------------------------------------------------------
 def _check_readonly_ast(s: Suite) -> None:
-    s.section("8/9 只读 AST：无删除/移动/网络调用")
+    s.section("8/13 只读 AST：无删除/移动/网络调用（维护仅子进程复用 builder）")
     path = Path(B.__file__)
     src = path.read_text(encoding="utf-8")
     tree = ast.parse(src)
@@ -474,9 +499,26 @@ def _check_readonly_ast(s: Suite) -> None:
             modules.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             modules.add(node.module.split(".")[0])
+    # subprocess 是 Phase 2 维护通道（跑现有 builder），不算采集；网络库仍必须为空
     network = modules & {"akshare", "requests", "urllib", "urllib3", "http",
-                         "socket", "shutil", "subprocess"}
-    s.check("生产模块不 import 网络/删除库", not network, str(sorted(network)))
+                         "socket"}
+    s.check("生产模块不 import 网络库", not network, str(sorted(network)))
+
+    # 维护通道：只经 logstamp 子进程调现有 builder，输出直通控制台，不 shell、不 capture
+    popen_lines = [f"L{n.lineno}" for n in ast.walk(tree)
+                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                   and isinstance(n.func.value, ast.Name)
+                   and n.func.value.id == "subprocess" and n.func.attr == "Popen"]
+    s.check("只用 subprocess.Popen 启动 builder", len(popen_lines) == 1, str(popen_lines))
+    s.check("builder 命令经 workbench.logstamp 启动",
+            '"workbench.logstamp"' in src)
+    s.check("不起 shell / 不 capture 子进程输出",
+            "shell=True" not in src and "capture_output" not in src)
+    for module in ("workbench.pipeline.build_adj_close",
+                   "workbench.pipeline.build_delisted",
+                   "workbench.pipeline.build_sector_hist"):
+        s.check(f"维护命令引用现有 builder：{module}", module in src)
+
     s.check("生产模块只经 core.atomic_write_text 落盘",
             "atomic_write_text" in modules or "atomic_write_text" in src)
     s.check("生产模块路径在授权写范围内", path.name == "base_assets.py"
@@ -487,7 +529,7 @@ def _check_readonly_ast(s: Suite) -> None:
 # 9) 真实 data 只读探针（无数据 SKIP）
 # ---------------------------------------------------------------------------
 def _check_real_data(s: Suite) -> None:
-    s.section("9/9 真实 data 只读扫描（本地有数据时）")
+    s.section("9/13 真实 data 只读扫描（本地有数据时）")
     real = ROOT / "data"
     adj_dir = real / B.ADJ
     if not (adj_dir.is_dir() and any(adj_dir.glob("*.csv"))):
@@ -514,8 +556,349 @@ def _check_real_data(s: Suite) -> None:
             adj_rec["n_files"] is None or adj_rec["n_files"] > 0, str(adj_rec))
 
 
+# ---------------------------------------------------------------------------
+# 10) run_due 到期判定（纯函数，注入 now/status）
+# ---------------------------------------------------------------------------
+def _status_with(last_run: dict[str, str | None] | None = None) -> dict:
+    """构造最小合法状态对象；last_run[key]='YYYY-MM-DD' 表示该资产当天已成功跑过。"""
+    last_run = last_run or {}
+    assets: dict[str, dict] = {}
+    for key in B.ASSETS:
+        day = last_run.get(key)
+        assets[key] = {
+            "state": B.STATE_OK, "as_of": "2026-12-09", "stale_days": 0,
+            "last_run": f"{day}T08:00:00" if day else None,
+            "n_files": 1, "coverage": 1.0, "partial": False, "note": "",
+            "max_lag_days": B.MAX_LAG[key], "lag_unit": B.LAG_UNIT[key],
+        }
+    return {"_schema": B.SCHEMA, "generated_at": "2026-12-10T18:20:00+08:00",
+            "assets": assets}
+
+
+def _names(tasks) -> list[str]:
+    return [t["name"] for t in tasks]
+
+
+def _check_due_plan(s: Suite) -> None:
+    s.section("10/13 run_due 到期判定（设计 §5.1，纯函数）")
+    # 周四（普通工作日）：18:10 前不跑，18:10 后跑 adj 增量
+    s.check("周四 17:00 未到期",
+            B.due_tasks(datetime.datetime(2026, 12, 10, 17, 0)) == [])
+    s.check("周四 18:09 未到期",
+            B.due_tasks(datetime.datetime(2026, 12, 10, 18, 9)) == [])
+    s.check("周四 18:10 到期 adj 增量",
+            _names(B.due_tasks(NOW)) == [B.TASK_ADJ_INCREMENTAL],
+            str(_names(B.due_tasks(NOW))))
+    s.check("周四 18:10 已跑过（last_run=今天）不再跑",
+            B.due_tasks(NOW, status=_status_with({B.ADJ: "2026-12-10"})) == [])
+    s.check("状态缺失按未跑过处理（到期即跑）",
+            _names(B.due_tasks(NOW, status=None)) == [B.TASK_ADJ_INCREMENTAL])
+    s.check("状态损坏按未跑过处理（不静默放过）",
+            _names(B.due_tasks(NOW, status={"oops": 1})) == [B.TASK_ADJ_INCREMENTAL])
+
+    # 周六：10:10 前不跑；10:10 后 delisted + adj 全量修复（与增量互斥）
+    s.check("周六 09:00 未到期",
+            B.due_tasks(datetime.datetime(2026, 12, 12, 9, 0)) == [])
+    sat = _names(B.due_tasks(SAT))
+    s.check("周六 10:10 到期 delisted + adj_full",
+            sat == [B.TASK_DELISTED, B.TASK_ADJ_FULL], str(sat))
+    s.check("周六不重复排 adj 增量", B.TASK_ADJ_INCREMENTAL not in sat, str(sat))
+    s.check("周六 delisted 已跑则只补 adj_full",
+            _names(B.due_tasks(SAT, status=_status_with(
+                {B.DELISTED: "2026-12-12"}))) == [B.TASK_ADJ_FULL])
+    s.check("周六全部跑过则无任务",
+            B.due_tasks(SAT, status=_status_with(
+                {B.DELISTED: "2026-12-12", B.ADJ: "2026-12-12"})) == [])
+    late = _names(B.due_tasks(datetime.datetime(2026, 12, 12, 18, 20)))
+    s.check("周六错过 10:10（晚间开机）补周任务且不排增量",
+            late == [B.TASK_DELISTED, B.TASK_ADJ_FULL], str(late))
+
+    # 月首周六：加 sector（hist/cons 都要今天跑过才算完成）
+    first = _names(B.due_tasks(SAT_FIRST))
+    s.check("月首周六 10:10 加 sector",
+            first == [B.TASK_DELISTED, B.TASK_ADJ_FULL, B.TASK_SECTOR], str(first))
+    s.check("非月首周六不加 sector", B.TASK_SECTOR not in _names(B.due_tasks(SAT)))
+    s.check("月首周六 sector 已跑（hist+cons 都有 last_run）不再跑",
+            B.TASK_SECTOR not in _names(B.due_tasks(SAT_FIRST, status=_status_with({
+                B.DELISTED: "2026-12-05", B.ADJ: "2026-12-05",
+                B.SECTOR_HIST: "2026-12-05", B.SECTOR_CONS: "2026-12-05"}))))
+    s.check("月首周六 sector 只跑了一半仍到期",
+            _names(B.due_tasks(SAT_FIRST, status=_status_with({
+                B.DELISTED: "2026-12-05", B.ADJ: "2026-12-05",
+                B.SECTOR_HIST: "2026-12-05"}))) == [B.TASK_SECTOR])
+
+    # 命令拼接：经 logstamp 起现有 builder，参数与设计对应
+    cmd = B.task_command(B.TASKS[B.TASK_ADJ_FULL])
+    s.check("adj 全量修复命令 = logstamp + build_adj_close --repair",
+            cmd[1:] == ["-m", "workbench.logstamp",
+                        "workbench.pipeline.build_adj_close", "--repair"], str(cmd))
+    s.check("任务超时统一 5400s",
+            all(t["timeout"] == B.TASK_TIMEOUT for t in B.TASKS.values()))
+    s.check("sector 任务同时维护 hist/cons",
+            set(B.TASKS[B.TASK_SECTOR]["keys"]) == {B.SECTOR_HIST, B.SECTOR_CONS})
+    s.check("adj 两个任务都维护 stock_daily_adj",
+            all(B.TASKS[n]["keys"] == (B.ADJ,)
+                for n in (B.TASK_ADJ_INCREMENTAL, B.TASK_ADJ_FULL)))
+
+    # _merge_override：失败只升 partial，不把 stale 降成 ok、不覆盖 note
+    stale = {"state": B.STATE_STALE, "stale_days": 9, "partial": False, "note": "旧"}
+    B._merge_override(stale, {"partial": True, "note": "run_due 失败"})
+    s.check("失败叠加不覆盖 stale",
+            stale["state"] == B.STATE_STALE and stale["partial"] is True
+            and "run_due 失败" in stale["note"], str(stale))
+    ok_rec = {"state": B.STATE_OK, "stale_days": 0, "partial": False, "note": ""}
+    B._merge_override(ok_rec, {"partial": True, "note": "boom"})
+    s.check("ok + 失败 -> partial", ok_rec["state"] == B.STATE_PARTIAL, str(ok_rec))
+
+
+# ---------------------------------------------------------------------------
+# 11) run_due 执行 / 独立锁 / 失败不删旧（注入 runner，零网络）
+# ---------------------------------------------------------------------------
+def _check_run_due_exec(s: Suite) -> None:
+    s.section("11/13 run_due 执行 / 独立锁 / 失败不删旧")
+    with temp_dir() as td:
+        _make_fixture(td)
+        before = _snapshot(td)
+        calls: list[str] = []
+
+        def runner(task):
+            calls.append(task["name"])
+            return {"ok": True, "rc": 0, "duration_s": 0.0}
+
+        with _quiet():
+            result = B.run_due(NOW, data_dir=td, runner=runner)
+        s.check("到期任务被执行", calls == [B.TASK_ADJ_INCREMENTAL], str(calls))
+        s.check("返回 ran/busy/due 字段",
+                result["ran"] == [B.TASK_ADJ_INCREMENTAL]
+                and result["busy"] is False
+                and result["due"] == [B.TASK_ADJ_INCREMENTAL], str(result)[:300])
+        s.check("执行后写状态与索引",
+                (td / B.STATUS_NAME).is_file()
+                and any(p.endswith(B.STATUS_NAME) for p in result["wrote"]),
+                str(result["wrote"]))
+        # fixture 的 _manifest 已登记 adj 今天采集（last_run=今天）-> 同日不重复跑
+        with _quiet():
+            again = B.run_due(NOW, data_dir=td, runner=runner)
+        s.check("同日已成功（last_run=今天）不重复执行",
+                again["due"] == [] and again["ran"] == [] and len(calls) == 1,
+                f"{again['due']} / {calls}")
+        after = _snapshot(td)
+        added = set(after) - set(before)
+        changed = [rel for rel in before if after.get(rel) != before[rel]]
+        s.check("既有数据零改动（只新增状态/索引/锁）", not changed, str(changed[:3]))
+        s.check("新增文件 = 状态 + 两个索引 + 独立锁",
+                added == {B.STATUS_NAME, f"{B.ADJ}/{B.ADJ_INDEX_NAME}",
+                          f"{B.DELISTED}/{B.DELISTED_INDEX_NAME}", B.LOCK_NAME},
+                str(sorted(added)))
+        status = json.loads((td / B.STATUS_NAME).read_text(encoding="utf-8"))
+        s.check("执行后状态可读且 adj ok",
+                status["assets"][B.ADJ]["state"] == B.STATE_OK,
+                str(status["assets"][B.ADJ]))
+
+    # 失败注入：rc != 0 不抛、不删旧数据、状态标 partial
+    with temp_dir() as td:
+        _make_fixture(td)
+        before = _snapshot(td)
+
+        def boom(task):
+            return {"ok": False, "rc": 2, "error": "模拟源超时"}
+
+        with _quiet():
+            result = B.run_due(NOW, data_dir=td, runner=boom)
+        after = _snapshot(td)
+        changed = [rel for rel in before if after.get(rel) != before[rel]]
+        s.check("失败不抛异常（继续写状态/日志）",
+                result["ran"] == [B.TASK_ADJ_INCREMENTAL]
+                and result["results"][B.TASK_ADJ_INCREMENTAL]["ok"] is False,
+                str(result)[:300])
+        s.check("失败不删/不改旧数据", not changed, str(changed[:3]))
+        s.check("失败后旧文件全部仍在", all((td / rel).is_file() for rel in before))
+        rec = json.loads((td / B.STATUS_NAME).read_text(
+            encoding="utf-8"))["assets"][B.ADJ]
+        s.check("失败状态标 partial 且 note 记录原因",
+                rec["state"] == B.STATE_PARTIAL and rec["partial"] is True
+                and "模拟源超时" in rec["note"], str(rec))
+
+    # runner 自身抛异常：同样被捕获（维护失败不得影响站点）
+    with temp_dir() as td:
+        _make_fixture(td)
+
+        def raiser(task):
+            raise RuntimeError("runner 炸了")
+
+        with _quiet():
+            result = B.run_due(NOW, data_dir=td, runner=raiser)
+        rec = result["results"][B.TASK_ADJ_INCREMENTAL]
+        s.check("runner 抛异常被捕获并写 error",
+                rec["ok"] is False and "runner 炸了" in rec["error"], str(rec))
+
+    # 写状态失败（磁盘/权限）：保留旧状态，不向上抛
+    with temp_dir() as td:
+        _make_fixture(td)
+        with patched(B, run=lambda **kw: (_ for _ in ()).throw(OSError("disk full"))):
+            with _quiet():
+                result = B.run_due(NOW, data_dir=td,
+                                   runner=lambda task: {"ok": True, "rc": 0})
+        s.check("写状态失败不向上抛（保留旧状态）",
+                result.get("status_error", "").startswith("OSError: disk full"),
+                str(result.get("status_error")))
+
+    # 锁冲突：另一实例在维护 -> busy，不执行、零写盘
+    with temp_dir() as td:
+        _make_fixture(td)
+        before = _snapshot(td)
+
+        def must_not_call(task):
+            raise AssertionError("锁冲突时不得执行任务")
+
+        with patched(B, try_lock=lambda p: None):
+            with _quiet():
+                result = B.run_due(NOW, data_dir=td, runner=must_not_call)
+        s.check("锁冲突返回 busy 且不执行",
+                result["busy"] is True and result["ran"] == []
+                and result["due"] == [B.TASK_ADJ_INCREMENTAL], str(result)[:300])
+        s.check("锁冲突零写盘（不建状态/索引）", _snapshot(td) == before)
+
+    # dry-run：不取锁、不执行、零写盘
+    with temp_dir() as td:
+        _make_fixture(td)
+        before = _snapshot(td)
+        with _quiet():
+            result = B.run_due(NOW, data_dir=td, dry_run=True, runner=must_not_call)
+        s.check("dry-run 报告到期任务与命令",
+                result["dry_run"] is True and len(result["planned"]) == 1
+                and result["planned"][0]["cmd"][2:] == [
+                    "workbench.logstamp", "workbench.pipeline.build_adj_close"],
+                str(result.get("planned")))
+        s.check("dry-run 零写盘且不建锁",
+                _snapshot(td) == before and not (td / B.LOCK_NAME).exists())
+
+    # 未到期：零写盘、不执行
+    with temp_dir() as td:
+        _make_fixture(td)
+        _write_json(td / B.STATUS_NAME, _status_with({B.ADJ: "2026-12-10"}))
+        before = _snapshot(td)
+        with _quiet():
+            result = B.run_due(NOW, data_dir=td, runner=must_not_call)
+        s.check("未到期不执行且零写盘",
+                result["due"] == [] and result["ran"] == [] and _snapshot(td) == before,
+                str(result["due"]))
+
+
+# ---------------------------------------------------------------------------
+# 12) --due CLI（dry-run 零写盘 / 退出码 0）
+# ---------------------------------------------------------------------------
+def _check_due_cli(s: Suite) -> None:
+    s.section("12/13 --due CLI（--now 注入 / dry-run 零写盘）")
+    with temp_dir() as td:
+        _make_fixture(td)
+        before = _snapshot(td)
+        rc = _main_quiet(["--due", "--dry-run", "--data-dir", str(td),
+                          "--now", "2026-12-10T18:20:00"])
+        s.check("--due --dry-run 退出 0", rc == 0, str(rc))
+        s.check("--due --dry-run 零写盘", _snapshot(td) == before)
+        s.check("--due --dry-run 不创建锁/状态",
+                not (td / B.LOCK_NAME).exists() and not (td / B.STATUS_NAME).exists())
+        rc = _main_quiet(["--due", "--dry-run", "--data-dir", str(td),
+                          "--now", "2026-12-10T17:00:00"])
+        s.check("未到档期 --due --dry-run 仍退出 0", rc == 0, str(rc))
+    with temp_dir() as td:
+        rc = _main_quiet(["--due", "--dry-run", "--data-dir", str(td)])
+        s.check("空 data 目录 --due --dry-run 不崩", rc == 0, str(rc))
+        s.check("空 data 目录 --due --dry-run 不建目录",
+                not any(td.iterdir()))
+
+
+# ---------------------------------------------------------------------------
+# 13) start_site 调度钩子（静态断言，不实际跑站点）
+# ---------------------------------------------------------------------------
+def _calls_in(stmts) -> list[ast.Call]:
+    out: list[ast.Call] = []
+    for stmt in stmts:
+        out.extend(n for n in ast.walk(stmt) if isinstance(n, ast.Call))
+    return out
+
+
+def _is_named_call(node: ast.Call, name: str) -> bool:
+    return isinstance(node.func, ast.Name) and node.func.id == name
+
+
+def _is_attr_call(node: ast.Call, attr: str) -> bool:
+    return isinstance(node.func, ast.Attribute) and node.func.attr == attr
+
+
+def _check_start_site_hook(s: Suite) -> None:
+    s.section("13/13 start_site 调度钩子（静态断言，不实际跑站点）")
+    path = ROOT / "workbench" / "entry" / "start_site.py"
+    src = path.read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    funcs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+
+    helper = funcs.get("_run_base_assets_due")
+    s.check("提供 _run_base_assets_due best-effort 包装", helper is not None)
+    if helper is None:
+        return
+    run_due_calls = [c for c in _calls_in(helper.body) if _is_attr_call(c, "run_due")]
+    s.check("包装内调用 base_assets.run_due()", len(run_due_calls) == 1,
+            str(len(run_due_calls)))
+    catches = [n for n in ast.walk(helper) if isinstance(n, ast.ExceptHandler)
+               and (n.type is None
+                    or (isinstance(n.type, ast.Name) and n.type.id == "Exception"))]
+    s.check("包装内 try/except 吞异常（不阻塞站点）", bool(catches),
+            f"{len(catches)} handler")
+    s.check("异常只写日志（包装内无 raise）",
+            not [n for n in ast.walk(helper) if isinstance(n, ast.Raise)])
+
+    kick = funcs.get("_kick_base_assets_due")
+    s.check("提供 _kick_base_assets_due 线程入口", kick is not None)
+    if kick is not None:
+        thread_ok = False
+        for node in ast.walk(kick):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "Thread"):
+                continue
+            kws = {kw.arg: kw.value for kw in node.keywords}
+            target = kws.get("target")
+            daemon = kws.get("daemon")
+            if (isinstance(target, ast.Name) and target.id == "_run_base_assets_due"
+                    and isinstance(daemon, ast.Constant) and daemon.value is True):
+                thread_ok = True
+        s.check("底座维护在 daemon 线程跑（不阻塞主线程）", thread_ok)
+
+    sched = funcs.get("scheduled_refresh")
+    s.check("scheduled_refresh 存在", sched is not None)
+    if sched is not None:
+        kick_calls = [c for c in _calls_in(sched.body) if _is_named_call(c, "_kick_base_assets_due")]
+        s.check("定时增量后触发一次 _kick", len(kick_calls) == 1, str(len(kick_calls)))
+        finally_ok = False
+        for node in ast.walk(sched):
+            if (isinstance(node, ast.Try) and _calls_in(node.finalbody)
+                    and any(_is_named_call(c, "_kick_base_assets_due")
+                            for c in _calls_in(node.finalbody))):
+                finally_ok = True
+        s.check("钩子在 finally 里触发（增量异常也触发）", finally_ok)
+    s.check("钩子只在定时路径调用（启动路径不阻塞）",
+            len([c for c in ast.walk(tree)
+                 if isinstance(c, ast.Call) and _is_named_call(c, "_kick_base_assets_due")]) == 1)
+    s.check("run_due 仅在包装内调用一次", src.count("run_due(") == 1,
+            str(src.count("run_due(")))
+
+    # 顶层 import 不引入 base_assets（延迟到钩子内，启动更快）
+    top_modules: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module:
+            top_modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            top_modules.update(a.name for a in node.names)
+    s.check("base_assets 延迟导入（不加重站点启动）",
+            "workbench.entry.base_assets" not in top_modules, str(sorted(top_modules)))
+    s.check("--no-schedule 仍控制调度器",
+            'schedule = "--no-schedule" not in argv' in src
+            and "if schedule:\n        start_scheduler(only=only)" in src)
+
+
 def main() -> int:
-    s = Suite("base assets contract (W3 Phase 0)")
+    s = Suite("base assets contract (W3 Phase 0+2)")
     _check_constants(s)
     _check_stale(s)
     _check_schema(s)
@@ -525,6 +908,10 @@ def main() -> int:
     _check_missing_data(s)
     _check_readonly_ast(s)
     _check_real_data(s)
+    _check_due_plan(s)
+    _check_run_due_exec(s)
+    _check_due_cli(s)
+    _check_start_site_hook(s)
     return s.finish()
 
 

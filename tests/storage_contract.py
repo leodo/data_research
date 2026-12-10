@@ -8,7 +8,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests._harness import Suite
+from tests._harness import Suite, temp_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     s = Suite("storage contract")
 
-    s.section("1/5 分级表：硬规则映射")
+    s.section("1/6 分级表：硬规则映射")
     from workbench.storage import STORAGE_POLICY, LEVELS, _policy_for
     by_key = {p["key"]: p for p in STORAGE_POLICY}
 
@@ -51,6 +51,17 @@ def main() -> int:
         s.check(f"{k} 隔离区是 C 禁删",
                 by_key.get(k, {}).get("level") == "C", str(by_key.get(k)))
 
+    # W3 Phase 2：底座状态/索引纳入 B（重建昂贵），维护锁 C 禁删
+    for k in ("base_assets_status.json", "stock_daily_adj/_index.json",
+              "delisted/index.json"):
+        p = by_key.get(k, {})
+        s.check(f"{k} 是 B 重建昂贵", p.get("level") == "B", str(p))
+        s.check(f"{k} 给 base_assets 重建命令",
+                "workbench.entry.base_assets" in p.get("rebuild", ""), str(p))
+    s.check("_base_assets.lock 是 C（独立维护锁）",
+            by_key.get("_base_assets.lock", {}).get("level") == "C",
+            str(by_key.get("_base_assets.lock")))
+
     # 分级值域
     s.check("分级表 level 值合法",
             all(p["level"] in LEVELS for p in STORAGE_POLICY))
@@ -58,7 +69,7 @@ def main() -> int:
             all(p.get("rebuild") and p["rebuild"] != "—"
                 for p in STORAGE_POLICY if p["level"] in ("A", "B")))
 
-    s.section("2/5 未分类保守禁删")
+    s.section("2/6 未分类保守禁删")
     u = _policy_for("data/绝不存在的怪文件.xyz")
     s.check("未登记资产归 U", u["level"] == "U", str(u))
     s.check("未分类理由说明禁删", "禁删" in u["reason"], u["reason"])
@@ -66,7 +77,7 @@ def main() -> int:
     b = _policy_for("_mood_before_refactor.json")
     s.check("修复前备份归 C", b["level"] == "C", str(b))
 
-    s.section("3/5 扫描只读性（AST 静态断言）")
+    s.section("3/6 扫描只读性（AST 静态断言）")
     src = (ROOT / "workbench" / "storage.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     calls = [n.func.attr for n in ast.walk(tree)
@@ -77,7 +88,7 @@ def main() -> int:
     s.check("扫描器不含网络请求",
             "requests" not in src and "urlopen" not in src and "akshare" not in src)
 
-    s.section("4/5 报告产物与 REGISTRY 覆盖")
+    s.section("4/6 报告产物与 REGISTRY 覆盖")
     from workbench.storage import scan
     obj = scan()
     s.check("产物顶层键完整",
@@ -100,7 +111,45 @@ def main() -> int:
                next(a["level"] for a in obj["assets"] if a["name"] == f) == "U"}
     s.check("REGISTRY 序列不落未分类", not missing, str(sorted(missing)[:8]))
 
-    s.section("5/5 页面接线")
+    s.section("5/6 嵌套底座索引分层与扫描（W3 Phase 2）")
+    from workbench.storage import NESTED_ASSETS, scan
+    s.check("NESTED_ASSETS 声明两个底座索引",
+            NESTED_ASSETS == ("stock_daily_adj/_index.json", "delisted/index.json"),
+            str(NESTED_ASSETS))
+    for rel in NESTED_ASSETS:
+        pol = _policy_for(rel)
+        s.check(f"{rel} 精确匹配 B 级", pol["level"] == "B", str(pol))
+    with temp_dir("wb_storage_") as td:
+        (td / "stock_daily_adj").mkdir()
+        (td / "stock_daily_adj" / "_index.json").write_text("{}", encoding="utf-8")
+        (td / "delisted").mkdir()
+        (td / "delisted" / "index.json").write_text("{}", encoding="utf-8")
+        (td / "base_assets_status.json").write_text("{}", encoding="utf-8")
+        (td / "_base_assets.lock").write_text("", encoding="utf-8")
+        obj = scan(td, registry=[])
+        levels = {a["name"]: a["level"] for a in obj["assets"]}
+        s.check("扫描列出嵌套索引并判 B",
+                levels.get("stock_daily_adj/_index.json") == "B"
+                and levels.get("delisted/index.json") == "B", str(levels))
+        s.check("base_assets_status.json 扫描为 B",
+                levels.get("base_assets_status.json") == "B", str(levels))
+        s.check("底座父目录仍为 B",
+                levels.get("stock_daily_adj") == "B"
+                and levels.get("delisted") == "B", str(levels))
+        s.check("锁文件不进入资产列表（避免噪音）",
+                "_base_assets.lock" not in levels, str(levels))
+        s.check("嵌套资产带完整 data/ 相对路径",
+                any(a["name"] == "stock_daily_adj/_index.json"
+                    and a["path"] == "data/stock_daily_adj/_index.json"
+                    for a in obj["assets"]))
+        s.check("嵌套资产不计未分类",
+                levels.get("stock_daily_adj/_index.json") != "U"
+                and obj["summary"]["n_unclassified"] == 0, str(obj["summary"]))
+        s.check("嵌套资产不影响汇总一致性",
+                obj["summary"]["n_assets"] == len(obj["assets"]),
+                str(obj["summary"]["n_assets"]))
+
+    s.section("6/6 页面接线")
     s.check("storage.html 存在且引用报告",
             (ROOT / "web" / "storage.html").exists() and
             "storage_report.js" in (ROOT / "web" / "storage.html").read_text(encoding="utf-8"))

@@ -1,9 +1,15 @@
 # -*- coding: utf-8 -*-
-"""回测底座状态（W3 Phase 0：只读扫描 + 派生状态/索引，零网络）。
+"""回测底座状态与到期维护（W3 Phase 0 状态只读 + Phase 2 调度）。
 
 设计依据：docs/design/BACKTEST_BASE_OPS.md §4（状态模型）、§4.1（索引文件）、
-§11（首次上线只生成状态与索引，不接调度）。本模块是 **Phase 0**：
-只回答「底座到哪天了、缺多少、落后几天」，不抓网络、不跑构建、不改调度。
+§5/§5.1（维护任务与调度）、§9（测试）。两阶段职责：
+
+- **Phase 0（--status / --dry-run）**：只读扫描底座，回答「到哪天了、缺多少、
+  落后几天」，生成 ``base_assets_status.json`` 与缺失索引；不抓网络、不跑构建；
+- **Phase 2（--due）**：按 §5.1 判定「今天该维护哪些底座」，到期才用**子进程**
+  调用现有 builder（``build_adj_close`` / ``build_delisted`` / ``build_sector_hist``），
+  用独立锁 ``data/_base_assets.lock``，**不进 daily DAG**；超时/失败只写状态与日志，
+  不退出站点、不删任何旧文件。本模块自身仍不抓网络、不做第二套采集/节流。
 
 只读扫描对象
 ------------
@@ -20,10 +26,20 @@
 ------------------------------------
 - ``data/base_assets_status.json``   ``_schema=1`` + ``assets[key]`` 状态模型；
 - ``data/stock_daily_adj/_index.json`` 仅当缺失/校验失败时由全量扫描重建；
-- ``data/delisted/index.json``        同上。**已存在的有效索引不覆盖**。
+- ``data/delisted/index.json``        同上。**已存在的有效索引不覆盖**；
+- ``data/_base_assets.lock``           Phase 2 独立维护锁（不与 DAG 抢 ``_run.lock``）。
 
 状态取值：设计 §4 的 ``ok | stale | partial | error``，Phase 0 再补两个不猜的
 ``unknown``（有产物但 as_of 不可判定）与 ``absent``（无任何产物）；无 data 不崩。
+
+到期判定（设计 §5.1，``run_due`` / ``due_tasks``）
+-------------------------------------------------
+- 每日 18:10 后：``adj`` 增量（``build_adj_close``，已到最新则快路径跳过）；
+- 周六 10:10 后：``delisted`` + ``adj`` 全量修复（``build_adj_close --repair``）；
+  周六排了全量修复就不再排 ``adj`` 增量（互斥，避免重复扫 5000+ 文件）；
+- 每月第一个周六 10:10 后：``sector_hist/cons``（``build_sector_hist``，内部含 cons）；
+- 幂等：以 ``base_assets_status.json`` 的 ``last_run``（builder 采集出处章）判断
+  「今天已成功跑过」，同一档期不重复执行；失败不更新 ``last_run``，下一轮重试。
 
 新鲜度口径（as_of）
 ------------------
@@ -33,12 +49,14 @@
   仍保留行情末日，供数据覆盖审计；
 - ``sw_industry_hist`` / ``sw_industry_cons``：``meta.as_of``（产物刷新时间），自然日 45。
 
-硬约束（AGENTS.md）：零网络、只读数据；不删除/移动任何文件（不出现
-unlink/rmtree/remove/rename 调用）；本模块不做第二套采集/节流。
+硬约束（AGENTS.md）：本模块自身不联网、不删改数据（不出现 unlink/rmtree/remove/rename
+调用）；维护只通过子进程复用现有 builder（它们按设计只增/隔离）。测试全部临时目录。
 
 用法：
     python -m workbench.entry.base_assets --dry-run   # 只算不写（验收/排查）
     python -m workbench.entry.base_assets --status    # 生成/刷新状态与缺失索引（默认）
+    python -m workbench.entry.base_assets --due       # §5.1 到期才维护（调度器调用）
+    python -m workbench.entry.base_assets --due --dry-run --now 2026-12-12T10:10:00
 """
 from __future__ import annotations
 
@@ -46,12 +64,18 @@ import argparse
 import calendar
 import datetime
 import json
+import os
 import re
+import subprocess
+import sys
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from workbench.core import DATA, atomic_write_text, log
+from workbench.core import DATA, atomic_write_text, log, try_lock
+from workbench.entry.runner import _kill_tree   # 复用进程树终止（超时杀 builder 及子进程）
+from workbench.paths import ROOT
 
 SCHEMA = 1
 STATUS_NAME = "base_assets_status.json"
@@ -59,6 +83,7 @@ ADJ_INDEX_NAME = "_index.json"
 DELISTED_INDEX_NAME = "index.json"
 CALENDAR_NAME = "_trade_calendar.csv"
 MANIFEST_NAME = "_manifest.json"
+LOCK_NAME = "_base_assets.lock"
 
 # 资产 key 与设计文档 §3 一一对应（顺序即输出顺序）
 ADJ = "stock_daily_adj"
@@ -106,6 +131,47 @@ _MANIFEST_KEYS: dict[str, str] = {
     DELISTED: "delisted_list",
     SECTOR_HIST: "sw_industry_hist",
     SECTOR_CONS: "sw_industry_cons",
+}
+
+# ---------------------------------------------------------------------------
+# Phase 2 调度（设计 §5.1）：时点 + 任务表
+# ---------------------------------------------------------------------------
+ADJ_SLOT = (18, 10)        # 每日 18:10 后：adj 增量
+WEEKLY_SLOT = (10, 10)     # 周六 10:10 后：delisted + adj 全量修复（月首周六再加 sector）
+TASK_TIMEOUT = 5400        # 单项超时 5400 秒（设计 §5.1）
+
+TASK_ADJ_INCREMENTAL = "adj_incremental"
+TASK_ADJ_FULL = "adj_full"
+TASK_DELISTED = "delisted"
+TASK_SECTOR = "sector"
+TASK_ORDER: tuple[str, ...] = (
+    TASK_ADJ_INCREMENTAL, TASK_ADJ_FULL, TASK_DELISTED, TASK_SECTOR,
+)
+# 任务表只声明「跑哪个现有 builder + 哪些资产 key」，命令在 task_command 统一拼。
+# 注意：build_adj_close 当前默认语义就是增量（已到最新逐只快路径跳过），
+# 全量修复走它已有的 --repair（先隔离坏文件再补）；Phase 1 若新增 --incremental
+# /--full 开关，只需改这里 args，不改调度与状态逻辑。
+TASKS: dict[str, dict[str, Any]] = {
+    TASK_ADJ_INCREMENTAL: {
+        "name": TASK_ADJ_INCREMENTAL, "label": "复权收盘增量（adj）",
+        "keys": (ADJ,), "module": "workbench.pipeline.build_adj_close",
+        "args": (), "timeout": TASK_TIMEOUT,
+    },
+    TASK_ADJ_FULL: {
+        "name": TASK_ADJ_FULL, "label": "复权收盘全量修复（adj --repair）",
+        "keys": (ADJ,), "module": "workbench.pipeline.build_adj_close",
+        "args": ("--repair",), "timeout": TASK_TIMEOUT,
+    },
+    TASK_DELISTED: {
+        "name": TASK_DELISTED, "label": "退市股池（delisted）",
+        "keys": (DELISTED,), "module": "workbench.pipeline.build_delisted",
+        "args": (), "timeout": TASK_TIMEOUT,
+    },
+    TASK_SECTOR: {
+        "name": TASK_SECTOR, "label": "点时行业（sector_hist/cons）",
+        "keys": (SECTOR_HIST, SECTOR_CONS), "module": "workbench.pipeline.build_sector_hist",
+        "args": (), "timeout": TASK_TIMEOUT,
+    },
 }
 
 _ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
@@ -611,8 +677,33 @@ def _scan_meta_asset(root: Path, key: str, rel_name: str, now: datetime.datetime
 # ---------------------------------------------------------------------------
 # 扫描 / 运行 / CLI
 # ---------------------------------------------------------------------------
-def scan(root: str | Path | None = None, *, now: Any = None) -> dict[str, Any]:
-    """只读扫描 + 纯函数算状态；**不写任何文件**（写盘动作由 run 做）。"""
+def _merge_override(rec: dict | None, patch: dict | None) -> None:
+    """把「本轮维护失败」叠加到扫描出的状态记录上（partial/error + note）。
+
+    扫描反映数据现状（旧产物可能仍 ok），维护结果必须让消费者看到「这次没成功」：
+    未超期时标 partial；明确无可用产物时可标 error（由调用方决定）。只升不降，
+    不把 stale/absent/unknown 覆盖成 ok。
+    """
+    if not isinstance(rec, dict) or not isinstance(patch, dict):
+        return
+    note = patch.get("note")
+    if note:
+        rec["note"] = f"{rec['note']}；{note}" if rec.get("note") else str(note)
+    if patch.get("partial"):
+        rec["partial"] = True
+        if rec.get("state") in (STATE_OK, STATE_PARTIAL):
+            rec["state"] = STATE_PARTIAL
+    if patch.get("error"):
+        rec["state"] = STATE_ERROR
+
+
+def scan(root: str | Path | None = None, *, now: Any = None,
+         overrides: dict[str, dict] | None = None) -> dict[str, Any]:
+    """只读扫描 + 纯函数算状态；**不写任何文件**（写盘动作由 run 做）。
+
+    ``overrides`` 可把 run_due 的失败结果叠加到状态记录（见 :func:`_merge_override`），
+    用于「旧产物还在但本轮构建失败」时让消费者看到 partial，而不是静默 ok。
+    """
     root_path = Path(root) if root is not None else DATA
     now_dt = _to_datetime(now)
     calendar, calendar_source = _load_calendar(root_path)
@@ -641,6 +732,9 @@ def scan(root: str | Path | None = None, *, now: Any = None) -> dict[str, Any]:
         root_path, SECTOR_CONS, SECTOR_FILES[SECTOR_CONS], now_dt, calendar,
         manifest.get(SECTOR_CONS), expected_market)
 
+    for key, patch in (overrides or {}).items():
+        _merge_override(assets.get(key), patch)
+
     return {
         "root": root_path,
         "calendar_source": calendar_source,
@@ -656,13 +750,14 @@ def _write_json(path: Path, obj: Any) -> None:
 
 
 def run(*, dry_run: bool = False, data_dir: str | Path | None = None,
-        now: Any = None) -> dict[str, Any]:
+        now: Any = None, overrides: dict[str, dict] | None = None) -> dict[str, Any]:
     """Phase 0 入口：扫描 -> 重建缺失/损坏索引 -> 写状态。dry_run=True 时零写盘。
 
+    ``overrides`` 透传给 :func:`scan`，用于把 run_due 的失败标成 partial/error。
     返回 ``{"status", "dry_run", "wrote", "pending_indexes", "status_path", ...}``；
     dry_run 下 ``wrote`` 为空、``pending_indexes`` 列出「将会写」的索引路径。
     """
-    result = scan(data_dir, now=now)
+    result = scan(data_dir, now=now, overrides=overrides)
     index_writes = result["index_writes"]
     status_path = result["status_path"]
     wrote: list[str] = []
@@ -691,6 +786,224 @@ def load_status(data_dir: str | Path | None = None) -> dict[str, Any] | None:
         return None
     obj = _read_json(path)
     return obj if isinstance(obj, dict) else None
+
+
+# ---------------------------------------------------------------------------
+# Phase 2：到期判定（纯函数）
+# ---------------------------------------------------------------------------
+def _status_assets(status: Any) -> dict[str, dict]:
+    assets = status.get("assets") if isinstance(status, dict) else None
+    return assets if isinstance(assets, dict) else {}
+
+
+def _last_run_day(rec: Any) -> datetime.date | None:
+    return _to_date(rec.get("last_run")) if isinstance(rec, dict) else None
+
+
+def _ran_on(status: Any, key: str, day: datetime.date) -> bool:
+    """该资产今天是否已有成功构建（last_run 来自 _manifest 采集出处章）。"""
+    return _last_run_day(_status_assets(status).get(key)) == day
+
+
+def _past_slot(now: datetime.datetime, slot: tuple[int, int]) -> bool:
+    """当前时间是否已到/过了当天的 HH:MM 档（同一天内幂等由 last_run 保证）。"""
+    return (now.hour, now.minute) >= slot
+
+
+def _first_saturday_of_month(day: datetime.date) -> bool:
+    return day.weekday() == 5 and day.day <= 7
+
+
+def _sector_ran_today(status: Any, day: datetime.date) -> bool:
+    return (_ran_on(status, SECTOR_HIST, day)
+            and _ran_on(status, SECTOR_CONS, day))
+
+
+def due_tasks(now: Any = None, *, status: dict[str, Any] | None = None
+              ) -> list[dict[str, Any]]:
+    """纯函数：按设计 §5.1 返回「现在到期」的维护任务（顺序即执行顺序）。
+
+    - 每日 18:10 后：adj 增量；
+    - 周六 10:10 后：delisted + adj 全量修复（互斥，不再排 adj 增量）；
+    - 每月第一个周六 10:10 后：sector_hist/cons；
+    - 今天已成功跑过的资产不再排（last_run 是 builder 落盘的采集时间）；
+    - ``status=None``（状态文件缺失/损坏）时按「都没跑过」处理，到期即跑。
+    """
+    now_dt = _to_datetime(now)
+    day = now_dt.date()
+    out: list[dict[str, Any]] = []
+
+    if day.weekday() == 5 and _past_slot(now_dt, WEEKLY_SLOT):
+        if not _ran_on(status, DELISTED, day):
+            out.append(dict(TASKS[TASK_DELISTED]))
+        if not _ran_on(status, ADJ, day):
+            out.append(dict(TASKS[TASK_ADJ_FULL]))
+        if _first_saturday_of_month(day) and not _sector_ran_today(status, day):
+            out.append(dict(TASKS[TASK_SECTOR]))
+
+    weekly_adj = any(t["name"] == TASK_ADJ_FULL for t in out)
+    if (_past_slot(now_dt, ADJ_SLOT) and not weekly_adj
+            and not _ran_on(status, ADJ, day)):
+        out.append(dict(TASKS[TASK_ADJ_INCREMENTAL]))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Phase 2：子进程执行现有 builder（复用采集/节流，不自己抓网络）
+# ---------------------------------------------------------------------------
+def task_command(task: dict[str, Any]) -> list[str]:
+    """任务 -> 子进程命令（经 logstamp 启动，控制台带时间戳，与 DAG runner 一致）。"""
+    return [sys.executable, "-m", "workbench.logstamp", task["module"],
+            *task.get("args", ())]
+
+
+def _subprocess_runner(task: dict[str, Any], *, root: Path) -> dict[str, Any]:
+    """默认 runner：子进程跑 builder，超时杀进程树，输出直通控制台（不 capture）。"""
+    cmd = task_command(task)
+    timeout = int(task.get("timeout") or TASK_TIMEOUT)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONWARNINGS"] = "ignore"
+    env["WORKBENCH_DATA"] = str(root)          # 数据目录随调用方注入（测试/演练隔离）
+    log(f"[base_assets] 启动 {task['name']}（超时 {timeout}s）：{' '.join(cmd[1:])}")
+    t0 = time.time()
+    try:
+        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env)
+    except OSError as e:
+        return {"ok": False, "rc": None, "timeout": False, "duration_s": 0.0,
+                "error": f"builder 启动失败：{type(e).__name__}: {e}"}
+    timed_out = False
+    try:
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        log(f"[base_assets] {task['name']} 超时 {timeout}s，终止进程树（保留旧产物）")
+        _kill_tree(proc)
+        try:
+            proc.wait(timeout=10)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            log(f"[base_assets] 终止进程树后等待失败：{type(e).__name__}")
+        rc = -1
+    duration = round(time.time() - t0, 1)
+    if rc == 0:
+        return {"ok": True, "rc": 0, "timeout": False, "duration_s": duration,
+                "error": ""}
+    return {"ok": False, "rc": rc, "timeout": timed_out, "duration_s": duration,
+            "error": (f"超时 {timeout}s" if timed_out else f"builder 退出码 {rc}")}
+
+
+def _execute_task(task: dict[str, Any], *, runner: Any = None,
+                  root: Path) -> dict[str, Any]:
+    """跑单个任务；异常一律转成失败结果返回（维护失败不得影响站点/调用方）。"""
+    try:
+        raw = _subprocess_runner(task, root=root) if runner is None else runner(dict(task))
+    except Exception as e:  # noqa: BLE001 - 失败只写状态/日志，不向上抛
+        raw = {"ok": False, "rc": None, "timeout": False, "duration_s": 0.0,
+               "error": f"{type(e).__name__}: {e}"}
+    if not isinstance(raw, dict):
+        raw = {"ok": False, "rc": None, "timeout": False, "duration_s": 0.0,
+               "error": f"runner 返回非法类型 {type(raw).__name__}"}
+    ok = raw.get("ok")
+    if ok is None:
+        ok = raw.get("rc") == 0
+    rec = {
+        "ok": bool(ok),
+        "rc": raw.get("rc"),
+        "timeout": bool(raw.get("timeout", False)),
+        "duration_s": raw.get("duration_s"),
+        "error": str(raw.get("error") or ""),
+    }
+    if rec["ok"]:
+        log(f"[base_assets] {task['name']} 完成（{rec['duration_s']}s）")
+    else:
+        log(f"[base_assets] {task['name']} 失败：{rec['error'] or rec['rc']}；"
+            "保留旧产物，状态标 partial，下一轮重试")
+    return rec
+
+
+def run_due(now: Any = None, *, data_dir: str | Path | None = None,
+            dry_run: bool = False, runner: Any = None) -> dict[str, Any]:
+    """设计 §5.1 入口：到期才用子进程调现有 builder；失败写状态/日志，不退出。
+
+    - 独立锁 ``data/_base_assets.lock``（不与 DAG 抢 ``_run.lock``）；
+    - ``busy=True`` 表示另一实例正在维护，本轮直接跳过；
+    - ``dry_run=True`` 不取锁、不执行、不写任何文件，只报告到期任务与命令；
+    - 跑完用 :func:`run` 重新扫描并写状态；失败的资产由 ``overrides`` 标 partial/error。
+    """
+    root = Path(data_dir) if data_dir is not None else DATA
+    now_dt = _to_datetime(now)
+    status = load_status(root)
+    due = due_tasks(now_dt, status=status)
+    result: dict[str, Any] = {
+        "now": _generated_at(now_dt),
+        "dry_run": bool(dry_run),
+        "busy": False,
+        "due": [t["name"] for t in due],
+        "ran": [],
+        "results": {},
+        "wrote": [],
+        "status_path": str(root / STATUS_NAME),
+    }
+    if dry_run:
+        result["planned"] = [{"task": t["name"], "keys": list(t["keys"]),
+                              "cmd": task_command(t)} for t in due]
+        for t in due:
+            log(f"[base_assets] 到期（dry-run 不执行）：{t['label']} -> "
+                f"{' '.join(task_command(t)[1:])}")
+        if not due:
+            log("[base_assets] 无到期维护任务（dry-run）")
+        return result
+
+    if not due:
+        log("[base_assets] 无到期维护任务（设计 §5.1：未到档期或今天已成功跑过）")
+        return result
+
+    lock = try_lock(root / LOCK_NAME)
+    if lock is None:
+        log("[base_assets] 另一实例正在维护（_base_assets.lock 被占用），本轮跳过")
+        result["busy"] = True
+        return result
+    try:
+        overrides: dict[str, dict] = {}
+        for task in due:
+            rec = _execute_task(task, runner=runner, root=root)
+            result["ran"].append(task["name"])
+            result["results"][task["name"]] = rec
+            if not rec["ok"]:
+                note = f"run_due {task['name']} 失败：{rec['error'] or rec['rc']}"
+                for key in task["keys"]:
+                    overrides[key] = {"partial": True, "note": note}
+        try:
+            refreshed = run(dry_run=False, data_dir=root, now=now_dt,
+                            overrides=overrides)
+            result["wrote"] = refreshed["wrote"]
+            result["status_path"] = refreshed["status_path"]
+        except (OSError, ValueError) as e:
+            # 数据/磁盘异常：保留旧状态，仍不让维护失败拖垮站点
+            result["status_error"] = f"{type(e).__name__}: {e}"
+            log(f"[base_assets] 维护后写状态失败（保留旧状态）：{result['status_error']}")
+    finally:
+        lock.release()
+    return result
+
+
+def _print_due_summary(result: dict[str, Any]) -> None:
+    due = "、".join(result["due"]) or "无"
+    failed = [n for n, r in result["results"].items() if not (r or {}).get("ok")]
+    state = "busy" if result["busy"] else ("partial" if failed else "done")
+    log(f"[base_assets] run_due now={result['now']} 到期={due} 状态={state}")
+    if result["dry_run"]:
+        planned = result.get("planned") or []
+        log(f"[base_assets] dry-run：未取锁、未执行、未写文件（计划 {len(planned)} 项）")
+        return
+    for name in result["ran"]:
+        rec = result["results"].get(name) or {}
+        log(f"  [{'ok' if rec.get('ok') else 'FAIL'}] {name} "
+            f"rc={rec.get('rc')} {rec.get('duration_s')}s {rec.get('error') or ''}")
+    if result["ran"]:
+        log(f"[base_assets] 已刷新状态 {result['status_path']}"
+            f"（写 {len(result['wrote'])} 个文件）")
 
 
 def _parse_now_arg(raw: str) -> datetime.datetime:
@@ -722,21 +1035,32 @@ def _print_summary(result: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI：``--dry-run`` 只算不写；``--status``（默认）生成状态与缺失索引。"""
+    """CLI：``--status``（默认）写状态；``--due`` 按 §5.1 到期才维护；``--dry-run`` 零写盘。"""
     parser = argparse.ArgumentParser(
         prog="python -m workbench.entry.base_assets",
-        description="回测底座状态（W3 Phase 0）：只读扫描复权/退市/点时行业，"
-                    "生成 base_assets_status.json 与缺失索引；零网络、不删改数据。")
+        description="回测底座状态与到期维护（W3 Phase 0/2）：只读扫描复权/退市/点时行业，"
+                    "生成 base_assets_status.json 与缺失索引；--due 到期才用子进程复用现有 "
+                    "builder 维护（独立锁，不进 daily DAG）；不删改数据。")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true",
-                      help="只计算并打印，不写任何文件（验收/排查）")
     mode.add_argument("--status", action="store_true",
                       help="生成/刷新状态与缺失索引（默认行为）")
+    mode.add_argument("--due", action="store_true",
+                      help="按设计 §5.1 判定到期任务并执行（调度器调用；失败不退出）")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="只计算并打印，不写任何文件（--due 下也不取锁/不执行）")
     parser.add_argument("--data-dir", default=None,
                         help="data 目录（测试/演练隔离；默认仓库 data/）")
     parser.add_argument("--now", type=_parse_now_arg, default=None,
                         help="注入当前时间（ISO 字符串，复现/测试用）")
     args = parser.parse_args(argv)
+    if args.due:
+        try:
+            result = run_due(now=args.now, data_dir=args.data_dir, dry_run=args.dry_run)
+        except OSError as e:
+            log(f"[base_assets] run_due 失败：{type(e).__name__}: {e}")
+            return 1
+        _print_due_summary(result)
+        return 0
     try:
         result = run(dry_run=args.dry_run, data_dir=args.data_dir, now=args.now)
     except OSError as e:

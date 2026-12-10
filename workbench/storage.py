@@ -98,6 +98,8 @@ STORAGE_POLICY: list[dict[str, Any]] = [
          rebuild="自动重建", reason="并发锁文件，勿手动删。"),
     dict(key="_run.lock", level="C", group="运行状态", label="编排运行锁",
          rebuild="服务停止后自动释放", reason="并发锁文件，运行中被占用时删除会导致重复抓取。"),
+    dict(key="_base_assets.lock", level="C", group="运行状态", label="底座维护锁",
+         rebuild="维护结束后自动释放", reason="base_assets.run_due 独立于 DAG 的并发锁，勿手动删。"),
 
     # ---- B 重建昂贵：提示成本，不直接删 ----
     dict(key="stock_daily_adj", level="B", group="回测底座", label="后复权收盘价（hfq）",
@@ -108,6 +110,20 @@ STORAGE_POLICY: list[dict[str, Any]] = [
          rebuild="python -m workbench.pipeline.build_delisted",
          reason="退市名单 + hfq 逐股历史；重建需逐只抓取，消除幸存者偏差用。",
          note="369 只名单 / 351 只可用；quality.json 标记 113 只跳空"),
+    dict(key="base_assets_status.json", level="B", group="回测底座", label="回测底座新鲜度状态",
+         rebuild="python -m workbench.entry.base_assets --status",
+         reason="回测消费者 assert_fresh 的唯一输入（as_of/stale_days/state）；"
+                "删后需重扫底座重建，且回测入口会拒跑。",
+         note="由 base_assets 生成；回测/研究入口显式校验，看板不消费"),
+    # 底座索引文件：扫描页按相对路径单列（NESTED_ASSETS），与父目录同为 B（重建昂贵）
+    dict(key="stock_daily_adj/_index.json", level="B", group="回测底座", label="复权底座索引",
+         rebuild="python -m workbench.entry.base_assets --status",
+         reason="n_files/coverage/last_date 是状态机唯一输入；删后需全量扫描 5000+ 文件重建。",
+         note="与 stock_daily_adj/ 同等级；有效索引时扫描不读逐股文件"),
+    dict(key="delisted/index.json", level="B", group="回测底座", label="退市池索引",
+         rebuild="python -m workbench.entry.base_assets --status",
+         reason="退市池 n_codes/last_date 是状态输入；删后需扫描逐股文件重建。",
+         note="与 delisted/ 同等级"),
     dict(key="option_chain", level="B", group="期权", label="波动率曲面链缓存",
          rebuild="python -m workbench.entry.start_site --only=option_chain",
          reason="DATA_LAYOUT：eod 链删后重跑约 1.5 分钟；商品三所代表品种需 --backfill。",
@@ -200,6 +216,13 @@ PAGE_ARTIFACT_PREFIXES = (
     "daily_report", "review_data", "odds_audit", "cn_stress.json", "cn_stress.js",
 )
 
+# 需要单独列出的嵌套资产（相对 data/ 的 posix 路径）：回测底座索引是状态机输入，
+# 与父目录同属 B 级；扫描页按完整相对路径匹配分级表里的多段 key。
+NESTED_ASSETS: tuple[str, ...] = (
+    "stock_daily_adj/_index.json",
+    "delisted/index.json",
+)
+
 
 def _match(name: str, key: str) -> bool:
     """key 精确匹配或作为前缀（带 _/ 的目录名、前缀型孤本）。"""
@@ -209,13 +232,21 @@ def _match(name: str, key: str) -> bool:
 
 
 def _policy_for(name: str, registry: list[dict] | None = None) -> dict[str, Any]:
-    """给顶层资产找分级；找不到按未分类（禁删）处理。
+    """给资产找分级；找不到按未分类（禁删）处理。
 
-    优先级：显式策略表 > 修复前备份 > REGISTRY 日频序列 > 页面产物 > 未分类。
+    支持两种 name：data/ 顶层名，或 NESTED_ASSETS 里的多段相对路径。
+    优先级：精确路径/名称 > 前缀 > 修复前备份 > REGISTRY 日频序列 > 页面产物 > 未分类。
     死源孤本在策略表里靠前，所以 mood_qvix.csv 等不会被日频序列规则覆盖。
     """
+    rel = Path(str(name)).as_posix()
+    # 精确匹配优先：多段 key（如 stock_daily_adj/_index.json）必须先于父目录前缀规则
     for p in STORAGE_POLICY:
-        if _match(name, p["key"]):
+        if rel == p["key"]:
+            return p
+    for p in STORAGE_POLICY:
+        if "/" in p["key"]:
+            continue
+        if _match(rel, p["key"]):
             return p
     # 修复前备份：_mood_before_*.json / _futures_before_*.json 等，保守禁删
     if name.startswith(("_mood_before_", "_futures_before_", "_turnover_rate_before_")):
@@ -337,6 +368,35 @@ def scan(data_dir: Path | None = None, registry: list[dict] | None = None) -> di
             "source": (prov or {}).get("source", "") if isinstance(prov, dict) else "",
             "collector": (prov or {}).get("collector", "") if isinstance(prov, dict) else "",
         })
+
+    # 嵌套资产：回测底座索引（状态机输入）单列，分级按多段相对路径精确匹配
+    for rel in NESTED_ASSETS:
+        fp = root / rel
+        if not fp.is_file():
+            continue
+        size, files = _size_of(fp)
+        pol = _policy_for(rel, registry)
+        level = pol["level"]
+        assets.append({
+            "name": rel,
+            "path": f"data/{rel}",
+            "kind": "file",
+            "bytes": size,
+            "mb": round(size / 1024 / 1024, 1),
+            "files": files,
+            "updated": _mtime_of(fp),
+            "level": level,
+            "level_name": LEVELS[level]["name"],
+            "group": pol.get("group", "未分类"),
+            "label": pol.get("label", rel),
+            "reason": pol.get("reason", ""),
+            "rebuild": pol.get("rebuild", "—"),
+            "note": pol.get("note", ""),
+            "consumers": list(pol.get("consumers") or []),
+            "source": "",
+            "collector": "",
+        })
+    assets.sort(key=lambda a: a["path"].lower())
 
     summary = {
         "total_mb": round(sum(a["mb"] for a in assets), 1),

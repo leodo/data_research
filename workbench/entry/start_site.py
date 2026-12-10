@@ -563,6 +563,43 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
 # 长驻进程里若上一轮补数还没结束，下一时点直接跳过，避免重叠抓取同一批源。
 
 _REFRESH_BUSY = False
+_BASE_DUE_THREAD = None
+_BASE_DUE_LOCK = threading.Lock()
+
+
+def _run_base_assets_due():
+    """底座到期维护（设计 BACKTEST_BASE_OPS §5.1）：best-effort，异常只写日志。
+
+    底座不在 daily DAG：独立锁 data/_base_assets.lock + 独立线程，失败不阻塞站点、
+    不删旧产物；是否到期由 base_assets.run_due 用状态文件判定。
+    """
+    try:
+        from workbench.entry import base_assets as _base_assets
+        result = _base_assets.run_due()
+        if result.get("busy"):
+            print("[底座] 上一轮维护仍在进行，本次跳过。", flush=True)
+            return
+        ran = result.get("ran") or []
+        if not ran:
+            print("[底座] 维护检查完成：未到档期或今日已成功跑过。", flush=True)
+            return
+        ok = all((r or {}).get("ok") for r in result.get("results", {}).values())
+        print(f"[底座] 到期维护 {len(ran)} 项：{ran}"
+              f"（{'全部成功' if ok else '部分失败，已写状态；下一轮重试'}）", flush=True)
+    except Exception as e:  # noqa: BLE001 - 维护失败绝不能拖垮站点
+        print(f"[底座] run_due 异常（不影响站点）：{type(e).__name__}: {e}", flush=True)
+
+
+def _kick_base_assets_due():
+    """在 daemon 线程里跑一次底座到期检查；不阻塞定时增量/站点主循环。"""
+    global _BASE_DUE_THREAD
+    with _BASE_DUE_LOCK:
+        if _BASE_DUE_THREAD is not None and _BASE_DUE_THREAD.is_alive():
+            print("[底座] 上一轮维护线程未结束，本次跳过。", flush=True)
+            return
+        _BASE_DUE_THREAD = threading.Thread(
+            target=_run_base_assets_due, daemon=True, name="base-assets-due")
+        _BASE_DUE_THREAD.start()
 
 
 def scheduled_refresh(only=()):
@@ -595,6 +632,8 @@ def scheduled_refresh(only=()):
         print(f"[定时] 检查/更新异常：{type(e).__name__}: {e}", flush=True)
     finally:
         _REFRESH_BUSY = False
+        # 定时增量之后触发一次底座到期检查（独立锁/线程，失败只写日志，不阻塞站点）
+        _kick_base_assets_due()
 
 
 def start_scheduler(only=()):

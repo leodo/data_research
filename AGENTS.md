@@ -77,6 +77,7 @@ python -m tests.storage_contract
 python -m tests.point_in_time
 python -m tests.adj_contract
 python -m tests.base_assets
+python -m tests.backtest_guard
 python -m tests.a11y_check
 python -m tests.css_contract
 python -m tests.r7_contract
