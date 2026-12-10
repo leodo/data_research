@@ -84,9 +84,9 @@ def _empty(reason: str) -> dict:
         "available": False,
         "meta": {
             "as_of": None, "verifiability_as_of": None,
-            "odds_as_of": None, "ic_as_of": None,
-            "n_keys": 0, "counts": {}, "n_odds": 0, "n_ic": 0,
-            "cards_sha1": None,
+            "odds_as_of": None, "ic_as_of": None, "event_as_of": None,
+            "n_keys": 0, "counts": {}, "n_odds": 0, "n_ic": 0, "n_event": 0,
+            "evidence": {}, "cards_sha1": None,
             "reason": reason,
             "note": "研究校验产物缺失；卡片降级为不显示校验，不阻塞构建。",
         },
@@ -104,8 +104,13 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
                          "python -m workbench.research.verifiability")
     odds = _load("odds_audit.json", data_dir) or {}
     ic = _load("ic_audit.json", data_dir) or {}
+    event = _load("event_audit.json", data_dir) or {}
+    family = _load("research/family/efficacy_v1.json", data_dir) or {}
+    cov_odds = _load("research/coverage_audits/odds.json", data_dir) or {}
+    cov_ic = _load("research/coverage_audits/ic.json", data_dir) or {}
     odds_by = odds.get("by_key") or {}
     ic_by = ic.get("by_key") or {}
+    event_by = event.get("by_key") or {}
 
     rows = {}
     for row in ver.get("rows") or []:
@@ -144,12 +149,64 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
                 "as_of": (ic.get("meta") or {}).get("as_of"),
                 "cells": cells,
             }
+        ec = event_by.get(key)
+        if ec:
+            item["event"] = {
+                "as_of": (event.get("meta") or {}).get("as_of"),
+                "cells": [
+                    {
+                        "tail": c.get("tail"), "h": c.get("h"),
+                        "n_events": c.get("n_events"),
+                        "excess_pp": _num(c.get("excess_pp"), 2),
+                        "win_pct": _num(c.get("win_pct"), 1),
+                        "base_win_pct": _num(c.get("base_win_pct"), 1),
+                        "q": _num(c.get("q"), 4),
+                        "p": _num(c.get("p"), 4),
+                    }
+                    for c in ec
+                ],
+            }
         rows[key] = item
 
     aliases = {a: c for a, c in R.ALIASES.items() if c in rows}
     counts = {}
     for it in rows.values():
         counts[it["status"]] = counts.get(it["status"], 0) + 1
+    odds_meta = odds.get("meta") or {}
+    ic_meta = ic.get("meta") or {}
+    event_meta = event.get("meta") or {}
+    ev_confirm = {
+        "odds_tested": odds_meta.get("n_tested"),
+        "odds_gated": odds_meta.get("n_gated"),
+        "ic_tested": ic_meta.get("n_tested"),
+        "event_tested": event_meta.get("n_tested"),
+        "n_verified": int(odds_meta.get("n_verified") or 0)
+                      + int(ic_meta.get("n_verified") or 0)
+                      + int(event_meta.get("n_verified") or 0),
+    }
+    ev_explor = {
+        "odds": {
+            "n_tested": cov_odds.get("n_tested"),
+            "n_gated": cov_odds.get("n_gated"),
+            "q_min": cov_odds.get("family_q_min"),
+            "statuses": cov_odds.get("statuses") or {},
+        },
+        "ic": {
+            "n_tested": cov_ic.get("n_tested"),
+            "n_gated": cov_ic.get("n_gated"),
+            "q_min": cov_ic.get("family_q_min"),
+        },
+    }
+    evidence = {
+        "confirmatory": ev_confirm,
+        "family": {
+            "name": family.get("family"),
+            "n_tests": family.get("n_tests"),
+            "n_cells": family.get("n_cells"),
+            "q_min": family.get("q_min"),
+        },
+        "exploratory": ev_explor,
+    }
     payload = {
         "schema_version": 1,
         "available": True,
@@ -158,12 +215,16 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
             "verifiability_as_of": (ver.get("meta") or {}).get("as_of"),
             "odds_as_of": (odds.get("meta") or {}).get("as_of"),
             "ic_as_of": (ic.get("meta") or {}).get("as_of"),
+            "event_as_of": (event.get("meta") or {}).get("as_of"),
             "n_keys": len(rows),
             "counts": counts,
             "n_odds": len(odds_by),
             "n_ic": len(ic_by),
+            "n_event": len(event_by),
+            "evidence": evidence,
             "note": "展示用研究校验：status=可检验性；odds=20/60 日赔率五态；"
-                    "ic=20/60 日 IC。只读产物，未验证不等于反向，禁止用 effect 符号挑方向。"
+                    "ic=20/60 日 IC；event=60 日事件研究。只读产物，未验证不等于反向，"
+                    "禁止用 effect 符号挑方向。"
                     "cards_sha1=sha256(canonical JSON(aliases+by_key))，供日报/复盘副本对账。",
         },
         "aliases": dict(sorted(aliases.items())),

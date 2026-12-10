@@ -121,6 +121,15 @@ def main() -> int:
             str(set(m["counts"])))
     s.check("有赔率组", m["n_odds"] >= 1, str(m["n_odds"]))
     s.check("有 IC 组", m["n_ic"] >= 1, str(m["n_ic"]))
+    s.check("有事件组", m["n_event"] >= 1, str(m["n_event"]))
+    ev = m.get("evidence") or {}
+    s.check("evidence 含 confirmatory/family/exploratory",
+            {"confirmatory", "family", "exploratory"} <= set(ev), str(sorted(ev)))
+    s.check("confirmatory n_verified 为 0",
+            (ev.get("confirmatory") or {}).get("n_verified") == 0, str(ev.get("confirmatory")))
+    s.check("family q_min 在 [0,1]",
+            isinstance((ev.get("family") or {}).get("q_min"), (int, float))
+            and 0 <= ev["family"]["q_min"] <= 1, str(ev.get("family")))
 
     by = p["by_key"]
     s.check("别名指向已注册 key",
@@ -137,6 +146,10 @@ def main() -> int:
     s.check("破净 20 日样本不足", cell["state"] == "insufficient", str(cell))
     s.check("赔率带审计日", bool(by["below_net_ratio"]["odds"]["as_of"]))
     s.check("pcr 有 IC", "ic" in by["pcr"] and "20" in by["pcr"]["ic"]["cells"])
+    s.check("破净有 60 日事件证据",
+            "event" in by["below_net_ratio"]
+            and by["below_net_ratio"]["event"]["cells"][0]["h"] == 60,
+            str(by["below_net_ratio"].get("event")))
     s.check("composite 在表", "composite" in by)
 
     _overview_case(s, p)

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-10 — 研究证据上卡片：事件研究 + 全族 FDR + 探索性负结果
+
+- `research_cards` 新增 `event`（60 日事件研究：超额 pp/胜率/基准/q）与 `meta.evidence`（确认性 31 项、全族 44 项、0 verified、q_min 0.9387；探索性 odds 48/52、IC 44/44 全无显著）。
+- 情绪页首屏新增「研究校验结论」条：确认性检验/全族 q_min/0 verified/探索性覆盖，并明确「未验证 ≠ 反向信号」。
+- 复盘「研究审计」章节增加同一结论摘要；卡片详情增加 60 日事件证据。
+- 测试：`research_cards` 增事件/证据断言；全量 92 项门禁 0 失败；日报/复盘已按新 `cards_sha1` 重建并一致。
+
 ## 2026-12-10 — W6 Phase C：载荷压缩 + ECharts 懒加载
 
 - `mood_summary.js` **3.06MB → 1.41MB（gzip 325KB）**：history limit 1000→450，尾 21 日逐日；当前读数/分位/综合分不变。

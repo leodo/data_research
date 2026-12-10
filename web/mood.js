@@ -420,9 +420,37 @@
     if(ic20) parts.push("<b>20 日 IC：</b>"+(ic20.ic==null?"—":moodFmt(ic20.ic,3))+
       "（CI "+(ic20.ci&&ic20.ci[0]!=null?moodFmt(ic20.ci[0],3)+" ~ "+moodFmt(ic20.ci[1],3):"—")+
       "，q "+(ic20.q==null?"—":moodFmt(ic20.q,3))+"，不显著）");
+    var ev = r.event || {}, ec = (ev.cells || [])[0];
+    if(ec) parts.push("<b>60 日事件：</b>超额 "+(ec.excess_pp==null?"—":moodFmt(ec.excess_pp,2)+"pp")+
+      "，胜率 "+(ec.win_pct==null?"—":moodFmt(ec.win_pct,1)+"%")+
+      "（基准 "+(ec.base_win_pct==null?"—":moodFmt(ec.base_win_pct,1)+"%")+"）"+
+      "，q "+(ec.q==null?"—":moodFmt(ec.q,3))+"，不显著");
     parts.push("<span class='warn'>未验证 ≠ 反向信号</span>：研究层截至 "+(meta.as_of||"—")+
       " 仍 0 verified；本条只说明这张卡的赔率读法可不可测，不构成方向建议。");
     return parts.join("；")+"。";
+  }
+
+  function researchSummaryHtml(){
+    var meta = researchMeta(), ev = meta.evidence || {};
+    var c = ev.confirmatory || {}, f = ev.family || {}, x = ev.exploratory || {};
+    if(!c || !f) return "";
+    var xo = x.odds || {}, xi = x.ic || {};
+    var nConf = (c.odds_tested||0)+(c.ic_tested||0)+(c.event_tested||0);
+    var nGated = c.odds_gated||0;
+    var html = '<div class="card" data-toc="研究校验" data-toc-group="总览" id="toc_research" style="padding:14px 16px">';
+    html += '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline">';
+    html += '<b>研究校验结论</b>';
+    html += '<span>确认性检验 <b>'+nConf+'</b> 项（全族 '+esc(f.n_tests==null?"—":f.n_tests)+' 项）· <b>0 verified</b> · 全族 q_min <b>'+
+      (f.q_min==null?"—":moodFmt(f.q_min,3))+'</b></span>';
+    html += '<span>探索性扩展：赔率 '+esc(xo.n_tested==null?"—":xo.n_tested)+' 格测过（'+esc(xo.n_gated==null?"—":xo.n_gated)+
+      ' 格不可测，全部 null）；IC '+esc(xi.n_tested==null?"—":xi.n_tested)+' 格测过（无 FDR 显著）</span>';
+    html += '</div>';
+    html += '<div style="margin-top:6px;color:var(--text-2);font-size:12px;line-height:1.7">'+
+      '现有指标尚未通过 OOS + placebo + 控价 + 全局 FDR；'+
+      (nGated?'另有 '+nGated+' 个赔率格因尾部失衡/样本不足不可测；':'')+
+      '研究结论是<b>历史证据与判定</b>，不是次日方向，也不构成任何交易建议。</div>';
+    html += '</div>';
+    return html;
   }
 
   function moodRender(){
@@ -446,6 +474,7 @@
         '</span>'+
         '<span class="rt-hint" id="replayHint">开启后，把鼠标移到任意走势图上即可重现那一天的读数与解读</span>'+
       '</div></div>';
+    html += researchSummaryHtml();
     // Hero 综合情绪分
     var comp = D.composite || {score:50,state:"中立",history:[]};
     var cs = Number(comp.score)||50;

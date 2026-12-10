@@ -254,6 +254,20 @@
           (sec.research.counts.low_power || 0) + "（" + (sec.research.as_of || "—") +
           "，与情绪卡片/日报同一份 research_cards）"
         : " 研究校验暂不可用。"));
+    var ev = (sec.research && sec.research.evidence) || {};
+    if (ev.family) {
+      var f = ev.family, c2 = ev.confirmatory || {}, x = ev.exploratory || {};
+      var xo = x.odds || {}, xi = x.ic || {};
+      h += '<div style="margin:8px 0;padding:8px 10px;border-left:3px solid var(--cau);' +
+        'background:var(--bg-soft);border-radius:8px;font-size:12px;line-height:1.7">' +
+        '<b>研究结论：</b>确认性检验 ' +
+        ((c2.odds_tested || 0) + (c2.ic_tested || 0) + (c2.event_tested || 0)) +
+        ' 项（全族 ' + (f.n_tests == null ? "—" : f.n_tests) + ' 项）· <b>0 verified</b> · 全族 q_min ' +
+        (f.q_min == null ? "—" : rvN(f.q_min, 3)) +
+        '；探索性扩展赔率 ' + (xo.n_tested == null ? "—" : xo.n_tested) + ' 格测过（' +
+        (xo.n_gated == null ? "—" : xo.n_gated) + ' 格不可测，全部 null）、IC ' +
+        (xi.n_tested == null ? "—" : xi.n_tested) + ' 格测过（无 FDR 显著）。</div>';
+    }
     var rows = (sec.rows || []).map(function (r) {
       var ci = Array.isArray(r.ci_pp) && r.ci_pp[0] !== null
         ? "[" + rvN(r.ci_pp[0], 2) + ", " + rvN(r.ci_pp[1], 2) + "]"
