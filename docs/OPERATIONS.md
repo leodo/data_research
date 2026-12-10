@@ -47,6 +47,22 @@
 
 控制台输出每行带 `[MM-DD HH:MM:SS]` 时间戳（`workbench/logstamp.py`，tqdm 一类 `\r` 原地刷新的进度条原样透传不加戳）；流水线子进程由 `runner` 经 `python -m workbench.logstamp <module>` 启动，同样生效；临时关闭用 `WORKBENCH_NO_LOG_TS=1`。
 
+## 底座维护与守护（2026-12-10）
+
+**回测底座维护**：定时增量结束后，`start_site` 会在独立 daemon 线程里调用
+`python -m workbench.entry.base_assets --due`（独立锁 `data/_base_assets.lock`，
+失败只写状态/日志，不阻塞站点）。档期：`stock_daily_adj` 每日 18:10 后增量；
+周六 10:10 后 delisted + adj 全量 repair；月首周六加 sector 行业映射。
+状态落 `data/base_assets_status.json`；回测入口必须调用
+`workbench.backtest.base.assert_fresh(...)`，stale 时拒绝或显式 `allow_stale_days`。
+手工排查：`python -m workbench.entry.base_assets --dry-run`。
+
+**守护进程**：`python tools/watchdog.py` 启动并守护 `start_site.py`；非 0 退出按
+10/30/60 秒退避、每小时最多 5 次，超限熔断并写日志；`--once` 只检查/拉起一次，
+`--dry-run` 只打印。日志 `data/_runs/watchdog.log`。Windows 可用任务计划程序
+“登录时运行”调用该命令（或 `启动.cmd`）；Linux 可写 systemd unit。
+守护只重启进程，不修改任何数据。
+
 ## 数据校验与修复（2026-11-29 新增）
 
 老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [VERIFY_REPAIR_DESIGN.md](VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)。

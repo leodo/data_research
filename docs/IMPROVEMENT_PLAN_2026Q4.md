@@ -197,7 +197,13 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 | W5 Phase 0 | `b4cdc9a` | ops_status + 7 条告警规则（warn 6h 抑制） | tests.ops_status 全过；真实 dry-run 复现 review/option_chain 失败 |
 | W2 | `6a75ba2` | 输入快照 + replay；runner 默认 capture | replay 同 git 逐字段一致；快照 ~115KB/次 |
 | W1 | `b722088` | 预登记锁/exploratory/审计归档/全局 FDR | 改 spec 拒绝；global_q_min=0.9387；0 verified 不变 |
-| Phase 0/1 收尾 | 本次提交 | CHANGELOG/DATA_LAYOUT/门禁登记 + 全量复跑 | 84 项零网络套件 0 失败、verify 59/0 |
+| Phase 0/1 收尾 | `304edfa`/`423c53c` | CHANGELOG/DATA_LAYOUT/门禁登记 + 全量复跑 | 84 项零网络套件 0 失败、verify 59/0 |
+| W4 Phase 2 | `6493151` | readiness 三态切换 + 模块清单派生 + ALLOWED_IDS 派生 | readiness/pages/module/frontend/browser 全绿 |
+| W3 Phase 2 | `e219305` | 底座 run_due 调度 + assert_fresh + 存储分级 | base_assets 171 / backtest_guard 59 / storage 54 checks |
+| W5 Phase 2a | `fd761f3` | ops_status 落盘 + /api/ops/status + daily 钩子 | ops_status/security_http/security_api 全绿 |
+| W5 Phase 2b | `ba90a14` | watchdog + 模块构建日志/进程组/杀树/心跳 | watchdog 37 / module_coldstart 全绿 |
+| W1b | `01da3fa` | runner_alt 接锁/归档/快照/全局 FDR | runner_alt 98 checks；global_q_min=0.938667 |
+| Phase 2 收尾 | 本次提交 | CHANGELOG/DATA_LAYOUT/OPERATIONS + 全量复跑 | 86 项零网络套件 0 失败、verify 59/0 |
 
 **基线锁注意**：`odds_2026Q4` / `odds_2026Q4_alt` 的当前 spec 与旧 audit `spec_sha1`
 不一致，registry 只导入 legacy、不自动 confirmatory；正式跑批前需

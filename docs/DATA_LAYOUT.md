@@ -48,6 +48,11 @@ data/
 ├─ stock_daily_adj/_index.json  后复权底座索引（n_files/last_date/coverage；可重建）
 ├─ delisted/index.json          退市池索引（n_codes/last_date；可重建）
 ├─ ops_status.json              运维状态快照（最近一轮/步骤/告警；可重建）
+├─ alerts.jsonl                 告警历史（append-only；可删）
+├─ _base_assets.lock            底座维护跨进程锁（运行时；可删）
+├─ _runs/watchdog.log           守护进程日志（运行时；可删）
+├─ _runs/watchdog_state.json    守护退避/熔断状态（运行时；可删）
+├─ _runs/module_<id>.log        模块按需构建日志（运行时；可删）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
 ├─ stock_daily/              统一逐股日线缓存（date,close,amount,volume；2026-11-30 起默认）
 ├─ breadth_prices/           旧版逐股收盘价缓存（legacy，只读保留 30 天）

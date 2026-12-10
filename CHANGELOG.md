@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-10 — 改进计划 Phase 2：readiness 三态 / 底座调度 / ops 落盘 / watchdog / W1b
+
+- **W4 Phase 2**：`readiness` 页面集合/主产物从 `workbench.pages` 派生；新增 `missing/stale/ready` 三态（stale 只提示不遮罩，前端右下角「数据落后 N 天」）；`build_module_catalog` 从 `pages.MODULES` 派生；`module_build.ALLOWED_IDS` 改为 `BUILDABLE_MODULE_IDS`。
+- **W3 Phase 2**：`base_assets.run_due()` 接定时增量（adj 每日 18:10 后、delisted/adj 全量周六、sector 月首周六；独立 `_base_assets.lock`、daemon 线程、失败不阻塞站点）；新增 `workbench/backtest/base.py` 的 `assert_fresh` 消费者守卫；存储分级登记底座状态/索引/锁。
+- **W5 Phase 2a**：`ops_status.write_status()` 原子落 `data/ops_status.json` 并 append-only 写 `data/alerts.jsonl`；`GET /api/ops/status`（localhost、no-store、缺/坏 503）；日报构建末尾 best-effort 更新状态。
+- **W5 Phase 2b**：新增 `tools/watchdog.py`（单实例、10/30/60s 退避、5 次/小时熔断、`--once/--dry-run`）；模块构建改日志落盘、独立进程组、超时杀进程树、30s 心跳，错误仍不回异常。
+- **W1b**：`runner_alt`（IC/event）接入预登记锁、审计归档、输入快照、全局 FDR；只读冒烟 `global_q_min=0.938667`，0 verified 不变。
+- 门禁：`tests.backtest_guard` / `tests.watchdog` 入 AGENTS/CI；全量零网络套件 **86 项 0 失败**、`verify --no-network` 59/0、浏览器 11 页全 PASS。
+- 注意：长驻 `start_site` 需重启才会启用底座调度；watchdog 真实拉起/Windows taskkill 真杀树未在零网络测试中实跑，留人工验证。
+
 ## 2026-12-10 — 改进计划 P0：单一事实源 / 底座状态 / 运维状态 / 快照 / 研究诚信
 
 - **W4 单一事实源（Phase 0）**：新增 `workbench/pages.py`（PageSpec 13 页 + NAV_ITEMS + MODULE_IDS）与 `tests/pages_contract.py` / `tests/docs_contract.py`；`doc_stats_check` 改为从代码实测派生；修复 OPERATIONS 31/28、INDEX R0–R6、README pipeline/页数、nav 注释等漂移，并加文档相对链接门禁（37 篇 docs）。
