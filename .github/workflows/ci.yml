@@ -90,6 +90,7 @@ jobs:
           gate tests.storage_contract
           gate tests.point_in_time
           gate tests.adj_contract
+          gate tests.base_assets
           gate tests.a11y_check
           gate tests.css_contract
           gate tests.r7_contract
