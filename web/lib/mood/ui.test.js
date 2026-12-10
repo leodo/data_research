@@ -117,6 +117,9 @@ test("staleTag: 按 dataDate 计算滞后并按频率阈值标黄", () => {
   assert.ok(freshTag.indexOf('data-asof="' + DATA.data_date + '"') >= 0, freshTag);
   const oldTag = UI.staleTag(old, "daily");
   assert.ok(oldTag.indexOf('data-asof="2000-01-01"') >= 0, oldTag);
+  // 频率标记：缺省按日频，低频按实际值——供顶栏徽标区分真实落后与天然滞后
+  assert.ok(freshTag.indexOf('data-freq="daily"') >= 0, freshTag);
+  assert.ok(UI.staleTag(fresh, "monthly").indexOf('data-freq="monthly"') >= 0);
   assert.equal(UI.staleTag(null), "");
   assert.equal(UI.staleTag({history: []}), "");
 });

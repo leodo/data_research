@@ -198,3 +198,17 @@ a{text-decoration:none;color:inherit}
 span[data-asof].data-fresh:not(#topDate){color:var(--pos)!important;background:var(--pos-bg)!important;
   border:1px solid var(--pos);border-radius:999px;padding:1px 7px!important;font-weight:700}
 span[data-asof].data-fresh:not(#topDate)::after{content:" · 最新";font-size:10px;font-weight:800}
+
+/* 全站统一顶栏数据徽标（readiness.js 注入 #wbDateBadge）：
+ * 构建中=蓝色「更新中 done/total」；完成且数据最新=绿色药丸+最新；落后=红色提示。 */
+.wb-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
+  border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);
+  border-radius:999px;padding:3px 10px;line-height:1.5;white-space:nowrap}
+.wb-badge.is-building{color:var(--neu);border-color:var(--neu);background:var(--neu-bg)}
+.wb-badge.is-fresh{color:var(--pos);border-color:var(--pos);background:var(--pos-bg)}
+.wb-badge.is-fresh b{font-size:10px;font-weight:800;letter-spacing:.04em;
+  background:var(--pos);color:var(--bg);border-radius:999px;padding:1px 6px}
+/* 部分卡片滞后：综合口径已最新但页内有日频卡片末日更早（如破净率 T+1）。
+   中性色，既不像「最新」那样误导，也不像「落后」那样夸大整页陈旧。 */
+.wb-badge.is-partial{color:var(--neu);border-color:var(--neu);background:var(--neu-bg)}
+.wb-badge.is-stale{color:var(--cau);border-color:var(--cau);background:var(--cau-bg)}

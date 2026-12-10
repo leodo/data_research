@@ -89,25 +89,116 @@
 
   // 全站扫描：凡带 data-asof 的日期标签（顶栏、情绪面板卡片等），日期==最新交易日
   // 就加 .data-fresh。卡片是异步渲染的，用 MutationObserver 兜住「标签晚于状态出现」。
+  // 关键：构建中（state=running）一律不标绿——数据还在写，末日「看着最新」不代表稳定；
+  // 等本轮收尾（ready/partial）才显示绿色药丸，避免边抓边亮误导读者。
   var _freshSt = null, _mo = null;
+  function rdBuilding(st) {
+    return !!st && st.state === "running";
+  }
   function rdScanFresh() {
+    var building = rdBuilding(_freshSt);
     var nodes = document.querySelectorAll("[data-asof]");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i], asOf = el.getAttribute("data-asof") || "";
-      if (_freshSt && rdIsFresh(asOf, _freshSt)) {
+      if (!building && _freshSt && rdIsFresh(asOf, _freshSt)) {
         el.classList.add("data-fresh");
         el.setAttribute("title", "已更新至最新交易日 " + asOf);
       } else {
         el.classList.remove("data-fresh");
-        el.removeAttribute("title");
+        if (!building) el.removeAttribute("title");
       }
     }
   }
+
+  // 全站统一顶栏徽标：所有页面（含无 #topDate 的 index/indicators/mood 等）都插一个，
+  // 由 readiness 全权控制文案与配色，避免各页 JS 各写一份导致「有的有、有的没有」。
+  var _badge = null, _badgeSig = null;
+  // 页内「日频」卡片的最早末日：主产物日期（综合口径）不能代表每张卡片。
+  // 破净率/PCR/两融等源 T+1 发布，末日天然比综合口径晚一天；只看 page.as_of
+  // 会出现「徽标最新、卡片昨天」的自相矛盾。周/月频卡片（data-freq!=daily）
+  // 本就按自己的节奏发布，不参与判定，否则永远压着最新标。
+  function rdMinDailyCardAsOf() {
+    var nodes = document.querySelectorAll("[data-asof][data-freq='daily']");
+    var min = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var a = String(nodes[i].getAttribute("data-asof") || "").slice(0, 10);
+      if (!a) continue;
+      if (min === null || a < min) min = a;
+    }
+    return min;
+  }
+  function rdBadge(st, page) {
+    var host = document.querySelector(".topbar .right") || document.querySelector(".topbar");
+    if (!host) return;                       // storage 等无顶栏页面：跳过
+    if (!_badge || !document.getElementById("wbDateBadge")) {
+      _badge = document.createElement("span");
+      _badge.id = "wbDateBadge";
+      _badge.className = "wb-badge";
+      _badge.setAttribute("role", "status");
+      _badge.setAttribute("aria-live", "polite");
+      var anchor = host.querySelector(".theme-toggle");
+      if (anchor && anchor.parentNode === host) host.insertBefore(_badge, anchor);
+      else host.appendChild(_badge);
+    }
+    // 先把目标状态算成一个 sig；签名相同就完全不碰 DOM，避免重绘自身触发
+    // MutationObserver → 再次 rdBadge 的死循环（卡片异步渲染后需重算徽标）。
+    var cls, text, title, tag = null;
+    if (rdBuilding(st)) {                    // 构建中：显示进度，不显示最新药丸
+      var done = st.done || 0, total = st.total || 0;
+      cls = "wb-badge is-building";
+      text = "更新中 " + done + "/" + total;
+      title = "正在更新数据（" + done + "/" + total + " 步），完成后显示数据日期";
+    } else if (!page || !page.as_of) {        // 无产物依赖页面（us/refresh）：不显示日期
+      cls = "wb-badge"; text = ""; title = null;
+    } else {
+      var asOf = String(page.as_of).slice(0, 10);
+      var fresh = rdIsFresh(asOf, st);
+      // 综合口径最新，但页内有日频卡片还没到最新交易日 → 不标绿，中性提示部分滞后。
+      // 这样徽标与卡片日期一致，不会一边说「最新」一边某张卡写着昨天。
+      var cardMin = fresh ? rdMinDailyCardAsOf() : null;
+      if (fresh && cardMin && cardMin < asOf) {
+        var lagDays = Math.round((new Date(asOf + "T00:00:00") -
+          new Date(cardMin + "T00:00:00")) / 86400000);
+        cls = "wb-badge is-partial";
+        text = "数据至 " + asOf + " · 部分卡片滞后";
+        title = "综合指标已更新至 " + asOf + "；部分日频卡片数据源发布较慢，末日为 " +
+          cardMin + "（滞后 " + lagDays + " 天），各卡片已标注真实日期";
+      } else if (page.state === "stale" || !fresh) {
+        cls = "wb-badge" + (page.state === "stale" ? " is-stale" : "");
+        text = "数据至 " + asOf;
+        if (page.state === "stale") {
+          var days = page.age_days;
+          text += " · 落后" + (typeof days === "number" ? days + " 天" : "（见卡片）");
+          title = "数据日期落后，相关卡片可能显示旧值";
+        }
+      } else {
+        cls = "wb-badge is-fresh";
+        text = "数据至 " + asOf;
+        tag = "最新";
+        title = "已更新至最新交易日 " + asOf;
+      }
+    }
+    var sig = cls + "|" + text + "|" + (title || "") + "|" + (tag || "");
+    if (sig === _badgeSig) return;
+    _badgeSig = sig;
+    var b = _badge;
+    b.style.display = (!page || !page.as_of) && !rdBuilding(st) ? "none" : "";
+    b.className = cls;
+    b.textContent = text;
+    if (tag) { var t = document.createElement("b"); t.textContent = tag; b.appendChild(t); }
+    if (title) b.setAttribute("title", title); else b.removeAttribute("title");
+  }
+  // 卡片异步渲染完后重算徽标：首次 rdBadge 时卡片可能还没画出来，cardMin 为空
+  // 会先标绿；等情绪面板插入带 data-asof 的卡片后必须再判一次，改成「部分卡片滞后」。
+  // rdBadge 有 sig 缓存，重绘自身不会再触发本观察器。
   function rdWatchFresh() {
     if (_mo || typeof MutationObserver === "undefined") return;
     var root = document.body || document.documentElement;
     if (!root) return;
-    _mo = new MutationObserver(function () { rdScanFresh(); });
+    _mo = new MutationObserver(function () {
+      rdScanFresh();
+      if (_freshSt) rdBadge(_freshSt, _freshSt.pages ? _freshSt.pages[PAGE] : null);
+    });
     _mo.observe(root, { childList: true, subtree: true });
   }
 
@@ -199,6 +290,8 @@
   function rdApply(st) {
     if (!st || !st.pages) return;
     var page = st.pages[PAGE];
+    _freshSt = st;
+    rdBadge(st, page);                // 全站统一顶栏徽标（构建中=进度，完成=日期/最新）
     if (!page) {                      // us / refresh 等无产物依赖的页面
       if (!GATED && st.state === "running") rdPill(st);
       return;
@@ -206,7 +299,6 @@
     if (page.ready) {
       rdRemove("rdMask");
       rdMarkFresh(page);              // 顶栏打 data-asof 标记
-      _freshSt = st;
       rdScanFresh();                  // 顶栏 + 已渲染的卡片
       rdWatchFresh();                 // 卡片异步渲染后再扫
       if (GATED) return;              // 门控页的进度/提示由 module_gate.js 全权负责
@@ -226,9 +318,9 @@
     rdMask(st);
   }
 
-  function rdLater() {
+  function rdLater(delay) {
     clearTimeout(timer);
-    timer = setTimeout(rdCheck, POLL_MS);
+    timer = setTimeout(rdCheck, delay || POLL_MS);
   }
 
   function rdCheck() {
@@ -241,7 +333,9 @@
           if (document.getElementById("rdMask")) { location.reload(); return; }
         }
         rdApply(st);
-        if (st.state !== "ready") rdLater();
+        // 构建中每 10s 跟进度；收尾后降到 60s 低频确认——既让「更新中→最新」这次
+        // 切换能被渲染，也能感知下一轮定时增量重新进入 running。
+        rdLater(st.state === "ready" ? 60000 : POLL_MS);
       })
       .catch(function () { /* 离线/静态托管：静默 */ });
   }

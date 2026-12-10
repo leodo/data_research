@@ -189,6 +189,17 @@ def main() -> int:
         ("rdIsFresh", "顶栏与卡片共用最新判定"),
         ("querySelectorAll(\"[data-asof]\")", "扫描全站日期标签"),
         ("MutationObserver", "异步渲染的卡片也能被标记"),
+        ("function rdBadge", "全站统一顶栏徽标"),
+        ("wbDateBadge", "统一徽标元素 id"),
+        ("function rdBuilding", "构建中状态判定"),
+        ("rdBuilding(st)", "徽标先判构建中再显示日期"),
+        ("更新中 ", "构建中显示进度"),
+        ("function rdMinDailyCardAsOf", "取页内日频卡片最早末日"),
+        ("[data-asof][data-freq='daily']", "只统计日频卡片，周/月频天然滞后不参与"),
+        ("cardMin < asOf", "日频卡片落后于综合口径时压住最新标"),
+        ("is-partial", "部分卡片滞后用中性提示而非最新绿标"),
+        ("_badgeSig", "徽标签名缓存避免观察器自触发死循环"),
+        ("st.state === \"ready\" ? 60000 : POLL_MS", "收尾后低频轮询仍感知下一轮"),
         ("var GATED = !!window.MODULE_GATE_PAGE", "门控页仍做日期标记"),
         ("if (GATED) return;", "门控页不叠加全站遮罩"),
     ):
@@ -196,6 +207,13 @@ def main() -> int:
     css = (ROOT / "web" / "app.css").read_text(encoding="utf-8")
     s.check("公共样式含 data-fresh 醒目规则", "#topDate.data-fresh" in css
             and "::after" in css and "var(--pos)" in css)
+    s.check("公共样式含统一徽标四态", ".wb-badge.is-building" in css
+            and ".wb-badge.is-fresh" in css and ".wb-badge.is-partial" in css
+            and ".wb-badge.is-stale" in css)
+    # 卡片标签带频率属性：徽标靠它区分日频真实落后 vs 周/月频天然滞后
+    ui_js = (ROOT / "web" / "lib" / "mood" / "ui.js").read_text(encoding="utf-8")
+    s.check("staleTag 输出 data-freq 频率标记", "data-freq=" in ui_js)
+    s.check("频率缺省按日频", 'freq||"daily"' in ui_js)
 
     s.section("7/7 页面接入")
     gated = [n for n in WEB_PAGES if n != "refresh.html"]
@@ -205,6 +223,9 @@ def main() -> int:
         if "lib/readiness.js" not in t:
             missing.append(n)
     s.check("所有页面都接入 readiness.js", not missing, str(missing))
+    mood_html = (ROOT / "web" / "mood.html").read_text(encoding="utf-8")
+    s.check("情绪面板无遗留硬编码构建时间标签",
+            "buildStamp" not in mood_html and "段头配色" not in mood_html)
     return s.finish()
 
 

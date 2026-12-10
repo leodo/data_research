@@ -402,11 +402,14 @@
     var lag = Math.round((new Date(base+"T00:00:00") - new Date(last+"T00:00:00"))/86400000);
     var lim = freq==="monthly"?45:(freq==="weekly"?14:3);
     // data-asof 由 readiness.js 统一识别：末日==最新交易日时挂 .data-fresh 变醒目。
+    // data-freq 让顶栏徽标区分「日频真实落后」与「周/月频天然滞后」，只有前者才
+    // 压住「最新」绿标——否则破净率这类 T+1 慢源会让徽标和卡片日期自相矛盾。
     // 标红的滞后标签也带标记，但末日落后于基准日，扫描时不会被误标为最新。
+    var fattr = ' data-freq="'+(freq||"daily")+'"';
     if(lag > lim){
-      return '<span class="ptag" data-asof="'+esc(last)+'" style="background:var(--cau-bg);color:var(--cau);margin-left:6px" title="'+(freq?"低频数据源":"该数据源发布较慢")+'，末日 '+esc(last)+'">数据至 '+esc(last)+' · 滞后'+lag+'天</span>';
+      return '<span class="ptag" data-asof="'+esc(last)+'"'+fattr+' style="background:var(--cau-bg);color:var(--cau);margin-left:6px" title="'+(freq?"低频数据源":"该数据源发布较慢")+'，末日 '+esc(last)+'">数据至 '+esc(last)+' · 滞后'+lag+'天</span>';
     }
-    return '<span data-asof="'+esc(last)+'" style="color:var(--text-3);font-size:11px;margin-left:6px">数据至 '+esc(last)+'</span>';
+    return '<span data-asof="'+esc(last)+'"'+fattr+' style="color:var(--text-3);font-size:11px;margin-left:6px">数据至 '+esc(last)+'</span>';
   }
 
   var API = {
