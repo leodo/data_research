@@ -1,0 +1,18 @@
+{
+ "_schema": 1,
+ "_note": "试验族定义（入库，只增不减）：一个族是一次多重检验的完整口径；成员改名/增删都必须走 relock 语义。见 docs/design/RESEARCH_INTEGRITY.md §5.4。",
+ "families": {
+  "efficacy_v1": {
+   "desc": "指标有效性 v1：赔率（主口径/第二口径/多指数）+ IC + 事件",
+   "members": [
+    "odds_2026Q4",
+    "odds_2026Q4_alt",
+    "odds_2026Q4_zz500",
+    "odds_2026Q4_zz1000",
+    "ic_2026Q4",
+    "event_2026Q4"
+   ],
+   "alpha": 0.05
+  }
+ }
+}

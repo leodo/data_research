@@ -1,0 +1,78 @@
+{
+ "_schema": 1,
+ "entries": [
+  {
+   "name": "odds_2026Q4_zz500",
+   "spec_sha1": "d798a413e935a00cdb110cb7d6e69ce6cdba652c",
+   "registered_at": "2026-12-09T20:30:00+08:00",
+   "locked_at": "2026-12-10T10:13:57+08:00",
+   "author": "lead",
+   "git_sha": "6a75ba2933cce7a07640a6e298b1ef05a79cd53b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "W1 基线锁定：实现日锁定当前 spec（预登记时间早于锁定时间）",
+   "supersedes": null
+  },
+  {
+   "name": "odds_2026Q4_zz1000",
+   "spec_sha1": "fe78e882e6a0de8b24b7bda8b7ccac40a7739eca",
+   "registered_at": "2026-12-09T20:30:00+08:00",
+   "locked_at": "2026-12-10T10:13:57+08:00",
+   "author": "lead",
+   "git_sha": "6a75ba2933cce7a07640a6e298b1ef05a79cd53b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "W1 基线锁定：实现日锁定当前 spec（预登记时间早于锁定时间）",
+   "supersedes": null
+  },
+  {
+   "name": "ic_2026Q4",
+   "spec_sha1": "5f8052aa8b122ff5f78c9be0552d31ba62e245b9",
+   "registered_at": "2026-12-09T22:15:00+08:00",
+   "locked_at": "2026-12-10T10:13:58+08:00",
+   "author": "lead",
+   "git_sha": "6a75ba2933cce7a07640a6e298b1ef05a79cd53b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "W1 基线锁定：实现日锁定当前 spec（预登记时间早于锁定时间）",
+   "supersedes": null
+  },
+  {
+   "name": "event_2026Q4",
+   "spec_sha1": "6bdffbdc4196b45d2493972aa92f2a8732967a74",
+   "registered_at": "2026-12-09T22:15:00+08:00",
+   "locked_at": "2026-12-10T10:13:58+08:00",
+   "author": "lead",
+   "git_sha": "6a75ba2933cce7a07640a6e298b1ef05a79cd53b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "W1 基线锁定：实现日锁定当前 spec（预登记时间早于锁定时间）",
+   "supersedes": null
+  },
+  {
+   "name": "odds_2026Q4",
+   "spec_sha1": "03a72ee92a5d1b884e9dda248a7020457e773680",
+   "registered_at": "2026-12-09",
+   "locked_at": "2026-12-09T13:56:05+00:00",
+   "author": "legacy",
+   "git_sha": "c907d52d7761cd3ad47d82ebe7993d0ffe999d47",
+   "mode": "legacy",
+   "source": "legacy",
+   "note": "从旧 audit 导入：历史证据，不能授权新的 confirmatory 跑批",
+   "supersedes": null
+  },
+  {
+   "name": "odds_2026Q4_alt",
+   "spec_sha1": "6e03d8e21bc15e73154b18fb259a8a037d6ecbac",
+   "registered_at": "2026-12-09",
+   "locked_at": "2026-12-09T13:56:11+00:00",
+   "author": "legacy",
+   "git_sha": "c907d52d7761cd3ad47d82ebe7993d0ffe999d47",
+   "mode": "legacy",
+   "source": "legacy",
+   "note": "从旧 audit 导入：历史证据，不能授权新的 confirmatory 跑批",
+   "supersedes": null
+  }
+ ],
+ "_note": "预登记锁（append-only，随 git 提交）。同一 name 的有效锁 = 最新非 legacy 条目；legacy 只作历史证据。W1 基线：odds_2026Q4 / odds_2026Q4_alt 的当前 spec 与旧 audit spec_sha1 不一致，因此只导入 legacy、不自动 confirmatory；下次正式跑批前需显式 `lock --spec ...`（或 --exploratory）。"
+}

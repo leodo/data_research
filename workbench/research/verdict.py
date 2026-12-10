@@ -24,6 +24,9 @@ LABELS = {
 }
 FAV, BAD = "赔率偏有利", "赔率偏差"
 
+# global_q 未传入时的哨兵：保持旧调用行为；显式传 None 表示“全局 FDR 缺失/未通过”。
+_UNSET = object()
+
 
 @dataclass(frozen=True)
 class Criteria:
@@ -53,13 +56,25 @@ def decide(*, sign: int, effect_pp: float, q: float | None,
            wf_pass: bool | None = None,
            placebo_ok: bool | None = None,
            criteria: Criteria | None = None,
-           min_effect_pp: float | None = None) -> Verdict:
+           min_effect_pp: float | None = None,
+           mode: str = "confirmatory",
+           snapshot_ok: bool = True,
+           global_q=_UNSET) -> Verdict:
     """按预登记标准给判定；缺一项硬证据就降级。
 
     ``min_effect_pp`` 可按格子覆盖 ``criteria.min_effect_pp``（同实验不同周期门槛不同）。
+
+    W1 研究诚信（docs/design/RESEARCH_INTEGRITY.md §5.4）：
+
+    * ``verified`` = 局部 FDR 通过 + 全部硬证据 + ``mode == "confirmatory"``；
+    * ``global_q`` 显式传入（``None`` 表示族系全局 q 缺失）时，还要求
+      ``global_q < alpha``；未传入（哨兵）保持旧行为，供不涉及族系的单元调用；
+    * ``snapshot_ok=False``（如 ``--no-snapshot``）不可 ``verified``（W2）。
     """
     c = criteria or Criteria()
     me = c.min_effect_pp if min_effect_pp is None else float(min_effect_pp)
+    if mode not in ("confirmatory", "exploratory", "legacy"):
+        raise ValueError(f"非法运行模式：{mode!r}")
     if sign not in (-1, 0, 1):
         raise ValueError(f"sign 只能是 -1/0/1，得到 {sign!r}")
     if sign == 0:
@@ -88,6 +103,13 @@ def decide(*, sign: int, effect_pp: float, q: float | None,
             missing.append("OOS 未通过/缺失")
         if c.require_placebo and placebo_ok is not True:
             missing.append("placebo 未通过/缺失")
+        if not snapshot_ok:
+            missing.append("无输入快照（W2：不可 verified）")
+        if global_q is not _UNSET and (global_q is None
+                                       or float(global_q) >= c.alpha):
+            missing.append("全局 FDR 未通过/缺失")
+        if mode != "confirmatory":
+            missing.append("非 confirmatory（exploratory/legacy 不参与 promotion）")
         if not missing:
             return Verdict("verified", "")
         return Verdict("weak", "；".join(missing))

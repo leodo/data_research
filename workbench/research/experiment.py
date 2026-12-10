@@ -173,6 +173,10 @@ class Manifest:
     started_at: str
     finished_at: str = ""
     snapshot_sha256: str = ""       # W2：内容寻址输入快照；旧 manifest 无此字段
+    mode: str = "confirmatory"      # W1：confirmatory / exploratory / legacy
+    family: str = ""                # W1：所属试验族（specs/families.json）
+    spec_registry_sha1: str = ""    # W1：运行前 specs/registry.json 内容 sha1
+    preregistered_sha1: str = ""    # W1：锁定条目指纹（lock.entry_sha1）
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -188,7 +192,9 @@ class Manifest:
 def make_manifest(spec: ExperimentSpec, *, data_sha1: str, n_cells: int,
                   n_tested: int, n_gated: int, n_verified: int,
                   family_q_min: float | None, started_at: str,
-                  snapshot_sha256: str = "") -> Manifest:
+                  snapshot_sha256: str = "", mode: str = "confirmatory",
+                  family: str = "", spec_registry_sha1: str = "",
+                  preregistered_sha1: str = "") -> Manifest:
     return Manifest(
         experiment=spec.name, spec_sha1=spec.sha1(), data_sha1=data_sha1,
         as_of=spec.as_of, git_sha=git_sha(), python=platform.python_version(),
@@ -196,4 +202,6 @@ def make_manifest(spec: ExperimentSpec, *, data_sha1: str, n_cells: int,
         n_gated=n_gated, n_verified=n_verified, family_q_min=family_q_min,
         seed_policy="per-test sha1(experiment|key|kind|horizon)",
         preregistered=spec.preregistered, started_at=started_at,
-        finished_at=utc_now(), snapshot_sha256=snapshot_sha256)
+        finished_at=utc_now(), snapshot_sha256=snapshot_sha256, mode=mode,
+        family=family, spec_registry_sha1=spec_registry_sha1,
+        preregistered_sha1=preregistered_sha1)

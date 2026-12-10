@@ -102,6 +102,7 @@ jobs:
           gate tests.research_stats
           gate tests.research_seed
           gate tests.research_snapshot
+          gate tests.research_integrity
           gate tests.research_golden
           gate tests.research_power
           gate tests.research_odds
