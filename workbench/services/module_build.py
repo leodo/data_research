@@ -6,12 +6,25 @@
       模块 id 白名单（读 module_catalog.json）、单任务锁、错误不回异常文本。
 共享数据：构建过程只通过现成 pipeline 函数（build_crowding.fetch_all 等）
       拉共享 asset，不自建采集/节流代码；消费者只读。
+
+构建加固（W5 Phase 2b）：
+- 子进程 stdout/stderr 直接写 data/_runs/module_<id>.log，不把 30–60 分钟
+  构建日志留在内存里；
+- 子进程放入独立进程组/新会话，超时用进程树终止（Windows taskkill /T，
+  POSIX killpg），避免只杀直接子进程留下孤儿；
+- 等待期间每 HEARTBEAT_SEC 刷新一次 module_build_status.json 的 updated_at
+  （心跳）；父线程/服务死亡后心跳停止，GET 按 STALE_RUNNING_SEC 判为中断；
+- 状态字段含 progress/message/pid/log/started_at；错误仍只回通用文本，
+  具体原因看 data/_runs/module_<id>.log。
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
+import os
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -20,14 +33,20 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from workbench.core import DATA, atomic_write_text
+from workbench.entry.runner import _kill_tree
 from workbench.paths import ROOT
+from workbench.pages import BUILDABLE_MODULE_IDS
 
 STATUS = DATA / "module_build_status.json"
 CATALOG = DATA / "module_catalog.json"
-ALLOWED_IDS = {"sector"}          # 白名单：只接受注册过的模块 id
+RUN_DIR = DATA / "_runs"
+ALLOWED_IDS = set(BUILDABLE_MODULE_IDS)  # 白名单派生自 workbench.pages（W4）
 # running 状态超过此秒数视为残留（服务重启/进程被杀后状态文件停在 running），
-# 前端轮询否则永不结束也不报错。正常构建每步都会刷新 updated_at。
+# 前端轮询否则永不结束也不报错。正常构建每 HEARTBEAT_SEC 刷新一次 updated_at。
 STALE_RUNNING_SEC = 1800
+BUILD_TIMEOUT_SEC = 7200          # 与 start_site 单步超时一致：2 小时
+HEARTBEAT_SEC = 30.0              # 父进程代子进程刷新 updated_at 的间隔
+KILL_GRACE_SEC = 10               # 杀树后等待回收子进程的宽限
 _lock = threading.Lock()
 _current: str | None = None
 
@@ -61,35 +80,131 @@ def _json(handler, code: int, payload: dict) -> None:
         handler.close_connection = True
 
 
+def build_log_path(module: str) -> Path:
+    """构建日志：data/_runs/module_<id>.log（追加，单文件保留历次构建）。"""
+    return RUN_DIR / f"module_{module}.log"
+
+
+def _build_env() -> dict:
+    """子进程环境：与 runner 启动步骤一致（仓库根可 import、UTF-8 日志、少警告）。"""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONWARNINGS"] = "ignore"
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    return env
+
+
+def _spawn_kwargs() -> dict:
+    """子进程独立进程组/新会话：超时才能连带终止整棵树。"""
+    if os.name == "nt":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def kill_tree(proc) -> None:
+    """终止构建进程树：Windows 复用 runner._kill_tree（taskkill /T）；POSIX killpg。"""
+    if os.name == "nt":
+        _kill_tree(proc)
+        return
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except (ProcessLookupError, OSError):
+        _kill_tree(proc)          # 进程组拿不到时退回杀直接子进程
+
+
 def _write_status(state: str, *, module: str = "", progress: int = 0,
-                  message: str = "", error: str = "") -> None:
+                  message: str = "", error: str = "", pid: int = 0,
+                  log: str = "", started_at: str = "") -> None:
     atomic_write_text(STATUS, json.dumps({
         "state": state, "module": module, "progress": progress,
         "message": message, "error": error,
+        "pid": int(pid or 0), "log": log, "started_at": started_at,
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }, ensure_ascii=False, separators=(",", ":")))
 
 
+def _write_running(module: str, progress: int, message: str, *, log_path: Path,
+                   started_at: str, pid: int = 0) -> None:
+    _write_status("running", module=module, progress=progress, message=message,
+                  pid=pid, log=str(log_path), started_at=started_at)
+
+
+def _wait_build(proc, module: str, log_path: Path, started_at: str) -> bool:
+    """等待构建结束；每 HEARTBEAT_SEC 刷新 updated_at。超时返回 False。
+
+    心跳由父线程代写：子进程只负责构建，不碰状态文件；父线程若随服务死亡，
+    updated_at 停止前进，GET /api/module/status 会按 STALE_RUNNING_SEC 判中断。
+    """
+    deadline = time.monotonic() + BUILD_TIMEOUT_SEC
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        try:
+            proc.wait(timeout=min(HEARTBEAT_SEC, left))
+            return True
+        except subprocess.TimeoutExpired:
+            _write_running(module, 50, "构建中…", log_path=log_path,
+                           started_at=started_at, pid=proc.pid)
+
+
 def _run_build(module: str) -> None:
     global _current
+    proc = None
+    started_at = time.strftime("%Y-%m-%d %H:%M:%S")
+    log_path = build_log_path(module)
     try:
-        _write_status("running", module=module, progress=10, message="检查共享数据…")
+        _write_running(module, 10, "检查共享数据…", log_path=log_path,
+                       started_at=started_at)
         # 走专用构建入口：复用 build_crowding/build_sector_crowding 的现成
         # 采集/派生函数（统一节流+盖章），不自建第二套、不碰 start_site 全局锁。
         entry = {"sector": "workbench.pipeline.build_sector_module"}.get(module)
         if not entry:
-            _write_status("error", module=module, error="unknown module")
+            _write_status("error", module=module, error="unknown module",
+                          log=str(log_path), started_at=started_at)
             return
         cmd = [sys.executable, "-m", entry]
-        _write_status("running", module=module, progress=35, message="拉取数据并构建（首次约 30–60 分钟）…")
-        proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=7200)
-        if proc.returncode != 0:
-            _write_status("error", module=module, error="构建脚本返回非零")
+        _write_running(module, 35, "拉取数据并构建（首次约 30–60 分钟）…",
+                       log_path=log_path, started_at=started_at)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(log_path, "a", encoding="utf-8", errors="replace",
+                  buffering=1) as logf:
+            logf.write(f"=== {started_at} module_build {module} start ===\n")
+            logf.flush()
+            # 不把 stdout/stderr 收进内存；直接落文件，长构建也只看文件尾部。
+            proc = subprocess.Popen(cmd, cwd=str(ROOT), env=_build_env(),
+                                    stdout=logf, stderr=subprocess.STDOUT,
+                                    **_spawn_kwargs())
+            _write_running(module, 35, "拉取数据并构建（首次约 30–60 分钟）…",
+                           log_path=log_path, started_at=started_at, pid=proc.pid)
+            if not _wait_build(proc, module, log_path, started_at):
+                stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+                logf.write(f"=== {stamp} timeout >{BUILD_TIMEOUT_SEC:g}s, kill tree ===\n")
+                logf.flush()
+                kill_tree(proc)
+                with contextlib.suppress(Exception):
+                    proc.wait(timeout=KILL_GRACE_SEC)
+                _write_status("error", module=module, error="构建超时，已终止",
+                              pid=proc.pid, log=str(log_path), started_at=started_at)
+                return
+            rc = proc.returncode
+            logf.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} exit rc={rc} ===\n")
+            logf.flush()
+        if rc != 0:
+            _write_status("error", module=module, error="构建脚本返回非零",
+                          pid=proc.pid, log=str(log_path), started_at=started_at)
             return
-        _write_status("done", module=module, progress=100, message="构建完成")
+        _write_status("done", module=module, progress=100, message="构建完成",
+                      pid=proc.pid, log=str(log_path), started_at=started_at)
     except Exception as e:  # noqa: BLE001
+        if proc is not None:
+            with contextlib.suppress(Exception):
+                if proc.poll() is None:
+                    kill_tree(proc)
         print(f"[module] build failed {type(e).__name__}: {e}", flush=True)
-        _write_status("error", module=module, error="构建失败，请查看服务日志")
+        _write_status("error", module=module, error="构建失败，请查看服务日志",
+                      log=str(log_path), started_at=started_at)
     finally:
         with _lock:
             _current = None

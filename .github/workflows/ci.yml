@@ -72,6 +72,7 @@ jobs:
           gate tests.lock_check
           gate tests.ops_check
           gate tests.ops_status
+          gate tests.watchdog
           gate tests.security_http
           gate tests.security_api
           gate tests.deps_check
