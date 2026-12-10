@@ -29,11 +29,15 @@ def build_payload(spec: ExperimentSpec, manifest: Manifest,
     blocked = sorted({r.reason for r in results
                       if r.status == "weak" and ("OOS" in (r.reason or "")
                                                  or "placebo" in (r.reason or ""))})
+    snapshot = None
+    if manifest.snapshot_sha256:
+        snapshot = {"sha256": manifest.snapshot_sha256, "as_of": manifest.as_of}
     return {
         "schema_version": 1,
         "meta": {
             "experiment": spec.name, "as_of": spec.as_of,
             "spec_sha1": manifest.spec_sha1, "data_sha1": manifest.data_sha1,
+            "snapshot": snapshot,
             "git_sha": manifest.git_sha, "python": manifest.python,
             "generated_at": utc_now(),
             "n_series": manifest.n_series, "n_cells": manifest.n_cells,
@@ -85,6 +89,7 @@ def write_run_artifacts(run_id: str, spec: ExperimentSpec, manifest: Manifest,
         f"- as_of: {spec.as_of}",
         f"- spec_sha1: {manifest.spec_sha1}",
         f"- data_sha1: {manifest.data_sha1}",
+        f"- snapshot_sha256: {manifest.snapshot_sha256 or '—'}（缺快照时为空，replay 不支持）",
         f"- n_cells / n_tested / n_gated: "
         f"{manifest.n_cells} / {manifest.n_tested} / {manifest.n_gated}",
         f"- n_verified: {manifest.n_verified}",

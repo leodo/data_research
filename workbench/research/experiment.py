@@ -14,7 +14,7 @@ import hashlib
 import json
 import platform
 import subprocess
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -172,14 +172,23 @@ class Manifest:
     preregistered: bool
     started_at: str
     finished_at: str = ""
+    snapshot_sha256: str = ""       # W2：内容寻址输入快照；旧 manifest 无此字段
 
     def as_dict(self) -> dict:
         return asdict(self)
 
+    @classmethod
+    def from_dict(cls, obj: dict) -> "Manifest":
+        """兼容读取旧 manifest JSON（缺 ``snapshot_sha256`` 等新字段时取默认值）。"""
+        data = dict(obj or {})
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
 
 def make_manifest(spec: ExperimentSpec, *, data_sha1: str, n_cells: int,
                   n_tested: int, n_gated: int, n_verified: int,
-                  family_q_min: float | None, started_at: str) -> Manifest:
+                  family_q_min: float | None, started_at: str,
+                  snapshot_sha256: str = "") -> Manifest:
     return Manifest(
         experiment=spec.name, spec_sha1=spec.sha1(), data_sha1=data_sha1,
         as_of=spec.as_of, git_sha=git_sha(), python=platform.python_version(),
@@ -187,4 +196,4 @@ def make_manifest(spec: ExperimentSpec, *, data_sha1: str, n_cells: int,
         n_gated=n_gated, n_verified=n_verified, family_q_min=family_q_min,
         seed_policy="per-test sha1(experiment|key|kind|horizon)",
         preregistered=spec.preregistered, started_at=started_at,
-        finished_at=utc_now())
+        finished_at=utc_now(), snapshot_sha256=snapshot_sha256)
