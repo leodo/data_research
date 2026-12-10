@@ -713,7 +713,9 @@
   }
   moodApplyTheme(theme);
 
-  function moodFmt(v,n){ var x=Number(v); if(!isFinite(x)) return "—"; return x.toFixed(n===undefined?2:n); }
+  // 格式化统一走 web/lib/core/format.js（唯一实现）；保留旧页面「null/空串按 0 显示」
+  // 的 Number() 语义（历史回放里早期样本缺少窗口分位），避免既有回放读数文案变化。
+  function moodFmt(v,n){ return window.WB.core.fmt(v===null||v==="" ? 0 : v, n); }
   // 麦克莱伦卡的「当日净广度」水平分位：与 p.pct_all 同口径（截至当日的 expanding 名次，
   // min_periods=20 在序列末端与全样本名次等价）；按「当前显示观测点」截断，不看未来数据。
   // 只在 p.auxiliary 存在时给出（完整版 mood_data.js 与首页用的 mood_summary.js 都带全量辅助序列）。
@@ -964,41 +966,28 @@
   }
 
   // 2026-12-09 研究校验：只回答「这张卡的 70/30 赔率读法能不能检验、结论是什么」，
-  // 不是方向信号；数据来自 data/research_cards.js，缺失时静默降级。
-  function researchInfo(key){
-    var R = window.RESEARCH_CARDS; if(!R || !key) return null;
-    var aliases = R.aliases || {};
-    return (R.by_key || {})[aliases[key] || key] || null;
-  }
-  function researchCell(cells){
-    if(!cells) return null;
-    return cells["20"] || cells[Object.keys(cells)[0]] || null;
-  }
-  function researchStateText(s, full){
-    if(s==="verified") return "已验证";
-    if(s==="weak") return full ? "先验方向（未达显著）" : "先验";
-    if(s==="null") return full ? "无显著证据" : "无显著";
-    if(s==="n/a") return "不适用";
-    return "样本不足";
-  }
+  // 不是方向信号；数据来自 data/research_cards.js，查询/标签/过期/链接统一走
+  // web/lib/research/cards.js（唯一实现，Node 单测覆盖），缺失时静默降级。
+  var researchCards = (window.WB && window.WB.research) || null;
+  function researchMeta(){ return (window.RESEARCH_CARDS && window.RESEARCH_CARDS.meta) || {}; }
   function researchBadge(key,p){
     if(p && p.__asOf) return "";
-    var r = researchInfo(key); if(!r) return "";
-    var o = r.odds || {}, c = researchCell(o.cells), label, tip;
-    var meta = window.RESEARCH_CARDS.meta || {};
+    var r = researchCards ? researchCards.lookup(window.RESEARCH_CARDS, key) : null;
+    if(!r) return "";
+    var o = r.odds || {}, c = researchCards.cellOf(o.cells), label, tip;
+    var meta = researchMeta();
     var asOf = meta.as_of || "—";
-    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
-    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
+    var age = researchCards.ageDays(meta.as_of);
+    var stale = researchCards.staleOf(meta.as_of);
     var staleTxt = stale && age !== null ? "；研究审计已 " + age + " 天未更新" : "";
+    label = researchCards.badgeLabel(r);
     if(c){
-      label = "赔率" + researchStateText(c.state);
       tip = "研究引擎 " + (c.h||20) + " 日赔率检验：" + label +
             (c.reason ? "（"+c.reason+"）" : "") +
             "；20 日 MDE " + (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") +
             "，尾部平衡 " + (r.balance==null ? "—" : moodFmt(r.balance,2)) +
             "；审计日 " + (o.as_of||asOf) + staleTxt;
     } else {
-      label = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : "功效不足");
       tip = "研究引擎可验证性：" + label + "；n_eff " +
             (r.n_eff==null ? "—" : moodFmt(r.n_eff,1)) + "，20 日 MDE " +
             (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + "，尾部平衡 " +
@@ -1009,34 +998,33 @@
       ? "background:var(--bg-soft);color:var(--text-3);border:1px dashed var(--text-3)"
       : "background:var(--bg-soft);color:var(--text-2)");
     var span = '<span class="ptag" title="'+escAttr(tip)+'" style="'+sty+'">校验·'+esc(label)+'</span>';
-    var href = r.odds
-      ? "review.html?k="+encodeURIComponent(r.key)+"#audit"
-      : "review.html#audit";
+    var href = researchCards.auditHref(r);
     return '<a href="'+href+'" style="text-decoration:none;cursor:pointer" title="点击到复盘研究审计">'+span+'</a>';
   }
   function researchSection(key,p){
     if(p && p.__asOf) return "";
-    var r = researchInfo(key); if(!r) return "";
-    var meta = window.RESEARCH_CARDS.meta || {};
-    var st = r.status==="testable" ? "可检验" : (r.status==="unbalanced" ? "尾部失衡" : (r.status==="low_power" ? "功效不足" : "无数据"));
-    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
-    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
+    var r = researchCards ? researchCards.lookup(window.RESEARCH_CARDS, key) : null;
+    if(!r) return "";
+    var meta = researchMeta();
+    var st = researchCards.statusLabel(r.status);
+    var age = researchCards.ageDays(meta.as_of);
+    var stale = researchCards.staleOf(meta.as_of);
     var parts = ["<b>可检验性：</b>"+st+"（尾部平衡 "+(r.balance==null?"—":moodFmt(r.balance,2))+
       "，n_eff "+(r.n_eff==null?"—":moodFmt(r.n_eff,1))+
       "，20 日 MDE "+(r.mde_pp==null?"—":moodFmt(r.mde_pp,1)+"pp")+"）"];
     if(stale) parts.unshift("<span class='warn'>研究审计已 " + age +
       " 天未更新（" + (meta.as_of||"—") + "），以下结论可能过期。</span>");
-    var o = r.odds || {}, oc = researchCell(o.cells);
+    var o = r.odds || {}, oc = researchCards.cellOf(o.cells);
     if(oc){
-      parts.push("<b>赔率五态：</b>20 日 "+researchStateText(oc.state, true)+
+      parts.push("<b>赔率五态：</b>20 日 "+researchCards.stateLabel(oc.state, true)+
         "，effect "+(oc.effect_pp==null?"—":moodFmt(oc.effect_pp,2)+"pp")+
         "，q "+(oc.q==null?"—":moodFmt(oc.q,3))+
         (oc.reason?"（"+esc(oc.reason)+"）":""));
       var c60 = o.cells && o.cells["60"];
-      if(c60) parts.push("60 日 "+researchStateText(c60.state, true)+
+      if(c60) parts.push("60 日 "+researchCards.stateLabel(c60.state, true)+
         "（effect "+(c60.effect_pp==null?"—":moodFmt(c60.effect_pp,2)+"pp")+"）");
     }
-    var ic = r.ic || {}, ic20 = researchCell(ic.cells);
+    var ic = r.ic || {}, ic20 = researchCards.cellOf(ic.cells);
     if(ic20) parts.push("<b>20 日 IC：</b>"+(ic20.ic==null?"—":moodFmt(ic20.ic,3))+
       "（CI "+(ic20.ci&&ic20.ci[0]!=null?moodFmt(ic20.ci[0],3)+" ~ "+moodFmt(ic20.ci[1],3):"—")+
       "，q "+(ic20.q==null?"—":moodFmt(ic20.q,3))+"，不显著）");

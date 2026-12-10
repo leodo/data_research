@@ -24,9 +24,11 @@
     var b = document.getElementById("themeToggle");
     if(b){ b.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; b.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
   }
-  function dailyFmt(v,n){ var x=Number(v); if(v===null||v===undefined||!isFinite(x)) return "—"; return x.toFixed(n===undefined?2:n); }
-  function dailySigned(v,n){ if(v===null||v===undefined) return "—"; var x=Number(v); if(!isFinite(x)) return "—"; return (x>0?"+":"")+x.toFixed(n===undefined?1:n); }
-  function dailyPct(v,n){ return v===null||v===undefined?"—":dailyFmt(v,n===undefined?1:n)+"%"; }
+  // 格式化统一走 web/lib/core/format.js（唯一实现）；空串按 0 显示，与旧 Number() 语义一致。
+  var coreFmt = (window.WB && window.WB.core) || null;
+  function dailyFmt(v,n){ return coreFmt.fmt(v==="" ? 0 : v, n); }
+  function dailySigned(v,n){ return coreFmt.signed(v==="" ? 0 : v, n); }
+  function dailyPct(v,n){ return v===null||v===undefined ? "—" : dailyFmt(v, n===undefined?1:n)+"%"; }
   function dailyCls(v){ if(v===null||v===undefined) return "flat"; return v>0?"pos":(v<0?"neg":"flat"); }
 
   function dailyRoleBadge(r){
@@ -35,21 +37,16 @@
     return '<span class="ptag '+lv+'" title="'+esc(r.note||"")+'">'+esc(r.role||"—")+'</span>';
   }
 
-  // 研究校验列：与情绪卡片同一份 data/research_cards；缺失显示 —。
+  // 研究校验列：与情绪卡片同一份 data/research_cards；查询/标签/过期/链接统一走
+  // web/lib/research/cards.js（唯一实现，Node 单测覆盖），缺失显示 —。
+  var researchCards = (window.WB && window.WB.research) || null;
   function dailyResearchBadge(r){
-    if(!r) return '<span class="muted">—</span>';
+    if(!r || !researchCards) return '<span class="muted">—</span>';
     var meta = (D.meta||{}).research||{};
-    var age = window.researchAgeDays ? window.researchAgeDays(meta.as_of) : null;
-    var stale = window.researchIsStale ? window.researchIsStale(meta.as_of) : false;
-    var label, tip;
-    if(r.odds_state){
-      label = r.odds_state==="verified" ? "赔率已验证"
-        : (r.odds_state==="null" ? "赔率无显著" : "赔率样本不足");
-    } else {
-      label = r.status==="testable" ? "可检验"
-        : (r.status==="unbalanced" ? "尾部失衡" : "功效不足");
-    }
-    tip = "可检验性="+(r.status||"—")+
+    var age = researchCards.ageDays(meta.as_of);
+    var stale = researchCards.staleOf(meta.as_of);
+    var label = researchCards.badgeLabel(r, {mode:"daily"});
+    var tip = "可检验性="+(r.status||"—")+
       "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+
       "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+
       "；审计="+(r.as_of||"—")+"；只说明 70/30 赔率读法可不可测，不是方向";
@@ -58,9 +55,7 @@
       ? "background:var(--bg-soft);color:var(--text-3);border:1px dashed var(--text-3)"
       : "background:var(--bg-soft);color:var(--text-2)");
     var span = '<span class="ptag" style="'+sty+'" title="'+esc(tip)+'">'+esc(label)+'</span>';
-    var href = r.odds_state
-      ? "review.html?k="+encodeURIComponent(r.key)+"#audit"
-      : "review.html#audit";
+    var href = researchCards.auditHref(r);
     return '<a href="'+href+'" style="text-decoration:none;cursor:pointer" title="点击到复盘研究审计">'+span+'</a>';
   }
 
