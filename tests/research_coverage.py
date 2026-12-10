@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -243,6 +244,87 @@ def _contract_case(s: Suite) -> None:
         s.check("缺成员 audit → --check 对账红", not bad["ok"], str(bad["errors"]))
 
 
+def _exploratory_summary(kind: str, *, n_series: int, n_cells: int,
+                         n_tested: int) -> dict:
+    """W8b ``coverage_audits/<kind>.json`` 的最小汇总（只做 additive 轴契约）。"""
+    return {
+        "schema_version": 1, "kind": kind, "status": "ok", "mode": "exploratory",
+        "reason": "W8 覆盖扩展探索",
+        "spec_name": f"coverage_{kind}_2026Q4",
+        "spec_sha1": hashlib.sha1(kind.encode("utf-8")).hexdigest(),
+        "as_of": AS_OF, "generated_at": f"{AS_OF}T00:00:00Z",
+        "n_series": n_series, "n_cells": n_cells, "n_tested": n_tested,
+        "n_gated": n_cells - n_tested,
+        "statuses": {"null": n_tested} if kind == "odds" else {},
+        "verdicts": {} if kind == "odds" else {"不显著": n_tested},
+        "keys_tested": ["adv_share"], "keys_gated": [],
+        "audit": f"research/coverage_audits/{kind}.json",
+        "audit_sha256": "9" * 64,
+        "promotion_blocked_by": ["exploratory", "no_snapshot"],
+        "global_q_min": None, "family_q_min": 0.9,
+        "errors": [], "error": "",
+    }
+
+
+def _exploratory_case(s: Suite) -> None:
+    """W8b：coverage_audits 汇总作为 additive 轴计入 coverage 报告（不改主计数）。"""
+    with temp_dir("wb_coverage_expl_") as root:
+        fam_path = _fixtures(root)
+        base = CV.build(data_dir=root, families_path=fam_path)
+        ex = base["exploratory"]
+        s.check("无 exploratory 汇总：available=False、无 warnings",
+                ex["available"] is False and ex["audits"] == {}
+                and ex["warnings"] == [] and
+                ex["counts"]["odds"]["n_tested"] is None, str(ex["counts"]))
+        CV.write(base, root)
+        s.check("基线 --check 通过（无 exploratory）",
+                CV.check(data_dir=root, families_path=fam_path)["ok"])
+
+        expl = root / "research" / "coverage_audits"
+        expl.mkdir(parents=True)
+        _write_json(expl / "odds.json",
+                    _exploratory_summary("odds", n_series=2, n_cells=4, n_tested=3))
+        _write_json(expl / "ic.json",
+                    _exploratory_summary("ic", n_series=1, n_cells=2, n_tested=2))
+        payload = CV.build(data_dir=root, families_path=fam_path)
+        ex = payload["exploratory"]
+        s.check("exploratory 汇总计数可查",
+                ex["available"] is True and ex["counts"]["odds"] == {
+                    "status": "ok", "n_series": 2, "n_cells": 4,
+                    "n_tested": 3, "n_gated": 1}
+                and ex["counts"]["ic"]["n_tested"] == 2, str(ex["counts"]))
+        s.check("exploratory 不改 confirmatory counts/keys（additive）",
+                payload["counts"] == base["counts"]
+                and payload["keys"] == base["keys"])
+        s.check("exploratory 稳定字段（mode/spec/文件/keys）",
+                ex["audits"]["odds"]["mode"] == "exploratory"
+                and ex["audits"]["odds"]["spec_name"] == "coverage_odds_2026Q4"
+                and ex["audits"]["odds"]["file"] == "research/coverage_audits/odds.json"
+                and ex["audits"]["odds"]["keys_tested"] == ["adv_share"],
+                str(ex["audits"]["odds"])[:300])
+        CV.write(payload, root)
+        good = CV.check(data_dir=root, families_path=fam_path)
+        s.check("含 exploratory 的 --check 通过", good["ok"], str(good["errors"]))
+
+        stored = _load(root / "research" / "coverage.json")
+        stored["exploratory"]["audits"]["odds"]["n_tested"] = 99
+        _write_json(root / "research" / "coverage.json", stored)
+        bad = CV.check(data_dir=root, families_path=fam_path)
+        s.check("exploratory 被改 → --check 红",
+                not bad["ok"] and any("exploratory" in e for e in bad["errors"]),
+                str(bad["errors"]))
+        CV.write(payload, root)
+
+        (expl / "odds.json").write_text("{broken", encoding="utf-8")
+        degraded = CV.build(data_dir=root, families_path=fam_path)
+        dex = degraded["exploratory"]
+        s.check("损坏的 exploratory 汇总降级为 warnings（不崩）",
+                dex["available"] is True and set(dex["audits"]) == {"ic"}
+                and any("odds" in w for w in dex["warnings"]), str(dex["warnings"]))
+        bad = CV.check(data_dir=root, families_path=fam_path)
+        s.check("汇总损坏 → --check 红", not bad["ok"], str(bad["errors"]))
+
+
 def _error_case(s: Suite) -> None:
     with temp_dir("wb_coverage_err_") as root:
         fam_path = root / "families.json"
@@ -319,6 +401,7 @@ def main() -> int:
     s = Suite("research coverage")
     _contract_case(s)
     _foreign_key_case(s)
+    _exploratory_case(s)
     _error_case(s)
     return s.finish()
 

@@ -1,0 +1,411 @@
+{
+ "name": "coverage_ic_2026Q4",
+ "as_of": "2026-12-09",
+ "benchmark": "hs300",
+ "transform": "pct_exp",
+ "n_boot": 800,
+ "min_blocks": 30,
+ "min_balance": 0.5,
+ "alpha": 0.05,
+ "preregistered_at": "",
+ "author": "w8-expand",
+ "note": "W8 覆盖扩展 exploratory：coverage.json 中 testable 且 IC 未测的 22 条 × 20/60 日；IC 双侧关联不设方向；预登记时间为空 = 只作探索，不翻 verified、不进 catalog。",
+ "hypotheses": [
+  {
+   "key": "adv_amt_ratio",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：涨/跌成交额比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "adv_amt_ratio",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：涨/跌成交额比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "breadth_score",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：宽度综合分；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "breadth_score",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：宽度综合分；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "dgz",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：低估指数行业；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "dgz",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：低估指数行业；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "divergence",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：杠杆/价格背离；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "divergence",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：杠杆/价格背离；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "downside_share",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：下行占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "downside_share",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：下行占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "idx_chg20",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：指数 20 日变化；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "idx_chg20",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：指数 20 日变化；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "m1m2_gap",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：M1-M2 剪刀差；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "m1m2_gap",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：M1-M2 剪刀差；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mcc_osc",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：McClellan 摆动值；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mcc_osc",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：McClellan 摆动值；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mnt_chg20",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融 20 日变化；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mnt_chg20",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融 20 日变化；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mom20_ratio",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：20 日动量广度；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "mom20_ratio",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：20 日动量广度；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "net_pct",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：当日净广度；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "net_pct",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：当日净广度；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "part_rate",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融账户参与率；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "part_rate",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融账户参与率；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pct_above_ma200",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 200 日线占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pct_above_ma200",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 200 日线占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pct_above_ma60",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 60 日线占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pct_above_ma60",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 60 日线占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pgjj_zsy",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：正收益偏股基金占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "pgjj_zsy",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：正收益偏股基金占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_fast",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力快变量(10日)；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_fast",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力快变量(10日)；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_level",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：A 股压力水平；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_level",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：A 股压力水平；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_slow",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力慢变量(60日)；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "stress_slow",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力慢变量(60日)；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "term_spread",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：期限利差；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "term_spread",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：期限利差；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "trin",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：阿姆氏 TRIN；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "trin",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：阿姆氏 TRIN；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "up_vol_share",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨股成交量占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "up_vol_share",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨股成交量占比；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "vol_ratio20",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：量比 20 日；IC 双侧关联，不设方向先验"
+  },
+  {
+   "key": "vol_ratio20",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 0.0,
+   "kind": "ic",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：量比 20 日；IC 双侧关联，不设方向先验"
+  }
+ ]
+}

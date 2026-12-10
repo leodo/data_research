@@ -17,7 +17,9 @@
   枚举优先级 verified > weak > null > insufficient > n/a；没有任何五态判定记 n/a
   （只测过 IC/事件或完全未测）；
 * ``missing``：该 kind 在族内实际使用过的 horizon（如 odds_20/odds_60）里，
-  还没有任何成员测出 p 值的条目——即「还缺什么」。
+  还没有任何成员测出 p 值的条目——即「还缺什么」；
+* ``exploratory``（W8b，additive）：只读 ``data/research/coverage_audits/<kind>.json``
+  的覆盖扩展跑批汇总；**不计入** confirmatory counts，也不改变任何 verdict/verified。
 
 用法：
     python -m workbench.research.coverage
@@ -38,8 +40,11 @@ from workbench.research import family as FAM
 
 SCHEMA = 1
 KINDS = ("odds", "ic", "event")
+EXPLORATORY_KINDS = ("odds", "ic")     # W8b：覆盖扩展只跑赔率/IC，不强行补事件
+EXPLORATORY_FILES = {"odds": "odds.json", "ic": "ic.json"}
 DEFAULT_FAMILY = "efficacy_v1"
 REL_DIR = ("research", "coverage.json")
+EXPLORATORY_REL_DIR = ("research", "coverage_audits")
 # 五态汇总优先级：越靠前越「有结论」。insufficient 是「测不了」，null 是「测了但无证据」，
 # 所以前者排后：只要某个成员真的给出 null，就比主口径的不可测更有信息量。
 _VERDICT_ORDER = ("verified", "weak", "null", "insufficient", "n/a")
@@ -196,6 +201,95 @@ def _verdict(cells: list[dict], member_order: list[str]) -> str:
     return "n/a"
 
 
+# ---------------------------------------------------------------- exploratory 轴（W8b）
+def exploratory_dir(data_dir=None) -> Path:
+    """``data/research/coverage_audits/``：W8b 覆盖扩展跑批汇总（独立产物）。"""
+    return _data_root(data_dir) / Path(*EXPLORATORY_REL_DIR)
+
+
+def _int_or_none(value):
+    """只接受真正的 int（bool/float/字符串一律 None），避免把计数伪装成数字。"""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _str_list(value) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return sorted({str(v) for v in value if isinstance(v, str) and v})
+
+
+def _exploratory_entry(path: Path, kind: str) -> dict:
+    """读一份覆盖扩展汇总，抽取稳定字段；损坏/kind 不符抛 CoverageError。"""
+    obj = _read_json(path, "exploratory 覆盖汇总")
+    if str(obj.get("kind") or "") != kind:
+        raise CoverageError(
+            f"exploratory 汇总 kind 不符：{path}：{obj.get('kind')!r} != {kind!r}")
+    statuses = obj.get("statuses")
+    verdicts = obj.get("verdicts")
+    return {
+        "audit": str(obj.get("audit") or ""),
+        "audit_sha256": str(obj.get("audit_sha256") or ""),
+        "as_of": obj.get("as_of"),
+        "generated_at": obj.get("generated_at"),
+        "mode": str(obj.get("mode") or ""),
+        "spec_name": str(obj.get("spec_name") or ""),
+        "spec_sha1": str(obj.get("spec_sha1") or ""),
+        "reason": str(obj.get("reason") or ""),
+        "status": str(obj.get("status") or "unknown"),
+        "n_series": _int_or_none(obj.get("n_series")),
+        "n_cells": _int_or_none(obj.get("n_cells")),
+        "n_tested": _int_or_none(obj.get("n_tested")),
+        "n_gated": _int_or_none(obj.get("n_gated")),
+        "statuses": dict(sorted(statuses.items())) if isinstance(statuses, dict) else {},
+        "verdicts": dict(sorted(verdicts.items())) if isinstance(verdicts, dict) else {},
+        "keys_tested": _str_list(obj.get("keys_tested")),
+        "keys_gated": _str_list(obj.get("keys_gated")),
+        "errors": [str(e) for e in obj.get("errors") or [] if str(e)],
+        "error": str(obj.get("error") or ""),
+        "global_q_min": _num(obj.get("global_q_min"), 6),
+        "family_q_min": _num(obj.get("family_q_min"), 6),
+        "promotion_blocked_by": _str_list(obj.get("promotion_blocked_by")),
+    }
+
+
+def load_exploratory(data_dir=None) -> dict:
+    """汇总 ``coverage_audits/<kind>.json``；缺失/损坏降级为 warnings，不伪造数字。"""
+    root = exploratory_dir(data_dir)
+    audits: dict[str, dict] = {}
+    warnings: list[str] = []
+    for kind in EXPLORATORY_KINDS:
+        path = root / EXPLORATORY_FILES[kind]
+        if not path.exists():
+            continue
+        try:
+            entry = _exploratory_entry(path, kind)
+        except CoverageError as e:
+            warnings.append(str(e))
+            continue
+        entry["file"] = "/".join(EXPLORATORY_REL_DIR + (EXPLORATORY_FILES[kind],))
+        audits[kind] = entry
+    counts = {}
+    for kind in EXPLORATORY_KINDS:
+        row = audits.get(kind) or {}
+        counts[kind] = {
+            "status": row.get("status"),
+            "n_series": row.get("n_series"),
+            "n_cells": row.get("n_cells"),
+            "n_tested": row.get("n_tested"),
+            "n_gated": row.get("n_gated"),
+        }
+    return {
+        "available": bool(audits),
+        "counts": counts,
+        "audits": audits,
+        "warnings": warnings,
+        "note": ("W8b 覆盖扩展 exploratory 汇总（只读 data/research/coverage_audits/）；"
+                 "只作『测过什么』的证据，不计入 confirmatory counts，也不改变 verdict。"),
+    }
+
+
 def build(data_dir=None, *, family: str | None = None, families_path=None) -> dict:
     """按 verifiability + family 成员最新 audit 生成覆盖矩阵（不写盘）。"""
     data = _data_root(data_dir)
@@ -288,6 +382,7 @@ def build(data_dir=None, *, family: str | None = None, families_path=None) -> di
                     "verdict 为五态汇总，未测/不可测不代表反向；missing=族内实际用过的 "
                     "kind_horizon 里尚未测出的条目。",
         },
+        "exploratory": load_exploratory(data),
     }
 
 
@@ -302,7 +397,7 @@ def write(payload: dict, data_dir=None) -> Path:
 
 
 def check(data_dir=None, *, family: str | None = None, families_path=None) -> dict:
-    """``--check``：已落盘 coverage 与当前 audit/verifiability 重算结果逐项对账。"""
+    """``--check``：已落盘 coverage 与当前 audit/verifiability/exploratory 重算结果对账。"""
     fresh = build(data_dir, family=family, families_path=families_path)
     path = _report_path(data_dir)
     errors: list[str] = []
@@ -322,6 +417,9 @@ def check(data_dir=None, *, family: str | None = None, families_path=None) -> di
         if stored.get("counts") != fresh.get("counts"):
             errors.append(f"counts 不一致：落盘 {stored.get('counts')!r} vs "
                           f"重算 {fresh.get('counts')!r}")
+        if stored.get("exploratory") != fresh.get("exploratory"):
+            errors.append("exploratory 不一致：落盘与 coverage_audits 重算结果不同"
+                          "（重跑 python -m workbench.research.coverage 重建）")
         s_keys = stored.get("keys") if isinstance(stored.get("keys"), dict) else {}
         f_keys = fresh["keys"]
         if set(s_keys) != set(f_keys):
@@ -372,6 +470,11 @@ def main(argv=None) -> int:
         counts = payload["counts"]
         print(f"coverage {payload['family']} as_of={payload['as_of']} "
               f"keys={payload['meta']['n_keys']} counts={counts}")
+        expl = payload.get("exploratory") or {}
+        if expl.get("available"):
+            parts = [f"{kind}: tested={row.get('n_tested')}/{row.get('n_series')}"
+                     for kind, row in sorted((expl.get("counts") or {}).items())]
+            print("exploratory " + " ".join(parts))
         for member in payload["meta"]["missing_members"]:
             print(f"  WARN  缺成员 audit：{member}（相关 key 按未测处理）")
         print(f"written={path}")

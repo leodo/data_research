@@ -1,0 +1,483 @@
+{
+ "name": "coverage_odds_2026Q4",
+ "as_of": "2026-12-09",
+ "benchmark": "hs300",
+ "transform": "pct_exp",
+ "n_boot": 2000,
+ "min_blocks": 30,
+ "min_balance": 0.5,
+ "alpha": 0.05,
+ "preregistered_at": "",
+ "author": "w8-expand",
+ "note": "W8 覆盖扩展 exploratory：coverage.json 中 testable 且 odds 未测的 26 条 × 20/60 日、单基准 HS300；20 日主检验，60 日稳健性；sign 取 catalog.stance 的反向状态先验（无方向按 +1 探索）；预登记时间为空 = 只作探索，不翻 verified、不进 catalog。",
+ "hypotheses": [
+  {
+   "key": "adv_amt_ratio",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：涨/跌成交额比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "adv_amt_ratio",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：涨/跌成交额比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "adv_share",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨家数占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "adv_share",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨家数占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "breadth_score",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：宽度综合分；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "breadth_score",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：宽度综合分；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "dgz",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：低估指数行业；方向先验 catalog 未登记 stance（仅探索，不翻 verified）"
+  },
+  {
+   "key": "dgz",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：低估指数行业；方向先验 catalog 未登记 stance（仅探索，不翻 verified）"
+  },
+  {
+   "key": "divergence",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：杠杆/价格背离；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "divergence",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：杠杆/价格背离；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "downside_share",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：下行占比；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "downside_share",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：下行占比；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "idx_chg20",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：指数 20 日变化；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "idx_chg20",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：指数 20 日变化；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "m1m2_gap",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：M1-M2 剪刀差；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "m1m2_gap",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：M1-M2 剪刀差；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mcc_osc",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：McClellan 摆动值；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mcc_osc",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：McClellan 摆动值；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mnt_chg20",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融 20 日变化；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mnt_chg20",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融 20 日变化；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mom20_ratio",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：20 日动量广度；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "mom20_ratio",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：20 日动量广度；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "net_pct",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：当日净广度；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "net_pct",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：当日净广度；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "nh_nl",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：新高−新低；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "nh_nl",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：新高−新低；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "part_rate",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融账户参与率；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "part_rate",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：两融账户参与率；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pct_above_ma200",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 200 日线占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pct_above_ma200",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 200 日线占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pct_above_ma60",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 60 日线占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pct_above_ma60",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：站上 60 日线占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pgjj_zsy",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：正收益偏股基金占比；方向先验 catalog 未登记 stance（仅探索，不翻 verified）"
+  },
+  {
+   "key": "pgjj_zsy",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：正收益偏股基金占比；方向先验 catalog 未登记 stance（仅探索，不翻 verified）"
+  },
+  {
+   "key": "rsi14",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：沪深 300 RSI14；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "rsi14",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：沪深 300 RSI14；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_fast",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力快变量(10日)；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_fast",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力快变量(10日)；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_level",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：A 股压力水平；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_level",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：A 股压力水平；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_slow",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力慢变量(60日)；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "stress_slow",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：压力慢变量(60日)；方向先验 catalog.stance=-1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "term_spread",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：期限利差；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "term_spread",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：期限利差；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "trin",
+   "sign": 1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：阿姆氏 TRIN；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "trin",
+   "sign": 1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：阿姆氏 TRIN；方向先验 catalog.stance=0（无方向）（仅探索，不翻 verified）"
+  },
+  {
+   "key": "turnover_rate",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：全市场换手率；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "turnover_rate",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：全市场换手率；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "up_vol_share",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨股成交量占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "up_vol_share",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：上涨股成交量占比；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "vol_ratio20",
+   "sign": -1,
+   "horizon": 20,
+   "min_effect_pp": 4.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：量比 20 日；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  },
+  {
+   "key": "vol_ratio20",
+   "sign": -1,
+   "horizon": 60,
+   "min_effect_pp": 12.0,
+   "kind": "odds",
+   "transform": "pct_exp",
+   "note": "W8 覆盖扩展：量比 20 日；方向先验 catalog.stance=1（仅探索，不翻 verified）"
+  }
+ ]
+}
