@@ -74,17 +74,26 @@ def main() -> int:
     s.check("章节 build 可调用", all(callable(x.build) for x in SECTIONS))
 
     # ---------------------------------------------------------- 2/8 前端/后端注册对齐
+    # W6 Phase B2：章节渲染器已拆到 web/lib/review/*.js；RV_ORDER/RV_RENDER 装配仍只查
+    # web/review.js，渲染器内容断言聚合「页面脚本 + 拆分库」（静态契约随拆分同步）。
     s.section("2/8 前端渲染注册表与后端章节插件一一对应")
-    js = (ROOT / "web" / "review.js").read_text(encoding="utf-8")
-    m = re.search(r"var RV_ORDER = \[(.*?)\];", js, re.S)
+    page_js = (ROOT / "web" / "review.js").read_text(encoding="utf-8")
+    lib_dir = ROOT / "web" / "lib" / "review"
+    lib_files = sorted(p for p in lib_dir.glob("*.js")
+                       if not p.name.endswith(".test.js")) if lib_dir.is_dir() else []
+    js = page_js + "\n" + "".join(p.read_text(encoding="utf-8") for p in lib_files)
+    m = re.search(r"var RV_ORDER = \[(.*?)\];", page_js, re.S)
     rv_order = re.findall(r'"([a-z_]+)"', m.group(1)) if m else []
     be_keys = [x.key for x in SECTIONS]
+    s.check("review 渲染库拆分齐全",
+            {"ui.js", "charts.js", "sections.js"} <= {p.name for p in lib_files},
+            str([p.name for p in lib_files]))
     s.check("RV_ORDER 可解析", bool(rv_order), str(rv_order))
     s.check("RV_ORDER 覆盖全部后端章节", set(be_keys) <= set(rv_order),
             str(sorted(set(be_keys) - set(rv_order))))
-    missing_js = [k for k in be_keys if not re.search(r"\b" + k + r"\s*:\s*rv", js)]
-    s.check("RV_RENDER 每章节有渲染器", not missing_js, str(missing_js))
-    s.check("渲染器不硬编码未来章节", "RV_RENDER[k] || rvFallback" in js)
+    missing_js = [k for k in be_keys if not re.search(r"\b" + k + r"\s*:\s*rv", page_js)]
+    s.check("RV_RENDER 每章节有渲染器（装配表只查 review.js）", not missing_js, str(missing_js))
+    s.check("渲染器不硬编码未来章节", "RV_RENDER[k] || rvFallback" in page_js)
     s.check("前端两轴 pill 与结构解读", "rvStancePill" in js and "rvOddsPill" in js
             and "rvStructure" in js and "历史同分位坐标" in js)
     # v3：同一段内容只渲染一次——结构主线只在页首摘要，坐标表只在结构章。
@@ -103,6 +112,13 @@ def main() -> int:
                    'src="app.js"', 'id="tocBar"', 'id="tocSide"', 'class="skip-link"',
                    'role="main"'):
         s.check(f"review.html 含 {needle}", needle in html)
+    lib_order = ('src="lib/format.js"', 'src="lib/chart.js"', 'src="lib/ui.js"',
+                 'src="lib/review/ui.js"', 'src="lib/review/charts.js"',
+                 'src="lib/review/sections.js"', 'src="review.js"')
+    s.check("review.html 按依赖顺序加载 lib/review 且先于页面脚本",
+            all(x in html for x in lib_order)
+            and all(html.index(a) < html.index(b) for a, b in zip(lib_order, lib_order[1:])),
+            str([html.index(x) if x in html else -1 for x in lib_order]))
     nav_js = (ROOT / "web" / "nav.js").read_text(encoding="utf-8")
     s.check("nav.js 注册复盘入口", '"review.html"' in nav_js)
 
