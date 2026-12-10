@@ -44,6 +44,7 @@ python -m tests.manifest_check
 python -m tests.truth_check
 python -m tests.products_check --fixtures
 python -m tests.frontend_check
+python -m tests.frontend_unit
 python -m tests.composite_contract
 python -m tests.cache_contract
 python -m tests.qivix_guard
@@ -59,6 +60,7 @@ python -m tests.ops_check
 python -m tests.ops_status
 python -m tests.watchdog
 python -m tests.security_http
+python -m tests.web_compress
 python -m tests.security_api
 python -m tests.deps_check
 python -m tests.option_state_check
@@ -74,6 +76,7 @@ python -m tests.readiness_check
 python -m tests.etf_share_contract
 python -m tests.module_contract
 python -m tests.module_coldstart
+python -m tests.data_bundle
 python -m tests.storage_contract
 python -m tests.point_in_time
 python -m tests.adj_contract
@@ -102,6 +105,8 @@ python -m tests.research_verifiability
 python -m tests.research_pooling
 python -m tests.research_runner_alt
 python -m tests.research_cards
+python -m tests.research_consistency
+python -m tests.research_coverage
 python -m tests.research_export
 python -m tests.us_dark_cleanup
 python tools/check_web.py

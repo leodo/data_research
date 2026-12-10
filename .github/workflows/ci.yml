@@ -74,6 +74,7 @@ jobs:
           gate tests.ops_status
           gate tests.watchdog
           gate tests.security_http
+          gate tests.web_compress
           gate tests.security_api
           gate tests.deps_check
           gate tests.option_state_check
@@ -89,6 +90,7 @@ jobs:
           gate tests.etf_share_contract
           gate tests.module_contract
           gate tests.module_coldstart
+          gate tests.data_bundle
           gate tests.storage_contract
           gate tests.point_in_time
           gate tests.adj_contract
@@ -117,6 +119,8 @@ jobs:
           gate tests.research_pooling
           gate tests.research_runner_alt
           gate tests.research_cards
+          gate tests.research_consistency
+          gate tests.research_coverage
           gate tests.research_export
           gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks
