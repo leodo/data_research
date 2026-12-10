@@ -41,6 +41,13 @@ data/
 ├─ signal_panel.csv / positions.csv  研究信号导出（PIT 分位 + 70/30 示例位置；按需生成，不进 DAG）
 ├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
 ├─ research/refresh_state.json  研究周频刷新状态（last_week / 完成项 / 可删）
+├─ research/snapshots/<sha256>/  研究输入快照（panel/benchmark/calendar；审计证据，B 类，默认保留）
+├─ research/audits/<experiment>/  覆盖前旧 audit 归档（append-only，B 类，不删）
+├─ research/family/<id>.json    全局试验族 FDR 报告（可重建）
+├─ base_assets_status.json      回测底座状态（adj/delisted/sector_hist；可重建）
+├─ stock_daily_adj/_index.json  后复权底座索引（n_files/last_date/coverage；可重建）
+├─ delisted/index.json          退市池索引（n_codes/last_date；可重建）
+├─ ops_status.json              运维状态快照（最近一轮/步骤/告警；可重建）
 ├─ _quarantine/              修复隔离件（坏产物移入不删除，保留 30 天）
 ├─ stock_daily/              统一逐股日线缓存（date,close,amount,volume；2026-11-30 起默认）
 ├─ breadth_prices/           旧版逐股收盘价缓存（legacy，只读保留 30 天）
@@ -98,7 +105,7 @@ data/
 | 源端缓存（昂贵） | `breadth_prices/`、`crowding_amounts/`（各 5579 只） | **不要直接删**，重建约 20 分钟/类；迁移后只能由 `tools/legacy_cleanup.py --apply --yes` 移入 `_legacy_archive`（保留 30 天，可恢复），并要求 stock_daily 覆盖 ≥1000 只、dual=0、30 天未更新 |
 | 回测底座 | `stock_daily_adj/`、`delisted/` | 可重建但贵（首次约 30 分钟 / 逐股抓取），**不建议删**；`build_adj_close --repair` / `build_delisted` 断点续抓；看板不消费，删了只影响严谨回测 |
 | 回测坏文件隔离 | `stock_daily_adj_bad/`、`delisted_bad/` | **禁删**（评审期）：源数据异常的保留证据，`--repair` 自动隔离而非删除；确认源端修复后再按策略清理 |
-| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit*.json/.js`、`ic_audit.*`、`event_audit.*`、`verifiability.json/.md`、`pooling.json/.md`、`research_cards.json/.js`、`signal_panel.csv`、`positions.csv`、`research/runs/` | 可保留，供报告复现；研究产物可由对应 `workbench.research.*` 重建；`research_cards` 由 cards.py 从 verifiability/odds/ic 重建；`signal_panel.csv`/`positions.csv` 按需导出（不算 PnL、不进 DAG）；`research/runs/` 可删 |
+| 中间研究产物 | `_conditional_probe.json`、`rolling_origin.json`、`trial_log.json`、`odds_audit*.json/.js`、`ic_audit.*`、`event_audit.*`、`verifiability.json/.md`、`pooling.json/.md`、`research_cards.json/.js`、`signal_panel.csv`、`positions.csv`、`research/runs/`、`research/snapshots/`、`research/audits/`、`research/family/`、`base_assets_status.json`、`ops_status.json` | 可保留，供报告复现；研究产物可由对应 `workbench.research.*` 重建；快照/审计归档是复现证据，默认不删；`signal_panel.csv`/`positions.csv` 按需导出（不算 PnL、不进 DAG）；`research/runs/` 可删 |
 | 暗盘快照 | `us_dark/snapshots/`（每日 jsonl.gz，gzip 压缩） | 保留 7 天，脚本会自动清理 |
 | 坏缓存 | `mood_all_pe.csv`、`mood_total_mv.csv`、`pcr_recent_probe.csv` | 已知历史遗留，无消费者，可删 |
 

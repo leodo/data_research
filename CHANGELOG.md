@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-10 — 改进计划 P0：单一事实源 / 底座状态 / 运维状态 / 快照 / 研究诚信
+
+- **W4 单一事实源（Phase 0）**：新增 `workbench/pages.py`（PageSpec 13 页 + NAV_ITEMS + MODULE_IDS）与 `tests/pages_contract.py` / `tests/docs_contract.py`；`doc_stats_check` 改为从代码实测派生；修复 OPERATIONS 31/28、INDEX R0–R6、README pipeline/页数、nav 注释等漂移，并加文档相对链接门禁（37 篇 docs）。
+- **W3 回测底座状态（Phase 0）**：新增 `workbench/entry/base_assets.py`（只读扫描 adj/delisted/sector_hist → `base_assets_status.json` + `_index.json`）与 `tests/base_assets.py`；不接调度、不抓网、不删数据。
+- **W5 运维状态（Phase 0）**：新增 `workbench/ops/{status,rules}.py`（纯函数 ops_status + 7 条离线告警规则、warn 6h 抑制）与 `tests/ops_status.py`；不改 server/调度。
+- **W2 可复现快照**：新增 `workbench/research/snapshot.py`（panel+benchmark+calendar，内容寻址、gzip 确定性、原子写、去重/校验）与 `replay.py`；runner 默认 capture，manifest/audit 增 `snapshot`；`tests/research_snapshot.py`。
+- **W1 研究诚信**：`specs/registry.json` 预登记锁（append-only）、`specs/families.json`、`workbench/research/{lock,family}.py`；runner 写产物前强制锁/hash 检查，`--exploratory`/`--relock`，旧 audit 归档到 `data/research/audits/`，`verified` 需局部 q + 全局 q + OOS/placebo/控价 + confirmatory + snapshot。基线：`odds_2026Q4`/`_alt` 当前 spec 与旧 audit hash 不一致，只导入 legacy，**下次正式跑批前需显式 `lock` 或 `--exploratory`**。
+- 门禁：新增 6 个测试入 AGENTS.md/CI；全量零网络套件 0 失败、`verify --no-network` 59/0；未改任何数据数值与 catalog。
+
 ## 2026-12-10 — 补：回测底座质量自愈（复权 / 退市 / 点时行业）
 
 - `build_adj_close` 新增 `quality_reason/quarantine/repair_cache/--repair`：已有缓存也校验，bj 残留、负价、>50% 跳空一律隔离到 `data/stock_daily_adj_bad/` 后重抓，不再因“已有文件”永久跳过坏数据；eligible 股票口径改为 5225（排除 358 只北交所）。全量补齐 29 分钟，最终 5200/5225 可用（25 只被质量门禁拒绝：3 负价 + 22 跳空），2 次 ReadTimeout 经定向重试补齐。

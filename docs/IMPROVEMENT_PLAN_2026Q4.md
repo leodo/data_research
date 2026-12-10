@@ -188,7 +188,22 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 | 调度改动与 DAG 冲突 | 长任务抢锁 | 底座独立周任务，不进 daily DAG；单实例锁 |
 | 模块化改变首次体验 | 用户只建核心包却打不开页面 | core 包必须覆盖 13 页的最小数据；consent 明示缺页 |
 
-## 9. 不做清单（本计划周期内）
+## 9. 执行记录（滚动）
+
+| 批次 | 提交 | 范围 | 验收 |
+|---|---|---|---|
+| W4 Phase 0 | `f61a15f` | PageSpec/NAV/MODULE_IDS + pages_contract + docs_contract（含 37 篇文档链接） | pages/docs/doc_stats/nav/readiness 全绿 |
+| W3 Phase 0 | `502db10` | base_assets 只读状态 + 索引；dry-run 0.95s，不写数据 | tests.base_assets 95 checks 全过 |
+| W5 Phase 0 | `b4cdc9a` | ops_status + 7 条告警规则（warn 6h 抑制） | tests.ops_status 全过；真实 dry-run 复现 review/option_chain 失败 |
+| W2 | `6a75ba2` | 输入快照 + replay；runner 默认 capture | replay 同 git 逐字段一致；快照 ~115KB/次 |
+| W1 | `b722088` | 预登记锁/exploratory/审计归档/全局 FDR | 改 spec 拒绝；global_q_min=0.9387；0 verified 不变 |
+| Phase 0/1 收尾 | 本次提交 | CHANGELOG/DATA_LAYOUT/门禁登记 + 全量复跑 | 84 项零网络套件 0 失败、verify 59/0 |
+
+**基线锁注意**：`odds_2026Q4` / `odds_2026Q4_alt` 的当前 spec 与旧 audit `spec_sha1`
+不一致，registry 只导入 legacy、不自动 confirmatory；正式跑批前需
+`python -m workbench.research.lock --spec ...` 或 `--exploratory --reason ...`。
+
+## 10. 不做清单（本计划周期内）
 
 - 不做多用户、登录、权限、云端部署。
 - 不重写 Django/FastAPI 后端；仍是标准库 HTTP + 静态页。
@@ -196,7 +211,7 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 - 不自动交易、不接券商、不做盘中实时信号。
 - 不为了覆盖而降低 `verified` 标准；不因 0 verified 而改阈值。
 
-## 10. 执行纪律
+## 11. 执行纪律
 
 1. 每个工作流一个设计文档先行评审；实现按 Phase 小批提交，每批附命令/退出码/diff。
 2. 每批只动授权范围；并发会话使用独立 worktree/分支，避免今晚这类同树冲突。
