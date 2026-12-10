@@ -23,10 +23,15 @@
       （按交易日查申万历史分类），但退市股未纳入，回测仍有幸存者偏差。
       因此本指标仅用于描述当下盘面，不作预测信号。
 
-输出：data/sector_crowding.json + .js（window.SECTOR_CROWDING），经 core.write_json_js。
+输出：data/sector_crowding.json + .js（window.SECTOR_CROWDING，首屏 summary），
+      data/sector_crowding_full.json + .js（完整逐日数据，供页面 ?full=1 回退），
+      均经 core.write_json_js。首屏只带抽样序列（最近 250 个交易日逐日 + 更早等距抽点），
+      不改变任何数值/口径；完整产物保留以支持回退。
 """
 from __future__ import annotations
 
+import json
+import sys
 import time
 from collections import defaultdict
 from typing import Any
@@ -43,7 +48,14 @@ WIN_SHORT = 20
 WIN_LONG = 120
 
 OUT_NAME = "sector_crowding"
+FULL_NAME = "sector_crowding_full"   # 完整逐日产物（?full=1 回退）
 VAR = "SECTOR_CROWDING"
+
+# 首屏 summary（W6 Phase C）：默认页面只加载抽样后的行业序列，控制首屏 JS 载荷。
+# 抽点规则：最近 SUMMARY_TAIL_DAILY 个交易日逐日保留（覆盖页面 60/120/250 日窗口），
+# 更早历史等距抽点；只改采样密度，不改任何数值/口径/最新横截面。
+SUMMARY_SERIES_LIMIT = 600
+SUMMARY_TAIL_DAILY = 250
 
 
 def _stock_factors(code: str) -> pd.DataFrame | None:
@@ -159,17 +171,79 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
     }
 
 
+def _sample_indices(n: int, limit: int = SUMMARY_SERIES_LIMIT,
+                    tail_daily: int = SUMMARY_TAIL_DAILY) -> list[int]:
+    """抽样下标：最近 tail_daily 个点逐日保留，更早历史等距抽点（不改数值）。"""
+    if n <= limit:
+        return list(range(n))
+    tail_n = min(tail_daily, n)
+    head_n = n - tail_n
+    step = max(1, (head_n + max(1, limit - tail_n) - 1) // max(1, limit - tail_n))
+    return list(range(0, head_n, step)) + list(range(head_n, n))
+
+
+def build_summary(obj: dict[str, Any]) -> dict[str, Any]:
+    """把完整产物压成首屏 summary：只抽点，不改任何数值/口径/最新横截面。"""
+    summary: dict[str, Any] = {
+        "meta": dict(obj.get("meta") or {}),
+        "latest": obj.get("latest") or [],
+        "series": {},
+    }
+    for code, series in (obj.get("series") or {}).items():
+        dates = series.get("date") or []
+        idx = _sample_indices(len(dates))
+        row: dict[str, Any] = {"name": series.get("name", code)}
+        for field in ("date", "score", "pct", "n"):
+            vals = series.get(field) or []
+            row[field] = [vals[i] for i in idx] if len(vals) == len(dates) else vals
+        summary["series"][code] = row
+    summary["payload"] = "summary"
+    summary["meta"]["summary"] = {
+        "series_limit": SUMMARY_SERIES_LIMIT,
+        "tail_daily": SUMMARY_TAIL_DAILY,
+        "full_file": f"{FULL_NAME}.js",
+    }
+    return summary
+
+
+def write_outputs(obj: dict[str, Any]) -> tuple[int, int]:
+    """写完整回退产物 + 首屏 summary；返回 (summary 字符数, 完整 字符数)。"""
+    n_full, _ = write_json_js(FULL_NAME, obj, VAR)
+    n, _ = write_json_js(OUT_NAME, build_summary(obj), VAR)
+    return n, n_full
+
+
+def rebuild_outputs() -> dict[str, int]:
+    """不重算因子，从已落盘的完整产物重写 full/summary（零网络、纯派生）。
+
+    优先读 sector_crowding_full.json（新布局）；旧布局回退到 sector_crowding.json。
+    单独重刷入口：python -m workbench.pipeline.build_sector_crowding --from-existing
+    """
+    full_path = DATA / f"{FULL_NAME}.json"
+    if not full_path.exists():
+        full_path = DATA / f"{OUT_NAME}.json"
+    obj = json.loads(full_path.read_text(encoding="utf-8"))
+    n, n_full = write_outputs(obj)
+    log(f"[sector] 重写产物：summary {n / 1024:.0f}KB / full {n_full / 1024:.0f}KB"
+        f"（源 {full_path.name}）")
+    return {"summary": n, "full": n_full}
+
+
 def main() -> None:
     obj = build()
-    n, _ = write_json_js(OUT_NAME, obj, VAR)
+    n, n_full = write_outputs(obj)
     # 产物落盘后必须刷新模块清单，否则前端一直认为未建立 → consent 死循环。
     # 刷新失败必须传播（非零退出码），让服务端把状态写成 error 而非 done。
     from workbench.pipeline.build_module_catalog import main as refresh_catalog
     refresh_catalog()
-    log(f"[sector] 输出 {OUT_NAME}.json/.js（{n} 字符），"
+    log(f"[sector] 输出 {OUT_NAME}.json/.js（summary {n} 字符）+ "
+        f"{FULL_NAME}.json/.js（{n_full} 字符），"
         f"{obj['meta']['n_industries']} 行业 / {obj['meta']['n_days']} 日 / "
         f"止于 {obj['meta']['as_of']}")
 
 
 if __name__ == "__main__":
-    main()
+    if "--from-existing" in sys.argv[1:]:
+        rebuild_outputs()
+    else:
+        main()

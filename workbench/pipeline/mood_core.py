@@ -2129,6 +2129,82 @@ def build_facts(panels, signal_panels):
     return facts
 
 
+# ---------------- 首屏 summary（W6 Phase C：载荷压缩） ----------------
+# 完整产物 mood_data.js 保留给 legacy/回滚；首屏只带降采样后的历史，控制 payload。
+# 抽点规则：最近 SUMMARY_TAIL_DAILY 个日点逐日保留（页面“近20日变化/历史回放”按数组取点），
+# 更早历史等距抽点。只改变采样密度，不改变任何数值/口径/当前读数。
+SUMMARY_HISTORY_LIMIT = 450
+SUMMARY_TAIL_DAILY = 21
+# 这些面板的 auxiliary 必须保留完整（不降采样）：
+# - margin_index：副图 gap 逐日序列被 tests.frontend_contract 断言，且主副图联动按日期对齐；
+# - mcclellan：卡片「当日净广度分位」由 auxiliary 全历史 ranking 现算，抽样会改动读数。
+SUMMARY_AUX_FULL_KEYS = frozenset({"margin_index", "mcclellan"})
+
+
+def _downsample(hist, limit=SUMMARY_HISTORY_LIMIT):
+    if not isinstance(hist, list) or len(hist) <= limit:
+        return hist
+    # 最近 21 个日点必须逐日保留（页面“近20日变化”按数组取点）；
+    # 只对更早历史等距降采样，避免改变当前读数/近期变化。
+    tail_n = min(SUMMARY_TAIL_DAILY, len(hist))
+    head, tail = hist[:-tail_n], hist[-tail_n:]
+    step = max(1, (len(head) + max(1, limit - tail_n) - 1) // max(1, limit - tail_n))
+    out_h = head[::step] + tail
+    return out_h
+
+
+def _summarize_holder(p):
+    """就地降采样一个面板/序列容器（history / variants / auxiliary），只抽点不改数值。"""
+    if not isinstance(p, dict):
+        return
+    if "history" in p:
+        n0 = len(p["history"])
+        p["history"] = _downsample(p["history"])
+        p["n_history"] = n0
+        p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
+    # PCR 标签页嵌套面板同样降采样，避免首屏 JS 体积暴涨；尾 21 点保留。
+    for vp in ((p.get("variants") or {}).values()):
+        if isinstance(vp, dict) and "history" in vp:
+            n1 = len(vp["history"])
+            vp["history"] = _downsample(vp["history"])
+            vp["n_history"] = n1
+            vp["history_step"] = round(n1 / max(1, len(vp["history"])), 2)
+    # auxiliary 也是首屏载荷大头（图表辅助线/副图）；同样抽点，但保留必要面板全量。
+    aux = p.get("auxiliary")
+    if isinstance(aux, list) and aux and p.get("key") not in SUMMARY_AUX_FULL_KEYS:
+        n2 = len(aux)
+        p["auxiliary"] = _downsample(aux)
+        p["n_auxiliary"] = n2
+        p["auxiliary_step"] = round(n2 / max(1, len(p["auxiliary"])), 2)
+
+
+def build_summary(out):
+    """从完整产物生成首屏 summary（只降采样，不改任何数值）。"""
+    summary = copy.deepcopy(out)
+    for group in ("panels", "macro_panels", "signal_panels"):
+        for p in summary.get(group, {}).values():
+            _summarize_holder(p)
+    for key in ("crowding_panel", "turning_panel", "compare_panel"):
+        _summarize_holder(summary.get(key))
+    summary["payload"] = "summary"
+    summary["summary"] = {"history_limit": SUMMARY_HISTORY_LIMIT,
+                          "history_tail_daily": SUMMARY_TAIL_DAILY,
+                          "full_file": "mood_data.js"}
+    return summary
+
+
+def write_summary(out=None):
+    """写首屏 mood_summary；out 为空时读已落盘 mood_data.json 重刷（零网络纯派生）。
+
+    单独重刷入口（不重跑整套采集/计算）：python -m workbench.pipeline.mood_core
+    """
+    if out is None:
+        out = json.loads((DATA / "mood_data.json").read_text(encoding="utf-8"))
+    n, _ = write_json_js("mood_summary", build_summary(out), "MOOD_DATA")
+    log(f"summary 首屏载荷 {n / 1024:.0f}KB（每序列历史限制 {SUMMARY_HISTORY_LIMIT} 点）")
+    return n
+
+
 def write_output(panels, compare_panel, macro_panels, crowding_panel,
                  signal_panels, turning_panel, composite, comp_hist, comp_meta, t0,
                  data_date=None, hs_close=None):
@@ -2185,43 +2261,8 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     # 一次序列化 + 原子替换；失败保留上一版，不留下半截 5.7MB 页面产物。
     write_json_js("mood_data", out, "MOOD_DATA")
 
-    # 首屏 summary：只压缩历史点（当前值/口径/综合分不变），完整产物保留给回滚。
-    def _downsample(hist, limit=1000):
-        if not isinstance(hist, list) or len(hist) <= limit:
-            return hist
-        # 最近 21 个日点必须逐日保留（页面“近20日变化”按数组取点）；
-        # 只对更早历史等距降采样，避免改变当前读数/近期变化。
-        tail_n = min(21, len(hist))
-        head, tail = hist[:-tail_n], hist[-tail_n:]
-        step = max(1, (len(head) + max(1, limit - tail_n) - 1) // max(1, limit - tail_n))
-        out_h = head[::step] + tail
-        return out_h
-
-    summary = copy.deepcopy(out)
-    for group in ("panels", "macro_panels", "signal_panels"):
-        for p in summary.get(group, {}).values():
-            if isinstance(p, dict) and "history" in p:
-                n0 = len(p["history"])
-                p["history"] = _downsample(p["history"])
-                p["n_history"] = n0
-                p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
-            # PCR 标签页嵌套面板同样降采样，避免首屏 JS 体积暴涨；尾 21 点保留。
-            for vp in ((p.get("variants") or {}).values() if isinstance(p, dict) else []):
-                if isinstance(vp, dict) and "history" in vp:
-                    n1 = len(vp["history"])
-                    vp["history"] = _downsample(vp["history"])
-                    vp["n_history"] = n1
-                    vp["history_step"] = round(n1 / max(1, len(vp["history"])), 2)
-    for key in ("crowding_panel", "turning_panel", "compare_panel"):
-        p = summary.get(key)
-        if isinstance(p, dict) and "history" in p:
-            n0 = len(p["history"])
-            p["history"] = _downsample(p["history"])
-            p["n_history"] = n0
-            p["history_step"] = round(n0 / max(1, len(p["history"])), 2)
-    summary["payload"] = "summary"
-    summary["summary"] = {"history_limit": 1000, "full_file": "mood_data.js"}
-    write_json_js("mood_summary", summary, "MOOD_DATA")
+    # 首屏 summary：只压缩采样密度（当前值/口径/综合分不变），完整产物保留给回滚。
+    write_summary(out)
 
     log("=" * 60)
     log(f"完成，用时 {time.time() - t0:.1f} 秒")
@@ -2239,3 +2280,8 @@ def write_output(panels, compare_panel, macro_panels, crowding_panel,
     log(f"综合情绪分: {composite} ({state_of(composite)[0]})")
     log(f"输出: {jpath.name} ({jpath.stat().st_size/1024:.0f}KB) / {jspath.name}")
     log(f"附沪深300收盘价 {len(out['hs300_close'])} 个交易日（供前端同分位前瞻统计）")
+
+
+if __name__ == "__main__":
+    # 单独重刷首屏 summary（读 mood_data.json，零网络纯派生，不重跑采集/计算）。
+    write_summary()

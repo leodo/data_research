@@ -176,6 +176,32 @@ def main() -> int:
             and "30 秒后自动重试" in usjs)
     s.check("K 线在途去重", "S.candleLoading" in usjs)
 
+    s.section("11/11 ECharts 懒加载（W6 Phase C）")
+    lazy = read("web/lib/lazy_echarts.js")
+    s.check("懒加载器 Promise 化且只注入一次",
+            "function ensure()" in lazy and "Promise" in lazy
+            and "if (loading) return loading;" in lazy)
+    s.check("加载失败有回退链（绝对路径 + 解析期同步 + 可重试）",
+            'FALLBACK = "/vendor/echarts.min.js"' in lazy
+            and "document.write" in lazy and "loading = null" in lazy)
+    for page, page_js in (("mood.html", "mood.js"), ("sector.html", "")):
+        html = read(f"web/{page}")
+        s.check(f"{page} 不再阻塞加载 echarts",
+                '<script src="../vendor/echarts.min.js"></script>' not in html)
+        s.check(f"{page} 懒加载器先于页面脚本",
+                'src="lib/lazy_echarts.js"' in html
+                and html.find("lib/lazy_echarts.js") < html.find(page_js or "sector_crowding.js"))
+    moodjs = read("web/mood.js")
+    s.check("mood 图表初始化等待懒加载器",
+            "lazyECharts" in moodjs and "renderChartsWithECharts" in moodjs
+            and "moodChartsUnavailable" in moodjs)
+    sector = read("web/sector.html")
+    s.check("sector 图表初始化等待懒加载器",
+            "lazyECharts" in sector and "sectorWithCharts" in sector)
+    s.check("sector 默认 summary + ?full=1 全量回退",
+            "sector_crowding.js" in sector and "sector_crowding_full.js" in sector
+            and "full=1" in sector)
+
     return s.finish()
 
 

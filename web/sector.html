@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <script>(function(){try{var t=localStorage.getItem('fg_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){void e;}})();</script>
 <title>板块韭菜浓度 · 交易拥挤代理 · 投研工作台</title>
-<script src="../vendor/echarts.min.js"></script>
 <script src="lib/format.js"></script>
 <script src="lib/date.js"></script>
 <script src="lib/chart.js"></script>
 <script src="lib/ui.js"></script>
+<script src="lib/lazy_echarts.js"></script>
 <script src="nav.js"></script>
 <script src="app.js"></script>
 <script>window.MODULE_GATE_PAGE = true;</script>
@@ -113,7 +113,9 @@
   </div>
 </div>
 
-<script src="../data/sector_crowding.js"></script>
+<script>
+(function(){var full=/[?&]full=1(?:&|$)/.test(location.search);document.write('<script src="../data/'+(full?'sector_crowding_full.js':'sector_crowding.js')+'"><\/script>');})();
+</script>
 <script>
 (function(){
   "use strict";
@@ -136,6 +138,27 @@
   function sectorColor(v){var h=Math.max(0,Math.min(1,(v-40)/40));return "hsl("+(120-120*h)+",65%,45%)";}
 
   var charts = {};
+  // W6 Phase C：ECharts 懒加载 —— 首屏不再阻塞约 1MB 的 echarts.min.js，真正画图时才注入。
+  // 加载失败时排行表/读数照常可用，只在图下给出可读提示；?full=1 可切完整逐日数据。
+  var chartPending = null;   // 等待图表组件就绪后的渲染请求（最新一次覆盖旧请求）
+  function sectorChartFail(msg){
+    if(window.console) console.warn("sector chart:", msg);
+    var note = document.getElementById("histNote");
+    if(note) note.textContent = "图表组件（ECharts）加载失败：" + msg + "；排行数据不受影响，请刷新重试";
+  }
+  function sectorWithCharts(fn){
+    if(window.echarts){ fn(); return; }
+    var LE = window.WB && window.WB.lazyECharts;
+    if(!LE){ sectorChartFail("缺少 web/lib/lazy_echarts.js"); return; }
+    chartPending = fn;
+    LE.ensure().then(function(){
+      var run = chartPending; chartPending = null;
+      if(run) run();
+    }).catch(function(err){
+      chartPending = null;
+      sectorChartFail(LE.message ? LE.message(err) : String(err || "未知错误"));
+    });
+  }
   function renderRank(){
     body.innerHTML = latest.map(function(x,i){
       var hot = x.pct>=80, cold = x.pct<=20;
@@ -169,24 +192,27 @@
     document.getElementById("histNote").textContent =
       "区间 " + d[0] + " → " + d[d.length-1] + " · 当前 " + v[v.length-1].toFixed(1) +
       " 分 / 行业分位 " + p[p.length-1].toFixed(0) + "% · 越高越像散户扎堆追涨";
-    var el = document.getElementById("histChart");
-    var ch = echarts.getInstanceByDom(el) || echarts.init(el);
-    var axisColor = getComputedStyle(document.documentElement).getPropertyValue("--text-3") || "#888";
-    var lineColor = getComputedStyle(document.documentElement).getPropertyValue("--brand") || "#e64340";
-    ch.setOption({
-      animation:false,
-      grid:{left:48,right:48,top:24,bottom:36},
-      tooltip:{trigger:"axis"},
-      xAxis:{type:"category",data:d,axisLabel:{color:axisColor,fontSize:10},axisLine:{lineStyle:{color:axisColor}}},
-      yAxis:[
-        {type:"value",min:0,max:100,name:"浓度分",axisLabel:{color:axisColor,fontSize:10},splitLine:{lineStyle:{opacity:.15}}},
-        {type:"value",min:0,max:100,name:"分位",axisLabel:{color:axisColor,fontSize:10},splitLine:{show:false}}
-      ],
-      series:[
-        {name:"浓度分",type:"line",data:v,showSymbol:false,smooth:true,lineStyle:{color:lineColor,width:2},itemStyle:{color:lineColor},areaStyle:{opacity:.08}},
-        {name:"行业分位",type:"line",yAxisIndex:1,data:p,showSymbol:false,smooth:true,lineStyle:{color:axisColor,width:1,type:"dashed"},itemStyle:{color:axisColor}}
-      ]
-    },true);
+    sectorWithCharts(function(){
+      var el = document.getElementById("histChart");
+      if(!el) return;
+      var ch = echarts.getInstanceByDom(el) || echarts.init(el);
+      var axisColor = getComputedStyle(document.documentElement).getPropertyValue("--text-3") || "#888";
+      var lineColor = getComputedStyle(document.documentElement).getPropertyValue("--brand") || "#e64340";
+      ch.setOption({
+        animation:false,
+        grid:{left:48,right:48,top:24,bottom:36},
+        tooltip:{trigger:"axis"},
+        xAxis:{type:"category",data:d,axisLabel:{color:axisColor,fontSize:10},axisLine:{lineStyle:{color:axisColor}}},
+        yAxis:[
+          {type:"value",min:0,max:100,name:"浓度分",axisLabel:{color:axisColor,fontSize:10},splitLine:{lineStyle:{opacity:.15}}},
+          {type:"value",min:0,max:100,name:"分位",axisLabel:{color:axisColor,fontSize:10},splitLine:{show:false}}
+        ],
+        series:[
+          {name:"浓度分",type:"line",data:v,showSymbol:false,smooth:true,lineStyle:{color:lineColor,width:2},itemStyle:{color:lineColor},areaStyle:{opacity:.08}},
+          {name:"行业分位",type:"line",yAxisIndex:1,data:p,showSymbol:false,smooth:true,lineStyle:{color:axisColor,width:1,type:"dashed"},itemStyle:{color:axisColor}}
+        ]
+      },true);
+    });
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".ctrl button"),function(b){

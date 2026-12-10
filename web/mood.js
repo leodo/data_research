@@ -16,6 +16,37 @@
   var S = M.stats, TXT = M.text, U = M.ui;
   var charts = newChartRegistry();
   var renderOneChart = null;  // 由 moodRenderCharts() 赋值，PCR 标签切换也复用同一渲染器
+  // ---------------- ECharts 懒加载（W6 Phase C） ----------------
+  // 首屏不再阻塞约 1MB 的 echarts.min.js：真正要画图时才注入（web/lib/lazy_echarts.js）。
+  // 加载失败时数值/分位/详细解读/历史回放文字照常可用，只在页首给出可读提示。
+  var echartsPending = null;  // 等待图表组件就绪后的渲染请求（最新一次覆盖旧请求）
+  function moodChartsUnavailable(err){
+    if(window.console) console.warn("mood charts unavailable:", err);
+    var host = document.getElementById("app");
+    if(!host || document.getElementById("chartLoadWarn")) return;
+    var msg = (window.WB && window.WB.lazyECharts)
+      ? window.WB.lazyECharts.message(err) : String(err || "未知错误");
+    host.insertAdjacentHTML("afterbegin",
+      '<div class="note" id="chartLoadWarn" role="alert" style="margin-bottom:14px">'+
+      '<b>图表组件（ECharts）加载失败：</b>'+esc(msg)+
+      '。当前数值、分位、详细解读与历史回放文字不受影响；请刷新页面重试。</div>');
+  }
+  function renderChartsWithECharts(){
+    if(window.echarts){ moodRenderCharts(); return; }
+    var LE = window.WB && window.WB.lazyECharts;
+    if(!LE){ moodChartsUnavailable(new Error("缺少 web/lib/lazy_echarts.js")); return; }
+    echartsPending = moodRenderCharts;
+    LE.ensure().then(function(){
+      var run = echartsPending;
+      echartsPending = null;
+      var warn = document.getElementById("chartLoadWarn");
+      if(warn && warn.parentNode) warn.parentNode.removeChild(warn);  // 重试成功后撤掉提示
+      if(run) run();
+    }).catch(function(err){
+      echartsPending = null;
+      moodChartsUnavailable(err);
+    });
+  }
   var range = "all";  // 3y / 5y / 10y / all
   var RANGES = [["3y","近3年"],["5y","近5年"],["10y","近10年"],["all","全部"]];
   var pcrActive = "all";  // PCR 卡片标签：all / hs300 / zz1000；只影响展示，不影响综合分
@@ -283,7 +314,7 @@
     try{ localStorage.setItem("mood_theme", t); localStorage.setItem("fg_theme", t); }catch(e){}
     var btn = document.getElementById("themeToggle");
     if(btn){ btn.querySelector(".tt-ico").textContent = t==="dark"?"☀":"◐"; btn.querySelector(".tt-label").textContent = t==="dark"?"浅色":"暗色"; }
-    if(charts.length){ charts.forEach(function(c){ try{ c.dispose(); }catch(e){} }); charts.clear(); moodRenderCharts(); }
+    if(charts.length){ charts.forEach(function(c){ try{ c.dispose(); }catch(e){} }); charts.clear(); renderChartsWithECharts(); }
   }
   moodApplyTheme(theme);
 
@@ -961,7 +992,7 @@
   function redrawCharts(){
     charts.forEach(function(c){ try{ c.dispose(); }catch(e){} });
     charts.clear();
-    moodRenderCharts();
+    renderChartsWithECharts();
   }
 
   var tb = document.getElementById("themeToggle");
@@ -976,7 +1007,7 @@
   if(maskStatic) maskStatic.innerHTML = expandFacts(maskStatic.innerHTML);
 
   moodRender();
-  moodRenderCharts();
+  renderChartsWithECharts();
   (function(){
     var V = window.COMPOSITE_V2, el = document.getElementById("compV2Tip");
     if(!V || !V.today || !el) return;

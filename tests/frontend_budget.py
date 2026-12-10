@@ -5,6 +5,10 @@ W5/W6 服务端性能回归：``GET /api/health``（本机只读、no-store、�
 文本静态资源 gzip/Vary 的断言**不依赖 data/**，因此 CI 的零网络无产物环境
 也覆盖这些服务端契约；只有 summary 预算与产物断言在无 data/ 时 SKIP。
 
+W6 Phase C（载荷压缩）：新增首屏 JS 载荷预算 + ECharts 懒加载接线断言。
+mood 首屏 ≤1.5MB、sector 首屏 ≤1.2MB、review/daily 不回归（≤300KB）；
+同时按 W6 设计 §5 校验 gzip 目标（mood ≤500KB、sector ≤200KB）。
+
 运行：python -m tests.frontend_budget
 """
 from __future__ import annotations
@@ -23,6 +27,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 MAX_DECODED = 3 * 1024 * 1024
 MAX_GZIP = int(1.2 * 1024 * 1024)
+# 首屏 JS 载荷预算（decoded）：(产物, 说明, 上限字节, gzip 上限或 None)
+# 2026-12-10 W6 Phase C 实测：mood_summary 2.92MB→1.41MB；sector_crowding 2.17MB→0.48MB。
+JS_BUDGETS = (
+    ("mood_summary.js", "mood 首屏 summary", int(1.5 * 1024 * 1024), 500 * 1024),
+    ("sector_crowding.js", "sector 首屏 summary", int(1.2 * 1024 * 1024), 200 * 1024),
+    ("review_data.js", "review 首屏", 300 * 1024, None),
+    ("daily_report.js", "daily 首屏", 300 * 1024, None),
+)
 
 
 class _Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -83,6 +95,29 @@ def main() -> int:
                     and (h.get("Content-Type") or "").startswith(prefix),
                     h.get("Content-Type", ""))
 
+        # ---- 首屏 JS 载荷与 ECharts 懒加载接线：不依赖 data/（CI 也跑） ----
+        s.section("首屏 JS 载荷 + ECharts 懒加载接线（不依赖 data/）")
+        lazy = (ROOT / "web/lib/lazy_echarts.js").read_text(encoding="utf-8")
+        s.check("懒加载器存在且 Promise 化",
+                "Promise" in lazy and "ensure" in lazy and "echarts.min.js" in lazy)
+        s.check("懒加载器有失败回退且可重试",
+                "加载失败" in lazy and "loading = null" in lazy)
+        for page, label in (("mood.html", "mood"), ("sector.html", "sector")):
+            html = (ROOT / "web" / page).read_text(encoding="utf-8")
+            s.check(f"{label} 不再阻塞加载 echarts",
+                    '<script src="../vendor/echarts.min.js"></script>' not in html)
+            s.check(f"{label} 引用懒加载器", 'src="lib/lazy_echarts.js"' in html)
+        sector_html = (ROOT / "web/sector.html").read_text(encoding="utf-8")
+        s.check("sector 默认 summary + full 回滚",
+                "sector_crowding.js" in sector_html
+                and "sector_crowding_full.js" in sector_html
+                and "full=1" in sector_html)
+        moodjs = (ROOT / "web/mood.js").read_text(encoding="utf-8")
+        s.check("mood 图表初始化等待 loader",
+                "lazyECharts" in moodjs and "renderChartsWithECharts" in moodjs)
+        s.check("sector 图表初始化等待 loader",
+                "lazyECharts" in sector_html and "sectorWithCharts" in sector_html)
+
         # ---- 产物预算：无 data/ 时 SKIP（服务端断言已跑） ----
         if missing:
             print(f"  SKIP  缺少 summary: {missing}")
@@ -104,6 +139,34 @@ def main() -> int:
         s.check("option 默认 summary + legacy 回滚",
                 "option_summary.js" in opt_html and "option_chain.js" in opt_html
                 and "legacy=1" in opt_html)
+
+        # ---- W6 Phase C 首屏 JS 载荷预算（产物缺失时逐个 SKIP） ----
+        s.section("W6 Phase C 首屏 JS 载荷预算")
+        for name, label, cap, gz_cap in JS_BUDGETS:
+            p = DATA / name
+            if not p.exists():
+                print(f"  SKIP  缺少 {name}")
+                continue
+            b = p.read_bytes()
+            s.check(f"{label} {name} ≤{cap // 1024}KB", len(b) <= cap,
+                    f"{len(b) / 1024:.0f}KB")
+            if gz_cap:
+                gz = gzip.compress(b, 6)
+                s.check(f"{label} {name} gzip ≤{gz_cap // 1024}KB", len(gz) <= gz_cap,
+                        f"{len(gz) / 1024:.0f}KB")
+        mood_pair = (DATA / "mood_summary.js").exists() and (DATA / "mood_data.js").exists()
+        if mood_pair:
+            s.check("mood summary 显著小于全量 mood_data.js",
+                    (DATA / "mood_summary.js").stat().st_size
+                    < (DATA / "mood_data.js").stat().st_size)
+        sector_pair = ((DATA / "sector_crowding.js").exists()
+                       and (DATA / "sector_crowding_full.js").exists())
+        if sector_pair:
+            s.check("sector 全量回退产物大于 summary",
+                    (DATA / "sector_crowding_full.js").stat().st_size
+                    > (DATA / "sector_crowding.js").stat().st_size)
+        elif (DATA / "sector_crowding.js").exists():
+            print("  SKIP  缺少 sector_crowding_full.js（?full=1 回退产物）")
 
         st, h, body = _get("/data/mood_summary.js", {"Accept-Encoding": "gzip"})
         s.check("summary 静态 gzip", st == 200 and h.get("Content-Encoding") == "gzip"

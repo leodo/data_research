@@ -172,7 +172,10 @@ STORAGE_POLICY: list[dict[str, Any]] = [
     # ---- A 自由清理：零网络秒重建 ----
     dict(key="sector_crowding", level="A", group="板块浓度", label="板块浓度页面产物",
          rebuild="python -m workbench.pipeline.build_sector_crowding",
-         reason="纯派生零网络，59 秒全量重建（读共享层）。", note="json/js 各 2.4MB"),
+         reason="纯派生零网络，59 秒全量重建（读共享层）。", note="summary json/js 约 0.5MB"),
+    dict(key="sector_crowding_full", level="A", group="板块浓度", label="板块浓度全量回退产物（?full=1）",
+         rebuild="python -m workbench.pipeline.build_sector_crowding",
+         reason="纯派生零网络；默认页用 summary，?full=1 才加载。", note="json/js 各 2.3MB"),
     dict(key="_runs", level="A", group="运行日志", label="跑批运行记录",
          rebuild="由编排层自动重建", reason="运行日志，不影响数据；删掉只丢历史记录。",
          note="49 文件"),
