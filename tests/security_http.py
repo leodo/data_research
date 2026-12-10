@@ -9,7 +9,8 @@
 所以临时 docroot 必须同时替换 `server.ROOT`，并在整个请求期间保持 patch 生效。
 
 W5 Phase 2a 的只读 `/api/ops/status` 边界（坏 Host 403、缺快照 503 JSON、
-POST 405、未知子路径 404、错误体不泄露绝对路径）也在这里回归。
+POST 405、未知子路径 404、错误体不泄露绝对路径）也在这里回归；W5 Phase 2b 的
+`/api/health`（本机只读、no-store、API 不压缩、pages_sig 与 docroot 一致）同样回归。
 
 运行：python -m tests.security_http
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import functools
 import http.client
+import json
 import socketserver
 import threading
 from pathlib import Path
@@ -30,19 +32,21 @@ class _Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = False
 
 
-def _get(port: int, path: str, host: str | None = None):
+def _get(port: int, path: str, host: str | None = None, headers: dict | None = None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     if host is None:
-        c.request("GET", path)
+        c.request("GET", path, headers=headers or {})
     else:
         c.putrequest("GET", path, skip_host=True)
         c.putheader("Host", host)
+        for key, value in (headers or {}).items():
+            c.putheader(key, value)
         c.endheaders()
     r = c.getresponse()
     body = r.read()
-    headers = dict(r.getheaders())
+    headers_out = dict(r.getheaders())
     c.close()
-    return r.status, r.getheader("Location"), body, headers
+    return r.status, r.getheader("Location"), body, headers_out
 
 
 def _post(port: int, path: str):
@@ -124,6 +128,33 @@ def main() -> int:
                         _post(port, "/api/ops/status")[0] == 405)
                 s.check("/api/ops/status 未知子路径 404",
                         _get(port, "/api/ops/status/extra")[0] == 404)
+                # W5 Phase 2b：/api/health 只读健康检查（本机限定，API 不压缩/不缓存）。
+                st, _loc, body, headers = _get(
+                    port, "/api/health", headers={"Accept-Encoding": "gzip"})
+                s.check("/api/health 200", st == 200, str(st))
+                s.check("/api/health JSON",
+                        (headers.get("Content-Type") or "").startswith("application/json"),
+                        headers.get("Content-Type", ""))
+                s.check("/api/health no-store",
+                        "no-store" in (headers.get("Cache-Control") or ""),
+                        headers.get("Cache-Control", ""))
+                s.check("/api/health 不压缩（API/小文件不 gzip）",
+                        "Content-Encoding" not in headers, str(headers))
+                health = json.loads(body.decode("utf-8"))
+                s.check("/api/health 字段 ok/started_at/pages_sig/git_sha",
+                        set(health) == {"ok", "started_at", "pages_sig", "git_sha"},
+                        str(sorted(health)))
+                s.check("/api/health pages_sig 与 docroot 一致",
+                        health.get("pages_sig") == srv.compute_pages_sig(tmp),
+                        str(health.get("pages_sig"))[:16])
+                s.check("/api/health 坏 Host 403",
+                        _get(port, "/api/health", "evil.example")[0] == 403)
+                s.check("/api/health POST 405",
+                        _post(port, "/api/health")[0] == 405)
+                s.check("/api/health 未知子路径 404",
+                        _get(port, "/api/health/extra")[0] == 404)
+                s.check("/api/health/../workbench/core.py 404",
+                        _get(port, "/api/health/..%2fworkbench/core.py")[0] == 404)
                 s.check("/data/futures_history/index.csv 404",
                         _get(port, "/data/futures_history/index.csv")[0] == 404)
                 for p in ("/data/daily_reports/2026-11-30.json",

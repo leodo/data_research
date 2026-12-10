@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-"""W5 Phase 0/2a：``ops_status`` 纯函数、告警规则与落盘/API 测试。
+"""W5：``ops_status`` 纯函数、告警规则、落盘/API/健康检查与 webhook 测试。
 
 运行：``python -m tests.ops_status``
 
 覆盖 ``docs/design/OPS_ALERTING.md`` §9 的 1/2/3/4/5/10 项：
 1. ``build_status``：空输入、正常、单步失败、整轮失败；
-2. 规则 known-answer：每个 id 触发/不触发各一例；
+2. 规则 known-answer：每个 id 触发/不触发各一例（含 module/storage 两条新规则）；
 3. 去重：同 id 只一条；条件消除后移除；
 4. 抑制：warn 6 小时内不重复通知，critical 不抑制；
 5. ``write_status`` 落盘：临时目录、只写两个派生产物、``alerts.jsonl`` append-only
    且同 ``id+since`` 不重复、坏输入容忍、CLI ``--write``/互斥；
 6. ``GET /api/ops/status``：200/503/405、Host 校验、no-store、不泄露绝对路径；
 7. daily 报告钩子：``main`` 末尾 best-effort 调用 ``write_status``（静态断言）；
-8. ``ops_status`` schema 稳定（字段只增不改）。
+8. ``ops_status`` schema 稳定（字段只增不改）；
+9. webhook：默认关闭/3s 超时/失败只 log 不重试/URL 不落盘（mock，零网络）；
+10. ``load_inputs`` 读取 module_build_status/storage_report 并参与规则评估。
 
 全部零网络 + 临时目录：不读写仓库 ``data/``、不写任何真实产物。
 """
@@ -25,9 +27,12 @@ import functools
 import http.client
 import io
 import json
+import logging
+import os
 import socketserver
 import threading
 from pathlib import Path
+from unittest import mock
 
 from tests._harness import Suite, patched, temp_dir
 from workbench.ops import rules
@@ -109,6 +114,51 @@ def _read_jsonl(path: Path) -> list[dict]:
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
             if line.strip()]
+
+
+class _FakeResponse:
+    """最小 urlopen 响应替身：支持 with + read，证明 notify 会消费连接。"""
+
+    def __init__(self) -> None:
+        self.read_bytes = 0
+
+    def read(self, size: int = -1) -> bytes:
+        self.read_bytes += 1
+        return b"ok"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _CaptureLog(logging.Handler):
+    """收集日志记录，用来断言 webhook 失败只 log、且日志已脱敏。"""
+
+    def __init__(self):
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@contextlib.contextmanager
+def _webhook_env(value: str | None):
+    """临时设置/清空 WORKBENCH_ALERT_WEBHOOK（测默认 env=os.environ 语义）。"""
+    old = os.environ.get(S.WEBHOOK_ENV)
+    try:
+        if value is None:
+            os.environ.pop(S.WEBHOOK_ENV, None)
+        else:
+            os.environ[S.WEBHOOK_ENV] = value
+        yield
+    finally:
+        if old is None:
+            os.environ.pop(S.WEBHOOK_ENV, None)
+        else:
+            os.environ[S.WEBHOOK_ENV] = old
 
 
 # ---------------------------------------------------------------- 各段测试
@@ -831,24 +881,245 @@ def _check_daily_hook(s: Suite):
             "except Exception" in text and "raise" not in text and "log(" in text, text)
 
 
+def _check_module_storage_rules(s: Suite):
+    s.section("规则 known-answer：module:<id>:error / storage:high（输入缺失跳过）")
+    # module：error
+    module_error = {"state": "error", "module": "sector", "error": "构建脚本返回非零",
+                    "updated_at": "2026-12-12 22:00:00", "log": "data/_runs/module_sector.log"}
+    hits = _by_id(rules.evaluate(_ctx(module_build_status=module_error)), "module:sector:error")
+    s.check("module error 触发 warn", len(hits) == 1 and hits[0].severity == "warn", str(_ids(hits)))
+    s.check("module error detail 含模块/日志",
+            "sector" in hits[0].detail and "module_sector.log" in hits[0].detail, hits[0].detail)
+    s.check("module error since 取 updated_at", hits[0].since == "2026-12-12T22:00:00", hits[0].since)
+    # module：running 心跳年龄
+    fresh = {"state": "running", "module": "sector", "updated_at": "2026-12-12 23:20:00"}
+    s.check("module running 10 分钟内不触发",
+            "module:sector:error" not in _ids(rules.evaluate(_ctx(module_build_status=fresh))))
+    stale = {"state": "running", "module": "sector", "updated_at": "2026-12-12 22:59:00"}
+    stale_hits = _by_id(rules.evaluate(_ctx(module_build_status=stale)), "module:sector:error")
+    s.check("module running 超 30 分钟触发 warn",
+            len(stale_hits) == 1 and stale_hits[0].severity == "warn")
+    s.check("module running since = 心跳 + 30 分钟",
+            stale_hits[0].since == "2026-12-12T23:29:00", stale_hits[0].since)
+    boundary = {"state": "running", "module": "sector", "updated_at": "2026-12-12 23:00:00"}
+    s.check("module running 恰好 30 分钟不触发（阈值严格 >）",
+            "module:sector:error" not in _ids(rules.evaluate(_ctx(module_build_status=boundary))))
+    s.check("module done/idle 不触发", not any(
+        alert_id.startswith("module:") for alert_id in _ids(rules.evaluate(_ctx(
+            module_build_status={"state": "done", "module": "sector"})))))
+    s.check("module 缺时间戳的 running 按 unknown 跳过", not _by_id(
+        rules.evaluate(_ctx(module_build_status={"state": "running", "module": "sector"})),
+        "module:sector:error"))
+    s.check("module 输入缺失不触发",
+            not any(alert_id.startswith("module:") for alert_id in _ids(rules.evaluate(_ctx()))))
+    s.check("module 无 id 退化为 unknown",
+            bool(_by_id(rules.evaluate(_ctx(
+                module_build_status={"state": "error", "error": "x"})),
+                "module:unknown:error")))
+    multi = {"modules": [{"state": "error", "module": "a", "error": "x"},
+                         {"state": "done", "module": "b"}]}
+    s.check("module modules 列表只报 error 项",
+            _ids(rules.evaluate(_ctx(module_build_status=multi))) == ["module:a:error"],
+            str(_ids(rules.evaluate(_ctx(module_build_status=multi)))))
+
+    # storage：U 类占用/数量占比、总量预算
+    u_bytes = {"generated_at": "2026-12-12T23:00:00",
+               "summary": {"total_mb": 100.0, "n_assets": 10, "n_unclassified": 2},
+               "assets": [{"mb": 60.0, "level": "U"}, {"mb": 40.0, "level": "A"}]}
+    storage_hits = _by_id(rules.evaluate(_ctx(storage_report=u_bytes)), "storage:high")
+    s.check("storage U 类占用 60% 触发 warn",
+            len(storage_hits) == 1 and storage_hits[0].severity == "warn")
+    s.check("storage detail 含 U 类占比", "60.0%" in storage_hits[0].detail, storage_hits[0].detail)
+    s.check("storage since 取报告时间",
+            storage_hits[0].since == "2026-12-12T23:00:00", storage_hits[0].since)
+    u_count = {"summary": {"total_mb": 100.0, "n_assets": 10, "n_unclassified": 7}}
+    s.check("storage U 类数量 70% 触发",
+            "storage:high" in _ids(rules.evaluate(_ctx(storage_report=u_count))))
+    total_high = {"generated_at": "2026-12-12T23:00:00",
+                  "summary": {"total_mb": rules.STORAGE_TOTAL_MB_MAX + 10, "n_assets": 2},
+                  "assets": [{"mb": 100.0, "level": "A"}]}
+    total_hits = _by_id(rules.evaluate(_ctx(storage_report=total_high)), "storage:high")
+    s.check("storage 总占用超预算触发",
+            len(total_hits) == 1 and "超过预算" in total_hits[0].detail, total_hits[0].detail)
+    storage_ok = {"summary": {"total_mb": 100.0, "n_assets": 2},
+                  "assets": [{"mb": 60.0, "level": "A"}, {"mb": 40.0, "level": "B"}]}
+    s.check("storage 正常不触发",
+            "storage:high" not in _ids(rules.evaluate(_ctx(storage_report=storage_ok))))
+    boundary_total = {"summary": {"total_mb": rules.STORAGE_TOTAL_MB_MAX}, "assets": []}
+    s.check("storage 恰好预算值不触发（严格 >）",
+            "storage:high" not in _ids(rules.evaluate(_ctx(storage_report=boundary_total))))
+    boundary_u = {"summary": {"total_mb": 100.0},
+                  "assets": [{"mb": 50.0, "level": "U"}, {"mb": 50.0, "level": "A"}]}
+    s.check("storage U 类恰好 50% 不触发（严格 >）",
+            "storage:high" not in _ids(rules.evaluate(_ctx(storage_report=boundary_u))))
+    for label, value in (("None", None), ("空 dict", {}), ("缺 summary", {"assets": []})):
+        s.check(f"storage 输入缺失跳过（{label}）",
+                "storage:high" not in _ids(rules.evaluate(_ctx(storage_report=value))))
+    bad_assets = {"summary": {"total_mb": 2000.0}, "assets": "坏数据"}
+    s.check("storage assets 脏数据仍按 summary 判总量",
+            "storage:high" in _ids(rules.evaluate(_ctx(storage_report=bad_assets))))
+
+
+def _check_webhook(s: Suite):
+    s.section("webhook notify：默认关闭 / POST JSON / 3s / 失败不重试 / 日志脱敏")
+    alerts = [rules.Alert("run:failed", "critical", "最近一轮失败", "detail", NOW_ISO)]
+    calls: list[tuple] = []
+
+    def fake_urlopen(request, timeout=None):
+        calls.append((request, timeout))
+        return _FakeResponse()
+
+    with _webhook_env(None):
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            s.check("默认 env（未配置）不请求", S.notify(alerts) is False and not calls,
+                    str(calls))
+            s.check("无告警不请求",
+                    S.notify([], env={S.WEBHOOK_ENV: "http://127.0.0.1:9/hook"}) is False
+                    and not calls)
+            s.check("空 env 不请求",
+                    S.notify(alerts, env={}) is False and not calls)
+
+    env = {S.WEBHOOK_ENV: "http://127.0.0.1:9/hook"}
+    with mock.patch("urllib.request.urlopen", fake_urlopen):
+        posted = S.notify(alerts, env=env)
+        request, timeout = calls[0]
+        body = json.loads(request.data.decode("utf-8"))
+        s.check("有环境变量时成功 POST 一次", posted is True and len(calls) == 1,
+                f"{posted} {len(calls)}")
+        s.check("POST 方法 + JSON Content-Type",
+                request.get_method() == "POST"
+                and "application/json" in (request.get_header("Content-type") or ""),
+                str(request.headers))
+        s.check("3 秒超时", timeout == S.WEBHOOK_TIMEOUT_S == 3.0, str(timeout))
+        s.check("payload 含告警且不含 URL/密钥",
+                body["count"] == 1 and body["alerts"][0]["id"] == "run:failed"
+                and "127.0.0.1" not in json.dumps(body, ensure_ascii=False), str(body))
+        s.check("非 http(s) URL 拒绝且不请求",
+                S.notify(alerts, env={S.WEBHOOK_ENV: "file:///etc/passwd"}) is False
+                and len(calls) == 1)
+
+    fail_calls: list[tuple] = []
+    secret = "http://secret.example/token"
+
+    def boom(request, timeout=None):
+        fail_calls.append((request, timeout))
+        raise OSError(f"connection refused: {secret}")
+
+    capture = _CaptureLog()
+    S._LOG.addHandler(capture)
+    try:
+        with mock.patch("urllib.request.urlopen", boom):
+            failed = S.notify(alerts, env={S.WEBHOOK_ENV: secret})
+    finally:
+        S._LOG.removeHandler(capture)
+    messages = [record.getMessage() for record in capture.records]
+    s.check("失败返回 False 且不抛", failed is False)
+    s.check("失败只发一次（无重试风暴）", len(fail_calls) == 1, str(len(fail_calls)))
+    s.check("失败写 warning 日志", any(record.levelno == logging.WARNING
+                                        and "webhook" in record.getMessage()
+                                        for record in capture.records), str(messages))
+    s.check("日志已脱敏（不含 URL/密钥）",
+            not any("secret.example" in message or secret in message for message in messages),
+            str(messages))
+
+
+def _check_webhook_write_status(s: Suite):
+    s.section("write_status 可选 webhook：当前告警推送、配置不落盘、失败不影响落盘")
+    with temp_dir("wb_ops_webhook_") as tmp:
+        _seed_write_inputs(tmp)
+        env = {S.WEBHOOK_ENV: "http://127.0.0.1:9/hook", "SECRET_TOKEN": "secret-token"}
+        posted: list[dict] = []
+
+        def fake_urlopen(request, timeout=None):
+            posted.append(json.loads(request.data.decode("utf-8")))
+            return _FakeResponse()
+
+        before = {path.relative_to(tmp).as_posix() for path in tmp.rglob("*") if path.is_file()}
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            doc = S.write_status(tmp, now=NOW, webhook_env=env)
+        after = {path.relative_to(tmp).as_posix() for path in tmp.rglob("*") if path.is_file()}
+        s.check("write_status 推送当前告警",
+                len(posted) == 1
+                and [alert["id"] for alert in posted[0]["alerts"]] == ["run:failed"],
+                str(posted))
+        written = (tmp / S.STATUS_NAME).read_text(encoding="utf-8") + \
+            (tmp / S.ALERTS_NAME).read_text(encoding="utf-8")
+        s.check("webhook URL/密钥不落盘",
+                "127.0.0.1:9" not in written and "secret-token" not in written)
+        s.check("webhook 不额外产物",
+                after - before == {S.STATUS_NAME, S.ALERTS_NAME},
+                str(sorted(after - before)))
+
+        posted.clear()
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            S.write_status(tmp, now=NOW, webhook_env={})
+        s.check("webhook_env 空映射不请求（默认关闭语义）", posted == [])
+
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("down")):
+            robust = S.write_status(tmp, now=NOW, webhook_env=env)
+        s.check("webhook 失败不影响落盘/返回",
+                robust["_schema"] == 1 and (tmp / S.STATUS_NAME).exists()
+                and json.loads((tmp / S.STATUS_NAME).read_text(encoding="utf-8")) == robust
+                and [alert["id"] for alert in robust["alerts"]] == ["run:failed"])
+
+
+def _check_extra_inputs(s: Suite):
+    s.section("load_inputs/write_status 接线：module_build_status + storage_report")
+    with temp_dir("wb_ops_extra_") as tmp:
+        (tmp / "module_build_status.json").write_text(json.dumps({
+            "state": "error", "module": "sector", "error": "构建脚本返回非零",
+            "updated_at": "2026-12-12 22:00:00",
+        }, ensure_ascii=False), encoding="utf-8")
+        (tmp / "storage_report.json").write_text(json.dumps({
+            "generated_at": "2026-12-12T23:00:00",
+            "summary": {"total_mb": 2000.0, "n_assets": 3, "n_unclassified": 0},
+            "assets": [{"mb": 2000.0, "level": "B"}],
+        }, ensure_ascii=False), encoding="utf-8")
+        inputs, warnings = S.load_inputs(tmp)
+        s.check("load_inputs 读取 module_build_status",
+                isinstance(inputs.get("module_build_status"), dict), str(inputs.keys()))
+        s.check("load_inputs 读取 storage_report",
+                isinstance(inputs.get("storage_report"), dict), str(inputs.keys()))
+        doc = S.write_status(tmp, now=NOW, webhook_env={})
+        ids = [alert["id"] for alert in doc["alerts"]]
+        s.check("write_status 合并 module/storage 告警",
+                ids == ["module:sector:error", "storage:high"], str(ids))
+        s.check("新输入不进 ops_status schema 缺失清单",
+                doc["missing_inputs"] == list(S.MISSING_INPUT_ORDER), str(doc["missing_inputs"]))
+        s.check("module/storage 输入参与规则但不改 schema 字段",
+                tuple(doc) == S.TOP_LEVEL_KEYS, str(tuple(doc)))
+
+    with temp_dir("wb_ops_extra_empty_") as tmp:
+        inputs, _warnings = S.load_inputs(tmp)
+        s.check("新输入缺失时 load_inputs 给 None（规则跳过）",
+                inputs.get("module_build_status") is None
+                and inputs.get("storage_report") is None)
+
+
 def _check_readonly_static(s: Suite):
-    s.section("只读/零网络静态约束（Phase 2a：只允许写两个派生产物）")
+    s.section("只读/零网络静态约束（status/rules 只允许白名单写盘）")
     network_modules = {"socket", "requests", "urllib", "httpx", "http", "aiohttp"}
     write_attrs = {"write_text", "write_bytes", "unlink", "mkdir", "makedirs",
                    "rmtree", "remove", "rename"}
 
+    def _imports(nodes) -> set[str]:
+        found: set[str] = set()
+        for node in nodes:
+            if isinstance(node, ast.Import):
+                found.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                found.add(node.module.split(".")[0])
+        return found
+
     def _scan(path: Path):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        modules: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                modules.update(alias.name.split(".")[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                modules.add(node.module.split(".")[0])
-        per_func: dict[str, tuple[list[str], list[str]]] = {}
+        module_imports = _imports(tree.body)
+        per_func: dict[str, tuple[set[str], list[str], list[str]]] = {}
         for node in tree.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
+            func_imports = _imports([sub for sub in ast.walk(node)
+                                     if isinstance(sub, (ast.Import, ast.ImportFrom))])
             modes: list[str] = []
             calls: list[str] = []
             for sub in ast.walk(node):
@@ -864,42 +1135,68 @@ def _check_readonly_static(s: Suite):
                     calls.append(func.attr)
                 elif isinstance(func, ast.Name) and func.id == "atomic_write_text":
                     calls.append(func.id)
-            per_func[node.name] = (modes, calls)
-        return modules, per_func
+            per_func[node.name] = (func_imports - module_imports, modes, calls)
+        return module_imports, per_func
 
     for name in ("status.py", "rules.py"):
-        modules, per_func = _scan(ROOT / "workbench" / "ops" / name)
-        s.check(f"{name} 不导入网络库", not (modules & network_modules),
-                str(sorted(modules & network_modules)))
-        writers = {func for func, (modes, calls) in per_func.items()
+        module_imports, per_func = _scan(ROOT / "workbench" / "ops" / name)
+        writers = {func for func, (_imports_, modes, calls) in per_func.items()
                    if calls or any(any(flag in mode for flag in "wax+") for mode in modes)}
         if name == "status.py":
+            # webhook 是可选网络出口：只允许 notify 内延迟 import urllib，
+            # 模块级导入必须保持零网络（无配置时 ops 链路完全不碰网络）。
+            s.check("status.py 模块级不导入网络库",
+                    not (module_imports & network_modules),
+                    str(sorted(module_imports & network_modules)))
+            networked = {func for func, (imports, _modes, _calls) in per_func.items()
+                         if imports & network_modules}
+            s.check("网络导入只允许在 notify（可选 webhook）",
+                    networked == {"notify"}, str(sorted(networked)))
+            notify_imports = per_func.get("notify", (set(), [], []))[0]
+            s.check("notify 只用 urllib（http/https，延迟导入）",
+                    notify_imports <= {"urllib"}, str(sorted(notify_imports)))
             s.check("写盘只发生在白名单函数",
                     writers <= {"write_status", "_append_alerts"}, str(sorted(writers)))
             s.check("atomic_write_text 只在 write_status",
-                    {func for func, (_modes, calls) in per_func.items()
+                    {func for func, (_i, _modes, calls) in per_func.items()
                      if "atomic_write_text" in calls} == {"write_status"})
             s.check("唯一 append open 在 _append_alerts",
-                    {func for func, (modes, _calls) in per_func.items() if "a" in modes}
+                    {func for func, (_i, modes, _calls) in per_func.items() if "a" in modes}
                     == {"_append_alerts"})
-            overwrite = [(func, mode) for func, (modes, _calls) in per_func.items()
+            overwrite = [(func, mode) for func, (_i, modes, _calls) in per_func.items()
                          for mode in modes if any(flag in mode for flag in "wx+")]
             s.check("无覆盖写 open 模式（append-only）", not overwrite, str(overwrite))
         else:
+            func_network = {func for func, (imports, _modes, _calls) in per_func.items()
+                            if imports & network_modules}
+            s.check("rules.py 不导入网络库（模块级/函数内）",
+                    not (module_imports & network_modules) and not func_network,
+                    str(sorted((module_imports & network_modules) | func_network)))
             s.check("rules.py 不调用写盘 API",
-                    not any(calls for _modes, calls in per_func.values()))
+                    not any(calls for _i, _modes, calls in per_func.values()))
             s.check("rules.py 只以读模式 open",
                     all(not any(flag in mode for flag in "wax+")
-                        for modes, _calls in per_func.values() for mode in modes))
+                        for _i, modes, _calls in per_func.values() for mode in modes))
+
+    import inspect  # 延迟导入：保持测试顶部依赖精简
+    signature = inspect.signature(S.notify)
+    s.check("notify(alerts, env=os.environ) 签名契约",
+            list(signature.parameters) == ["alerts", "env"]
+            and signature.parameters["env"].default is os.environ,
+            str(signature))
+    s.check("webhook 默认关闭常量存在",
+            S.WEBHOOK_ENV == "WORKBENCH_ALERT_WEBHOOK" and S.WEBHOOK_TIMEOUT_S == 3.0,
+            f"{S.WEBHOOK_ENV} {S.WEBHOOK_TIMEOUT_S}")
 
 
 def main() -> int:
-    suite = Suite("ops_status（W5 Phase 0/2a）")
+    suite = Suite("ops_status（W5 状态/规则/健康检查/webhook）")
     _check_empty(suite)
     _check_normal(suite)
     _check_step_failure(suite)
     _check_round_failure(suite)
     _check_rule_known_answers(suite)
+    _check_module_storage_rules(suite)
     _check_ordering(suite)
     _check_dedupe(suite)
     _check_suppression(suite)
@@ -908,6 +1205,9 @@ def main() -> int:
     _check_cli(suite)
     _check_write_status(suite)
     _check_cli_write(suite)
+    _check_webhook(suite)
+    _check_webhook_write_status(suite)
+    _check_extra_inputs(suite)
     _check_ops_api(suite)
     _check_daily_hook(suite)
     _check_readonly_static(suite)

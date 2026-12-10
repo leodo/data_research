@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""ops 告警规则（W5 Phase 0：离线可判、纯函数、dry-run）。
+"""ops 告警规则（W5：离线可判、纯函数、dry-run）。
 
 设计文档：``docs/design/OPS_ALERTING.md`` §4。
 
-本批实现 7 条可离线判定的规则（module/storage 依赖 Phase 2 的运行状态，后置）：
+本模块实现设计文档全部 9 条规则（module/storage 用已有状态文件，输入缺失跳过）：
 
 ==========================  ================================================  ==========
 id                          条件                                              severity
@@ -12,9 +12,11 @@ id                          条件                                              
 ``step:<key>:fail2``        某步连续 2 轮 ``ok=false``                         critical
 ``step:<key>:stale``        最近成功早于 ``max_lag + 1`` 天                     warn
 ``verify:fail``             ``_verify_report.n_fail > 0``                     critical
-``research:refresh``        周频刷新 error，或超过 2 周未跑（输入占位）            warn
+``research:refresh``        周频刷新 error，或超过 2 周未跑                      warn
 ``base:<key>:stale``        底座 ``state == "stale"``                         warn
-``server:restart``          ``pages_sig.built != pages_sig.live``（输入占位）     warn
+``module:<id>:error``       模块构建 ``error`` 或 ``running`` 超 30 分钟       warn
+``storage:high``            总占用超预算，或 U 类（未分类）占比 > 50%           warn
+``server:restart``          ``pages_sig.built != pages_sig.live``             warn
 ==========================  ================================================  ==========
 
 ``evaluate(ctx)`` 只产出**当前仍成立**的告警（消除后自动消失），按 id 去重、按
@@ -23,7 +25,7 @@ severity（critical 在前）+ id 排序；``since`` 会从 ``ctx["previous_aler
 
 通知抑制不在 ``evaluate`` 里做——``data/ops_status.json`` 需要保留全部进行中告警；
 ``pending_notifications(alerts, ctx)`` 单独实现设计要求的「warn 6 小时内不重复通知，
-critical 不抑制」，供 Phase 1 的 webhook/本地通知调用。
+critical 不抑制」，供 webhook/本地通知调用（见 :func:`workbench.ops.status.notify`）。
 
 ``ctx`` 字段（全部可选，缺失按 unknown 跳过对应规则）
 ----------------------------------------------------
@@ -31,9 +33,13 @@ critical 不抑制」，供 Phase 1 的 webhook/本地通知调用。
 * ``step_state`` / ``run_records`` / ``bootstrap`` / ``verify_report`` /
   ``base_assets_status``：同 :func:`workbench.ops.status.build_status`；
 * ``research_refresh``：``{"last_run": iso, "error": str|None, "last_week": str|None}``
-  （来自 ``data/research/refresh_state.json``；error 为 Phase 1 钩子占位）；
-* ``pages_sig``：``{"built": str|None, "live": str|None}``（输入占位；live 由
-  Phase 2 的 ``/api/health`` 提供）；
+  （来自 ``data/research/refresh_state.json``）；
+* ``pages_sig``：``{"built": str|None, "live": str|None}``（live 由
+  ``GET /api/health`` 提供）；
+* ``module_build_status``：``data/module_build_status.json``（单模块 dict 或
+  ``{"modules": [...]}`` 列表；字段 state/module/error/updated_at/started_at/log）；
+* ``storage_report``：``data/storage_report.json``（:func:`workbench.storage.scan`
+  产物，含 summary.total_mb 与 assets[].mb/level）；
 * ``step_max_lag_days``：``{step_key: 允许滞后自然日}``，缺该键的步骤不做 stale 判定；
 * ``previous_alerts``：上一份 ``ops_status.json`` 的 alerts，用于继承 ``since``；
 * ``notified_at``：``{alert_id: iso}``，最近一次通知时间（仅
@@ -42,7 +48,10 @@ critical 不抑制」，供 Phase 1 的 webhook/本地通知调用。
 from __future__ import annotations
 
 import datetime
+import logging
 from dataclasses import dataclass, replace
+
+_LOG = logging.getLogger(__name__)
 
 from workbench.ops.status import (
     as_int,
@@ -68,6 +77,14 @@ WARN_SUPPRESS_WINDOW = datetime.timedelta(hours=WARN_SUPPRESS_HOURS)
 
 #: research:refresh 判定阈值（超过 2 周未跑）。
 RESEARCH_STALE_DAYS = 14
+
+#: ``module:<id>:error``：running 超过该秒数视为构建中断（与 module_build 心跳一致）。
+MODULE_RUNNING_STALE_SEC = 30 * 60
+
+#: ``storage:high`` 总占用预算（docs/remediation/CHECKLIST W3：磁盘 ≤1.5GB）。
+STORAGE_TOTAL_MB_MAX = 1536.0
+#: ``storage:high`` U 类（未分类）资产占比上限（设计：U 类 > 50%）。
+STORAGE_U_RATIO_MAX = 0.5
 
 
 @dataclass(frozen=True)
@@ -368,6 +385,154 @@ def _rule_base_stale(base_assets_status, now: datetime.datetime) -> list[Alert]:
     return alerts
 
 
+def _module_entries(module_build_status) -> list[dict]:
+    """把 module_build_status 归一成模块 dict 列表（单 dict / ``{"modules": …}`` / 列表）。
+
+    当前服务端同一时刻只允许一个构建，状态文件是单模块 dict；多模块形状作为
+    向前兼容接受，坏条目直接忽略（规则层不 crash）。
+    """
+    if isinstance(module_build_status, dict):
+        modules = module_build_status.get("modules")
+        if isinstance(modules, list):
+            return [item for item in modules if isinstance(item, dict)]
+        if isinstance(modules, dict):
+            return [dict(value, module=value.get("module") or str(key))
+                    for key, value in modules.items() if isinstance(value, dict)]
+        return [module_build_status]
+    if isinstance(module_build_status, list):
+        return [item for item in module_build_status if isinstance(item, dict)]
+    return []
+
+
+def _rule_module_error(module_build_status, now: datetime.datetime) -> list[Alert]:
+    """模块构建告警：``state=error`` 或 ``running`` 心跳超过 30 分钟（设计 §4）。
+
+    输入 ``data/module_build_status.json``（单模块 dict；也容忍 ``{"modules": [...]}``
+    或列表）。缺 state/时间戳按 unknown 跳过；id 用 ``module:<id>:error``，无 id 时
+    退化为 ``module:unknown:error``（仍比静默好，但不会伪造模块名）。
+    """
+    entries = _module_entries(module_build_status)
+    alerts: list[Alert] = []
+    for entry in entries:
+        state = str(entry.get("state") or "").strip().lower()
+        if state not in ("error", "running"):
+            continue
+        module_id = str(entry.get("module") or entry.get("id") or "").strip() or "unknown"
+        anchor = parse_ts(entry.get("updated_at")) or parse_ts(entry.get("started_at"))
+        log_name = str(entry.get("log") or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+        if state == "error":
+            reason = str(entry.get("error") or "").strip()[:200]
+            bits = [f"模块 {module_id} 构建 error"]
+            if reason:
+                bits.append(f"原因：{reason}")
+            else:
+                bits.append("原因见 data/_runs/module_*.log")
+            if log_name:
+                bits.append(f"日志：{log_name}")
+            alerts.append(Alert(
+                id=f"module:{module_id}:error",
+                severity="warn",
+                title=f"模块构建失败：{module_id}",
+                detail="；".join(bits),
+                since=iso(anchor) or _now_iso(now),
+            ))
+            continue
+        # running：无时间戳无法判超时（unknown），跳过；有则按心跳年龄判残留。
+        if anchor is None:
+            continue
+        age = (now - anchor).total_seconds()
+        if age <= MODULE_RUNNING_STALE_SEC:
+            continue
+        since = iso(anchor + datetime.timedelta(seconds=MODULE_RUNNING_STALE_SEC)) or _now_iso(now)
+        detail = (f"模块 {module_id} 构建 running 已 {age / 60:.0f} 分钟"
+                  f"（心跳超时阈值 {MODULE_RUNNING_STALE_SEC // 60} 分钟），可能已中断")
+        if log_name:
+            detail += f"；日志：{log_name}"
+        alerts.append(Alert(
+            id=f"module:{module_id}:error",
+            severity="warn",
+            title=f"模块构建可能中断：{module_id}",
+            detail=detail,
+            since=since,
+        ))
+    return alerts
+
+
+def _as_float(value) -> float | None:
+    """宽松浮点转换（bool/脏值返回 None）；存储报告里的 MB 字段用。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        _LOG.warning("storage 指标非数值 %r: %s", value, exc)
+        return None
+
+
+def _storage_metrics(storage_report) -> dict | None:
+    """从 ``storage_report`` 提取 total/U 类占比；无法判定返回 None（规则跳过）。"""
+    if not isinstance(storage_report, dict):
+        return None
+    summary = storage_report.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    raw_assets = storage_report.get("assets")
+    assets = [item for item in raw_assets if isinstance(item, dict)] if isinstance(raw_assets, list) else []
+    total_mb = _as_float(summary.get("total_mb"))
+    if total_mb is None and assets:
+        total_mb = sum(_as_float(item.get("mb")) or 0.0 for item in assets)
+    if total_mb is None:
+        return None
+    u_assets = [item for item in assets if str(item.get("level") or "").upper() == "U"]
+    u_mb = sum(_as_float(item.get("mb")) or 0.0 for item in u_assets)
+    u_bytes_ratio = u_mb / total_mb if total_mb > 0 and assets else None
+    n_assets = len(assets) or as_int(summary.get("n_assets"))
+    n_u = len(u_assets) if assets else as_int(summary.get("n_unclassified"))
+    u_count_ratio = (n_u / n_assets) if n_assets and n_u is not None else None
+    return {
+        "total_mb": total_mb,
+        "u_mb": u_mb,
+        "u_bytes_ratio": u_bytes_ratio,
+        "u_count_ratio": u_count_ratio,
+        "n_u": n_u,
+        "n_assets": n_assets,
+    }
+
+
+def _rule_storage_high(storage_report, now: datetime.datetime) -> list[Alert]:
+    """存储治理告警（设计 §4）：总占用超预算，或 U 类（未分类）占比 > 50%。
+
+    输入是 :func:`workbench.storage.scan` 的产物 ``data/storage_report.json``；
+    ``summary.total_mb`` 缺失时用 assets 求和；连总量都判不了则跳过（不误报）。
+    U 类按「占用字节占比」与「资产数量占比」任一 > 50% 判（两种口径都视为治理风险）。
+    """
+    metrics = _storage_metrics(storage_report)
+    if metrics is None:
+        return []
+    reasons: list[str] = []
+    total_mb = metrics["total_mb"]
+    if total_mb > STORAGE_TOTAL_MB_MAX:
+        reasons.append(f"总占用 {total_mb:.1f}MB 超过预算 {STORAGE_TOTAL_MB_MAX:.0f}MB")
+    for label, ratio, extra in (
+        ("占用", metrics["u_bytes_ratio"], f"{metrics['u_mb']:.1f}MB"),
+        ("数量", metrics["u_count_ratio"],
+         f"{metrics['n_u']}/{metrics['n_assets']} 项" if metrics["n_assets"] else ""),
+    ):
+        if ratio is not None and ratio > STORAGE_U_RATIO_MAX:
+            suffix = f"（{extra}）" if extra else ""
+            reasons.append(f"U 类（未分类）{label}占比 {ratio * 100:.1f}% "
+                           f"超过 {STORAGE_U_RATIO_MAX * 100:.0f}%{suffix}")
+    if not reasons:
+        return []
+    since = iso(parse_ts(storage_report.get("generated_at"))) or _now_iso(now)
+    return [Alert(
+        id="storage:high",
+        severity="warn",
+        title="存储占用/治理异常",
+        detail="；".join(reasons) + "；可运行 python -m workbench.pipeline.build_storage_report 重建分级报告",
+        since=since,
+    )]
+
+
 def _rule_server_restart(pages_sig, now: datetime.datetime) -> list[Alert]:
     if not isinstance(pages_sig, dict):
         return []
@@ -408,6 +573,8 @@ def evaluate(ctx=None) -> list[Alert]:
     alerts.extend(_rule_verify_fail(_ctx_get(ctx, "verify_report"), now))
     alerts.extend(_rule_research_refresh(_ctx_get(ctx, "research_refresh"), now))
     alerts.extend(_rule_base_stale(_ctx_get(ctx, "base_assets_status"), now))
+    alerts.extend(_rule_module_error(_ctx_get(ctx, "module_build_status"), now))
+    alerts.extend(_rule_storage_high(_ctx_get(ctx, "storage_report"), now))
     alerts.extend(_rule_server_restart(_ctx_get(ctx, "pages_sig"), now))
     return merge_alerts(alerts, _ctx_get(ctx, "previous_alerts"))
 

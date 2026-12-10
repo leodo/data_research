@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""R4-02 API：CORS 同源白名单、500 不回异常文本。
+"""R4-02 API：CORS 同源白名单、500 不回异常文本；W5 Phase 2b API 不压缩/no-store。
 
 运行：python -m tests.security_api
 """
@@ -11,6 +11,7 @@ import json
 from tests._harness import Suite
 from workbench.services.option_feed import OptionFeed
 from workbench.services.us_dark import UpstreamError, UsDarkFeed
+from workbench.web import server as srv
 
 
 class _H:
@@ -96,6 +97,23 @@ def main() -> int:
     except ConnectionAbortedError:
         aborted_ok = False
     s.check("客户端中断不抛 traceback", aborted_ok)
+
+    # W5 Phase 2b：API JSON 响应固定 JSON + no-store，且从不 Content-Encoding
+    # （gzip 只对静态文本资源；/api/health 的 pages_sig 为纯函数输出）。
+    h6 = _H(path="/api/health")
+    srv._send_api_json(h6, 200, {"ok": True, "pages_sig": "x" * 64})
+    s.check("API JSON 带 Content-Length 且可解析",
+            h6.sent.get("Content-Length") == str(len(h6.wfile.getvalue()))
+            and json.loads(h6.wfile.getvalue().decode("utf-8"))["ok"] is True,
+            str(h6.sent))
+    s.check("API JSON no-store", h6.sent.get("Cache-Control") == "no-store", str(h6.sent))
+    s.check("API JSON 不压缩（无 Content-Encoding）",
+            "Content-Encoding" not in h6.sent, str(h6.sent))
+    health = srv.health_payload()
+    s.check("health_payload 字段与 pages_sig 形状",
+            set(health) == {"ok", "started_at", "pages_sig", "git_sha"}
+            and health["ok"] is True and isinstance(health["pages_sig"], str)
+            and len(health["pages_sig"]) == 64, str(health)[:120])
     return s.finish()
 
 

@@ -13,8 +13,10 @@
 * :func:`write_status`：只读加载现有输入 → ``build_status`` + ``rules.evaluate``
   （从上一份 ``ops_status.json`` 继承 ``since``）→ 原子写
   ``data/ops_status.json``，并把当前仍成立的告警**追加**到 ``data/alerts.jsonl``
-  （append-only，同一 ``id+since`` 只记一次）。只写这两个派生产物，不写业务数据，
-  不联网。
+  （append-only，同一 ``id+since`` 只记一次）。只写这两个派生产物，不写业务数据。
+* :func:`notify`：可选 webhook（环境变量 ``WORKBENCH_ALERT_WEBHOOK`` 存在才 POST，
+  3 秒超时、失败只 log、不重试；默认关闭）；``write_status`` 末尾 best-effort 调用，
+  未配置时零网络请求、不影响落盘。
 * CLI：``--dry-run`` 只打印、不写任何文件；``--write`` 显式落盘；两者都不给时
   拒绝执行（不会默认写盘）。
 
@@ -29,7 +31,10 @@
 * ``bootstrap``：``data/bootstrap_status.json``（:mod:`workbench.readiness`）；
 * ``verify_report``：``data/_verify_report.json``（:mod:`workbench.verify`）；
 * ``base_assets_status``：``data/base_assets_status.json``（BACKTEST_BASE_OPS），
-  形如 ``{"assets": {key: {state, stale_days, ...}}}``。
+  形如 ``{"assets": {key: {state, stale_days, ...}}}``；
+* 规则专用（不进 ops_status schema）：``module_build_status``
+  （``data/module_build_status.json``）与 ``storage_report``
+  （``data/storage_report.json``，:func:`workbench.storage.scan` 产物）。
 
 本模块的归一化函数（``normalize_runs`` / ``last_run_summary`` /
 ``step_summaries`` / ``failure_streak`` / ``normalize_assets`` / ``parse_ts`` 等）
@@ -42,6 +47,8 @@ import contextlib
 import datetime
 import json
 import logging
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -83,6 +90,14 @@ ASSET_STATES = ("ok", "stale", "partial", "error", "unknown")
 #: Phase 2a 落盘产物（相对 data_dir）：只写这两个派生产物，不写业务数据。
 STATUS_NAME = "ops_status.json"
 ALERTS_NAME = "alerts.jsonl"
+
+# ---------------------------------------------------------------- 可选 webhook（W5 §5）
+#: 环境变量名：存在才 POST；默认关闭，不写任何密钥到仓库/产物。
+WEBHOOK_ENV = "WORKBENCH_ALERT_WEBHOOK"
+#: 单次 POST 超时（设计：3 秒），失败只记录、不重试（防重试风暴）。
+WEBHOOK_TIMEOUT_S = 3.0
+#: 单次推送最多携带的告警条数（防超大 body；当前告警远少于此）。
+WEBHOOK_MAX_ALERTS = 50
 
 _TS_FORMATS = (
     "%Y-%m-%d %H:%M:%S",
@@ -545,8 +560,11 @@ def load_inputs(data_dir, *, max_runs: int = 30, live_pages_sig: str | None = No
     """从 ``data_dir`` 只读加载 build_status/rules 的全部输入（不写任何文件）。
 
     返回 ``(inputs, warnings)``；``inputs`` 键与 ``build_status`` 参数同名，另附
-    ``research_refresh``（``data/research/refresh_state.json`` 的摘要占位）与
-    ``pages_sig``（``data/pages_sig`` / 运行中签名，Phase 2 由 /api/health 提供）。
+    ``research_refresh``（``data/research/refresh_state.json`` 的摘要占位）、
+    ``pages_sig``（``data/pages_sig`` / 运行中签名，Phase 2 由 /api/health 提供）、
+    ``module_build_status``（``data/module_build_status.json``）与
+    ``storage_report``（``data/storage_report.json``）：后两者只供 rules 的
+    module/storage 规则使用，不进 ``build_status``/``ops_status.json`` schema。
     """
     warn = warnings if warnings is not None else []
     root = Path(data_dir)
@@ -574,6 +592,10 @@ def load_inputs(data_dir, *, max_runs: int = 30, live_pages_sig: str | None = No
                                          "base_assets_status.json"),
         "research_refresh": research_refresh,
         "pages_sig": pages_sig,
+        "module_build_status": _read_json(root / "module_build_status.json", warn,
+                                          "module_build_status.json"),
+        "storage_report": _read_json(root / "storage_report.json", warn,
+                                     "storage_report.json"),
     }
     return inputs, warn
 
@@ -645,6 +667,8 @@ def _evaluate_doc(inputs: dict, now: datetime.datetime, warnings: list[str] | No
         "now": now,
         "research_refresh": inputs.get("research_refresh"),
         "pages_sig": inputs.get("pages_sig"),
+        "module_build_status": inputs.get("module_build_status"),
+        "storage_report": inputs.get("storage_report"),
         "step_max_lag_days": dag_step_max_lag_days(warn),
         "previous_alerts": previous_alerts,
         "notified_at": None,
@@ -709,17 +733,108 @@ def _append_alerts(path: Path, alerts: list[dict], logged_at: str) -> int:
     return len(lines)
 
 
+def _redact(text: str, secret_url: str = "") -> str:
+    """把日志里可能出现的 webhook URL（可能含 token）打码；限长防刷屏。"""
+    out = str(text or "")
+    if secret_url:
+        out = out.replace(secret_url, "<webhook>")
+    # 兜底：urllib 的错误文本常带完整 URL，统一把 http(s)://… 打码。
+    return re.sub(r"https?://[^\s'\"<>]+", "<webhook>", out)[:200]
+
+
+def webhook_target(env=None) -> str | None:
+    """从 ``env``（默认 ``os.environ``）取 webhook URL；未配置/非 http(s) 返回 None。
+
+    只认 http(s)（拒绝 file:// 等本地协议，避免被环境变量诱导读本地文件）；
+    配置非法只 log，不抛异常。URL 不落盘、不写进 ops_status/alerts.jsonl。
+    """
+    source = os.environ if env is None else env
+    try:
+        raw = (source.get(WEBHOOK_ENV) or "").strip()
+    except AttributeError as exc:  # 传入的不是 mapping：按未配置处理
+        _LOG.warning("webhook env 非 mapping，按未配置处理: %s", exc)
+        return None
+    if not raw:
+        return None
+    if any(ch.isspace() or ord(ch) < 0x20 for ch in raw) or not raw.lower().startswith(
+            ("http://", "https://")):
+        _LOG.warning("告警 webhook 配置不是合法 http(s) URL，已跳过（不重试）")
+        return None
+    host = raw.split("://", 1)[1]
+    if not host or host.startswith(("/", "?")):
+        _LOG.warning("告警 webhook 配置缺少主机，已跳过（不重试）")
+        return None
+    return raw
+
+
+def _alert_payload(alerts) -> dict:
+    """把 alert 对象/字典压成 webhook JSON body（不携带任何密钥/本地路径）。"""
+    items: list[dict] = []
+    for alert in alerts or []:
+        if hasattr(alert, "as_dict"):
+            try:
+                item = alert.as_dict()
+            except Exception as exc:  # noqa: BLE001 - 单条坏告警不拖垮整次通知
+                _LOG.warning("webhook 告警序列化失败，跳过该条: %s", exc)
+                continue
+        elif isinstance(alert, dict):
+            item = dict(alert)
+        else:
+            continue
+        items.append(item)
+        if len(items) >= WEBHOOK_MAX_ALERTS:
+            break
+    return {"source": "workbench-ops", "count": len(items), "alerts": items}
+
+
+def notify(alerts, env=os.environ) -> bool:
+    """可选告警通道：``WORKBENCH_ALERT_WEBHOOK`` 存在才 POST JSON（W5 §5）。
+
+    * 无告警 / 未配置 / URL 非 http(s) → 返回 False，不发任何请求；
+    * 单次 POST、3 秒超时、**不重试**；失败只 ``_LOG.warning``（URL 打码），绝不抛异常；
+    * 只从环境变量读地址，不写盘、不新增产物；payload 只含告警字段。
+    """
+    if not alerts:
+        return False
+    url = webhook_target(env)
+    if not url:
+        return False
+    payload = _alert_payload(alerts)
+    body = json.dumps(payload, ensure_ascii=False,
+                      allow_nan=False, separators=(",", ":")).encode("utf-8")
+    import urllib.request  # 延迟导入：未配置 webhook 的路径不依赖 urllib
+
+    request = urllib.request.Request(
+        url, data=body, method="POST",
+        headers={"Content-Type": "application/json; charset=utf-8",
+                 "User-Agent": "workbench-ops/1"})
+    try:
+        with urllib.request.urlopen(request, timeout=WEBHOOK_TIMEOUT_S) as response:
+            response.read(1)  # 只读 1 字节确认连接成功，忽略响应体
+        _LOG.info("告警 webhook 已推送 %d 条", len(payload["alerts"]))
+        return True
+    except Exception as exc:  # noqa: BLE001 - 通知失败绝不影响落盘/跑批
+        _LOG.warning("告警 webhook 推送失败（不重试）：%s: %s",
+                     type(exc).__name__, _redact(str(exc), url))
+        return False
+
+
 def write_status(data_dir=DATA, now=None, *, max_runs: int = 30,
-                 live_pages_sig: str | None = None) -> dict:
+                 live_pages_sig: str | None = None, webhook_env=None) -> dict:
     """读取现有输入 → 生成快照 → 落盘（W5 Phase 2a）。
 
     * 原子写 ``<data_dir>/ops_status.json``（同目录 tmp + ``os.replace``）；
     * 把当前仍成立的 alerts **追加**到 ``<data_dir>/alerts.jsonl``（append-only；
       同一 ``id+since`` 只记一次，历史永不改写）；
-    * 只读已有文件、不联网、不写业务数据；缺失/损坏输入按 unknown 处理，不 crash；
+    * 可选 webhook：调用 :func:`notify`，仅当环境变量 ``WORKBENCH_ALERT_WEBHOOK``
+      存在时 POST（3s 超时、失败只 log、不重试；默认关闭，不影响返回/落盘）；
+    * 只读已有文件、不联网（webhook 除外且需显式配置）、不写业务数据；
+      缺失/损坏输入按 unknown 处理，不 crash；
     * 返回写入的 doc（与 ``ops_status.json`` 内容一致），便于 CLI/测试对账。
 
-    ``now`` 可注入固定时间（test/replay）；``live_pages_sig`` 为 Phase 2b 占位。
+    ``now`` 可注入固定时间（test/replay）；``live_pages_sig`` 为运行中页面签名
+    （Phase 2b 由 ``GET /api/health`` 提供，与构建时 ``data/pages_sig`` 对比）；
+    ``webhook_env`` 可注入环境映射（默认 ``os.environ``，测试用）。
     """
     root = Path(data_dir)
     warnings: list[str] = []
@@ -733,6 +848,9 @@ def write_status(data_dir=DATA, now=None, *, max_runs: int = 30,
     text = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     atomic_write_text(root / STATUS_NAME, text)
     appended = _append_alerts(root / ALERTS_NAME, doc["alerts"], doc["generated_at"])
+    # 可选告警通道：默认只看 os.environ；未配置/无告警时 notify 直接返回 False，
+    # 不产生任何网络请求，也不影响上面已落盘的成功结果。
+    notify(doc["alerts"], env=os.environ if webhook_env is None else webhook_env)
 
     for message in warnings:
         _LOG.warning("ops_status: %s", message)
