@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""W4 Phase 0 页面注册表契约：pages.py 与新声明对账旧来源（nav/readiness/products/module）。
+"""W4 页面注册表契约：``workbench/pages.py`` 与 nav/readiness/products/模块清单对账。
 
-只读对账，不切换运行时；零网络、不读 data/（全部断言只依赖源码与声明）。
+Phase 0 只读对账；Phase 2 起 readiness 运行时与模块清单已从注册表派生，本测试
+同时锁住“运行时确实来自 PageSpec/ModuleSpec”，防止退回两套声明。
+零网络、不读 data/（全部断言只依赖源码与声明；readiness 用 None 数据目录）。
 运行：python -m tests.pages_contract
 """
 from __future__ import annotations
@@ -9,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests._harness import Suite
+from tests._harness import Suite, patched
 from workbench import readiness
 from workbench.pages import (
     BUILDABLE_MODULE_IDS,
@@ -127,7 +129,7 @@ def main() -> int:
     s.check("nav.js 只声明一次", nav_js.count("var NAV =") == 1,
             str(nav_js.count("var NAV =")))
 
-    s.section("4/6 readiness 对账（页面集合 + 产物映射）")
+    s.section("4/6 readiness 对账（页面集合 + 产物映射 + 运行时派生）")
     gated_pages = {p.key: p.artifact for p in PAGES if p.gated}
     s.check("READINESS 派生视图 == gated 页面", READINESS == gated_pages,
             f"READINESS={_brief(READINESS)}；gated={_brief(gated_pages)}")
@@ -137,6 +139,24 @@ def main() -> int:
     s.check("readiness.PAGES 产物映射 == READINESS",
             dict(readiness.PAGES) == READINESS,
             f"readiness={_brief(readiness.PAGES)}；READINESS={_brief(READINESS)}")
+    # Phase 2：运行时页面集合由 PageSpec 派生（patch 注册表即改变输出，证明不是旧字典）。
+    s.check("readiness.pages_status 页面集合 == gated 页面",
+            set(readiness.pages_status(None)) == set(gated_pages),
+            _brief(sorted(readiness.pages_status(None))))
+    with patched(readiness, PAGE_SPECS=(BY_KEY["mood"],)):
+        derived = set(readiness.pages_status(None))
+    s.check("readiness 运行时页面集合取自 PageSpec（可替换证明派生）",
+            derived == {"mood"}, _brief(sorted(derived)))
+    snap = readiness.snapshot([], {}, today="2026-12-09")
+    s.check("snapshot.pages 集合 == gated 页面", set(snap["pages"]) == set(gated_pages),
+            _brief(sorted(snap["pages"])))
+    s.check("snapshot 页面保留旧字段 file/ready",
+            all("file" in v and "ready" in v for v in snap["pages"].values()),
+            _brief(list(snap["pages"].values())[:1]))
+    s.check("snapshot 页面新增 state/as_of/age_days/stale",
+            all({"state", "as_of", "age_days", "stale"} <= set(v)
+                for v in snap["pages"].values()),
+            _brief(list(snap["pages"].values())[:1]))
 
     s.section("5/6 模块对账（MODULE_IDS vs module_build.ALLOWED_IDS）")
     from workbench.services.module_build import ALLOWED_IDS
@@ -158,7 +178,7 @@ def main() -> int:
             BY_KEY["storage"].module == "storage" and "storage" in READ_ONLY_MODULE_IDS,
             f"storage.module={BY_KEY['storage'].module!r}")
 
-    s.section("6/6 只做声明（Phase 0 不切换运行时）")
+    s.section("6/6 单一事实源（Phase 2：readiness/模块清单已派生）")
     pages_src = (ROOT / "workbench" / "pages.py").read_text(encoding="utf-8")
     s.check("pages.py 无文件写入/删除调用",
             not re.search(r"\.write_text\(|\bopen\(|\.unlink\(|\brmtree\(", pages_src),
@@ -168,9 +188,19 @@ def main() -> int:
                           pages_src, re.M),
             "pages.py 不应 import readiness/entry/services")
     readiness_src = (ROOT / "workbench" / "readiness.py").read_text(encoding="utf-8")
-    s.check("Phase 0 未切换 readiness 运行时",
-            "workbench.pages" not in readiness_src and "from workbench import pages" not in readiness_src,
-            "readiness.py 仍应使用旧 PAGES 字典")
+    s.check("readiness 从 workbench.pages 派生（Phase 2 已切换）",
+            "from workbench.pages import" in readiness_src,
+            "readiness.py 应 import workbench.pages")
+    s.check("readiness 不再硬编码页面产物文件名",
+            not re.search(r'"(?:home_summary|mood_data|review_data|sector_crowding|'
+                          r'storage_report|daily_report|futures_data|cb_data|'
+                          r'option_chain|vix_panel|index_data)\.json"', readiness_src),
+            "readiness.py 不应再维护第二份页面→文件清单")
+    catalog_src = (ROOT / "workbench/pipeline/build_module_catalog.py").read_text(
+        encoding="utf-8")
+    s.check("模块清单从 workbench.pages 派生",
+            "from workbench.pages import" in catalog_src,
+            "build_module_catalog.py 应 import workbench.pages")
     s.check("nav.js 仍手写、不引用 pages.py", "workbench.pages" not in nav_js)
     return s.finish()
 

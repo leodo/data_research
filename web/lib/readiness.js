@@ -3,9 +3,11 @@
  * 约定
  * ----
  * 1. 由 workbench/readiness.py 生成 data/bootstrap_status.json（步骤进度 + 各页产物是否就绪）。
- * 2. 本脚本按「当前文件名」判断这一页有没有数据：
- *      页面未就绪 → 整页遮罩「正在准备数据」，就绪后自动 reload 一次；
- *      页面已就绪但抓取仍在进行 → 右下角小提示，不挡内容。
+ * 2. 本脚本按「当前文件名」判断这一页的数据状态（page.state 三态）：
+ *      missing  → 整页遮罩「正在准备数据」，产物落盘后自动 reload 一次；
+ *      stale    → 不遮罩，右下角提示「数据落后 N 天（截至 X）」，内容照常可看；
+ *      ready    → 现有行为：抓取进行中显示右下角进度小提示，不挡内容。
+ *    旧状态文件没有 page.state 时按 page.ready 布尔处理，行为与旧版一致。
  * 3. 读取不到状态文件（老部署 / 纯静态）时**什么都不做**，保持原有行为。
  * 4. 遮罩上留「仍要查看」出口，避免某一步长期失败把人锁死在等待页。
  */
@@ -50,7 +52,34 @@
   }
 
   var PAGE_NAMES = { index: "首页", mood: "情绪面板", review: "每日复盘", daily: "每日报告",
-    futures: "期指", cb: "可转债", option: "期权", vix: "VIX", indicators: "指标总览" };
+    futures: "期指", cb: "可转债", option: "期权", vix: "VIX", indicators: "指标总览",
+    sector: "板块韭菜浓度", storage: "数据体检" };
+
+  function rdStaleText(page) {
+    var asOf = String(page.as_of || "").slice(0, 10);
+    var days = page.age_days;
+    if (typeof days === "number" && days >= 0) {
+      return "数据落后 " + days + " 天（截至 " + asOf + "）";
+    }
+    return "数据可能已过期（截至 " + (asOf || "未知日期") + "）";
+  }
+
+  // stale 提示：页首/右下角常驻但不遮罩，不拦截点击（pointer-events:none）。
+  function rdStale(page) {
+    var el = document.getElementById("rdStale");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "rdStale";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.style.cssText = "position:fixed;right:16px;bottom:14px;z-index:9997;font-size:12px;" +
+        "padding:6px 10px;border-radius:999px;background:var(--bg-card);border:1px solid var(--line);" +
+        "color:var(--text-3);box-shadow:var(--shadow);pointer-events:none";
+      document.body.appendChild(el);
+    }
+    var text = rdStaleText(page);
+    if (el.textContent !== text) el.textContent = text;
+  }
 
   function rdReadyLinks(pages) {
     var out = [];
@@ -129,9 +158,18 @@
     }
     if (page.ready) {
       rdRemove("rdMask");
-      if (st.state === "running") rdPill(st); else rdRemove("rdPill");
+      // stale：产物在但数据日期落后 → 只提示不遮罩；旧状态文件无 state 时行为不变。
+      if (page.state === "stale") {
+        rdRemove("rdPill");
+        rdStale(page);
+      } else {
+        rdRemove("rdStale");
+        if (st.state === "running") rdPill(st); else rdRemove("rdPill");
+      }
       return;
     }
+    // missing（及旧状态文件的 ready=false）：保持整页遮罩。
+    rdRemove("rdStale");
     rdMask(st);
   }
 

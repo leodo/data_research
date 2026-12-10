@@ -8,13 +8,15 @@
 数据大小按**边际量**评估：共享 asset 若已存在（本地缓存命中），不计入下载量；
 只有缺失部分才累加。这样已有其他模块的用户不会被 330MB 吓退。
 
-模块定义：
+模块定义（W4 Phase 2 起**从 `workbench.pages.MODULES` 派生**，不再另写一份）：
   id, page, title, artifact(产物文件), assets(依赖的共享 asset key),
   build_step(触发的 DAG 步), threshold_mb(超过才需 consent)
 
 共享 asset 体积表（实测 2026-12-09）：
   stock_daily: 5583 文件 / 330MB（统一四列缓存，最常用）
   sw_industry_cons: 228KB（行业映射）
+模块声明了哪些 asset 就评估哪些：`ASSETS` 的 key 集合由 `pages.MODULES` 的 assets
+派生，体积元数据（`ASSET_META`）只保留“怎么估体积”，不再声明“有哪些 asset”。
 输出：data/module_catalog.json（供 web/lib/module_gate.js 读取）
 """
 from __future__ import annotations
@@ -24,6 +26,9 @@ from pathlib import Path
 
 from workbench.config import STOCK_FULL_CODES
 from workbench.core import DATA, atomic_write_text
+from workbench.pages import BY_KEY as PAGES_BY_KEY
+from workbench.pages import MODULES as PAGE_MODULES
+from workbench.pages import ModuleSpec
 from workbench.paths import ROOT
 
 OUT = DATA / "module_catalog.json"
@@ -32,25 +37,30 @@ OUT = DATA / "module_catalog.json"
 # 它按"全部依赖缺失"构造，展示的是最坏情况评估（保守，不低估体积）。
 DEFAULT_OUT = ROOT / "web" / "module_catalog.default.json"
 
-# 模块注册表：新增模块只需在这里加一行。
-MODULES = [
-    {
-        "id": "sector",
-        "page": "sector.html",
-        "title": "板块韭菜浓度",
-        "artifact": "sector_crowding.json",
-        "assets": ["stock_daily", "sw_industry_cons"],
-        "build_step": "sector",
-        "threshold_mb": 500,
-        # 体积虽 <500MB，但首次需 5400+ 次逐股请求 / 30-60 分钟，属"特别大"，
-        # 按用户口径（数据量大即需确认）必须 consent。任一阈值超标即引导。
-        "threshold_requests": 500,
-        "desc": "申万一级行业的交易拥挤/追涨代理分，日频，可回看。",
-    },
-]
 
-# 共享 asset 体积评估：(目录, 单文件平均KB, 说明)
-ASSETS = {
+def _module_decl(spec: ModuleSpec) -> dict:
+    """ModuleSpec → 前端清单的模块条目；页面文件/产物取该模块主页面。"""
+    page = PAGES_BY_KEY[spec.pages[0]]
+    return {
+        "id": spec.id,
+        "page": page.path,
+        "title": spec.title,
+        "artifact": page.artifact,
+        "assets": list(spec.assets),
+        "build_step": spec.build_step,
+        "threshold_mb": spec.threshold_mb,
+        "threshold_requests": spec.threshold_requests,
+        "desc": spec.desc,
+    }
+
+
+# 模块注册表：来自 workbench.pages.MODULES（单一事实源）。
+# 只读模块（无 build_step，如 storage 数据体检）只展示/扫描，不进入按需构建引导。
+MODULES: list[dict] = [_module_decl(m) for m in PAGE_MODULES if not m.read_only]
+
+# 共享 asset 体积评估：(目录, 单文件平均KB, 说明)。volume 元数据不能从模块声明推导，
+# 但“有哪些 asset”必须来自 pages.MODULES：多一个/少一个由 module_contract 断言。
+ASSET_META = {
     "stock_daily": {
         "kind": "dir", "path": "stock_daily", "expect_files": STOCK_FULL_CODES,
         "avg_kb": 62, "label": "全市场逐股日线（统一缓存）",
@@ -62,6 +72,14 @@ ASSETS = {
         "note": "31 行业 / 约 4900 只股票",
     },
 }
+
+_DECLARED_ASSETS: tuple[str, ...] = tuple(
+    dict.fromkeys(key for m in PAGE_MODULES for key in m.assets))
+_missing_asset_meta = [key for key in _DECLARED_ASSETS if key not in ASSET_META]
+if _missing_asset_meta:  # 声明了 asset 却没体积元数据：宁可启动即报错，不静默漏估
+    raise RuntimeError(f"模块声明的共享 asset 缺少体积元数据：{_missing_asset_meta}")
+
+ASSETS: dict[str, dict] = {key: ASSET_META[key] for key in _DECLARED_ASSETS}
 
 
 def _asset_status(key: str) -> dict:
