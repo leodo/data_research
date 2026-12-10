@@ -80,11 +80,19 @@
     return diff === 0 || (wd === 6 && diff === 1) || (wd === 0 && diff === 2);
   }
 
-  // 顶栏日期：打一个 data-asof 标记，外观统一交给 rdScanFresh（不改写 textContent，
-  // 各页 JS 异步写入日期不会把它冲掉）。
+  // 顶栏日期：历史页面自带 #topDate，各页 JS 会写「数据至 X」。统一徽标 #wbDateBadge
+  // 接管日期显示后，这个旧标签必须隐藏，否则同屏出现两个「数据 X 最新」药丸（见
+  // 期指持仓页）。futures 的回看日期另由 heroDate/reviewBadge 呈现，不受影响。
+  function rdHideLegacyTopDate() {
+    var el = document.getElementById("topDate");
+    if (el) el.style.display = "none";
+  }
+  // 隐藏后不再给它打 data-asof，避免无意义的 .data-fresh 标记；其余 [data-asof]
+  // （情绪面板卡片等）照常由 rdScanFresh 标记。
   function rdMarkFresh(page) {
     var el = document.getElementById("topDate");
-    if (el && page.as_of) el.setAttribute("data-asof", String(page.as_of).slice(0, 10));
+    if (el && el.style.display !== "none" && page.as_of)
+      el.setAttribute("data-asof", String(page.as_of).slice(0, 10));
   }
 
   // 全站扫描：凡带 data-asof 的日期标签（顶栏、情绪面板卡片等），日期==最新交易日
@@ -148,7 +156,8 @@
       cls = "wb-badge is-building";
       text = "更新中 " + done + "/" + total;
       title = "正在更新数据（" + done + "/" + total + " 步），完成后显示数据日期";
-    } else if (!page || !page.as_of) {        // 无产物依赖页面（us/refresh）：不显示日期
+    } else     rdHideLegacyTopDate();               // 统一徽标接管日期：隐藏页面自带的 #topDate
+    if (!page || !page.as_of) {        // 无产物依赖页面（us/refresh）：不显示日期
       cls = "wb-badge"; text = ""; title = null;
     } else {
       var asOf = String(page.as_of).slice(0, 10);
