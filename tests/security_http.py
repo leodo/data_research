@@ -8,6 +8,9 @@
 `SiteHandler.translate_path` 会把 docroot 与模块级 `ROOT` 做包含校验（防越界），
 所以临时 docroot 必须同时替换 `server.ROOT`，并在整个请求期间保持 patch 生效。
 
+W5 Phase 2a 的只读 `/api/ops/status` 边界（坏 Host 403、缺快照 503 JSON、
+POST 405、未知子路径 404、错误体不泄露绝对路径）也在这里回归。
+
 运行：python -m tests.security_http
 """
 from __future__ import annotations
@@ -37,8 +40,19 @@ def _get(port: int, path: str, host: str | None = None):
         c.endheaders()
     r = c.getresponse()
     body = r.read()
+    headers = dict(r.getheaders())
     c.close()
-    return r.status, r.getheader("Location"), body
+    return r.status, r.getheader("Location"), body, headers
+
+
+def _post(port: int, path: str):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("POST", path)
+    r = c.getresponse()
+    body = r.read()
+    headers = dict(r.getheaders())
+    c.close()
+    return r.status, body, headers
 
 
 # 允许命中的最小文件集
@@ -95,6 +109,21 @@ def main() -> int:
                     s.check(f"{p} 404", _get(port, p)[0] == 404, p)
                 s.check("Host evil 403",
                         _get(port, "/web/index.html", "evil.example")[0] == 403)
+                # W5 Phase 2a 只读 API：坏 Host 先 403；缺快照 503 JSON 且不泄露路径；
+                # 写方法 405；未知子路径仍走静态白名单 → 404（安全边界不变）。
+                s.check("/api/ops/status 坏 Host 403",
+                        _get(port, "/api/ops/status", "evil.example")[0] == 403)
+                st, _loc, body, headers = _get(port, "/api/ops/status")
+                s.check("/api/ops/status 缺快照 503",
+                        st == 503
+                        and (headers.get("Content-Type") or "").startswith("application/json"),
+                        f"{st} {headers.get('Content-Type')}")
+                s.check("/api/ops/status 503 不泄露绝对路径",
+                        str(tmp) not in body.decode("utf-8", "replace"))
+                s.check("/api/ops/status 只读（POST 405）",
+                        _post(port, "/api/ops/status")[0] == 405)
+                s.check("/api/ops/status 未知子路径 404",
+                        _get(port, "/api/ops/status/extra")[0] == 404)
                 s.check("/data/futures_history/index.csv 404",
                         _get(port, "/data/futures_history/index.csv")[0] == 404)
                 for p in ("/data/daily_reports/2026-11-30.json",

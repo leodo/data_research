@@ -6,6 +6,7 @@
 """
 import gzip
 import io
+import json
 import posixpath
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -70,6 +71,28 @@ def _data_allowed(parts: list[str]) -> bool:
     return any(rel.startswith(prefix) and rel.endswith(".json") for prefix in DATA_SUBDIRS)
 
 
+#: W5 Phase 2a：只读运维状态快照（与静态 /data 路由同根，属派生产物，可重建）。
+OPS_STATUS_REL = ("data", "ops_status.json")
+
+
+def _send_api_body(handler, code: int, body: bytes, content_type: str) -> None:
+    """API 响应：显式 JSON 类型/长度 + no-store；客户端提前断开只关连接、不冒泡 traceback。"""
+    try:
+        handler.send_response(code)
+        handler.send_header("Content-Type", content_type)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        handler.wfile.write(body)
+    except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+        handler.close_connection = True
+
+
+def _send_api_json(handler, code: int, payload: dict) -> None:
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    _send_api_body(handler, code, body, "application/json; charset=utf-8")
+
+
 class SiteHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("directory", str(ROOT))
@@ -98,6 +121,33 @@ class SiteHandler(SimpleHTTPRequestHandler):
             return _data_allowed(parts[1:])
         return True
 
+    def _handle_ops_status(self) -> bool:
+        """GET /api/ops/status：只读原样返回 data/ops_status.json（Host 已由 do_GET 校验）。
+
+        缺文件/坏文件返回 503 JSON（不回绝对路径、不触发重建）；其他 /api 路径返回
+        False 交给既有安全边界处理（静态白名单外一律 404）。
+        """
+        try:
+            path = urlsplit(self.path).path
+        except (TypeError, ValueError):
+            return False
+        if path != "/api/ops/status":
+            return False
+        try:
+            raw = Path(ROOT).joinpath(*OPS_STATUS_REL).read_bytes()
+        except OSError:
+            _send_api_json(self, 503, {"ok": False, "error": "ops status unavailable"})
+            return True
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            doc = None
+        if not isinstance(doc, dict):
+            _send_api_json(self, 503, {"ok": False, "error": "ops status corrupted"})
+            return True
+        _send_api_body(self, 200, raw, "application/json; charset=utf-8")
+        return True
+
     def do_GET(self):
         if not self._host_ok():
             self.send_error(403, "Forbidden host")
@@ -105,6 +155,9 @@ class SiteHandler(SimpleHTTPRequestHandler):
         # 模块状态 API：只认本机 + 白名单路径，先于静态路由处理。
         from workbench.services import module_build
         if module_build.handle_api(self, "GET"):
+            return
+        # W5 Phase 2a：只读运维状态 API（同样仅本机）。
+        if self._handle_ops_status():
             return
         if not self._path_allowed(self.path):
             self.send_error(404)
@@ -127,8 +180,17 @@ class SiteHandler(SimpleHTTPRequestHandler):
             self.send_error(403, "Forbidden host")
             return
         from workbench.services import module_build
-        if not module_build.handle_api(self, "POST"):
-            self.send_error(404)
+        if module_build.handle_api(self, "POST"):
+            return
+        try:
+            path = urlsplit(self.path).path
+        except (TypeError, ValueError):
+            path = ""
+        if path == "/api/ops/status":
+            # 只读 API：明确 405，而不是落到静态路由的 404。
+            _send_api_json(self, 405, {"ok": False, "error": "method not allowed"})
+            return
+        self.send_error(404)
 
     def send_head(self):
         if not self._host_ok() or not self._path_allowed(self.path):

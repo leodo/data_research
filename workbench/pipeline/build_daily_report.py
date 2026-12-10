@@ -521,6 +521,14 @@ def main():
     n1, n2 = write_json_js("daily_report", out, "DAILY_REPORT")
     log(f"完成 {date}：{len(overview)} 张卡、{len(hz)} 个窗口、"
         f"json {n1}B / js {n2}B，历史 {len(items)} 天，用时 {time.time()-t0:.1f}s")
+    # W5 Phase 2a：best-effort 落盘运维状态（ops_status.json + alerts.jsonl）；
+    # 快照失败只 log，绝不影响已产出的日报/复盘。
+    try:
+        from workbench.ops.status import write_status
+        ops_doc = write_status()
+        log(f"[ops] 状态快照已更新：{len(ops_doc.get('alerts') or [])} 条告警")
+    except Exception as exc:  # noqa: BLE001 - 运维快照失败不能把日报打成失败
+        log(f"[ops] 状态快照写入失败（不影响日报）：{type(exc).__name__}: {exc}")
 
 
 if __name__ == "__main__":

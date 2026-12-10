@@ -1,29 +1,38 @@
 # -*- coding: utf-8 -*-
-"""W5 Phase 0：``ops_status`` 纯函数与告警规则 known-answer 测试。
+"""W5 Phase 0/2a：``ops_status`` 纯函数、告警规则与落盘/API 测试。
 
 运行：``python -m tests.ops_status``
 
-覆盖 ``docs/design/OPS_ALERTING.md`` §9 的 1/2/3/4/10 项：
+覆盖 ``docs/design/OPS_ALERTING.md`` §9 的 1/2/3/4/5/10 项：
 1. ``build_status``：空输入、正常、单步失败、整轮失败；
 2. 规则 known-answer：每个 id 触发/不触发各一例；
 3. 去重：同 id 只一条；条件消除后移除；
 4. 抑制：warn 6 小时内不重复通知，critical 不抑制；
-10. ``ops_status`` schema 稳定（字段只增不改）。
+5. ``write_status`` 落盘：临时目录、只写两个派生产物、``alerts.jsonl`` append-only
+   且同 ``id+since`` 不重复、坏输入容忍、CLI ``--write``/互斥；
+6. ``GET /api/ops/status``：200/503/405、Host 校验、no-store、不泄露绝对路径；
+7. daily 报告钩子：``main`` 末尾 best-effort 调用 ``write_status``（静态断言）；
+8. ``ops_status`` schema 稳定（字段只增不改）。
 
-全部纯函数 + 临时目录：零网络、不读写仓库 ``data/``、不写任何文件。
+全部零网络 + 临时目录：不读写仓库 ``data/``、不写任何真实产物。
 """
 from __future__ import annotations
 
 import ast
 import contextlib
 import datetime
+import functools
+import http.client
 import io
 import json
+import socketserver
+import threading
 from pathlib import Path
 
-from tests._harness import Suite, temp_dir
+from tests._harness import Suite, patched, temp_dir
 from workbench.ops import rules
 from workbench.ops import status as S
+from workbench.web import server as srv
 
 NOW = datetime.datetime(2026, 12, 12, 23, 30, 0)
 NOW_ISO = "2026-12-12T23:30:00"
@@ -60,6 +69,46 @@ def _ids(alerts):
 
 def _by_id(alerts, alert_id):
     return [alert for alert in alerts if alert.id == alert_id]
+
+
+def _write_run_file(root: Path, name: str, records: list[dict]) -> None:
+    run_dir = Path(root) / "_runs"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records)
+    (run_dir / name).write_text(text, encoding="utf-8")
+
+
+def _seed_write_inputs(root: Path) -> None:
+    """W5 Phase 2a 落盘测试的最小输入集：一轮失败 → ``run:failed`` critical。"""
+    (Path(root) / "step_state.json").write_text(json.dumps({"steps": {
+        "mood": {"date": "2026-12-12", "attempts": 2, "ok": False,
+                 "at": "2026-12-12 23:20:00", "note": "上游失败"},
+    }}, ensure_ascii=False), encoding="utf-8")
+    _write_run_file(root, "20261211-220000-000.jsonl", [
+        _rec("mood", True, "2026-12-11T22:00:00", 10.0),
+    ])
+    _write_run_file(root, "20261212-230000-000.jsonl", [
+        _rec("mood", False, "2026-12-12T23:15:00", 5.0, rc=1),
+        {"step": "review", "label": "复盘", "ok": False, "blocked": True},
+    ])
+    (Path(root) / "bootstrap_status.json").write_text(json.dumps({
+        "state": "ready", "started_at": "2026-12-12 23:10:00",
+        "updated_at": "2026-12-12 23:28:00", "total": 2, "done": 2, "failed": 0,
+    }), encoding="utf-8")
+    (Path(root) / "_verify_report.json").write_text(json.dumps({
+        "generated_at": "2026-12-12T23:29:00", "n_entries": 59, "n_fail": 0,
+    }), encoding="utf-8")
+    (Path(root) / "base_assets_status.json").write_text(json.dumps({
+        "generated_at": "2026-12-12T23:25:00",
+        "assets": {"stock_daily_adj": {"state": "ok", "stale_days": 1}},
+    }), encoding="utf-8")
+
+
+def _read_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()]
 
 
 # ---------------------------------------------------------------- 各段测试
@@ -525,7 +574,7 @@ def _check_cli(s: Suite):
 
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             no_dry = S.main(["--data-dir", str(tmp)])
-        s.check("无 --dry-run 拒绝（Phase 0 只读）", no_dry == 2, str(no_dry))
+        s.check("无 --dry-run/--write 拒绝（默认不写盘）", no_dry == 2, str(no_dry))
 
     with temp_dir("wb_ops_empty_") as empty_dir:
         out = io.StringIO()
@@ -538,41 +587,314 @@ def _check_cli(s: Suite):
         s.check("空 data 目录告警为空", doc["alerts"] == [])
 
 
+def _check_write_status(s: Suite):
+    s.section("write_status：临时目录落盘、alert 去重、append-only")
+    with temp_dir("wb_ops_write_") as tmp:
+        _seed_write_inputs(tmp)
+        before = {path.relative_to(tmp).as_posix() for path in tmp.rglob("*") if path.is_file()}
+        doc = S.write_status(tmp, now=NOW)
+        after = {path.relative_to(tmp).as_posix() for path in tmp.rglob("*") if path.is_file()}
+        ops = tmp / "ops_status.json"
+        log_path = tmp / "alerts.jsonl"
+
+        s.check("只新增 ops_status.json / alerts.jsonl",
+                after - before == {S.STATUS_NAME, S.ALERTS_NAME}, str(sorted(after - before)))
+        s.check("ops_status.json 与返回 doc 一致",
+                ops.exists() and json.loads(ops.read_text(encoding="utf-8")) == doc)
+        s.check("返回 doc schema/generated_at",
+                doc["_schema"] == 1 and doc["generated_at"] == NOW_ISO,
+                str(doc.get("generated_at")))
+        s.check("全部输入就绪（missing_inputs 空）", doc["missing_inputs"] == [],
+                str(doc["missing_inputs"]))
+        alert_ids = [alert["id"] for alert in doc["alerts"]]
+        s.check("合并出 run:failed critical", alert_ids == ["run:failed"], str(alert_ids))
+        s.check("alert 字段齐全且 ack=False",
+                doc["alerts"] and all(set(alert) == {"id", "severity", "title", "detail",
+                                                     "since", "ack"}
+                                      and alert["ack"] is False for alert in doc["alerts"]),
+                str(doc["alerts"]))
+        lines = _read_jsonl(log_path)
+        s.check("alerts.jsonl 落 1 行", len(lines) == 1 and lines[0]["id"] == "run:failed",
+                str(lines))
+        s.check("alerts.jsonl 行含 logged_at", lines[0].get("logged_at") == NOW_ISO,
+                str(lines[0].get("logged_at")))
+        first_bytes = ops.read_bytes()
+
+        again = S.write_status(tmp, now=NOW)
+        s.check("重复写同一 now：快照逐字节稳定", ops.read_bytes() == first_bytes)
+        s.check("重复写同一 now：同 id+since 不重复", len(_read_jsonl(log_path)) == 1)
+        s.check("重复写返回同一快照", again == doc)
+
+        # 恢复为全成功：告警消除，历史行保留
+        _write_run_file(tmp, "20261213-100000-000.jsonl", [
+            _rec("mood", True, "2026-12-13T10:00:00", 10.0),
+            _rec("review", True, "2026-12-13T10:00:10", 10.0),
+        ])
+        recovered = S.write_status(tmp, now="2026-12-13T12:00:00")
+        s.check("告警消除后 ops_status.alerts 为空", recovered["alerts"] == [],
+                str(recovered["alerts"]))
+        s.check("消除不删 alerts.jsonl 历史", len(_read_jsonl(log_path)) == 1)
+
+        # 再次失败：since 变化 → 同一 id 允许追加新行（条件重新成立）
+        _write_run_file(tmp, "20261213-220000-000.jsonl", [
+            _rec("mood", False, "2026-12-13T22:00:00", 5.0, rc=2),
+            {"step": "review", "label": "复盘", "ok": False, "blocked": True},
+        ])
+        reappeared = S.write_status(tmp, now="2026-12-13T23:00:00")
+        reappeared_ids = [alert["id"] for alert in reappeared["alerts"]]
+        s.check("条件重新成立后告警再次出现", reappeared_ids == ["run:failed"],
+                str(reappeared_ids))
+        lines = _read_jsonl(log_path)
+        s.check("新 since 追加新行", len(lines) == 2
+                and lines[-1]["since"] == reappeared["alerts"][0]["since"], str(lines))
+        s.check("历史行不被改写",
+                lines[0]["id"] == lines[-1]["id"] == "run:failed"
+                and lines[0]["since"] != lines[-1]["since"])
+
+        # 坏 ops_status.json：容忍（按无历史）并重建，同 (id, since) 仍不重复
+        ops.write_text("{broken json", encoding="utf-8")
+        repaired = S.write_status(tmp, now="2026-12-13T23:30:00")
+        s.check("坏快照可容忍并重建",
+                json.loads(ops.read_text(encoding="utf-8")) == repaired)
+        s.check("坏快照不清空/不重复 jsonl 历史", len(_read_jsonl(log_path)) == 2)
+
+        # 路径 helper + 默认参数契约（默认 DATA，不写仓库）
+        s.check("write_status 默认 data_dir=DATA",
+                S.write_status.__defaults__[:1] == (S.DATA,), str(S.write_status.__defaults__))
+        s.check("status_path/alerts_path 派生自 data_dir",
+                S.status_path(tmp) == tmp / S.STATUS_NAME
+                and S.alerts_path(tmp) == tmp / S.ALERTS_NAME)
+
+    # since 会随时间变化的告警（server:restart）：必须从上一份快照继承，才能去重
+    with temp_dir("wb_ops_write_since_") as tmp:
+        (tmp / "pages_sig").write_text("built-signature", encoding="utf-8")
+        first = S.write_status(tmp, now="2026-12-12T23:30:00", live_pages_sig="live-signature")
+        second = S.write_status(tmp, now="2026-12-12T23:45:00", live_pages_sig="live-signature")
+        first_hits = [alert for alert in first["alerts"] if alert["id"] == "server:restart"]
+        second_hits = [alert for alert in second["alerts"] if alert["id"] == "server:restart"]
+        s.check("持续告警继承上一份 since",
+                len(first_hits) == len(second_hits) == 1
+                and second_hits[0]["since"] == first_hits[0]["since"],
+                str((first_hits, second_hits)))
+        s.check("继承 since 时 server:restart 不重复追加",
+                len([line for line in _read_jsonl(tmp / "alerts.jsonl")
+                     if line["id"] == "server:restart"]) == 1)
+
+    with temp_dir("wb_ops_write_empty_") as empty_dir:
+        missing_dir = empty_dir / "no_data_yet"
+        doc = S.write_status(missing_dir, now=NOW_ISO)
+        s.check("不存在的 data_dir 仍可落盘", (missing_dir / "ops_status.json").exists())
+        s.check("空输入标记全部缺失",
+                doc["missing_inputs"] == list(S.MISSING_INPUT_ORDER),
+                str(doc["missing_inputs"]))
+        s.check("空输入无告警", doc["alerts"] == [])
+        s.check("无告警不创建 jsonl", not (missing_dir / "alerts.jsonl").exists())
+
+
+def _check_cli_write(s: Suite):
+    s.section("CLI --write（显式落盘、可与 dry-run 区分）")
+    with temp_dir("wb_ops_cli_write_") as tmp:
+        _seed_write_inputs(tmp)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = S.main(["--write", "--data-dir", str(tmp), "--now", NOW_ISO])
+        s.check("--write 退出码 0", code == 0, str(code))
+        doc = json.loads(out.getvalue())
+        s.check("--write 输出落盘 doc", doc["_schema"] == 1
+                and (tmp / "ops_status.json").exists() and (tmp / "alerts.jsonl").exists())
+        s.check("--write 输出合并告警",
+                [alert["id"] for alert in doc["alerts"]] == ["run:failed"],
+                str([alert["id"] for alert in doc["alerts"]]))
+        s.check("--write 落 1 行 alerts", len(_read_jsonl(tmp / "alerts.jsonl")) == 1)
+
+        out2 = io.StringIO()
+        with contextlib.redirect_stdout(out2), contextlib.redirect_stderr(io.StringIO()):
+            code2 = S.main(["--write", "--data-dir", str(tmp), "--now", NOW_ISO])
+        s.check("重复 --write 不重复追加",
+                code2 == 0 and len(_read_jsonl(tmp / "alerts.jsonl")) == 1, str(code2))
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                S.main(["--write", "--dry-run", "--data-dir", str(tmp)])
+                both = None
+            except SystemExit as exc:
+                both = exc.code
+        s.check("--write/--dry-run 互斥（argparse 2）", both == 2, str(both))
+
+
+class _ApiServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+
+def _api_get(port: int, path: str, host: str | None = None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    if host is None:
+        conn.request("GET", path)
+    else:
+        conn.putrequest("GET", path, skip_host=True)
+        conn.putheader("Host", host)
+        conn.endheaders()
+    response = conn.getresponse()
+    body = response.read()
+    headers = dict(response.getheaders())
+    conn.close()
+    return response.status, headers, body
+
+
+def _api_send(port: int, method: str, path: str):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request(method, path)
+    response = conn.getresponse()
+    body = response.read()
+    conn.close()
+    return response.status, body
+
+
+def _check_ops_api(s: Suite):
+    s.section("GET /api/ops/status（localhost 只读 API）")
+    with temp_dir("wb_ops_api_") as tmp:
+        data_dir = tmp / "data"
+        data_dir.mkdir()
+        ops_file = data_dir / "ops_status.json"
+        raw = json.dumps({"_schema": 1, "generated_at": NOW_ISO,
+                          "alerts": [{"id": "run:failed", "severity": "critical"}]},
+                         ensure_ascii=False).encode("utf-8")
+        ops_file.write_bytes(raw)
+        with patched(srv, ROOT=tmp):
+            httpd = _ApiServer(("127.0.0.1", 0),
+                               functools.partial(srv.SiteHandler, directory=str(tmp)))
+            port = httpd.server_address[1]
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            try:
+                status, headers, body = _api_get(port, "/api/ops/status")
+                s.check("存在快照时 200", status == 200, str(status))
+                s.check("原样返回文件内容", body == raw)
+                s.check("Content-Type 为 JSON",
+                        (headers.get("Content-Type") or "").startswith("application/json"),
+                        headers.get("Content-Type", ""))
+                s.check("Cache-Control no-store",
+                        "no-store" in (headers.get("Cache-Control") or ""),
+                        headers.get("Cache-Control", ""))
+                s.check("返回 JSON 可解析", json.loads(body.decode("utf-8"))["_schema"] == 1)
+
+                status, _headers, _body = _api_get(port, "/api/ops/status", "evil.example")
+                s.check("坏 Host 403（Host 校验先于 API）", status == 403, str(status))
+
+                status, body = _api_send(port, "POST", "/api/ops/status")
+                s.check("POST 405 且 JSON",
+                        status == 405
+                        and json.loads(body.decode("utf-8")).get("ok") is False,
+                        f"{status} {body[:80]!r}")
+
+                status, _headers, _body = _api_get(port, "/api/ops/status/extra")
+                s.check("API 未知子路径 404", status == 404, str(status))
+                status, _headers, _body = _api_get(port, "/api/ops/unknown")
+                s.check("未知 /api 路径 404（安全边界不变）", status == 404, str(status))
+
+                ops_file.write_text("{broken", encoding="utf-8")
+                status, headers, body = _api_get(port, "/api/ops/status")
+                s.check("坏快照 503 JSON",
+                        status == 503
+                        and (headers.get("Content-Type") or "").startswith("application/json")
+                        and json.loads(body.decode("utf-8")).get("ok") is False,
+                        f"{status} {body[:80]!r}")
+                s.check("503 不泄露绝对路径", str(tmp) not in body.decode("utf-8", "replace"))
+
+                ops_file.unlink()
+                status, headers, body = _api_get(port, "/api/ops/status")
+                s.check("缺快照 503 JSON",
+                        status == 503
+                        and (headers.get("Content-Type") or "").startswith("application/json")
+                        and json.loads(body.decode("utf-8")).get("ok") is False,
+                        f"{status} {body[:80]!r}")
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+
+def _check_daily_hook(s: Suite):
+    s.section("daily 报告钩子：main 末尾 best-effort 写 ops_status")
+    path = ROOT / "workbench" / "pipeline" / "build_daily_report.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    main_fn = next((node for node in tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == "main"), None)
+    s.check("build_daily_report.main 存在", main_fn is not None)
+    last = main_fn.body[-1] if main_fn is not None else None
+    s.check("钩子在 main 末尾（最后一条语句是 try）", isinstance(last, ast.Try),
+            type(last).__name__)
+    text = ast.unparse(last) if last is not None else ""
+    s.check("try 内导入并调用 write_status",
+            "from workbench.ops.status import write_status" in text
+            and "write_status()" in text, text)
+    s.check("失败只 log 不 raise（best-effort）",
+            "except Exception" in text and "raise" not in text and "log(" in text, text)
+
+
 def _check_readonly_static(s: Suite):
-    s.section("只读/零网络静态约束")
+    s.section("只读/零网络静态约束（Phase 2a：只允许写两个派生产物）")
     network_modules = {"socket", "requests", "urllib", "httpx", "http", "aiohttp"}
     write_attrs = {"write_text", "write_bytes", "unlink", "mkdir", "makedirs",
                    "rmtree", "remove", "rename"}
-    for name in ("status.py", "rules.py"):
-        path = ROOT / "workbench" / "ops" / name
+
+    def _scan(path: Path):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        modules = set()
-        write_calls: list[str] = []
-        open_modes: list[str] = []
+        modules: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 modules.add(node.module.split(".")[0])
-            elif isinstance(node, ast.Call):
-                func = node.func
+        per_func: dict[str, tuple[list[str], list[str]]] = {}
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            modes: list[str] = []
+            calls: list[str] = []
+            for sub in ast.walk(node):
+                if not isinstance(sub, ast.Call):
+                    continue
+                func = sub.func
                 if isinstance(func, ast.Name) and func.id == "open":
                     mode = "r"
-                    if len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
-                        mode = str(node.args[1].value)
-                    open_modes.append(mode)
+                    if len(sub.args) > 1 and isinstance(sub.args[1], ast.Constant):
+                        mode = str(sub.args[1].value)
+                    modes.append(mode)
                 elif isinstance(func, ast.Attribute) and func.attr in write_attrs:
-                    write_calls.append(func.attr)
+                    calls.append(func.attr)
+                elif isinstance(func, ast.Name) and func.id == "atomic_write_text":
+                    calls.append(func.id)
+            per_func[node.name] = (modes, calls)
+        return modules, per_func
+
+    for name in ("status.py", "rules.py"):
+        modules, per_func = _scan(ROOT / "workbench" / "ops" / name)
         s.check(f"{name} 不导入网络库", not (modules & network_modules),
                 str(sorted(modules & network_modules)))
-        s.check(f"{name} 不调用写盘 API", not write_calls, str(write_calls))
-        s.check(f"{name} 只以读模式 open",
-                all(not any(flag in mode for flag in "wax+") for mode in open_modes),
-                str(open_modes))
+        writers = {func for func, (modes, calls) in per_func.items()
+                   if calls or any(any(flag in mode for flag in "wax+") for mode in modes)}
+        if name == "status.py":
+            s.check("写盘只发生在白名单函数",
+                    writers <= {"write_status", "_append_alerts"}, str(sorted(writers)))
+            s.check("atomic_write_text 只在 write_status",
+                    {func for func, (_modes, calls) in per_func.items()
+                     if "atomic_write_text" in calls} == {"write_status"})
+            s.check("唯一 append open 在 _append_alerts",
+                    {func for func, (modes, _calls) in per_func.items() if "a" in modes}
+                    == {"_append_alerts"})
+            overwrite = [(func, mode) for func, (modes, _calls) in per_func.items()
+                         for mode in modes if any(flag in mode for flag in "wx+")]
+            s.check("无覆盖写 open 模式（append-only）", not overwrite, str(overwrite))
+        else:
+            s.check("rules.py 不调用写盘 API",
+                    not any(calls for _modes, calls in per_func.values()))
+            s.check("rules.py 只以读模式 open",
+                    all(not any(flag in mode for flag in "wax+")
+                        for modes, _calls in per_func.values() for mode in modes))
 
 
 def main() -> int:
-    suite = Suite("ops_status（W5 Phase 0）")
+    suite = Suite("ops_status（W5 Phase 0/2a）")
     _check_empty(suite)
     _check_normal(suite)
     _check_step_failure(suite)
@@ -584,6 +906,10 @@ def main() -> int:
     _check_schema(suite)
     _check_input_shapes(suite)
     _check_cli(suite)
+    _check_write_status(suite)
+    _check_cli_write(suite)
+    _check_ops_api(suite)
+    _check_daily_hook(suite)
     _check_readonly_static(suite)
     return suite.finish()
 

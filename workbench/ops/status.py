@@ -1,17 +1,22 @@
 # -*- coding: utf-8 -*-
-"""运维状态快照生成器（W5 Phase 0：只读、纯函数）。
+"""运维状态快照生成器（W5 Phase 0 只读 + Phase 2a 落盘）。
 
-设计文档：``docs/design/OPS_ALERTING.md`` §3。
+设计文档：``docs/design/OPS_ALERTING.md`` §3–§5。
 
 职责边界
 --------
 * :func:`build_status` 纯函数：把已有状态文件/内存结构压成一份可 JSON 序列化的
   dict；不联网、不写盘、不改输入，缺失输入按 unknown（``None`` / 空映射）处理，
   绝不 crash。
-* ``alerts`` 由 :mod:`workbench.ops.rules` 单独评估；本阶段 :func:`build_status`
-  只保留空数组占位，写盘层（Phase 1）合并后落 ``data/ops_status.json``。
-* ``python -m workbench.ops.status --dry-run`` 只打印、不写任何文件；不带
-  ``--dry-run`` 直接拒绝（Phase 0 没有写盘权限）。
+* ``alerts`` 由 :mod:`workbench.ops.rules` 单独评估；:func:`build_status` 只保留
+  空数组占位，Phase 2a 由 :func:`write_status` 合并后落盘。
+* :func:`write_status`：只读加载现有输入 → ``build_status`` + ``rules.evaluate``
+  （从上一份 ``ops_status.json`` 继承 ``since``）→ 原子写
+  ``data/ops_status.json``，并把当前仍成立的告警**追加**到 ``data/alerts.jsonl``
+  （append-only，同一 ``id+since`` 只记一次）。只写这两个派生产物，不写业务数据，
+  不联网。
+* CLI：``--dry-run`` 只打印、不写任何文件；``--write`` 显式落盘；两者都不给时
+  拒绝执行（不会默认写盘）。
 
 输入形状（全部容忍 ``None`` / 缺字段 / 脏字段）
 -----------------------------------------------
@@ -39,6 +44,8 @@ import json
 import logging
 import sys
 from pathlib import Path
+
+from workbench.paths import DATA
 
 _LOG = logging.getLogger(__name__)
 
@@ -72,6 +79,10 @@ MISSING_INPUT_ORDER = (
 
 #: 底座状态枚举（BACKTEST_BASE_OPS §4）；未知值统一降为 "unknown"。
 ASSET_STATES = ("ok", "stale", "partial", "error", "unknown")
+
+#: Phase 2a 落盘产物（相对 data_dir）：只写这两个派生产物，不写业务数据。
+STATUS_NAME = "ops_status.json"
+ALERTS_NAME = "alerts.jsonl"
 
 _TS_FORMATS = (
     "%Y-%m-%d %H:%M:%S",
@@ -594,66 +605,179 @@ def dag_step_max_lag_days(warnings: list[str] | None = None) -> dict:
     return out
 
 
-# ---------------------------------------------------------------- CLI
+# ---------------------------------------------------------------- 落盘（Phase 2a）
 def _default_data_dir() -> Path:
-    from workbench.paths import DATA
-
     return Path(DATA)
 
 
-def main(argv=None) -> int:
-    """``--dry-run``：打印 status（含规则评估后的 alerts）；不写任何文件。"""
-    parser = argparse.ArgumentParser(
-        prog="python -m workbench.ops.status",
-        description="生成并打印 ops_status 快照（W5 Phase 0 只读 dry-run）",
-    )
-    parser.add_argument("--dry-run", action="store_true", help="只打印，不写文件（本阶段唯一模式）")
-    parser.add_argument("--data-dir", default=None, help="数据目录（默认 workbench.paths.DATA）")
-    parser.add_argument("--now", default="", help="覆盖生成时间（ISO 字符串，测试/回放用）")
-    parser.add_argument("--max-runs", type=int, default=30, help="最多读取最近 N 份 run log")
-    parser.add_argument("--live-pages-sig", default="",
-                        help="运行中 pages_sig（Phase 2 由 /api/health 提供；缺省视为 unknown）")
-    args = parser.parse_args(argv)
+def status_path(data_dir=None) -> Path:
+    """``<data_dir>/ops_status.json`` 路径（默认 ``workbench.paths.DATA``）。"""
+    root = Path(data_dir) if data_dir is not None else _default_data_dir()
+    return root / STATUS_NAME
 
-    with contextlib.suppress(AttributeError, OSError, ValueError):
-        sys.stdout.reconfigure(errors="replace")
 
-    if not args.dry_run:
-        print("[ops] Phase 0 只读：写盘/通知在 Phase 1 接入；请用 --dry-run。", file=sys.stderr)
-        return 2
+def alerts_path(data_dir=None) -> Path:
+    """``<data_dir>/alerts.jsonl`` 路径（默认 ``workbench.paths.DATA``）。"""
+    root = Path(data_dir) if data_dir is not None else _default_data_dir()
+    return root / ALERTS_NAME
 
-    data_dir = Path(args.data_dir) if args.data_dir else _default_data_dir()
-    inputs, warnings = load_inputs(data_dir, max_runs=args.max_runs,
-                                   live_pages_sig=args.live_pages_sig or None)
-    now = resolve_now(args.now or None)
-    status = build_status(
-        step_state=inputs["step_state"],
-        run_records=inputs["run_records"],
-        bootstrap=inputs["bootstrap"],
-        verify_report=inputs["verify_report"],
-        base_assets_status=inputs["base_assets_status"],
-        now=now,
-    )
 
-    from workbench.ops import rules
+def _input_names(inputs: dict) -> dict:
+    """只取 ``build_status``/规则共享的五个标准输入（research/pages 是占位字段）。"""
+    return {
+        "step_state": inputs.get("step_state"),
+        "run_records": inputs.get("run_records"),
+        "bootstrap": inputs.get("bootstrap"),
+        "verify_report": inputs.get("verify_report"),
+        "base_assets_status": inputs.get("base_assets_status"),
+    }
 
+
+def _evaluate_doc(inputs: dict, now: datetime.datetime, warnings: list[str] | None = None,
+                  previous_alerts=None) -> dict:
+    """``build_status`` + 规则评估 → 最终 ops_status doc（dry-run/--write 共用入口）。"""
+    from workbench.ops import rules  # 延迟导入：rules 反向依赖本模块，避免循环导入
+
+    warn = warnings if warnings is not None else []
+    status = build_status(**_input_names(inputs), now=now)
     ctx = {
+        **_input_names(inputs),
         "now": now,
-        "step_state": inputs["step_state"],
-        "run_records": inputs["run_records"],
-        "bootstrap": inputs["bootstrap"],
-        "verify_report": inputs["verify_report"],
-        "base_assets_status": inputs["base_assets_status"],
-        "research_refresh": inputs["research_refresh"],
-        "pages_sig": inputs["pages_sig"],
-        "step_max_lag_days": dag_step_max_lag_days(warnings),
-        "previous_alerts": None,
+        "research_refresh": inputs.get("research_refresh"),
+        "pages_sig": inputs.get("pages_sig"),
+        "step_max_lag_days": dag_step_max_lag_days(warn),
+        "previous_alerts": previous_alerts,
         "notified_at": None,
     }
     alerts = rules.evaluate(ctx)
     doc = dict(status)
     doc["alerts"] = [alert.as_dict() for alert in alerts]
+    return doc
 
+
+def _read_previous_alerts(root: Path, warnings: list[str] | None = None) -> list[dict]:
+    """读上一份 ``ops_status.json`` 的 alerts（用于继承 ``since``）；坏文件按无历史处理。"""
+    warn = warnings if warnings is not None else []
+    doc = _read_json(Path(root) / STATUS_NAME, warn, STATUS_NAME)
+    alerts = doc.get("alerts") if isinstance(doc, dict) else None
+    return [item for item in alerts if isinstance(item, dict)] if isinstance(alerts, list) else []
+
+
+def _seen_alert_keys(path: Path) -> set[tuple[str, str]]:
+    """``alerts.jsonl`` 已落盘的 ``(id, since)`` 键；坏行/不可读文件一律容忍。"""
+    seen: set[tuple[str, str]] = set()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                text = line.strip()
+                if not text:
+                    continue
+                try:
+                    item = json.loads(text)
+                except ValueError:
+                    item = None
+                if not isinstance(item, dict):
+                    continue
+                alert_id = str(item.get("id") or "")
+                if alert_id:
+                    seen.add((alert_id, str(item.get("since") or "")))
+    except OSError:
+        return set()
+    return seen
+
+
+def _append_alerts(path: Path, alerts: list[dict], logged_at: str) -> int:
+    """append-only 追加当前告警；同一 ``(id, since)`` 已存在则跳过；返回新增行数。"""
+    if not alerts:
+        return 0
+    seen = _seen_alert_keys(path)
+    lines: list[str] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        key = (str(alert.get("id") or ""), str(alert.get("since") or ""))
+        if not key[0] or key in seen:
+            continue
+        seen.add(key)
+        lines.append(json.dumps({**alert, "logged_at": logged_at},
+                                ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+    if not lines:
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
+    return len(lines)
+
+
+def write_status(data_dir=DATA, now=None, *, max_runs: int = 30,
+                 live_pages_sig: str | None = None) -> dict:
+    """读取现有输入 → 生成快照 → 落盘（W5 Phase 2a）。
+
+    * 原子写 ``<data_dir>/ops_status.json``（同目录 tmp + ``os.replace``）；
+    * 把当前仍成立的 alerts **追加**到 ``<data_dir>/alerts.jsonl``（append-only；
+      同一 ``id+since`` 只记一次，历史永不改写）；
+    * 只读已有文件、不联网、不写业务数据；缺失/损坏输入按 unknown 处理，不 crash；
+    * 返回写入的 doc（与 ``ops_status.json`` 内容一致），便于 CLI/测试对账。
+
+    ``now`` 可注入固定时间（test/replay）；``live_pages_sig`` 为 Phase 2b 占位。
+    """
+    root = Path(data_dir)
+    warnings: list[str] = []
+    inputs, warnings = load_inputs(root, max_runs=max_runs,
+                                   live_pages_sig=live_pages_sig, warnings=warnings)
+    previous = _read_previous_alerts(root, warnings)
+    doc = _evaluate_doc(inputs, resolve_now(now), warnings, previous)
+
+    from workbench.core import atomic_write_text  # 延迟导入：纯函数/--dry-run 不拖 pandas
+
+    text = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    atomic_write_text(root / STATUS_NAME, text)
+    appended = _append_alerts(root / ALERTS_NAME, doc["alerts"], doc["generated_at"])
+
+    for message in warnings:
+        _LOG.warning("ops_status: %s", message)
+    _LOG.info("ops_status 已写 %s（alerts=%d，新增 jsonl=%d）",
+              root / STATUS_NAME, len(doc["alerts"]), appended)
+    return doc
+
+
+def main(argv=None) -> int:
+    """CLI：``--dry-run`` 只打印；``--write`` 落盘（ops_status.json + alerts.jsonl）。"""
+    parser = argparse.ArgumentParser(
+        prog="python -m workbench.ops.status",
+        description="生成 ops_status 快照（W5 Phase 2a：--dry-run 只读，--write 显式落盘）",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="只打印，不写任何文件")
+    mode.add_argument("--write", action="store_true",
+                      help="写 data/ops_status.json 并追加 data/alerts.jsonl")
+    parser.add_argument("--data-dir", default=None, help="数据目录（默认 workbench.paths.DATA）")
+    parser.add_argument("--now", default="", help="覆盖生成时间（ISO 字符串，测试/回放用）")
+    parser.add_argument("--max-runs", type=int, default=30, help="最多读取最近 N 份 run log")
+    parser.add_argument("--live-pages-sig", default="",
+                        help="运行中 pages_sig（Phase 2b 由 /api/health 提供；缺省视为 unknown）")
+    args = parser.parse_args(argv)
+
+    with contextlib.suppress(AttributeError, OSError, ValueError):
+        sys.stdout.reconfigure(errors="replace")
+
+    if not args.dry_run and not args.write:
+        print("[ops] 请显式指定 --dry-run 或 --write（不会默认写盘）。", file=sys.stderr)
+        return 2
+
+    data_dir = Path(args.data_dir) if args.data_dir else _default_data_dir()
+    now_value = args.now or None
+    if args.write:
+        doc = write_status(data_dir, now=now_value, max_runs=args.max_runs,
+                           live_pages_sig=args.live_pages_sig or None)
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+
+    warnings: list[str] = []
+    inputs, warnings = load_inputs(data_dir, max_runs=args.max_runs,
+                                   live_pages_sig=args.live_pages_sig or None,
+                                   warnings=warnings)
+    doc = _evaluate_doc(inputs, resolve_now(now_value), warnings)
     for message in warnings:
         print(f"[提示] {message}", file=sys.stderr)
     print(json.dumps(doc, ensure_ascii=False, indent=2))
