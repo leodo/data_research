@@ -209,9 +209,10 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 | W7 | `c1c352e` | option/futures/cb/vix 模块 + 离线包 + 页面 module_gate | module_contract/data_bundle 全绿 |
 | W8 | `19bed90` | cards_sha1 三处一致 + coverage.json | 生产三处 hash 一致 `81d8a9b2…` |
 | Phase 3 收尾 | 本次提交 | 文档/门禁/真实状态重建 | 91 项零网络套件 0 失败、verify 59/0 |
-| W6 Phase B1 | af7569 | mood.js 拆分 1677→962 行 | differential 2408 checks + 9 状态页面等价 |
-| W6 Phase B2 | 8466fa1 | review.js 拆分 1305→344 行 | differential 4 fixture 全等 + browser 22/22 |
-| W8b | c1946b4 | 覆盖扩展 exploratory（odds 48/52、IC 44/44） | 0 verified；主 audit 未动 |
+| W6 Phase B1 | `baf7569` | mood.js 拆分 1677→962 行 | differential 2408 checks + 9 状态页面等价 |
+| W6 Phase B2 | `8466fa1` | review.js 拆分 1305→344 行 | differential 4 fixture 全等 + browser 22/22 |
+| W8b | `c1946b4` | 覆盖扩展 exploratory（odds 48/52、IC 44/44） | 0 verified；主 audit 未动 |
+| W6 Phase C | `4720ee5` | mood summary 1.41MB、sector 0.48MB、ECharts 懒加载 | 载荷预算 + 20 项浏览器冒烟 |
 
 **基线锁注意**：`odds_2026Q4` / `odds_2026Q4_alt` 的当前 spec 与旧 audit `spec_sha1`
 不一致，registry 只导入 legacy、不自动 confirmatory；正式跑批前需

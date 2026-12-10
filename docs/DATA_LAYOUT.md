@@ -26,6 +26,7 @@ data/
 ├─ delisted/                 退市股历史池（list.json + 逐股 hfq 收盘 + quality.json 跳空标记；与看板隔离）
 ├─ delisted_bad/             退市股坏文件隔离区（腾讯 hfq 源返回负价；禁删，可追溯）
 ├─ sector_crowding.json/.js  板块韭菜浓度页面产物（纯派生，零网络；可重建）
+├─ sector_crowding_full.json/.js  板块浓度全量回退产物（?full=1 才加载；纯派生）
 ├─ storage_report.json/.js   数据体检报告（只读扫描 data/ 元数据 + manifest；可重建，零网络）
 ├─ _trade_calendar.csv       官方交易日历缓存（7 天有效，供无网络校验复用）
 ├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）

@@ -1,7 +1,7 @@
 # W6 设计：前端拆分、测试与性能
 
 > 关联：[改进计划](../IMPROVEMENT_PLAN_2026Q4.md) · [复盘设计](../REVIEW_DESIGN.md)
-> 状态：Phase A/B 已实现（mood 1677→962 行、review 1305→344 行，行为等价）；Phase C 的 gzip 已落地，懒加载/历史裁剪待续
+> 状态：Phase A/B/C 已实现（mood 1677→962 行、review 1305→344 行；mood_summary 1.41MB、sector 0.48MB；ECharts 懒加载 + JS 预算）
 
 ## 1. 问题
 

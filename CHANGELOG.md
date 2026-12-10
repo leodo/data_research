@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-10 — W6 Phase C：载荷压缩 + ECharts 懒加载
+
+- `mood_summary.js` **3.06MB → 1.41MB（gzip 325KB）**：history limit 1000→450，尾 21 日逐日；当前读数/分位/综合分不变。
+- `sector_crowding.js` **2.27MB → 0.48MB（gzip 76KB）**：summary 每行业 600 点、尾 250 日逐日；全量保留为 `sector_crowding_full.*`（`?full=1`）。
+- 新增 `web/lib/lazy_echarts.js`：mood/sector 不再阻塞加载 1MB ECharts，首次图表时 Promise 注入；失败回退/提示。
+- `tests/frontend_budget` 新增 JS 载荷预算；`tests/frontend_check` 新增懒加载静态契约；20 项浏览器冒烟全过。
+- 存储分级登记 `sector_crowding_full` 为 A；`storage_report` 重建后 U 类 103/232（44.4%）。
+
 ## 2026-12-10 — 改进计划 Phase 3b：mood/review 结构性拆分 + W8b 覆盖扩展
 
 - **W6 Phase B1**：`mood.js` **1677→962 行**；纯计算/文案/UI 抽到 `web/lib/mood/{stats,text,ui}.js`（UMD + Node 单测）；`mood.html` 按序加载；differential probe 2408 checks、9 状态页面 DOM/ECharts 全等。

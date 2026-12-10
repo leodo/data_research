@@ -17,6 +17,7 @@
 | [REVIEW_IA_PLAN](REVIEW_IA_PLAN.md) | 每日复盘信息架构收敛（v3 已实施）：重复度量、分类法合并、P0/P1/P2 清单与实测记录 |
 | [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md) | 指标研究引擎：IC/赔率/事件、功效门禁、预登记、五态判定、迁移路线 |
 | [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R17 批次、验收、证据与门禁记录 |
+| [research/COVERAGE_RESULTS](research/COVERAGE_RESULTS.md) | W8b 覆盖扩展探索性结果（odds 48/52、IC 44/44，0 verified；不做 promotion 的理由） |
 | [OPERATIONS](OPERATIONS.md) | 首次启动、定时增量、数据校验修复、更新策略、口径局限 |
 | [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) | 代码分层与目录职责 |
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |
