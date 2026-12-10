@@ -3,11 +3,20 @@
 | 文档 | 内容 |
 |---|---|
 | [README](../README.md) | 快速开始、目录结构、常用命令 |
+| [IMPROVEMENT_PLAN_2026Q4](IMPROVEMENT_PLAN_2026Q4.md) | **2026Q4 改进总纲**：W1–W8 工作流、分期、验收、KPI、风险 |
+| [design/RESEARCH_INTEGRITY](design/RESEARCH_INTEGRITY.md) | W1：预登记强制、exploratory 隔离、审计归档、全局 FDR |
+| [design/RESEARCH_SNAPSHOTS](design/RESEARCH_SNAPSHOTS.md) | W2：可复现 panel 快照、内容寻址、replay |
+| [design/BACKTEST_BASE_OPS](design/BACKTEST_BASE_OPS.md) | W3：复权/退市/点时行业的新鲜度、状态与调度 |
+| [design/SINGLE_SOURCE_REGISTRY](design/SINGLE_SOURCE_REGISTRY.md) | W4：页面/产品/模块/文档计数单一事实源、readiness stale |
+| [design/OPS_ALERTING](design/OPS_ALERTING.md) | W5：ops_status、告警规则、watchdog、模块构建加固 |
+| [design/FRONTEND_DECOMPOSITION](design/FRONTEND_DECOMPOSITION.md) | W6：前端拆分、Node 单测、载荷预算 |
+| [design/MODULE_ROLLOUT](design/MODULE_ROLLOUT.md) | W7：core/optional 模块、离线数据包、consent |
+| [design/RESEARCH_COVERAGE](design/RESEARCH_COVERAGE.md) | W8：研究覆盖扩展、三处副本文案/哈希一致 |
 | [FEATURES](FEATURES.md) | 每日报告/每日复盘/自建IV/VIX/期指/拐点/因子/可转债/暗盘 |
 | [REVIEW_DESIGN](REVIEW_DESIGN.md) | 每日复盘子系统：分层架构、PIT 契约、章节插件、口径表、与每日报告的边界（不合并）、v1 边界 |
 | [REVIEW_IA_PLAN](REVIEW_IA_PLAN.md) | 每日复盘信息架构收敛（v3 已实施）：重复度量、分类法合并、P0/P1/P2 清单与实测记录 |
 | [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md) | 指标研究引擎：IC/赔率/事件、功效门禁、预登记、五态判定、迁移路线 |
-| [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R6 批次、验收、证据与门禁记录 |
+| [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R17 批次、验收、证据与门禁记录 |
 | [OPERATIONS](OPERATIONS.md) | 首次启动、定时增量、数据校验修复、更新策略、口径局限 |
 | [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) | 代码分层与目录职责 |
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |

@@ -5,7 +5,7 @@
 `data/` 是派生产物、被 `.gitignore` 排除，**新 clone 没有历史缓存**。第一次 `启动.cmd` / `python start_site.py` 会：
 
 - 先装依赖：`pip install -r requirements.txt`（主力是 akshare / pandas；不装会第一步就报 ModuleNotFound）；
-- 因为没有探针产物，**31 个步骤全部进入计划**；
+- 因为没有探针产物，**33 个步骤全部进入计划**；
 - 先跑个股缓存类步骤：`crowding` 与 `breadth` 共用同一份 `data/stock_daily` 逐股缓存（close+amount+volume 一次抓全），**第一趟约 33 分钟**（约 5580 只 × 全局节流 0.35s/请求），第二趟直接命中缓存、秒级返回；其余步骤数分钟；
 - `rebuild_turnover` 首抓约 2900 个交易日（深市约 1700 + 沪市约 1200），节流 0.35s/请求，约 20–30 分钟；中断后重跑自动续抓；
 - `build_own_iv` 首次会拉 CFFEX 月度 zip（2019-12 起）与上交所官方风险指标（2015 起约 2800 个交易日，逐日节流），约 16–20 分钟；
@@ -13,7 +13,7 @@
 - 之后 `build_fear_greed`、`build_vix_panel`、`build_daily_report` 依次生成；
 - **不是每个指标都从 2002 年全量历史开始**：各构建器有自己的起点（如自建IV 50 2015-02、300 2019-12、500 2022-09、1000 2022-07、科创50 2023-06；恐贪指数历史从 2022-07 起）。
 
-首次全量耗时通常 **2–3 小时**（全局节流 0.35s/请求是防封禁下限，不要为提速去掉），取决于网络与数据源；失败步骤可以再启动/定时重试。想跳过下载，可把已构建好的 `data/` 目录一并复制（体积约 1.2–1.6GB，不入 git）。**任何数据补齐与修复（含 AI 辅助）一律遵循 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)：标准编排优先、节流防封、缺口显式、缓存只增不减、补后门禁+diff 验收。**
+首次全量耗时通常 **2–3 小时**（全局节流 0.35s/请求是防封禁下限，不要为提速去掉），取决于网络与数据源；失败步骤可以再启动/定时重试。想跳过下载，可把已构建好的 `data/` 目录一并复制（体积约 1.2–1.6GB，不入 git）。**任何数据补齐与修复（含 AI 辅助）一律遵循 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)：标准编排优先、节流防封、缺口显式、缓存只增不减、补后门禁+diff 验收。**
 
 ### 首次抓取必须知道的三个坑
 
@@ -25,12 +25,12 @@
 
 `start_site` 每完成一步就刷新 `data/bootstrap_status.json`（步骤进度 + 各页产物是否就绪），所有页面都加载了 `web/lib/readiness.js`：
 
-- **这一页的产物还没生成** → 整页遮罩「首次启动 · 正在准备数据 5/31」，并列出「已可查看：首页」；产物一落盘，10 秒轮询发现后自动刷新；
-- **产物已生成、其他步骤还在跑** → 不挡内容，只在右下角显示「数据更新中 x/31」；
+- **这一页的产物还没生成** → 整页遮罩「首次启动 · 正在准备数据 5/33」，并列出「已可查看：首页」；产物一落盘，10 秒轮询发现后自动刷新；
+- **产物已生成、其他步骤还在跑** → 不挡内容，只在右下角显示「数据更新中 x/33」；
 - 不想等可以点「仍要查看（数据可能为空）」，本标签页内不再拦截；
 - 没有 `bootstrap_status.json` 时（老部署、纯静态托管、别人把站点挂到 nginx）脚本**什么都不做**，行为与以前一致。
 
-判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`daily→daily_report.json`、`futures→futures_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
+判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`sector→sector_crowding.json`、`storage→storage_report.json`、`daily→daily_report.json`、`futures→futures_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
 
 ## 自动更新（定时增量）
 
@@ -38,18 +38,18 @@
 
 | 时点 | 目的 |
 |---|---|
-| 每日 16:10 / 17:10 / … / 23:10（8 次） | 每次都检查全部 28 步：16:10 通常补齐收盘后的日频行情、期权、宽度、成交额；18:10 起补 T+1 与傍晚披露源（两融、期指持仓等）；之后继续兜底晚到数据与失败重试 |
+| 每日 16:10 / 17:10 / … / 23:10（8 次） | 每次都检查全部 33 步：16:10 通常补齐收盘后的日频行情、期权、宽度、成交额；18:10 起补 T+1 与傍晚披露源（两融、期指持仓等）；之后继续兜底晚到数据与失败重试 |
 | 周六 10:10 | 周频/月频数据（当天 16:10–23:10 仍照常每小时检查） |
 
 每次只跑 `probe` 落后于「应到日期」的步骤；已到位的步骤跳过，不再重复抓。上游更新会带下游；若上一轮补数尚未结束，下一时点直接跳过，避免重叠抓取。定时任务会忽略当日失败次数节流，每小时最多重试 8 次；失败的步骤仍会在页面保留旧数据。`--no-schedule` 可关闭；`--only=` 同样约束定时任务；页面刷新后可见新数据。站点内的 `http://localhost:8040/refresh.html` 有按数据种类整理的补数时点、lag 规则、命令与机制边界评估。
 
-对「傍晚才发布」的日频源，`core.get_or_fetch` 还会做日期门控：缓存末日落后应到交易日时，即使缓存文件还新，下一个整点也会按 `retry_hours` 冷却重抓（首批：`hs300` / `fund_index` / `bond10` / `bond_idx`(T+1) / `pcr`），不再出现「17 点抓早一次、整晚拿旧日期」的情况；规则见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md#7-新序列准入清单未来开发强制防漂移)。
+对「傍晚才发布」的日频源，`core.get_or_fetch` 还会做日期门控：缓存末日落后应到交易日时，即使缓存文件还新，下一个整点也会按 `retry_hours` 冷却重抓（首批：`hs300` / `fund_index` / `bond10` / `bond_idx`(T+1) / `pcr`），不再出现「17 点抓早一次、整晚拿旧日期」的情况；规则见 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md#7-新序列准入清单未来开发强制防漂移)。
 
 控制台输出每行带 `[MM-DD HH:MM:SS]` 时间戳（`workbench/logstamp.py`，tqdm 一类 `\r` 原地刷新的进度条原样透传不加戳）；流水线子进程由 `runner` 经 `python -m workbench.logstamp <module>` 启动，同样生效；临时关闭用 `WORKBENCH_NO_LOG_TS=1`。
 
 ## 数据校验与修复（2026-11-29 新增）
 
-老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [docs/VERIFY_REPAIR_DESIGN.md](docs/VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [docs/DATA_REPAIR_SPEC.md](docs/DATA_REPAIR_SPEC.md)。
+老版本采集、或无约束 AI 补出来的数据可能是错的。校验器与修复器和编排**共用同一套采集核心**，设计见 [VERIFY_REPAIR_DESIGN.md](VERIFY_REPAIR_DESIGN.md)，人工/AI 补数据规范见 [DATA_REPAIR_SPEC.md](DATA_REPAIR_SPEC.md)。
 
 ```bash
 python -m workbench.verify                  # L1 结构 + L2 日历连续性，零网络（日历走缓存）
@@ -72,11 +72,11 @@ python -m workbench.repair --deep           # 全量重采所有注册源缓存�
 
 未来新功能的数据采集/补充必须走同一套规则，三层机器强制：
 
-- **[AGENTS.md](AGENTS.md)**：仓库根硬约束入口，AI 协作者自动读取；采集走 core、修数只准 verify/repair、死源孤本禁删等。
+- **[AGENTS.md](../AGENTS.md)**：仓库根硬约束入口，AI 协作者自动读取；采集走 core、修数只准 verify/repair、死源孤本禁删等。
 - **`python -m tests.governance_gate`**：零网络静态门禁——REGISTRY 完整性、get_or_fetch 键已登记、DAG probe/depends 闭包、源写入盖章路径、daily 节流、verify/repair 不写数值、新增 `mood_*.csv` 必须登记或白名单、**产逐日源缓存的步（含导入闭包）必须有 REGISTRY 覆盖或显式豁免**。漏登记即红。
 - **GitHub Actions**（`.github/workflows/ci.yml`）：push/PR 自动跑 governance_gate / verify_repair / turnover_gate / data_governance / option_governance 五套零网络测试。值级 L3 留本地手动，CI 不覆盖值级漂移。
 
-新序列准入六步清单见 [docs/DATA_REPAIR_SPEC.md §7](docs/DATA_REPAIR_SPEC.md)。
+新序列准入六步清单见 [DATA_REPAIR_SPEC.md §7](DATA_REPAIR_SPEC.md)。
 
 
 ## 数据更新策略

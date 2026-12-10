@@ -159,7 +159,7 @@ DAG 在 `build_confirm` 后插 `build_cn_stress`，`depends=("mood","confirm","o
 
 ## 期指持仓（2026-11-30 新增）
 
-`futures.html` + `futures.js` + `workbench/pipeline/build_futures.py`：把中金所每日「成交持仓排名」做成一张能直接回答「现在是净多还是净空、今天在加仓还是减仓」的页面。设计与口径详见 [docs/FUTURES_SECTION_DESIGN.md](docs/FUTURES_SECTION_DESIGN.md)。
+`futures.html` + `futures.js` + `workbench/pipeline/build_futures.py`：把中金所每日「成交持仓排名」做成一张能直接回答「现在是净多还是净空、今天在加仓还是减仓」的页面。设计与口径详见 [FUTURES_SECTION_DESIGN.md](FUTURES_SECTION_DESIGN.md)。
 
 **为什么不用截图里的表**：截图只有「买方净增 / 卖方净增 / 合计（净额变化）」，有两个容易误读的地方——①「合计」是**当日净变化**，不是净持仓水平；一家席位可能当天净空减少、但整体仍是深度净空；②「全部席位」实际是**前20名会员合计**，不是全市场。本页把这两层拆开：
 
