@@ -1,7 +1,7 @@
 # W5 设计：运维可观测、告警与守护
 
 > 关联：[改进计划](../IMPROVEMENT_PLAN_2026Q4.md) · [运维手册](../OPERATIONS.md)
-> 状态：设计冻结（待实现） · 优先级 P0 · 预计 4–5 人日
+> 状态：Phase 0/2 已实现（ops_status/API/webhook/watchdog/模块加固）；真实拉起与 Windows 杀树待人工验证
 
 ## 1. 问题
 

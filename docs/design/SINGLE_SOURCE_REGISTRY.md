@@ -1,7 +1,7 @@
 # W4 设计：页面/产品/模块单一事实源
 
 > 关联：[改进计划](../IMPROVEMENT_PLAN_2026Q4.md) · [项目结构](../PROJECT_STRUCTURE.md)
-> 状态：设计冻结（待实现） · 优先级 P0 · 预计 6–8 人日
+> 状态：Phase 0/2 已实现（PageSpec/契约/readiness 三态/模块派生）；Phase 2 页面运行时已切换
 
 ## 1. 问题
 

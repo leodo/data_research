@@ -203,7 +203,12 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 | W5 Phase 2a | `fd761f3` | ops_status 落盘 + /api/ops/status + daily 钩子 | ops_status/security_http/security_api 全绿 |
 | W5 Phase 2b | `ba90a14` | watchdog + 模块构建日志/进程组/杀树/心跳 | watchdog 37 / module_coldstart 全绿 |
 | W1b | `01da3fa` | runner_alt 接锁/归档/快照/全局 FDR | runner_alt 98 checks；global_q_min=0.938667 |
-| Phase 2 收尾 | 本次提交 | CHANGELOG/DATA_LAYOUT/OPERATIONS + 全量复跑 | 86 项零网络套件 0 失败、verify 59/0 |
+| Phase 2 收尾 | `316e1d2` | CHANGELOG/DATA_LAYOUT/OPERATIONS + 全量复跑 | 86 项零网络套件 0 失败、verify 59/0 |
+| W6 Phase A | `8470b05` | 前端 format/research cards 纯函数 + Node 单测 + mood/daily 接入 | node 34 tests、browser 11 页全绿 |
+| W5/W6 服务端 | `e077844` | gzip 契约 + /api/health/pages_sig + webhook + module/storage 规则 | web_compress/ops/security 全绿 |
+| W7 | `c1c352e` | option/futures/cb/vix 模块 + 离线包 + 页面 module_gate | module_contract/data_bundle 全绿 |
+| W8 | `19bed90` | cards_sha1 三处一致 + coverage.json | 生产三处 hash 一致 `81d8a9b2…` |
+| Phase 3 收尾 | 本次提交 | 文档/门禁/真实状态重建 | 91 项零网络套件 0 失败、verify 59/0 |
 
 **基线锁注意**：`odds_2026Q4` / `odds_2026Q4_alt` 的当前 spec 与旧 audit `spec_sha1`
 不一致，registry 只导入 legacy、不自动 confirmatory；正式跑批前需

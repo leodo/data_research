@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-10 — 改进计划 Phase 3：前端纯函数 / 模块化扩面 / 研究一致性 / 运维收尾
+
+- **W6 Phase A**：新增 `web/lib/core/format.js`、`web/lib/research/cards.js`（UMD，Node 可测）；mood/daily 的 research 徽章/格式改调 lib，删除重复实现；`tests/frontend_unit.py` 用 `node --test`（无 Node 时 SKIP）。
+- **服务端**：文本静态资源 gzip 契约由 `tests/web_compress.py` 锁定；新增 `GET /api/health`（`pages_sig`/`git_sha`，localhost、no-store）；`ops_status.write_status` 支持 `live_pages_sig`；webhook 可选（`WORKBENCH_ALERT_WEBHOOK`，3s、不重试、URL 脱敏）；告警规则补齐 `module:*`/`storage:high`（9/9）。
+- **W7**：`pages.MODULES` 扩为 core + sector/option/futures/cb/vix/us/storage；`module_build` 多入口白名单映射；新增 `tools/data_bundle.py`（export/inspect/import，sha256/路径安全/默认不覆盖）；option/futures/cb/vix 页面接入 `lib/module_gate.js`。
+- **W8**：`research_cards` 增 `cards_sha1`，daily/review 嵌入同一 hash（生产数据三处一致 `81d8a9b2…`）；新增 `workbench/research/coverage.py` + `data/research/coverage.json`（29 testable / odds 6 / IC 10 / event 6）；`tests/research_consistency.py` / `tests/research_coverage.py`。
+- **修复**：`refresh.run_if_due` 捕获 runner 的 `SystemExit`（未锁 spec 的拒绝不再拖垮日报）；日报/复盘已按新格式重建。
+- 门禁：新增 5 项测试入 AGENTS/CI；全量零网络套件 **91 项 0 失败**、`verify --no-network` 59/0、浏览器 11 页全 PASS。
+- 运维：已生成真实 `data/ops_status.json`（4 条告警：run:failed、option_chain/review fail2、storage:high）、`base_assets_status.json` 与两个索引；长驻 `start_site` 仍需重启启用新调度/API。
+
 ## 2026-12-10 — 改进计划 Phase 2：readiness 三态 / 底座调度 / ops 落盘 / watchdog / W1b
 
 - **W4 Phase 2**：`readiness` 页面集合/主产物从 `workbench.pages` 派生；新增 `missing/stale/ready` 三态（stale 只提示不遮罩，前端右下角「数据落后 N 天」）；`build_module_catalog` 从 `pages.MODULES` 派生；`module_build.ALLOWED_IDS` 改为 `BUILDABLE_MODULE_IDS`。

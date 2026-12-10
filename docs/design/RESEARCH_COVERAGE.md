@@ -1,7 +1,7 @@
 # W8 设计：研究覆盖扩展与页面结论一致性
 
 > 关联：[改进计划](../IMPROVEMENT_PLAN_2026Q4.md) · [W1 诚信](RESEARCH_INTEGRITY.md) · [W2 快照](RESEARCH_SNAPSHOTS.md)
-> 状态：设计冻结（待实现） · 优先级 P1/P2 · 预计持续 2–4 周
+> 状态：一致性 + 覆盖矩阵已实现（2026-12-10）；29 条 testable 的扩展跑批待统计决策
 
 ## 1. 问题
 

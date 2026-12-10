@@ -1,7 +1,7 @@
 # W1 设计：研究诚信与全局试验族
 
 > 关联：[改进计划](../IMPROVEMENT_PLAN_2026Q4.md) · [研究引擎设计](../RESEARCH_ENGINE_DESIGN.md)
-> 状态：设计冻结（待实现） · 优先级 P0 · 预计 4–6 人日
+> 状态：W1/W1b 已实现（锁/exploratory/归档/全局 FDR；runner 与 runner_alt 均接入）
 
 ## 1. 问题
 
