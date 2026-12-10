@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,6 +20,31 @@ from pathlib import Path
 from workbench import core
 from workbench.paths import DATA
 from workbench.research import registry as R
+
+# cards_sha1 覆盖的字段：页面三处副本（research_cards / daily / review）只对
+# 研究结论本体做一致性断言，meta（as_of、计数、note）与展示无关的字段不参与哈希。
+SHA_FIELDS = ("aliases", "by_key")
+
+
+def canonical_body(payload: dict) -> dict:
+    """哈希输入的 canonical 形态：只取 SHA_FIELDS，缺失按空对象处理。"""
+    body = {}
+    for name in SHA_FIELDS:
+        value = payload.get(name)
+        body[name] = value if isinstance(value, dict) else {}
+    return body
+
+
+def cards_sha1(payload: dict) -> str:
+    """研究卡片内容哈希：sha256(canonical JSON(aliases + by_key))。
+
+    canonical 规则：键排序、无多余空白的分隔符、UTF-8；同一 payload 任意
+    插入顺序/运行时重排都得到同一哈希。meta 不参与哈希，避免「改展示字段
+    也让三处副本失配」以及自引用（meta.cards_sha1 本身）。
+    """
+    raw = json.dumps(canonical_body(payload), ensure_ascii=False, sort_keys=True,
+                     separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _num(x, nd=3):
@@ -60,6 +86,7 @@ def _empty(reason: str) -> dict:
             "as_of": None, "verifiability_as_of": None,
             "odds_as_of": None, "ic_as_of": None,
             "n_keys": 0, "counts": {}, "n_odds": 0, "n_ic": 0,
+            "cards_sha1": None,
             "reason": reason,
             "note": "研究校验产物缺失；卡片降级为不显示校验，不阻塞构建。",
         },
@@ -123,7 +150,7 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
     counts = {}
     for it in rows.values():
         counts[it["status"]] = counts.get(it["status"], 0) + 1
-    return {
+    payload = {
         "schema_version": 1,
         "available": True,
         "meta": {
@@ -136,11 +163,14 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
             "n_odds": len(odds_by),
             "n_ic": len(ic_by),
             "note": "展示用研究校验：status=可检验性；odds=20/60 日赔率五态；"
-                    "ic=20/60 日 IC。只读产物，未验证不等于反向，禁止用 effect 符号挑方向。",
+                    "ic=20/60 日 IC。只读产物，未验证不等于反向，禁止用 effect 符号挑方向。"
+                    "cards_sha1=sha256(canonical JSON(aliases+by_key))，供日报/复盘副本对账。",
         },
         "aliases": dict(sorted(aliases.items())),
         "by_key": rows,
     }
+    payload["meta"]["cards_sha1"] = cards_sha1(payload)
+    return payload
 
 
 def write(payload: dict, data_dir=DATA) -> dict:
@@ -171,7 +201,8 @@ def main(argv=None) -> int:
     m = payload["meta"]
     print(f"=== research cards {m['as_of']} ===")
     print(f"序列 {m['n_keys']}；可检验性 {m['counts']}；"
-          f"赔率 {m['n_odds']} 组；IC {m['n_ic']} 组")
+          f"赔率 {m['n_odds']} 组；IC {m['n_ic']} 组；"
+          f"cards_sha1={str(m.get('cards_sha1') or '')[:8]}")
     print(f"输出 data/research_cards.json ({size['json_bytes']}B) / .js")
     return 0
 

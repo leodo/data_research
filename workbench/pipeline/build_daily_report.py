@@ -468,7 +468,9 @@ def main():
             "k_analog": K_ANALOG,
             "method": "严格同状态 → 放宽 → 相似历史日(k=200)；历史条件分布，非点位预测",
             "research": {"available": bool(research.get("available")),
-                         "as_of": rm.get("as_of"), "counts": rm.get("counts") or {}},
+                         "as_of": rm.get("as_of"),
+                         "cards_sha1": rm.get("cards_sha1"),
+                         "counts": rm.get("counts") or {}},
         },
         "snapshot": {
             "date": cd or t.index[-1].date().isoformat(),

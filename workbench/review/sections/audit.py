@@ -58,6 +58,7 @@ def build(ctx) -> dict:
                    ("verified", "weak", "null", "insufficient", "n/a")},
         "research": {"available": bool(cards.get("available")),
                      "as_of": cmeta.get("as_of"),
+                     "cards_sha1": cmeta.get("cards_sha1"),
                      "counts": cmeta.get("counts") or {}},
         "method": ("研究层只读 data/odds_audit.json：20 日主检验、70/30 尾部分组、"
                    "控价 + 分半 + walk-forward + placebo；五态判定不合成综合分。"),
