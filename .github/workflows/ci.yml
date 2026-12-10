@@ -79,6 +79,8 @@ jobs:
           gate tests.frontend_contract
           gate tests.nav_contract
           gate tests.doc_stats_check
+          gate tests.pages_contract
+          gate tests.docs_contract
           gate tests.review_contract
           gate tests.narrative_contract
           gate tests.readiness_check

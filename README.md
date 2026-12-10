@@ -83,7 +83,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            34 个 pipeline 脚本；DAG 33 步
+│  ├─ pipeline/                            37 个 pipeline 脚本；DAG 33 步
 │  ├─ review/                              每日复盘子系统（契约/目录/取数/原语/章节插件/编排）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
@@ -139,7 +139,7 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
          core.py                          路径/日期/日志/缓存/分位/交易日历
          factor_utils.py                  L0/L1 研究公共层：PIT 变换、统计检验、json/js 双写
          app.js                           前端公共层：十字准星 helper + 二级目录组件 mountToc()
-         app.css                          12 页共用主题变量（浅/暗双主题）+ 目录样式
+         app.css                          13 页共用主题变量（浅/暗双主题）+ 目录样式
 数据层   data/                            CSV 缓存 + JSON/JS 输出（派生产物，不入库）
 展示层   index.html / refresh.html / indicators.html / mood.html / daily.html / review.html / sector.html / vix.html / option.html / futures.html / us.html / cb.html / vendor/
          review.js                        每日复盘渲染器（读 data/review_data.js + data/review/YYYY-MM-DD.json）
@@ -183,7 +183,7 @@ archive/                                治理前旧版脚本与备份（backups
 - **数据日期不齐**：正常现象，卡片上的"数据至 YYYY-MM-DD"才是真实截止日。
 - **想强制刷新**：`python start_site.py --force`（全部步骤按增量口径重跑，不向子脚本透传 `--force`）；确实要全历史重算再加 `--deep`。只想看哪些步骤落后而不跑数据，用 `--dry-run`。
 - **改错了想回滚**：`git log` / `git diff` 可用；`archive/` 保存了治理前的旧版脚本快照。
-- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，11 页共用。
+- **改配色**：只改 `app.css` 的 `:root` / `[data-theme="dark"]` 即可，13 页共用。
 - **新增卡片没进目录**：确认元素上有 `data-toc` / `data-toc-group`，且 `mountToc()` 在 `innerHTML` 赋值之后调用。
 - **目录挡住卡片标题**：目录条吸顶偏移是动态计算的；若调整了 `.topbar` 高度，检查 `app.js` 的 `offset()`。
 

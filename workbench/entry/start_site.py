@@ -525,7 +525,7 @@ def _validate_step(key):
 def run_steps(plan, deep=False, force=False, workers=1) -> bool:
     """兼容入口：把 start_site 的路径/状态/校验回调注入 runner。
 
-    同时维护 `data/bootstrap_status.json`：前端据此显示「数据准备中 12/31」，
+    同时维护 `data/bootstrap_status.json`：前端据此显示「数据准备中 12/33」，
     每完成一步刷新一次，整轮结束置 ready/partial。状态文件写失败不影响编排。
     """
     from workbench.entry import runner as _runner

@@ -64,6 +64,8 @@ python -m tests.frontend_budget
 python -m tests.frontend_contract
 python -m tests.nav_contract
 python -m tests.doc_stats_check
+python -m tests.pages_contract
+python -m tests.docs_contract
 python -m tests.review_contract
 python -m tests.narrative_contract
 python -m tests.readiness_check
