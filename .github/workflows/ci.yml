@@ -121,6 +121,7 @@ jobs:
           gate tests.research_cards
           gate tests.research_consistency
           gate tests.research_coverage
+          gate tests.research_coverage_run
           gate tests.research_export
           gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks

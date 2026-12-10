@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-10 — 改进计划 Phase 3b：mood/review 结构性拆分 + W8b 覆盖扩展
+
+- **W6 Phase B1**：`mood.js` **1677→962 行**；纯计算/文案/UI 抽到 `web/lib/mood/{stats,text,ui}.js`（UMD + Node 单测）；`mood.html` 按序加载；differential probe 2408 checks、9 状态页面 DOM/ECharts 全等。
+- **W6 Phase B2**：`review.js` **1305→344 行**；抽到 `web/lib/review/{ui,charts,sections}.js`（19 章节渲染器 + RV_RENDER）；`review.html` 按序加载；4 组 fixture innerHTML/ECharts 全等；`tests/review_contract.py` 前端静态断言改为聚合读取拆分文件。
+- **W8b**：新增 `specs/coverage_{odds,ic}_2026Q4.json` 与 `workbench/research/coverage_run.py`；真实 exploratory 跑批 odds **26 series/48 tested/4 gated**、IC **22 series/44 tested**，均 `mode=exploratory`、`n_verified=0`；主 odds/ic/event audit 未覆盖；`coverage.json` 增 additive `exploratory` 轴。
+- 门禁：`tests.research_coverage_run` 入 AGENTS/CI；mood/review 拆分后 frontend/a11y/browser 全绿。
+- 说明：W8b 的 coverage spec 未入 registry/families，promotion 前需显式 lock；`dgz`/`m1m2_gap` 在 70/30 尾部口径下不可测（insufficient）。
+
 ## 2026-12-10 — 改进计划 Phase 3：前端纯函数 / 模块化扩面 / 研究一致性 / 运维收尾
 
 - **W6 Phase A**：新增 `web/lib/core/format.js`、`web/lib/research/cards.js`（UMD，Node 可测）；mood/daily 的 research 徽章/格式改调 lib，删除重复实现；`tests/frontend_unit.py` 用 `node --test`（无 Node 时 SKIP）。

@@ -107,6 +107,7 @@ python -m tests.research_runner_alt
 python -m tests.research_cards
 python -m tests.research_consistency
 python -m tests.research_coverage
+python -m tests.research_coverage_run
 python -m tests.research_export
 python -m tests.us_dark_cleanup
 python tools/check_web.py

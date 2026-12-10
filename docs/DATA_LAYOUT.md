@@ -39,6 +39,7 @@ data/
 ├─ pooling.json/.md          研究引擎组级 DL 合并
 ├─ research_cards.json/.js   研究校验卡片元数据（可检验性/赔率五态/IC；daily 构建时由 cards.publish 自动发布）
 ├─ research/coverage.json    研究覆盖矩阵（每条 testable 的 odds/IC/event 测过什么/缺什么；可重建）
+├─ research/coverage_audits/ 覆盖扩展 exploratory 汇总与独立 audit（不覆盖主 audit；可重建）
 ├─ signal_panel.csv / positions.csv  研究信号导出（PIT 分位 + 70/30 示例位置；按需生成，不进 DAG）
 ├─ research/runs/<run_id>/   研究跑批 manifest / results.csv / report.md（派生；可删）
 ├─ research/refresh_state.json  研究周频刷新状态（last_week / 完成项 / 可删）
