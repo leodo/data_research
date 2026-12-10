@@ -72,7 +72,7 @@ class PageSpec:
 
 PAGES: tuple[PageSpec, ...] = (
     PageSpec("index", "index.html", "首页", "工作台", "◈", 10,
-             ("home_summary",), "home_summary.json", 1, gated=False),
+             ("home_summary",), "home_summary.json", 1),
     PageSpec("refresh", "refresh.html", "更新说明", "工作台", "◷", 20,
              (), "bootstrap_status.json", 0, gated=False),
     PageSpec("storage", "storage.html", "数据体检", "工作台", "▤", 30,
@@ -88,7 +88,13 @@ BY_KEY = {p.key: p for p in PAGES}
 NAV_ITEMS = groups in order → tuple[(path, icon, title)]
 READINESS = {p.key: p.artifact for p in PAGES if p.gated}
 MODULE_IDS = {m.id for m in MODULES}
+BUILDABLE_MODULE_IDS = {m.id for m in MODULES if m.build_step}
 ```
+
+> Phase 0 对账事实：当前 readiness 对 `index` 也遮罩，故 `index.gated=True`；
+> `storage` 的 Product 只有 `generated_at`、没有行情日期，作为“无日期例外”显式登记，
+> 不强行伪造 `max_lag`。`MODULE_IDS` 含只读模块（storage）；只有
+> `BUILDABLE_MODULE_IDS` 与 `module_build.ALLOWED_IDS` 对账。
 
 ### 4.1 与 `Product` 的关系
 
@@ -132,7 +138,7 @@ class ModuleSpec:
 ```
 
 `build_module_catalog.py` 从 `MODULES` 生成默认清单；`module_build.ALLOWED_IDS`
-从 `MODULE_IDS` 派生。加模块只改一处。
+从 `BUILDABLE_MODULE_IDS` 派生。加模块只改一处。
 
 ## 5. 文档单一事实源
 
@@ -213,7 +219,8 @@ assert d["series"] == len(REGISTRY)
 3. `gated` 页面都有可判日期字段；
 4. `nav.js` 解析出的 `(path, icon, title)` 顺序 == `NAV_ITEMS`；
 5. `readiness` 页面集合 == gated 页面；
-6. 模块 id 唯一；`ALLOWED_IDS` == `MODULE_IDS`；
+6. 模块 id 唯一；`BUILDABLE_MODULE_IDS` == `module_build.ALLOWED_IDS`，且
+   `MODULE_IDS` = 可构建 ∪ 只读；
 7. `doc_stats` 数字 == 实测；
 8. `docs_contract`：README/OPERATIONS/INDEX/FEATURES 数字一致；
 9. 人为改文档数字 → 测试红（负面对照）；

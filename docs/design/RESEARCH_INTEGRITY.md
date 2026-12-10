@@ -215,7 +215,13 @@ effect/CI。
 }
 ```
 
-- 旧 reader 不认识新字段不影响；`schema_version` 从 1 升到 2，读取端 `>=1` 兼容。
+- 旧 reader 不认识新字段不影响；实现选择**保持 `schema_version=1`**（纯增量字段，
+  `tests.research_contract` 仍断言 1）；升 2 留到下一次真正不兼容的 schema 变更。
+
+> **实现反馈（2026-12-10）**：基线 registry 对 `odds_2026Q4` / `_alt` 发现“当前 spec
+> hash 与旧 audit 不一致”，因此只导入 `mode=legacy`，不自动 confirmatory；下次正式
+> 跑批前必须显式 `lock` 或 `--exploratory`。这是设计 §7 迁移规则在真实数据上的
+> 预期行为，不是要放宽。
 - `promotion_blocked_by` 追加 `"exploratory"` / `"global_fdr"` / `"no_snapshot"`。
 
 ### 5.6 CLI
