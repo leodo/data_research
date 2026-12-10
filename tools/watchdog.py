@@ -67,14 +67,34 @@ def log(msg: str, level: str = "INFO", *, path=None) -> None:
               flush=True)
 
 
+def _console_python() -> str:
+    """守护自身可能由 pythonw.exe（无窗口）启动；拉起站点时必须换回 python.exe。
+
+    否则崩溃恢复出来的站点也会没有窗口，用户既看不到日志也无法关窗口停服务。
+    """
+    exe = sys.executable
+    if exe.lower().endswith("pythonw.exe"):
+        candidate = Path(exe).with_name("python.exe")
+        if candidate.exists():
+            return str(candidate)
+    return exe
+
+
 def child_cmd(extra=()) -> list[str]:
     """拉起 start_site 的命令；extra 为用户透传参数。"""
-    return [sys.executable, str(START_SITE), *extra]
+    return [_console_python(), str(START_SITE), *extra]
 
 
 def spawn_child(extra=()) -> subprocess.Popen:
-    """拉起 start_site 子进程（工作目录=仓库根，与手动启动一致）。"""
-    return subprocess.Popen(child_cmd(extra), cwd=str(ROOT))
+    """拉起 start_site 子进程（工作目录=仓库根，与手动启动一致）。
+
+    pythonw 父进程没有控制台，显式给站点新开一个控制台窗口；普通 python 父进程
+    保持默认继承（测试与手动命令行启动的行为不变）。
+    """
+    flags = 0
+    if sys.platform == "win32" and sys.executable.lower().endswith("pythonw.exe"):
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    return subprocess.Popen(child_cmd(extra), cwd=str(ROOT), creationflags=flags)
 
 
 def backoff_delay(failures: int) -> float:

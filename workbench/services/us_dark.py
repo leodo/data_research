@@ -48,7 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, ProxyHandler
 
 from workbench import config as C
 
@@ -153,14 +153,21 @@ def _log_upstream(msg: str) -> None:
     print("[暗盘行情] 行情源暂时不可用：%s（30 秒内同类错误只打印一次）" % msg, flush=True)
 
 
+# 显式直连 opener：不读 http_proxy/HTTPS_PROXY 等环境变量，也不读 Windows 系统代理。
+# 2026-12-10 实测：本机 127.0.0.1:6256 代理会让 api.hyperliquid.xyz 的 TLS 握手
+# 以 UNEXPECTED_EOF_WHILE_READING 中断；新进程直连 8/8 成功，旧进程清环境变量仍失败。
+# 因此不在启动脚本层面赌环境，固定在请求侧绕过代理。
+_DIRECT_OPENER = build_opener(ProxyHandler({}))
+
+
 def post_info(body: dict, timeout: float = 8.0):
-    """调用 Hyperliquid 公开 REST 行情接口（无需 API Key）。"""
+    """调用 Hyperliquid 公开 REST 行情接口（无需 API Key，强制直连不走代理）。"""
     req = Request(
         INFO_URL,
         data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": "data-research-us-dark/1.0"},
     )
-    with urlopen(req, timeout=timeout) as resp:
+    with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
