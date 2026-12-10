@@ -50,7 +50,7 @@ class _H:
 def main() -> int:
     s = Suite("module coldstart / P0-P1")
 
-    s.section("1/8 P0-1 新 clone 边际量小但仍需 consent")
+    s.section("1/9 P0-1 新 clone 边际量小但仍需 consent")
     from workbench.pipeline import build_module_catalog as cat
     with temp_dir() as empty:
         with patched(cat, DATA=empty):
@@ -60,7 +60,7 @@ def main() -> int:
         s.check("仍判定需 consent", m["consent_required"] is True)
         s.check("体积与请求数双超才更严", m["marginal_mb"] > 0 and m["est_requests"] > 0)
 
-    s.section("2/8 P0-2 入库默认清单可冷启动 fallback")
+    s.section("2/9 P0-2 入库默认清单可冷启动 fallback（全部可构建模块）")
     default_path = cat.DEFAULT_OUT
     s.check("默认清单随代码入库存在", default_path.exists(), str(default_path))
     d = json.loads(default_path.read_text(encoding="utf-8"))
@@ -69,9 +69,34 @@ def main() -> int:
     s.check("默认清单所有资产视为缺失", all(not a["present"] for a in dm["assets"]))
     s.check("默认清单体积按最坏估计", dm["marginal_mb"] > 300, str(dm["marginal_mb"]))
     s.check("默认清单与注册表同 id", dm["id"] == cat.MODULES[0]["id"])
+    s.check("默认清单模块顺序 == 派生清单",
+            [m["id"] for m in d["modules"]] == [m["id"] for m in cat.MODULES],
+            f"{[m['id'] for m in d['modules']]} vs {[m['id'] for m in cat.MODULES]}")
+    s.check("默认清单不含只读模块（core/us/storage）",
+            not ({m["id"] for m in d["modules"]} & {"core", "us", "storage"}),
+            str(sorted(m["id"] for m in d["modules"])))
+    required = {"id", "page", "title", "artifact", "assets", "build_step",
+                "threshold_mb", "threshold_requests", "desc", "requires", "steps",
+                "artifact_ready", "marginal_mb", "est_requests", "est_minutes",
+                "consent_required"}
+    s.check("默认清单字段兼容（含 requires/steps）",
+            all(required <= set(m) for m in d["modules"]),
+            str([sorted(required - set(m)) for m in d["modules"]]))
+    s.check("默认清单 consent 公式一致",
+            all(m["consent_required"] == ((not m["artifact_ready"]) and (
+                m["marginal_mb"] > m["threshold_mb"]
+                or m["est_requests"] > m.get("threshold_requests", 10**9)))
+                for m in d["modules"]))
+    s.check("option/futures/vix 冷启动需 consent",
+            all(next(m for m in d["modules"] if m["id"] == mid)["consent_required"]
+                for mid in ("option", "futures", "vix")))
+    s.check("vix 冷启动含 own_iv + fg asset",
+            [a["key"] for a in next(m for m in d["modules"] if m["id"] == "vix")["assets"]]
+            == ["own_iv", "fg"])
 
-    s.section("3/8 P0-3 POST 同源 Origin 强制校验")
+    s.section("3/9 P0-3 POST 同源 Origin 强制校验 + 模块白名单")
     from workbench.services import module_build as mb
+    from workbench.pages import BUILDABLE_MODULE_IDS
     body = b'{"id":"sector"}'
     with patched(mb, _current=None):
         h = _H("/api/module/build", origin="", body=body)
@@ -86,8 +111,42 @@ def main() -> int:
         h = _H("/api/module/status?id=sector", origin="")
         mb.handle_api(h, "GET")
         s.check("只读 GET 无 Origin 仍可用", h.status == 200, str(h.status))
+    s.check("白名单 == BUILDABLE_MODULE_IDS", set(mb.ALLOWED_IDS) == set(BUILDABLE_MODULE_IDS),
+            f"{sorted(mb.ALLOWED_IDS)} vs {sorted(BUILDABLE_MODULE_IDS)}")
 
-    s.section("4/8 P1-1 行业映射陈旧检测")
+    # 白名单受理只验证“进入后台任务”这一步：用假 Thread 记录，绝不真的起构建/写 data/。
+    launched: list[tuple] = []
+
+    class _NoThread:
+        def __init__(self, target=None, args=(), kwargs=None, daemon=None, **_):
+            self.args = tuple(args)
+
+        def start(self):
+            launched.append(self.args)
+
+    for mid in ("option", "futures", "cb", "vix"):
+        with patched(mb, _current=None), patched(mb.threading, Thread=_NoThread):
+            h = _H("/api/module/build", origin="http://127.0.0.1:8000",
+                   body=json.dumps({"id": mid}).encode())
+            mb.handle_api(h, "POST")
+            accepted = mb._current
+        s.check(f"新模块 {mid} 可受理", h.status == 200 and accepted == mid,
+                f"{h.status} current={accepted}")
+    s.check("受理后进入后台任务（每个模块一次）",
+            launched == [("option",), ("futures",), ("cb",), ("vix",)], str(launched))
+    for mid in ("core", "us", "storage", "nope"):
+        with patched(mb, _current=None):
+            h = _H("/api/module/build", origin="http://127.0.0.1:8000",
+                   body=json.dumps({"id": mid}).encode())
+            mb.handle_api(h, "POST")
+        s.check(f"非可构建 id {mid} 拒绝 404", h.status == 404, str(h.status))
+    with patched(mb, _current="sector"):
+        h = _H("/api/module/build", origin="http://127.0.0.1:8000",
+               body=json.dumps({"id": "cb"}).encode())
+        mb.handle_api(h, "POST")
+        s.check("单任务锁：并发构建 409", h.status == 409, str(h.status))
+
+    s.section("4/9 P1-1 行业映射陈旧检测")
     from workbench.pipeline import build_sector_cons as cons
     today = datetime.date(2026, 12, 10)
     s.check("无缓存视为陈旧", cons.is_stale(None, today))
@@ -107,7 +166,7 @@ def main() -> int:
     s.check("ensure 有沿用旧缓存分支", "沿用旧缓存" in str(src))
     s.check("陈旧检测接入 ensure", "is_stale(cached)" in str(src))
 
-    s.section("5/8 P1-2 股票数下界单一常量")
+    s.section("5/9 P1-2 股票数下界单一常量")
     from workbench.config import STOCK_FULL_CODES
     s.check("下界=5400", STOCK_FULL_CODES == 5400, str(STOCK_FULL_CODES))
     s.check("catalog 引用共享常量",
@@ -119,13 +178,13 @@ def main() -> int:
     s.check("行业映射引用共享常量", "STOCK_FULL_CODES" in cons_src)
     s.check("不再硬编码 4000", "< 4000" not in mod_src and "< 4000" not in cons_src)
 
-    s.section("6/8 P1-3 catalog 刷新失败传播")
+    s.section("6/9 P1-3 catalog 刷新失败传播")
     crowd_src = __import__("pathlib").Path(
         "workbench/pipeline/build_sector_crowding.py").read_text(encoding="utf-8")
     s.check("刷新调用无 try 包裹", "try:" not in crowd_src.split("refresh_catalog()")[0][-120:])
     s.check("不再静默吞刷新异常", "刷新模块清单失败" not in crowd_src)
 
-    s.section("7/8 P1-4 陈旧 running 状态重置")
+    s.section("7/9 P1-4 陈旧 running 状态重置")
     with temp_dir() as td:
         fake_status = td / "status.json"
         fake_status.write_text(json.dumps({
@@ -138,7 +197,7 @@ def main() -> int:
             out = json.loads(h.wfile.getvalue())
         s.check("陈旧 running 被判 error", out["state"] == "error", str(out))
 
-    s.section("8/8 W5 Phase 2b 模块构建加固（日志落盘/进程组/超时杀树/心跳）")
+    s.section("8/9 W5 Phase 2b 模块构建加固（日志落盘/进程组/超时杀树/心跳）")
     src = Path(mb.__file__).read_text(encoding="utf-8")
     s.check("构建日志路径 data/_runs/module_<id>.log",
             "_runs" in src and "module_{module}.log" in src)
@@ -280,6 +339,88 @@ def main() -> int:
                 fail_st["state"] == "error"
                 and fail_st["error"] == "构建脚本返回非零"
                 and bool(fail_st["log"]), str(fail_st))
+
+    s.section("9/9 W7 多模块 entry 映射（白名单 + 串行执行 + 中途失败中止）")
+    s.check("ENTRY 覆盖全部可构建模块",
+            set(mb.ENTRY_MODULES) == set(mb.ALLOWED_IDS),
+            f"{sorted(mb.ENTRY_MODULES)} vs {sorted(mb.ALLOWED_IDS)}")
+    s.check("vix 入口 = own_iv → fg → vix_panel（复用 DAG 模块入口）",
+            mb.build_entries("vix") == (
+                "workbench.pipeline.build_own_iv",
+                "workbench.pipeline.build_fear_greed",
+                "workbench.pipeline.build_vix_panel"),
+            str(mb.build_entries("vix")))
+    s.check("option 入口 = own_iv → option_chain",
+            mb.build_entries("option") == (
+                "workbench.pipeline.build_own_iv",
+                "workbench.pipeline.build_option_chain"),
+            str(mb.build_entries("option")))
+    s.check("非白名单无入口", mb.build_entries("us") == () and mb.build_entries("nope") == ())
+
+    with temp_dir("wb_mb_multi_") as td:
+        run_dir = td / "runs"
+        status_path = td / "status.json"
+        calls: list[tuple[list[str], dict]] = []
+
+        class _ProcOK2:
+            pid = 1234
+            returncode = 0
+
+            def wait(self, timeout=None):
+                return 0
+
+            def poll(self):
+                return 0
+
+        def _popen_ok(cmd, **kwargs):
+            calls.append((list(cmd), kwargs))
+            return _ProcOK2()
+
+        with patched(mb, RUN_DIR=run_dir, STATUS=status_path,
+                     BUILD_TIMEOUT_SEC=7200), \
+                patched(mb.subprocess, Popen=_popen_ok):
+            mb._run_build("vix")
+        cmds = [cmd for cmd, _ in calls]
+        expect_cmds = [[sys.executable, "-m", entry] for entry in mb.build_entries("vix")]
+        s.check("多入口按 ENTRY 顺序串行执行", cmds == expect_cmds,
+                f"{cmds} vs {expect_cmds}")
+        vix_log = run_dir / "module_vix.log"
+        log_text = vix_log.read_text(encoding="utf-8")
+        s.check("同一日志文件逐步骤留痕",
+                "module_build vix start" in log_text
+                and "step 2/3" in log_text and "step 3/3" in log_text,
+                log_text[-300:])
+        s.check("多入口每个子进程都直写同一日志（不捕获内存）",
+                all(hasattr(kwargs.get("stdout"), "fileno")
+                    and kwargs.get("stderr") == subprocess.STDOUT
+                    for _, kwargs in calls),
+                str({k: v for k, v in calls[0][1].items() if k in ("stdout", "stderr")}))
+        vix_st = json.loads(status_path.read_text(encoding="utf-8"))
+        s.check("多入口完成状态 done/100/日志路径",
+                vix_st["state"] == "done" and vix_st["progress"] == 100
+                and vix_st["log"].endswith("module_vix.log"), str(vix_st))
+
+        # 中途失败：第 1 步非 0 退出即中止，不跑第 2 步。
+        cmds.clear()
+
+        class _ProcFirstFail(_ProcOK2):
+            returncode = 3
+
+        def _popen_first_fail(cmd, **kwargs):
+            cmds.append(list(cmd))
+            return _ProcFirstFail()
+
+        with patched(mb, RUN_DIR=run_dir, STATUS=status_path,
+                     BUILD_TIMEOUT_SEC=7200), \
+                patched(mb.subprocess, Popen=_popen_first_fail):
+            mb._run_build("option")
+        abort_st = json.loads(status_path.read_text(encoding="utf-8"))
+        s.check("前一步失败即中止（option 只跑 1/2 步）",
+                len(cmds) == 1 and "build_option_chain" not in cmds[0][-1],
+                f"cmds={cmds}")
+        s.check("中途失败判 error 且不回异常文本",
+                abort_st["state"] == "error"
+                and abort_st["error"] == "构建脚本返回非零", str(abort_st))
 
     return s.finish()
 
