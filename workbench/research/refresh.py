@@ -153,7 +153,9 @@ def run_if_due(now: date | None = None, data_dir=DATA) -> dict:
         if not (Path(data_dir) / "mood_data.json").exists():
             return {"ran": False, "reason": "无本地 data"}
         return run(now, data_dir)
-    except Exception as e:  # 周频失败不应拖垮日报；错误写回调用方
+    except (Exception, SystemExit) as e:
+        # W1：runner 对未锁定/改 hash 的 spec 用 SystemExit 拒绝；周频刷新是派生链，
+        # 必须把拒绝降级为 error 返回，不能拖垮日报/复盘。错误写回调用方。
         return {"ran": False, "error": f"{type(e).__name__}: {e}"}
 
 
