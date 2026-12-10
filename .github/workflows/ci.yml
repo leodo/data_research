@@ -71,6 +71,7 @@ jobs:
           gate tests.global_throttle_check
           gate tests.lock_check
           gate tests.ops_check
+          gate tests.ops_status
           gate tests.security_http
           gate tests.security_api
           gate tests.deps_check

@@ -56,6 +56,7 @@ python -m tests.paths_check
 python -m tests.global_throttle_check
 python -m tests.lock_check
 python -m tests.ops_check
+python -m tests.ops_status
 python -m tests.security_http
 python -m tests.security_api
 python -m tests.deps_check
