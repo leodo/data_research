@@ -208,7 +208,7 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 | W5/W6 服务端 | `e077844` | gzip 契约 + /api/health/pages_sig + webhook + module/storage 规则 | web_compress/ops/security 全绿 |
 | W7 | `c1c352e` | option/futures/cb/vix 模块 + 离线包 + 页面 module_gate | module_contract/data_bundle 全绿 |
 | W8 | `19bed90` | cards_sha1 三处一致 + coverage.json | 生产三处 hash 一致 `81d8a9b2…` |
-| Phase 3 收尾 | 本次提交 | 文档/门禁/真实状态重建 | 91 项零网络套件 0 失败、verify 59/0 |
+| Phase 3 收尾 | 本次提交 | 文档/门禁/真实状态重建 | 92 项零网络套件 0 失败、verify 59/0 |
 | W6 Phase B1 | `baf7569` | mood.js 拆分 1677→962 行 | differential 2408 checks + 9 状态页面等价 |
 | W6 Phase B2 | `8466fa1` | review.js 拆分 1305→344 行 | differential 4 fixture 全等 + browser 22/22 |
 | W8b | `c1946b4` | 覆盖扩展 exploratory（odds 48/52、IC 44/44） | 0 verified；主 audit 未动 |
