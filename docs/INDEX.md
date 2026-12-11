@@ -12,12 +12,14 @@
 | [design/FRONTEND_DECOMPOSITION](design/FRONTEND_DECOMPOSITION.md) | W6：前端拆分、Node 单测、载荷预算 |
 | [design/MODULE_ROLLOUT](design/MODULE_ROLLOUT.md) | W7：core/optional 模块、离线数据包、consent |
 | [design/RESEARCH_COVERAGE](design/RESEARCH_COVERAGE.md) | W8：研究覆盖扩展、三处副本文案/哈希一致 |
+| [design/RESEARCH_DIRECTIONAL_V2](design/RESEARCH_DIRECTIONAL_V2.md) | W9：方向性端点——P(上涨\|信号)×horizon(1/3/5/10/20/60) 扫描；D1–D5 分期、circular-shift p、Wilson CI |
 | [FEATURES](FEATURES.md) | 每日报告/每日复盘/自建IV/VIX/期指/拐点/因子/可转债/暗盘 |
 | [REVIEW_DESIGN](REVIEW_DESIGN.md) | 每日复盘子系统：分层架构、PIT 契约、章节插件、口径表、与每日报告的边界（不合并）、v1 边界 |
 | [REVIEW_IA_PLAN](REVIEW_IA_PLAN.md) | 每日复盘信息架构收敛（v3 已实施）：重复度量、分类法合并、P0/P1/P2 清单与实测记录 |
 | [RESEARCH_ENGINE_DESIGN](RESEARCH_ENGINE_DESIGN.md) | 指标研究引擎：IC/赔率/事件、功效门禁、预登记、五态判定、迁移路线 |
 | [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R17 批次、验收、证据与门禁记录 |
 | [research/COVERAGE_RESULTS](research/COVERAGE_RESULTS.md) | W8b 覆盖扩展探索性结果（odds 48/52、IC 44/44，0 verified；不做 promotion 的理由） |
+| [research/FACTOR_CORRECTNESS_AUDIT](research/FACTOR_CORRECTNESS_AUDIT.md) | D0 因子正确性审计：14/20 因子 golden-value 校验通过，6 个取数/代理分级披露 |
 | [OPERATIONS](OPERATIONS.md) | 首次启动、定时增量、数据校验修复、更新策略、口径局限 |
 | [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) | 代码分层与目录职责 |
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |
