@@ -37,7 +37,7 @@ const CARDS = {
 test("UMD: module.exports 暴露完整 API", () => {
   assert.deepEqual(Object.keys(RC).sort(),
     ["STALE_DAYS", "ageDays", "auditHref", "badgeLabel", "badgeStatusLabel",
-      "cellOf", "lookup", "staleOf", "stateLabel", "statusLabel"]);
+      "cellOf", "conditionalInfo", "lookup", "staleOf", "stateLabel", "statusLabel"]);
   assert.equal(RC.STALE_DAYS, 30);
 });
 
@@ -219,4 +219,19 @@ test("auditHref: 日报压平行用 odds_state 判断并编码 key", () => {
   assert.equal(RC.auditHref({key: "a b&c", odds_state: "null"}),
     "review.html?k=a%20b%26c#audit");
   assert.equal(RC.auditHref({key: "pcr", odds_state: null}), "review.html#audit");
+});
+
+test("conditionalInfo: 有条件格块返回对象，缺失/非法降级 null", () => {
+  const row = {
+    key: "part_rate",
+    conditional: {spec: "directional_oos_v1", entries: [{l0_key: "margin_participation"}]},
+  };
+  assert.equal(RC.conditionalInfo(row), row.conditional);
+  assert.deepEqual(RC.conditionalInfo(row).entries[0].l0_key, "margin_participation");
+  assert.equal(RC.conditionalInfo({key: "x"}), null);
+  assert.equal(RC.conditionalInfo(null), null);
+  assert.equal(RC.conditionalInfo(undefined), null);
+  assert.equal(RC.conditionalInfo({conditional: null}), null);
+  assert.equal(RC.conditionalInfo({conditional: "bad"}), null);
+  assert.equal(RC.conditionalInfo({conditional: []}), null);
 });

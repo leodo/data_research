@@ -343,6 +343,9 @@ def _research_for(key, research):
         return None
     odds = (item.get("odds") or {}).get("cells") or {}
     cell = odds.get("20") or (next(iter(odds.values())) if odds else {})
+    cond = item.get("conditional") or {}
+    entries = cond.get("entries") or []
+    cmeta = (research.get("meta") or {}).get("conditional") or {}
     return {
         "key": canon,
         "status": item.get("status"),
@@ -352,6 +355,13 @@ def _research_for(key, research):
         "effect_pp": cell.get("effect_pp"),
         "q": cell.get("q"),
         "as_of": (research.get("meta") or {}).get("as_of"),
+        "conditional": ({
+            "tiers": [e.get("a2_tier") for e in entries if e.get("a2_tier")],
+            "n_d2_cells": sum(len(e.get("d2_cells") or []) for e in entries),
+            "d8_replicated": sorted({x.get("target") for e in entries
+                                     for x in (e.get("d8") or []) if x.get("sig")}),
+            "first_evaluation": cmeta.get("first_evaluation"),
+        } if entries else None),
     }
 
 

@@ -607,6 +607,49 @@
     return h + rvFoot(sec);
   }
 
+  // 条件格轨迹：B2 滚动 3 年窗 edge + A2 预登记状态；缺数据降级（规则 7 纯派生板块）。
+  function rvTrajectory(sec) {
+    if (!sec || !sec.available || !(sec.cells || []).length) {
+      return rvWarn("mood_data.json 缺失或轨迹为空；不显示条件格轨迹。" +
+        (sec && sec.reason ? " " + String(sec.reason) : "")) + rvFoot(sec || {});
+    }
+    var a2 = sec.a2 || {};
+    var tierLabel = {primary: "PRIMARY", secondary: "SECONDARY", monitoring: "MONITORING"};
+    var h = '<div class="sec-head"><span class="sec-title">A2 预登记状态（directional_oos_v1）</span>' +
+      '<span class="sec-sub">锁定 ' + esc(a2.locked || "—") + ' · 终考=未来 OOS，本页只是体检语境</span></div>';
+    h += '<div class="tables"><table class="d"><thead><tr><th>目标格</th><th>A2 层级</th><th>通过规则</th></tr></thead><tbody>';
+    (sec.cells || []).forEach(function (c) {
+      h += '<tr><td><b>' + esc(c.name || c.key) + '</b> <span class="src">' + esc(c.state) +
+        ' h' + esc(String(c.horizon)) + '</span></td>' +
+        '<td>' + esc(tierLabel[c.a2_tier] || c.a2_tier || "—") + '</td>' +
+        '<td class="src">' + esc(a2.pass_rule || "—") + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    if (a2.first_evaluation) {
+      h += '<div class="note"><b>首次复考</b>：' + esc(a2.first_evaluation) + '</div>';
+    }
+    if (a2.stop_rule) {
+      h += '<div class="note"><b>降级规则</b>：' + esc(a2.stop_rule) + '</div>';
+    }
+    (sec.cells || []).forEach(function (c) {
+      h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">' + esc(c.name || c.key) +
+        ' · ' + esc(c.state) + ' · h' + esc(String(c.horizon)) +
+        (c.direction > 0 ? " · sign +1" : " · sign −1") + '</span>' +
+        '<span class="sec-sub">滚动 3 年窗 edge（pp）· n&lt;20 记样本不足</span></div>';
+      if (!c.available) { h += rvWarn(String(c.reason || "序列缺失")); return; }
+      h += '<div class="tables"><table class="d"><thead><tr><th>窗起点</th><th>edge(pp)</th><th>n</th><th>p(近似)</th></tr></thead><tbody>';
+      (c.windows || []).forEach(function (w) {
+        h += '<tr><td>' + esc(w.start) + '</td>' +
+          '<td>' + (w.insufficient ? '<span class="muted">样本不足</span>'
+            : (w.edge_pp === null || w.edge_pp === undefined ? "—" : rvS(w.edge_pp, 1))) + '</td>' +
+          '<td>' + esc(w.n === null || w.n === undefined ? "—" : String(w.n)) + '</td>' +
+          '<td>' + (w.p_shift === null || w.p_shift === undefined ? "—" : rvN(w.p_shift, 3)) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    });
+    return h + rvFoot(sec);
+  }
+
   // v3：序列身份只在证据表落一份，血缘表按 key 取备注；v2 归档仍有内联 note。
   function rvIdentity(data) {
     var out = {};
@@ -753,7 +796,7 @@
     evidence: rvEvidence, audit: rvAudit, verifiability: rvVerifiability,
     structure: rvStructure, breadth: rvBreadth, volatility: rvVolatility,
     capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
-    options: rvOptions, regimes: rvRegimes, lineage: rvLineage
+    options: rvOptions, regimes: rvRegimes, trajectory: rvTrajectory, lineage: rvLineage
   };
 
   return {
@@ -773,6 +816,7 @@
     rvOptions: rvOptions,
     rvMatrixTable: rvMatrixTable,
     rvRegimes: rvRegimes,
+    rvTrajectory: rvTrajectory,
     rvIdentity: rvIdentity,
     rvLineage: rvLineage,
     rvFallback: rvFallback,

@@ -9,17 +9,18 @@ const assert = require("node:assert/strict");
 const S = require("./sections.js");
 
 const KEYS = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
-  "capital", "etf_share", "basis", "options", "regimes", "scorecard", "verifiability", "audit",
-  "hygiene", "lineage"];
+  "capital", "etf_share", "basis", "options", "regimes", "trajectory", "scorecard",
+  "verifiability", "audit", "hygiene", "lineage"];
 const RENDERERS = ["rvAnomalies", "rvScorecard", "rvEvidence", "rvVerifiability", "rvAudit",
   "rvStructure", "rvHygiene", "rvBreadth", "rvVolatility", "rvCapital", "rvEtfShare", "rvBasis",
-  "rvOptions", "rvMatrixTable", "rvRegimes", "rvIdentity", "rvLineage", "rvFallback", "rvNarrative"];
+  "rvOptions", "rvMatrixTable", "rvRegimes", "rvTrajectory", "rvIdentity", "rvLineage",
+  "rvFallback", "rvNarrative"];
 
-test("UMD: RV_RENDER 覆盖 16 章且每章有渲染器", () => {
+test("UMD: RV_RENDER 覆盖 17 章且每章有渲染器", () => {
   assert.deepEqual(Object.keys(S.RV_RENDER).sort(), KEYS.slice().sort());
   for (const key of KEYS) assert.equal(typeof S.RV_RENDER[key], "function", key);
   for (const name of RENDERERS) assert.equal(typeof S[name], "function", name);
-  assert.equal(Object.keys(S.RV_RENDER).length, 16);
+  assert.equal(Object.keys(S.RV_RENDER).length, 17);
 });
 
 test("全部章节渲染器对空对象不抛异常且返回 HTML 片段", () => {
@@ -108,4 +109,32 @@ test("rvStructure/rvEtfShare: 坐标表唯一、ETF 双口径表与图表占位"
   const es = S.rvEtfShare({});
   assert.ok(es.includes("chart-rv-etf-share") && es.includes("同口径留存比"));
   assert.ok(es.includes("季末锚点留存比") && es.includes("绝不互除"));
+});
+
+test("rvTrajectory: 缺数据降级告警；有数据渲染 A2 状态 + 窗表 + 样本不足标记", () => {
+  const deg = S.rvTrajectory({available: false, reason: "缺 mood_data"});
+  assert.ok(deg.includes("不显示条件格轨迹") && deg.includes("缺 mood_data"));
+  const sec = {
+    available: true,
+    a2: {locked: "2026-12-11", first_evaluation: "最早 2028-12-31",
+      pass_rule: "同号 ∧ q<0.05 ∧ |edge|>=5pp", stop_rule: "连续 2 年翻转且 n>=100 降级"},
+    cells: [{
+      key: "part_rate", name: "两融参与率", state: "低波动(RV20分位<30)", horizon: 60,
+      direction: -1, a2_tier: "primary", available: true,
+      windows: [
+        {start: "2015-01-01", n: 10, edge_pp: null, p_shift: null, insufficient: true},
+        {start: "2021-07-01", n: 90, edge_pp: 30.8, p_shift: 0.01, insufficient: false},
+      ],
+    }],
+    method: "M", disclaimer: "D",
+  };
+  const h = S.rvTrajectory(sec);
+  assert.ok(h.includes("PRIMARY"));
+  assert.ok(h.includes("最早 2028-12-31"));
+  assert.ok(h.includes("样本不足"));
+  assert.ok(h.includes("30.8"));
+  assert.ok(h.includes("连续 2 年翻转且 n&gt;=100 降级"));
+  assert.ok(h.includes("sign −1"));
+  const empty = S.rvTrajectory({});
+  assert.ok(typeof empty === "string" && empty.length > 0);
 });

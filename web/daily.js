@@ -50,6 +50,12 @@
       "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+
       "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+
       "；审计="+(r.as_of||"—")+"；只说明 70/30 赔率读法可不可测，不是方向";
+    if(r.conditional && r.conditional.tiers && r.conditional.tiers.length) {
+      tip += "；A2 终考预登记 "+r.conditional.tiers.join("/")+"；D2 存活格 "+
+        (r.conditional.n_d2_cells||0)+" 个（样本内）；D8 可复现 "+
+        ((r.conditional.d8_replicated||[]).join("/")||"无")+"；首考 "+
+        (r.conditional.first_evaluation||"—");
+    }
     if(stale) { label = "过期·" + label; tip += "；研究审计已 " + age + " 天未更新"; }
     var sty = "cursor:help;" + (stale
       ? "background:var(--bg-soft);color:var(--text-3);border:1px dashed var(--text-3)"

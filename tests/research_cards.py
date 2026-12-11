@@ -152,6 +152,23 @@ def main() -> int:
             str(by["below_net_ratio"].get("event")))
     s.check("composite 在表", "composite" in by)
 
+    cond_rows = [it for it in by.values() if it.get("conditional")]
+    s.check("conditional 块挂在 canonical 行", len(cond_rows) >= 3, str(len(cond_rows)))
+    if cond_rows:
+        allc = [e for it in cond_rows for e in it["conditional"]["entries"]]
+        keys = {e["l0_key"] for e in allc}
+        a2keys = {"margin_participation", "rp", "erp_attrib", "qschsl"}
+        s.check("A2 四格都在条件块", a2keys <= keys, str(sorted(keys)))
+        s.check("A2 四格都有 tier",
+                all(e.get("a2_tier") for e in allc if e["l0_key"] in a2keys),
+                str([(e["l0_key"], e.get("a2_tier")) for e in allc if e["l0_key"] in a2keys]))
+        s.check("meta.conditional 协议块",
+                (p["meta"].get("conditional") or {}).get("spec") == "directional_oos_v1"
+                and bool((p["meta"].get("conditional") or {}).get("pass_rule")),
+                str(p["meta"].get("conditional")))
+        s.check("n_conditional 与挂载行数一致",
+                p["meta"].get("n_conditional") == len(cond_rows))
+
     _overview_case(s, p)
 
     p2 = C.build()

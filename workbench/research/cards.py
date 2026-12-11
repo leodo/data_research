@@ -5,6 +5,9 @@
 * 只做**展示用校验**：告诉读者这张卡的 70/30 赔率读法是否可测、检验结论是什么；
 * 不产生方向信号、不重算 p 值；未验证 ≠ 反向；
 * 只读 `data/verifiability.json` / `odds_audit.json` / `ic_audit.json`，零网络；
+* 条件格校验（conditional）另读 `data/research/directional/{conditional,replicate}.json`
+  与仓库内 `specs/directional_oos_v1.json`，压成每卡 A2 预登记层级 / D2 存活格 /
+  D8 可复现性；仍是**样本内体检状态**，不是终考结论；来源全缺时无 conditional 块；
 * 输出 `data/research_cards.json/.js`（`window.RESEARCH_CARDS` 前缀），页面缺失时静默降级。
 
 用法：python -m workbench.research.cards
@@ -15,10 +18,11 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from workbench import core
-from workbench.paths import DATA
+from workbench.paths import DATA, ROOT
 from workbench.research import registry as R
 
 # cards_sha1 覆盖的字段：页面三处副本（research_cards / daily / review）只对
@@ -95,6 +99,68 @@ def _empty(reason: str) -> dict:
     }
 
 
+def _conditional(data_dir=DATA) -> dict:
+    """条件格体检状态块：A2 预登记（specs）+ D2 存活格 + D8 可复现性。
+
+    只读 ``data/research/directional/{conditional,replicate}.json`` 与仓库内
+    ``specs/directional_oos_v1.json``；三个来源全缺时返回 {}（CI 无 conditional 块）。
+    tier 从 hypothesis note 提取（tier=xxx），sign/horizon 取结构化字段；
+    D2 格为样本内存活（sig_fdr_cond），不是终考结论。
+    """
+    cond = _load("research/directional/conditional.json", data_dir) or {}
+    rep = _load("research/directional/replicate.json", data_dir) or {}
+    spec: dict = {}
+    sp = ROOT / "specs" / "directional_oos_v1.json"
+    if sp.exists():
+        try:
+            spec = json.loads(sp.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            spec = {}
+    crows = [r for r in (cond.get("rows") or []) if r.get("sig_fdr_cond")]
+    rrows = rep.get("rows") or []
+    hyps = spec.get("hypotheses") or []
+    extra = spec.get("extra") or {}
+    cell_defs = extra.get("cell_definitions") or {}
+    sched = extra.get("oos_schedule") or {}
+    rules = extra.get("decision_rules") or {}
+    keys = ({r.get("key") for r in crows} | {r.get("key") for r in rrows}
+            | {h.get("key") for h in hyps})
+    entries = []
+    for k in sorted(x for x in keys if x):
+        e: dict = {"l0_key": k}
+        for h in hyps:
+            if h.get("key") == k:
+                e["a2_sign"] = h.get("sign")
+                e["a2_horizon"] = h.get("horizon")
+                mt = re.search(r"tier=(\w+)", str(h.get("note") or ""))
+                e["a2_tier"] = mt.group(1) if mt else None
+                e["a2_cell"] = cell_defs.get(k) or ""
+        e["d2_cells"] = [
+            {"state": r.get("state"), "horizon": r.get("horizon"),
+             "edge_pp": _num(r.get("edge_pp"), 1), "q_cond": _num(r.get("q_cond"), 4),
+             "direction": r.get("direction"), "n_signal": r.get("n_signal")}
+            for r in crows if r.get("key") == k]
+        e["d8"] = [
+            {"target": r.get("target"), "state": r.get("state"), "horizon": r.get("horizon"),
+             "edge_pp": _num(r.get("edge_pp"), 1), "q": _num(r.get("q"), 4),
+             "sig": bool(r.get("sig")), "verdict": r.get("verdict") or ""}
+            for r in rrows if r.get("key") == k]
+        entries.append(e)
+    if not entries:
+        return {}
+    return {
+        "as_of": spec.get("as_of") or cond.get("as_of"),
+        "spec": spec.get("name") or "directional_oos_v1",
+        "locked": str(spec.get("preregistered_at") or "")[:10] or None,
+        "first_evaluation": sched.get("first_formal_evaluation"),
+        "pass_rule": rules.get("pass"),
+        "stop_rule": sched.get("stop_rule"),
+        "entries": entries,
+        "note": "条件格=样本内体检（D2 全样本存活格，经严格切分/Tier2/B1 placebo 校准"
+                "3/12 为真信号）；未验证 ≠ 反向；终考=未来 OOS（directional_oos_v1）。",
+    }
+
+
 def build(data_dir=DATA, allow_missing: bool = False) -> dict:
     ver = _load("verifiability.json", data_dir)
     if ver is None:
@@ -168,6 +234,20 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
             }
         rows[key] = item
 
+    # 条件格体检状态：按 canonical key 挂到对应行（rp/erp_attrib 同映射 erp，合并 entries）。
+    cond_block = _conditional(data_dir)
+    n_cond = 0
+    if cond_block:
+        protocol = {k: v for k, v in cond_block.items() if k != "entries"}
+        by_canon: dict[str, list] = {}
+        for e in cond_block["entries"]:
+            canon = R.ALIASES.get(e["l0_key"], e["l0_key"])
+            by_canon.setdefault(canon, []).append(e)
+        for canon in sorted(by_canon):
+            if canon in rows:
+                rows[canon]["conditional"] = dict(protocol, entries=by_canon[canon])
+                n_cond += 1
+
     aliases = {a: c for a, c in R.ALIASES.items() if c in rows}
     counts = {}
     for it in rows.values():
@@ -221,9 +301,14 @@ def build(data_dir=DATA, allow_missing: bool = False) -> dict:
             "n_odds": len(odds_by),
             "n_ic": len(ic_by),
             "n_event": len(event_by),
+            "n_conditional": n_cond,
+            "conditional": ({k: v for k, v in cond_block.items() if k != "entries"}
+                            if cond_block else None),
             "evidence": evidence,
             "note": "展示用研究校验：status=可检验性；odds=20/60 日赔率五态；"
-                    "ic=20/60 日 IC；event=60 日事件研究。只读产物，未验证不等于反向，"
+                    "ic=20/60 日 IC；event=60 日事件研究；"
+                    "conditional=条件格体检（A2 预登记层级/D2 存活格/D8 可复现性，"
+                    "样本内状态非终考）。只读产物，未验证不等于反向，"
                     "禁止用 effect 符号挑方向。"
                     "cards_sha1=sha256(canonical JSON(aliases+by_key))，供日报/复盘副本对账。",
         },

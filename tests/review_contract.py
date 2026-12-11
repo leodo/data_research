@@ -411,6 +411,11 @@ def main() -> int:
                 and all(x.get("cur_daily_yi") is None for x in es["fund_retention"])
                 and es["lineage"]["n_funds"] == 16
                 and any("不伪造" in x for x in es.get("lines") or []), str(es)[:200])
+        traj = out["sections"].get("trajectory") or {}
+        s.check("条件格轨迹空数据降级不崩",
+                traj.get("title") == "条件格轨迹" and traj.get("available") is False
+                and isinstance(traj.get("cells"), list) and bool(traj.get("reason")),
+                str(traj)[:200])
         s.check("血缘 missing 不混进 n_stale",
                 out["sections"]["lineage"]["n_stale"] == 0
                 and out["sections"]["lineage"]["n_missing"] == out["sections"]["lineage"]["n_total"]

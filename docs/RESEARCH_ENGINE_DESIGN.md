@@ -412,6 +412,7 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 | R15 过期提醒 | `research_age.js` 30 天阈值 | 超期置灰；只提示不改判定 |
 | R16 周频研究刷新 | `refresh.py` + daily 钩子 | verifiability 周频；odds/IC 变更才跑；state 去重 |
 | R17 可验证性总览 | `sections/verifiability.py` + `review.js` | 71 序列筛选/搜索；只读 research_cards |
+| R18 条件格校验与轨迹 | `cards.py` conditional 块 + `sections/trajectory.py` + `review.js` | A2 层级/D2 存活格/D8 可复现性上卡（日报悬停/情绪面板）；B2 滚动 3 年窗轨迹上复盘页；样本内体检非终考；缺产物降级 |
 
 每批一个提交或一组小提交，必须过该批目标测试 + 相关零网络门禁；证据写 [research/CHECKLIST](research/CHECKLIST.md)。
 

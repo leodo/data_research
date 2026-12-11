@@ -53,7 +53,7 @@ workbench/core.py                     复用 pct_rank / write_json_js / atomic_w
 |---|---|
 | `meta` | `generated_at` / `as_of` / `data_date` / `method` / `disclaimer` / `pit` / `axes` / `compat` / `archive` |
 | `source_keys` | 序列键数组（顺序 = `catalog.SPECS`）。**v3 起不再复制整份血缘**：序列身份只落 `sections.evidence.rows`，出处与新鲜度只在 `sections.lineage.sources` |
-| `sections` | 章节字典，键为章节 `key`，值含 `title` + 章节自己的字段（15 个） |
+| `sections` | 章节字典，键为章节 `key`，值含 `title` + 章节自己的字段（17 个） |
 | `narrative` | 规则生成的一句话数组（不调 LLM），含 `structure.lines` 的结构主线 |
 | `history_index` | 最近 60 个归档日的精简索引（v2 记录 `hot/cold/n_verified/n_conflicts`） |
 
@@ -105,6 +105,7 @@ class Section:
 | `basis` | 逐合约 `basis_bp = (期货收盘/现货收盘 − 1)×10000`，`merge_asof(tolerance=5D)` 对齐；超期/无现货的合约 `basis_bp` 留空，改用同日跨期年化价差（=(远月/近月−1)×10000 按到期差年化），`basis_kind` 标口径；区分「本日滞后」与「全期无映射」；IC/IM 跨品种结论由 `cross_style_text()` 按 spot / calendar 口径分流文案，不混用 | `futures_holdings/cache/*/quote.csv` + `index_px/` |
 | `options` | 三标的 PCR **分位差**（绝对值不可跨标的比）；A 股持仓 PCR 顺周期方向按项目事实卡；成交/持仓 PCR 从逐合约 EOD 聚合，起始日动态读取；流量 vs 存量只描述结构不给方向 | mood_pcr* / option_chain |
 | `regimes` | `cn_stress.state` 转移计数矩阵、平均停留天数、当前状态已持续天数；宽度综合分按 30/70 **绝对阈值**分档（非 PIT 分位）；明确「体制变化是过程不是事件」 | mood_cn_stress |
+| `trajectory` | 条件格轨迹：directional_oos_v1 锁定三格（低波动 margin_participation h60 / 上涨 qschsl h60 / 高波动 rp h20）滚动 3 年窗（6 月步长，n_boot=400 近似零分布，单窗 n<20 记样本不足）条件 edge；A2 层级/首考/降级规则读 `research_cards` 条件格块；生产口径、as_of 截断；**轨迹是语境不是复考** | mood_data + research_cards |
 | `lineage` | 逐序列血缘、上游产物截止日、读取错误、已知边界；`missing` 与 `stale` 互斥计数 | sources / raw |
 
 ### 4.1 概率化台账（最关键的抽象）

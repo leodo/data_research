@@ -427,6 +427,22 @@
       "，q "+(ec.q==null?"—":moodFmt(ec.q,3))+"，不显著");
     var rr = p && p.research_role;
     if(rr && rr.note) parts.push("<b>研究注记</b>（"+esc(rr.role||"")+"·"+esc(rr.level||"")+"）："+esc(rr.note));
+    var ci = researchCards ? researchCards.conditionalInfo(r) : null;
+    if(ci && ci.entries && ci.entries.length){
+      ci.entries.forEach(function(e){
+        var bits = [];
+        if(e.a2_tier) bits.push("A2 预登记 "+esc(String(e.a2_tier))+"："+esc(e.a2_cell||"")+
+          "，h"+esc(String(e.a2_horizon))+"，sign "+esc(String(e.a2_sign)));
+        (e.d2_cells||[]).forEach(function(c){
+          bits.push("D2 存活格 "+esc(c.state)+" h"+esc(String(c.horizon))+" edge "+
+            (c.edge_pp>=0?"+":"")+moodFmt(c.edge_pp,1)+"pp（q "+moodFmt(c.q_cond,3)+"，样本内）");
+        });
+        var d8rep = (e.d8||[]).filter(function(x){return x.sig;}).map(function(x){return x.target;});
+        if(d8rep.length) bits.push("D8 可复现："+esc(d8rep.join("/"))+"（轨迹见复盘页「条件格轨迹」）");
+        if(bits.length) parts.push("<b>条件格校验</b>："+bits.join("；"));
+      });
+      if(ci.first_evaluation) parts.push("<b>A2 首次复考</b>："+esc(ci.first_evaluation));
+    }
     parts.push("<span class='warn'>未验证 ≠ 反向信号</span>：研究层截至 "+(meta.as_of||"—")+
       " 仍 0 verified；本条只说明这张卡的赔率读法可不可测，不构成方向建议。");
     return parts.join("；")+"。";

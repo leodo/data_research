@@ -91,6 +91,15 @@
     return Math.floor((n - t) / 86400000);
   }
 
+  // 条件格体检块（A2 预登记层级 / D2 存活格 / D8 可复现性）；缺行返回 null。
+  // 只读取法：块是样本内体检状态，不是方向信号；未验证 ≠ 反向。
+  function conditionalInfo(r) {
+    if (!r || typeof r !== "object") return null;
+    if (!hasOwn.call(r, "conditional")) return null;
+    var c = r.conditional;
+    return (c && typeof c === "object" && !Array.isArray(c)) ? c : null;
+  }
+
   // 是否过期：默认阈值复用 research_age.js 的 researchIsStale（严格 >）；显式阈值本地比较。
   function staleOf(asOf, now, staleDays) {
     var custom = staleDays !== null && staleDays !== undefined;
@@ -114,6 +123,7 @@
     STALE_DAYS: STALE_DAYS,
     lookup: lookup,
     cellOf: cellOf,
+    conditionalInfo: conditionalInfo,
     stateLabel: stateLabel,
     statusLabel: statusLabel,
     badgeStatusLabel: badgeStatusLabel,
