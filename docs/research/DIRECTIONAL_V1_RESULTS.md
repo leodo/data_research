@@ -1,4 +1,4 @@
-# 方向性 P(上涨) 研究结果（D1–D6 / directional_v1）
+# 方向性 P(上涨) 研究结果（D1–D7 / directional_v1）
 
 > 回答用户问题：**用这 20 个指标判断沪深300 未来 1/3/5/10/20/60 日涨跌，到底有没有用？**
 > 本汇总把 D0→D5 整条研究弧的可证伪证据收敛为一个有效结论。
@@ -20,9 +20,11 @@
 
 **D6 多指标联立（2026-12-11 补充）**：剂量-反应（共振度计数）与岭 logistic 联立模型同样没有救回信号——D6 族 **0/24 raw 显著（q_min=0.84）**；等权共振计数在 h=60 保留弱余温（+7.6pp，p=0.15），拟合权重模型反而倒挂（高档 −22.5pp）——估计噪声下**等权胜拟合权重**（详见 §3）。
 
+**D7 状态条件联立共振（2026-12-11 补充）**：D2×D6 混合（高波动/底部共振状态 × rp/erp/dgz 核心 × k≥2 等权共振）仍 **0/8（q_min=0.32）**；结构发现——稳健状态内 k≥2 覆盖 91-93% 状态日（核心因子状态内共线，共振是默认而非信号）→ 折端点退化；最佳痕迹为高波动 h=20（格 raw p=0.053 边缘、趋势 ρ=+0.295 p=0.080）与 k=3 全共振小样本迹（详见 §4）。
+
 **最终判定**：promotion 门槛不放宽（控价同号 + walk-forward + placebo + 快照 + 全局 q + confirmatory 八项全过才 verified）。当前 D1–D4 均为样本内 / exploratory，**0 verified**；`directional_v1` 已预登记，待**未来新 OOS 样本**确认。
 
-## 1. 证据链（D0→D6，全部零网络、可复现、附 commit + 退出码）
+## 1. 证据链（D0→D7，全部零网络、可复现、附 commit + 退出码）
 
 | 阶段 | 内容 | 关键结果 | commit | 测试 |
 |---|---|---|---|---|
@@ -33,6 +35,7 @@
 | **D3** | 合成 / 共振正式化 | 通用合成 **0/8** 存活（cluster_equal h=60 P(up)=0.643 edge +10.9pp q=0.174）、弱于单因子 dgz；共振×状态 **0/16**（高波动 h=60 P(up)=0.794 但 n=68 小样本） | `dff9478` | `tests.research_composite` |
 | **D5** | directional_v1 预登记 + promotion | 独立 family + spec 锁定（confirmatory）+ global_q 存在（n_tests=320 q_min=0.0，12 格 q<0.05 = D2 存活数）；**0 verified 判定** | `71d3830` | `tests.research_integrity` §13 |
 | **D6** | 多指标联立：剂量-反应 + 岭 logistic | **0/24 raw 显著**（q_min=0.84）；h=60 剂量趋势 ρ=+0.09（p=0.28）、高共振 +7.6pp（p=0.15）；logistic 逐折 AUC 0.34~0.82 不稳、最近折反转；等权 > 拟合权重 | `22946a7` | `tests.research_joint` |
+| **D7** | 状态条件联立共振（D2×D6 混合） | **0/8 raw 显著**（q_min=0.32）；高波动 h=20 格 raw p=0.053 边缘、趋势 ρ=+0.295（p=0.080）；k≥2 覆盖 91-93% 状态日 → 折端点退化；k=3 迹强但 n=36-46 | `e24a868` | `tests.research_hybrid` |
 
 **核心张力**：D2 条件存活（q=0.0）与 D3 共振把 P(up) 点估计推高，但 D4 样本外 deflated≈0.5、D3 通用合成稀释状态条件信号（0/8）——**点估计优秀 ≠ 样本外可交易**。
 
@@ -59,7 +62,20 @@
 
 **判定**：D6 没有救回方向信号——它**强化**了 D1–D5 的结论。唯一延续的线索仍是 h=60 高共振（估值驱动），与 D2 稳健核心一致但不显著。联立方法为预登记端点（`workbench/research/joint.py` 模块文档 + experiment_log 登记）；未来 OOS 随 directional_v1 family 一并复测，优先「状态条件联立」（D2×D6 混合：稳健状态内跑联立）与「受限因子集」（估值核心 rp/erp/dgz），等权口径优先。
 
-## 4. 边界与 caveat（诚实披露）
+## 4. D7 状态条件联立共振（2026-12-11 补充）：D2×D6 混合
+
+**动机与方法**（commit `e24a868`）：负结果库 N11 的复活判据开示「状态条件联立 + 受限因子集 + 等权优先」。D7 = 三者交汇：D2 状态条件 × D4 稳健核心（rp/erp_attrib/dgz，方向锚=审计 h=60 IC 符号）× D6 等权共振。**预登记**（无阈值挑选、无再拟合）：状态 = 高波动(RV20分位≥70)、底部共振≥60；高共振格 = k≥2 多数共振（k = 有利侧核心因子数，NaN 记不利）；端点 = P(up|状态&k≥2) vs P(up|状态)；循环平移 p 在状态日内做；折间一致性 = D4 口径 purged walk-forward 逐折 edge（回应 D4 最后一折转负）。实现：`workbench/research/hybrid.py` / `hybrid_run.py`。
+
+**结果**（as_of 2026-12-11，D7 族 BH-FDR n=8）：
+
+- **0/8 raw 显著（q_min=0.32）**——状态条件联立也未存活。
+- 最佳痕迹：高波动 h=20 格 p_up=0.674（edge +3.9pp，n=316，**raw p=0.053 边缘**）、趋势 ρ=+0.295（p=0.080）；底部共振 h=20 趋势 ρ=+0.178（p=0.132）。BH 后全部 q≥0.32。
+- **结构发现（折端点退化）**：稳健状态内 k≥2 覆盖 **91-93% 状态日**（rp/erp 同为估值分位同向移动、dgz 反向亦对齐——核心因子在状态内高度共线，**共振是默认而非信号**）→ 逐折 edge 恒 0（格≈状态），折间一致性端点构造性失效（模块已加 `n_zero_edge` 退化计数）。pooled +3.9pp 实际由状态内 k<2 尾部驱动（高波动 h=20 k=0/1：P(up)=0.10/0.14，n=24）。
+- **描述性痕迹（假设而非结论）**：k=3 全共振格强——高波动 h=20 **0.861**（n=36）、底部共振 h=20 **0.891**（n=46）、底部共振 h=60 0.761（n=46）；但 n 小、且属 k 表事后注目（N7 教训：登记为待未来 OOS 的假设，不进本族）。
+
+**判定**：D7 强化总结论——方向信号在「状态条件 × 受限核心 × 等权」的最优组合下仍不存活；**新负发现：受限核心在稳健状态内过于共线，等权计数失去区分力**。最有希望的两条线索（趋势检验 ρ=0.295 p=0.080；k=3 全共振迹）均为预登记端点产物，待未来新 OOS 样本复测。
+
+## 5. 边界与 caveat（诚实披露）
 
 1. **h=60 方向锚含样本内选择 caveat**：方向锚按全样本 h=60 IC 符号选定；短 horizon 更干净。
 2. **D2 存活格 q=0.0 是样本内现象**：p_shift=0.0（强信号循环平移 p）所致；D4 OOS deflated≈0.5 才是样本外真面目。
@@ -68,13 +84,14 @@
 5. **legacy 坏 PE 缓存** `data/mood_all_pe.csv` 不被读取（生产用 `data/mood_all_pe_lg.csv`）。
 6. **共振×状态探针**（`runtime/d3_state_conditional.py`）是 gitignored runtime 产物，可复现但未提交。
 
-## 5. 后续（非结论必需）
+## 6. 后续（非结论必需）
 
-- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；D6 联立方法（剂量-反应/岭 logistic）为预登记端点，随 family 一并复测。这是设计明指的「未来新 OOS 样本」路径。
+- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；D6 联立方法（剂量-反应/岭 logistic）与 D7 状态条件联立（含趋势检验与 k=3 全共振假设）为预登记端点，随 family 一并复测。这是设计明指的「未来新 OOS 样本」路径。
+- **D7 教训 → 方法方向**：等权共振在共线核心上退化（k≥2 覆盖 >90% 状态日）；若再研究联立，应选**状态内低共线的因子组合**或把端点移到 k 表两端（k=3 全共振 / k≤1 尾部），并预登记事件数门槛。
 - **D0 可选跟进**：6 个供应商/代理因子的语义保真、7 张非矩阵卡片（审计 §6）。
 - **治理项**（非本研究弧）：今晚 ~23:00 收敛后刷新 composite 基线快照 + research golden（4 个迁移 red 自愈）；`storage:high` 决策；odds_2026Q4 baseline-lock；W8b promotion。
 
-## 6. 复现命令（零网络）
+## 7. 复现命令（零网络）
 
 ```
 python -m tests.factor_formula_golden     # D0 因子正确性
@@ -83,6 +100,7 @@ python -m tests.research_conditional      # D2 条件化
 python -m tests.research_cv               # D4 walk-forward
 python -m tests.research_composite        # D3 合成/共振
 python -m tests.research_joint            # D6 多指标联立
+python -m tests.research_hybrid           # D7 状态条件联立共振
 python -m tests.research_integrity        # D5 预登记诚信（§13 directional_v1）
 # 真实数据产物（写 data/research/directional/）：
 python -m workbench.research.directional_run
@@ -90,5 +108,6 @@ python -m workbench.research.conditional_run
 python -m workbench.research.cv_run
 python -m workbench.research.composite_run
 python -m workbench.research.joint_run          # D6 跑批（写 joint.{json,md,csv}）
+python -m workbench.research.hybrid_run         # D7 跑批（写 hybrid.{json,md,csv}）
 python -m workbench.research.directional_promote   # D5 audit + family global_q
 ```
