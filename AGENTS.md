@@ -111,6 +111,7 @@ python -m tests.research_coverage_run
 python -m tests.research_export
 python -m tests.research_directional
 python -m tests.factor_formula_golden
+python -m tests.research_conditional
 python -m tests.us_dark_cleanup
 python tools/check_web.py
 python -m tests.hygiene_check
