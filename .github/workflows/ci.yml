@@ -130,6 +130,7 @@ jobs:
           gate tests.research_composite
           gate tests.research_joint
           gate tests.research_hybrid
+          gate tests.research_replicate
           gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
