@@ -1,0 +1,61 @@
+{
+  "name": "directional_oos_v1",
+  "as_of": "2026-12-11",
+  "benchmark": "hs300",
+  "transform": "pct_exp",
+  "n_boot": 1200,
+  "min_blocks": 30,
+  "min_balance": 0.5,
+  "alpha": 0.05,
+  "preregistered_at": "2026-12-11T22:30:00+08:00",
+  "author": "lead",
+  "note": "A2 未来 OOS 条件格终考预登记（2026-12-11 深夜，数据到达前锁定）。三线证据：B1 placebo 校准（circular-roll 零分布 FDR 均值 0.10/12、P(FDR>=观测3)=0 → Tier2 的 3/12 FDR 为真信号非 BH 伪影）；B2 滚动轨迹（低波动 margin 2018H2-2019 emergence、2021 起稳定 +20~+50；上涨 qschsl 均值正但 2018-01/2023~2024-01 两段翻转；高波动 rp h20 2016-18 负、2019 起强正；三格同在 2018H2-2019 转变 = regime shift）；A1 功效分析（h=60 重叠收益自相关膨胀下：低波动 margin ~1.7 年、高波动估值簇 8-10 年、其余 >10 年可确证）。与 directional_v1（端点终考，同日 18:36 锁定）独立并存：彼 = 4 因子无条件端点，此 = 条件格终考。promotion 门槛不放宽；0 verified 仍可接受。",
+  "hypotheses": [
+    {"key": "margin_participation", "sign": -1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "PRIMARY（tier=primary，状态=低波动 RV20分位<30）。B2：2018H2-2019 emergence、2021 起稳定 +20~+50；D8：zz500 可转移（0.84x/p<0.001）；A1：~1.7 年可确证（edge 减半 ~6.7 年）；B1：placebo 验证为真（Tier2 holdout +30.8 q=0.0）。"},
+    {"key": "rp", "sign": 1, "horizon": 20, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "SECONDARY（tier=secondary，状态=高波动 RV20分位>=70）。B2：2019 起强正（+34~+50，稀有格 n 小）；D8：估值簇可转移（cyb 同号 raw）；A1：8.0 年；Tier2 holdout +35.1 q=0.03。"},
+    {"key": "erp_attrib", "sign": 1, "horizon": 20, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "SECONDARY（tier=secondary，状态=高波动 RV20分位>=70）。与 rp 同源（D0：erp==rp，簇内均值化解重复计数）；A1：9.9 年；Tier2 holdout +35.1 q=0.047。"},
+    {"key": "qschsl", "sign": -1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "MONITORING（tier=monitoring，只报轨迹不计确认数，状态=上涨 60日动量>0）。B2：均值正（+6~+27）但 2018-01/2023~2024-01 两段翻转；D8：唯一真 hs300 特异候选；A1：~108 年。锁定汇报方法（B2 滚动 3 年窗）防未来挑选。"}
+  ],
+  "extra": {
+    "protocol_version": 1,
+    "cell_definitions": {
+      "margin_participation": "状态=低波动（rv20 分位<30；rv20=hs300 日收益 rolling20 std，expanding(min_periods=250) rank pct）",
+      "rp": "状态=高波动（rv20 分位>=70）",
+      "erp_attrib": "状态=高波动（rv20 分位>=70）",
+      "qschsl": "状态=上涨（mom60=hs300 60日收益>0）"
+    },
+    "decision_rules": {
+      "pass": "与预登记 sign 同号 且 族内 BH q<0.05 且 |edge_pp|>=min_effect_pp(5.0) 且 n_signal>=30",
+      "fail": "符号翻转，或 q>=0.05，或 n_signal<30（样本不足）",
+      "monitoring": "qschsl（tier=monitoring）：报滚动 3 年窗 edge 轨迹（B2 方法），参与族 BH 但不计确认",
+      "family": "directional_oos_v1：4 hypotheses 联合 BH（alpha=0.05）；正式复考按 oos_schedule 执行",
+      "test_machinery": "复用 conditional_directional_scan / signal_up_rate（与 D2 同一套机器，不造第二套）；up_full 在全量 close 上算再按掩码过滤"
+    },
+    "oos_schedule": {
+      "lock_date": "2026-12-11",
+      "first_formal_evaluation": ">=24 个月新 OOS 数据（最早 2028-12-31）：低波动 margin 主目标若 edge>=30pp 持续则 ~80% 功效可确证；edge 减半（~15pp）需 ~7 年 → 2030 前后复评",
+      "annual_trajectory": "每年报滚动 3 年窗 edge 轨迹（B2 方法）；轨迹为语境，不替代正式复考",
+      "stop_rule": "PRIMARY/SECONDARY 格连续 2 个年度轨迹翻转且 n>=100 → 降级为 monitoring 并登记 negative backlog"
+    },
+    "regime_check": "报 2018-2019 regime 特征是否延续（状态占比结构、两融参与率/换手率分布漂移、rp 分布漂移）作解释语境，不作判据门槛",
+    "power_disclosure_years_80pct": {
+      "margin_participation_lowvol_h60": {"observed_edge": 1.7, "edge_halved": 6.7},
+      "rp_highvol_h20": {"observed_edge": 8.0, "edge_halved": 31.8},
+      "erp_attrib_highvol_h20": {"observed_edge": 9.9, "edge_halved": 39.5},
+      "qschsl_up_h60_monitoring": {"observed_edge": 108.3},
+      "method": "n_req=n*(z_req/z_obs)^2，z_req=1.96+0.84=2.80（alpha=0.05 双侧 80% 功效）；由 Tier2 holdout (edge,n,p_shift) 反推有效方差；÷触发率=日历年数；runtime/power_analysis.py"
+    },
+    "basis_note": "终考用生产口径（矩阵 pct_exp：rp/erp 2010 起、qschsl/margin 2015 起）；Tier2 扩展口径（rp/erp 2002 起）仅作轨迹证据，不混入终考数字",
+    "contamination_note": "2019-2026 已被 D4 走查/设计迭代/Tier2 体检看过（设计层污染）；未来 OOS（2026-12-11 之后的数据）是唯一干净终考",
+    "evidence_anchors": [
+      "docs/research/DIRECTIONAL_V1_RESULTS.md §5 B线块",
+      "research/negative_results_backlog.md N12 B2 细化注",
+      "runtime/{power_analysis,tier2_placebo,b2_rolling}.py（gitignored，可复现）",
+      "specs/directional_v1.json（端点终考，不变）"
+    ]
+  }
+}

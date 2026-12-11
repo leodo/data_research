@@ -20,6 +20,13 @@
     "directional_v1"
    ],
    "alpha": 0.05
+  },
+  "directional_oos_v1": {
+   "desc": "方向性 P(上涨) 条件格终考 v1：B1 placebo + B2 滚动轨迹 + A1 功效三线证据锁定（低波动 margin 主、高波动估值簇次、qschsl 监控），未来 OOS 确认；独立于 directional_v1/efficacy_v1（W8b）",
+   "members": [
+    "directional_oos_v1"
+   ],
+   "alpha": 0.05
   }
  }
 }

@@ -109,6 +109,30 @@
    "source": "lock",
    "note": "基线锁收尾：锁定当前 spec（预登记时间早于锁定时间；legacy 条目保留为历史证据）",
    "supersedes": null
+  },
+  {
+   "name": "directional_oos_v1",
+   "spec_sha1": "7afb472e544f826d55c44857d70ff9cfe1f1ceea",
+   "registered_at": "2026-12-11T22:40:00+08:00",
+   "locked_at": "2026-12-11T22:33:08+08:00",
+   "author": "lead",
+   "git_sha": "4287a68bcb92ed68fc614a90895f227bba57273f",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "A2 条件格终考预登记锁：B1 placebo+B2 滚动+A1 功效三线证据；与 directional_v1 独立并存",
+   "supersedes": null
+  },
+  {
+   "name": "directional_oos_v1",
+   "spec_sha1": "53e1a707a3856c3ba348b5f9b2feaaf045c75363",
+   "registered_at": "2026-12-11T22:30:00+08:00",
+   "locked_at": "2026-12-11T22:33:35+08:00",
+   "author": "lead",
+   "git_sha": "4287a68bcb92ed68fc614a90895f227bba57273f",
+   "mode": "confirmatory",
+   "source": "relock",
+   "note": "修正 preregistered_at 时间戳（22:40→22:30，使其早于锁定时刻；hypotheses/extra 内容无变化）",
+   "supersedes": "7afb472e544f826d55c44857d70ff9cfe1f1ceea"
   }
  ]
 }

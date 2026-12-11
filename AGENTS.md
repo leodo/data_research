@@ -93,6 +93,7 @@ python -m tests.research_stats
 python -m tests.research_seed
 python -m tests.research_snapshot
 python -m tests.research_integrity
+python -m tests.research_oos_spec
 python -m tests.research_golden
 python -m tests.research_power
 python -m tests.research_odds
