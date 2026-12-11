@@ -93,6 +93,13 @@ def main() -> int:
             str(sorted(set(be_keys) - set(rv_order))))
     missing_js = [k for k in be_keys if not re.search(r"\b" + k + r"\s*:\s*rv", page_js)]
     s.check("RV_RENDER 每章节有渲染器（装配表只查 review.js）", not missing_js, str(missing_js))
+    # 绑定守卫：装配表里每个渲染器标识符必须在 review.js 有 `rvXxx = S.rvXxx`
+    # 局部绑定；漏绑定时浏览器 ReferenceError（trajectory 漏绑即由此守卫抓住）。
+    _blk = page_js.split("var RV_RENDER", 1)[-1].split("};", 1)[0]
+    rend_ids = set(re.findall(r"\brv[A-Z]\w*", _blk))
+    unbound = [x for x in sorted(rend_ids)
+               if not re.search(r"\b" + x + r"\s*=\s*S\." + x + r"\b", page_js)]
+    s.check("RV_RENDER 装配标识符都有局部绑定", not unbound, str(unbound))
     s.check("渲染器不硬编码未来章节", "RV_RENDER[k] || rvFallback" in page_js)
     s.check("前端两轴 pill 与结构解读", "rvStancePill" in js and "rvOddsPill" in js
             and "rvStructure" in js and "历史同分位坐标" in js)

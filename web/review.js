@@ -52,6 +52,7 @@
     rvHygiene = S.rvHygiene, rvBreadth = S.rvBreadth, rvVolatility = S.rvVolatility,
     rvCapital = S.rvCapital, rvEtfShare = S.rvEtfShare, rvBasis = S.rvBasis,
     rvOptions = S.rvOptions, rvMatrixTable = S.rvMatrixTable, rvRegimes = S.rvRegimes,
+    rvTrajectory = S.rvTrajectory,
     rvIdentity = S.rvIdentity, rvLineage = S.rvLineage, rvFallback = S.rvFallback,
     rvNarrative = S.rvNarrative;
 
