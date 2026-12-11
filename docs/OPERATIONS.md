@@ -59,8 +59,10 @@
 
 **守护进程**：`python tools/watchdog.py` 启动并守护 `start_site.py`；非 0 退出按
 10/30/60 秒退避、每小时最多 5 次，超限熔断并写日志；`--once` 只检查/拉起一次，
-`--dry-run` 只打印。日志 `data/_runs/watchdog.log`。Windows 可用任务计划程序
-“登录时运行”调用该命令（或 `启动.cmd`）；Linux 可写 systemd unit。
+`--dry-run` 只打印。日志 `data/_runs/watchdog.log`。两个启动器（`启动.cmd`/`启动.bat`）
+默认**不**拉起守护：关闭「恐贪指数-Site」窗口即真正停止；需要时取消脚本中
+`rem start "" "%PYW%" tools\watchdog.py -- --no-browser` 的注释，或用任务计划程序
+“登录时运行”调用该命令；Linux 可写 systemd unit。
 守护只重启进程，不修改任何数据。
 
 ## 数据校验与修复（2026-11-29 新增）

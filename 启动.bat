@@ -35,17 +35,13 @@ start "恐贪指数-Site" "%PY%" start_site.py %*
 echo   等待 8 秒，让站点绑定端口...
 timeout /t 8 /nobreak >nul
 
-echo   [2/2] 启动守护进程（无窗口，站点意外退出时自动拉起）...
-start "" "%PYW%" tools\watchdog.py -- --no-browser
-timeout /t 3 /nobreak >nul
+echo   [2/2] 守护进程：默认不启用（关闭站点窗口即真正停止，不会被拉起）
+rem 如需"站点崩溃自动拉起"，取消下一行注释（无窗口运行，日志 data\_runs\watchdog.log）：
+rem start "" "%PYW%" tools\watchdog.py -- --no-browser
 
 echo.
 echo   完成。桌面上只会保留一个常驻窗口：
-echo     恐贪指数-Site      关闭它即停止服务
-echo   守护进程无窗口运行，日志写在 data\_runs\watchdog.log。
-echo.
-echo   一闪而过自动消失的窗口是正常的：本启动器窗口会自动关闭；
-echo   重复双击时多出来的守护进程会因单实例锁自行退出。
+echo     恐贪指数-Site      关闭它即停止服务（无守护进程，不会再被拉起）
 echo.
 echo   访问 http://localhost:8040/index.html
 echo   本窗口 5 秒后自动关闭（关掉不影响站点）。
