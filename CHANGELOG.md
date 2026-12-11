@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 2026-12-11 — runner 判据修复 + 门禁治理清理（option_oi_stats 豁免 / us_dark 预算）
+
+- **问题**：`option_chain` 是 `require_advance` 步且依赖 `mood`/`own_iv`。每晚晚到源（PCR/恐贪指数等）带动 `mood` 重算时，`option_chain` 被「上游已更新」规则带进同日重算，而自身探针已到位、永远无法「前进」→ 判失败 → 依赖它的 `review` 被阻塞 → `step:option_chain:fail2` / `step:review:fail2` critical 告警自 2026-12-09 起反复出现（证据：`data/_runs/20261210-221000-599.jsonl`、`data/_runs/20261210-231000-760.jsonl`，rc=0 但探针 12-10→12-10 判失败）。
+- **修复**：计划器 `workbench/entry/plan.py` 对仅因「上游已更新」进入本轮的步骤（自身探针已到位、无审计硬缺口）写入 `upstream_only` 标记；`workbench/entry/runner.py` 对该类步骤豁免 `require_advance` 判据——探针未倒退即不判失败；自身落后的步骤仍按原判据。`workbench/entry/step.py` 新增 `upstream_only` 字段（默认 False，计划器每轮重写，避免共享 Step 对象残留旧值）。
+- **测试**：`tests.runner_check` 新增 5 条断言（同日重算豁免 / 探针倒退仍失败 / 计划器标记正确性），run log 计数 6→8；`tests.plan_shadow` 20 场景保持全过（rows/keys/base 不受标记影响）。
+- **当日数据**：16:10 轮 `turnover` 因上交所当日数据未发布而探针未前进（`require_advance` 判失败，属真实源滞后，非本修复对象），连带 13 个下游步骤被阻塞；16:33 实测源已可用，手动 `python -m workbench.pipeline.rebuild_turnover` 补抓 2026-12-11（2902 日、最新 1.8345%、插值 0/硬缺口 0），下游由 16:49 重启后的全量补数 + 17:10 增量接管重算（mood/arms/turnover 已到 12-11）。
+
+### 门禁治理清理（两处既有缺口，与本修复无关、提交前全量套件暴露）
+
+- **manifest ⊆ REGISTRY∪豁免**：`option_oi_stats`（`option_core.official_oi_stats`，SSE+SZSE 官方每日聚合持仓量，按日 json 缓存 + `stamp_once`，作期权链核验信任锚）2026-12-10 19:54 起在 manifest，但既不在 REGISTRY 也不在豁免——与 `own_iv` 同类内部缓存。补登记入 `workbench/verify.py` `MANIFEST_EXEMPT`（附注释）。`tests.manifest_contract` 由红转绿。
+- **us_dark 卫生预算**：保留机制（`US_DARK_KEEP_DAYS=7`，按 mtime 在 feed 启动时清理）正常，但近 7 日快照实测 ~31MB（单日 1.4–8.6MB），2026-12-01 设置的 30MB 预算低于 7 天稳态。`tests/hygiene_check.py` 预算 30→40MB（留 ~28% 余量，仍能在日量结构性上涨时报警）；DATA_LAYOUT「7 天约 23MB」估算同步偏旧。`tests.hygiene_check` 由红转绿。
+
+### 全量零网络套件状态（提交时）
+
+- **87/91 绿**；所有代码相关门禁（runner_check / plan_shadow / dag_contract / scheduler_check / lock_check / ops_* / governance_gate / manifest_check / verify_repair / truth_check / data_governance / verify 59 系列 0 失败）全过。
+- **4 项红，均为数据日中过渡态、非本批引入**（`git stash` 后在 HEAD 以同一数据状态复跑，失败完全一致，证明先于本修复存在）：
+  - `composite_contract`：`daily.snapshot.data_date`(12-10) 落后 `mood.data_date`(12-11)——综合分需全部组件（PCR 仍 12-10），当日综合分点未齐；另基线（12-09 冻结）漂移 87/1194 点 max 2.36，属数据推进、待收敛后刷新基线。
+  - `cache_contract`：`rsi_breadth`/`confirm_limits` 末 12-10 落后 breadth/turnover 12-11——晚到源未发布。
+  - `research_golden`：golden 冻结于 12-09（n=2631），live 重算 n=2632——数据已推进，待收敛后重跑 `_make_golden.py`。
+  - `warn_budget`：tail=20 > 8——20 个晚到序列未覆盖当日。
+- **后续**：今晚晚到源（PCR/两融/ETF 份额/破净/RSSI 宽度等）逐时点到位、数据收敛后，刷新 composite 基线 + 重生成 research golden + 复跑全量套件归绿；`cache_contract`/`warn_budget` 预计随收敛自愈。
+
 ## 2026-12-10 — 研究证据上卡片：事件研究 + 全族 FDR + 探索性负结果
 
 - `research_cards` 新增 `event`（60 日事件研究：超额 pp/胜率/基准/q）与 `meta.evidence`（确认性 31 项、全族 44 项、0 verified、q_min 0.9387；探索性 odds 48/52、IC 44/44 全无显著）。

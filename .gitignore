@@ -18,6 +18,7 @@ dist/
 *.pid
 last_update.json
 logs/
+runtime/
 
 # 测试 / 诊断产物（tests/smoke.py 本身入库，这些是运行产物）
 .coverage

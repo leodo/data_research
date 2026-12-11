@@ -24,7 +24,11 @@ def main() -> int:
     for pat, cap in (("*.log", 30), ("*.err", 10), ("*.png", 20), ("*.tmp.*", 0)):
         fs = list(DATA.rglob(pat))
         s.check(f"{pat} ≤ {cap}", len(fs) <= cap, f"{len(fs)} 个")
-    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 30), ("own_iv", 40), ("_backup", 50)):
+    # us_dark 30→40MB（2026-12-11）：保留机制（US_DARK_KEEP_DAYS=7，按 mtime 在 feed
+    # 启动时清理）正常工作，但近 7 日快照实测 ~31MB（单日 1.4–8.6MB 波动），原 30MB
+    # 预算（2026-12-01 设置、早于数据成熟）低于 7 天稳态。40MB 覆盖稳态留 ~28% 余量，
+    # 仍能在日量结构性上涨时报警。DATA_LAYOUT「7 天约 23MB」估算同步偏旧。
+    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 40), ("own_iv", 40), ("_backup", 50)):
         p = DATA / sub
         mb = (sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1048576
               if p.exists() else 0)

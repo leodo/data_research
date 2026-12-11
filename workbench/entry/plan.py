@@ -58,6 +58,11 @@ def build_plan(ctx: PlanContext, force_all=False, only=(),
                 run = False
                 note = f"今日已试 {attempts} 次未成功，跳过（--force 可重试）"
 
+        # 仅因「上游已更新」被带入本轮（自身探针已到位、无审计硬缺口）：重跑目的
+        # 是配合上游重算，自身探针日期不可能前进，runner 据此豁免 require_advance
+        # 判据。Step 对象跨轮共享，每次构建都重写该标记，避免残留旧值。
+        s["upstream_only"] = bool(upstream) and not stale
+
         if run:
             plan.append(s)
             ran.add(s["key"])

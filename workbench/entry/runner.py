@@ -120,7 +120,12 @@ def _run_one(ctx: RunnerContext, s, idx, total, deep, force, run_log) -> dict:
             print(f"[契约] {s['label']} 产物不合格：{'；'.join(issues[:3])}", flush=True)
     got = s["probe"]()
     advanced = bool(got) and (not probe_before or str(got) > str(probe_before))
-    if ok and s.get("require_advance") and not (deep or force) and not advanced:
+    # 上游触发的同日重算（计划器置 upstream_only）：探针运行前已到位，「前进」
+    # 无从谈起；只要产物没有倒退就不判失败。倒退仍由契约校验与下一轮计划的
+    # 落后判据兜底。
+    holding = bool(got) and (not probe_before or str(got) >= str(probe_before))
+    if (ok and s.get("require_advance") and not (deep or force)
+            and not advanced and not (s.get("upstream_only") and holding)):
         ok = False
         print(f"[判据] {s['label']} 探针未前进（{probe_before or '—'} → {got or '—'}）", flush=True)
     if ok:

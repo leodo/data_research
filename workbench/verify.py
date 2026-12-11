@@ -35,6 +35,10 @@ MANIFEST_EXEMPT = {
     "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
     "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
     "option_trade_cal", "etf_share", "etf_share_tdx",
+    # 官方每日聚合持仓量缓存（option_core.official_oi_stats，SSE+SZSE option_daily_stats）：
+    # 按日 json 缓存 + stamp_once，作期权链核验的信任锚；无 probe/无 REGISTRY value 列，
+    # 与 own_iv 同类内部缓存，不进 REGISTRY。2026-12-11 补登记（manifest 键 ⊆ 豁免 门禁）。
+    "option_oi_stats",
     # 申万行业成分映射：字典型元数据（代码→行业），非日频数值序列，
     # 由 build_sector_cons 盖章；不进 REGISTRY（无 value 列/range/L2 语义）。
     "sw_industry_cons",

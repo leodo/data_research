@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""DAG runner：成功/超时/run log 字段。
+"""DAG runner：成功/超时/run log 字段；upstream_only 豁免判据；计划器标记。
 
 运行：python -m tests.runner_check
 """
@@ -26,6 +26,16 @@ def main() -> int:
             same = {"key": "same", "label": "same", "module": "tests._ok_step",
                     "probe": lambda: "2026-11-30", "require_advance": True}
             s.check("探针未前进判失败", ss.run_steps([same]) is False)
+            up = {"key": "up", "label": "up", "module": "tests._ok_step",
+                  "probe": lambda: "2026-11-30", "require_advance": True,
+                  "upstream_only": True}
+            s.check("上游触发的同日重算不因探针未前进判失败",
+                    ss.run_steps([up]) is True)
+            vals = iter(["2026-11-30", "2026-11-29"])
+            reg = {"key": "reg", "label": "reg", "module": "tests._ok_step",
+                   "probe": lambda: next(vals), "require_advance": True,
+                   "upstream_only": True}
+            s.check("上游重算但探针倒退仍判失败", ss.run_steps([reg]) is False)
             p1 = {"key": "p1", "label": "p1", "module": "tests._ok_step",
                   "probe": lambda: "2026-11-30"}
             p2 = {"key": "p2", "label": "p2", "module": "tests._ok_step",
@@ -39,7 +49,7 @@ def main() -> int:
             s.check("串行上游失败下游阻塞",
                     ss.run_steps([slow, dep], workers=1) is False)
         logs = list((tmp / "runs").glob("*.jsonl"))
-        s.check("生成 run log", len(logs) == 6, str([p.name for p in logs]))
+        s.check("生成 run log", len(logs) == 8, str([p.name for p in logs]))
         recs = [json.loads(x) for p in logs for x in p.read_text(encoding="utf-8").splitlines()]
         by = {r["step"]: r for r in recs}
         s.check("log 字段完整", {"step", "rc", "duration_s", "ok", "probe_before",
@@ -50,6 +60,21 @@ def main() -> int:
         s.check("串行/并行均写 blocked 记录", len(blocked) >= 2, str(blocked))
         s.check("下游未产生执行记录", sum(1 for r in recs if r.get("step") == "dep"
                                          and not r.get("blocked")) == 0)
+    # 计划级：upstream_only 由计划器写入（自身落后的上游 + 探针已到位的下游）
+    from workbench.entry.step import Step
+    with temp_dir("wb_planflag_") as tmp2:
+        a = Step("a", "g", "A", "tests._ok_step", lambda: "2026-11-29")
+        b = Step("b", "g", "B", "tests._ok_step", lambda: "2026-11-30",
+                 depends=("a",), require_advance=True)
+        with patched(ss, STEPS=(a, b), DATA=str(tmp2),
+                     STEP_STATE=str(tmp2 / "state.json"),
+                     last_closed_trade_day=lambda: "2026-11-30",
+                     expected_date=lambda lag: "2026-11-30"):
+            plan, _rows, _base = ss.build_plan()
+        byk = {x.key: x for x in plan}
+        s.check("计划含落后上游与其下游", set(byk) == {"a", "b"}, str(sorted(byk)))
+        s.check("新鲜下游被标记 upstream_only", byk["b"].upstream_only is True)
+        s.check("自身落后步骤不被标记", byk["a"].upstream_only is False)
     src = (Path(__file__).resolve().parents[1] / "workbench/entry/runner.py").read_text(encoding="utf-8")
     s.check("子进程经 logstamp 启动（控制台带时间戳）", "workbench.logstamp" in src)
     return s.finish()
