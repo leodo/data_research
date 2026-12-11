@@ -13,6 +13,13 @@
     "event_2026Q4"
    ],
    "alpha": 0.05
+  },
+  "directional_v1": {
+   "desc": "方向性 P(上涨) v1：条件 + 合成假设（D1-D4 稳健信号），未来 OOS 确认；独立于 efficacy_v1（W8b）",
+   "members": [
+    "directional_v1"
+   ],
+   "alpha": 0.05
   }
  }
 }

@@ -1,0 +1,23 @@
+{
+  "name": "directional_v1",
+  "as_of": "2026-12-11",
+  "benchmark": "hs300",
+  "transform": "pct_exp",
+  "n_boot": 1200,
+  "min_blocks": 30,
+  "min_balance": 0.5,
+  "alpha": 0.05,
+  "preregistered_at": "2026-12-11T18:35:36+08:00",
+  "author": "lead",
+  "note": "D5 预登记（directional_v1 family，独立于 efficacy_v1，W8b 规则）。预登记 D2/D4 稳健信号：估值 rp/erp_attrib 做多、dgz 做空、margin_participation 做空。状态条件（高波动/底部共振）+ 合成/共振为 exploratory 精修（D3：通用合成稀释状态条件信号，0/8 存活 FDR；共振×状态 0/16）。用未来新 OOS 样本 + 显式 lock + 全局 FDR 确认。promotion 门槛不放宽；0 verified 仍可接受（现 D1-D4 均样本内/exploratory：单因子 0/120、条件 12/320 仅样本内、OOS deflated≈0.503、最后一折转负）。",
+  "hypotheses": [
+    {"key": "rp", "sign": 1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "A股风险溢价高=股相对债便宜；D2 底部共振>=60/高波动态条件看涨（样本内 edge +23.6~+39.2pp，q=0.0）；D4 OOS 最稳健估值簇。状态条件为 exploratory 精修。"},
+    {"key": "erp_attrib", "sign": 1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "ERP 股债归因（便宜是真便宜吗）；与 rp 同源（簇1 共线，D0 证 erp==rp），簇内均值化解重复计数；D2 条件看涨。"},
+    {"key": "dgz", "sign": -1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "低估指数行业分位低=有利；D2 confirm=0 态条件看涨（样本内 edge +30.8pp，q=0.0）；D1/D4 稳健单因子（h=60 edge +24.1pp）。"},
+    {"key": "margin_participation", "sign": -1, "horizon": 60, "min_effect_pp": 5.0, "kind": "odds",
+     "note": "两融账户参与率低=拥挤度低；D2 低波动/上涨态条件看涨（样本内 edge +21.4~+28.3pp，q=0.0）。资金/拥挤簇。"}
+  ]
+}

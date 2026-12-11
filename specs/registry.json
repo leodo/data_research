@@ -1,5 +1,6 @@
 {
  "_schema": 1,
+ "_note": "预登记锁（append-only，随 git 提交）。同一 name 的有效锁 = 最新非 legacy 条目；legacy 只作历史证据。W1 基线：odds_2026Q4 / odds_2026Q4_alt 的当前 spec 与旧 audit spec_sha1 不一致，因此只导入 legacy、不自动 confirmatory；下次正式跑批前需显式 `lock --spec ...`（或 --exploratory）。",
  "entries": [
   {
    "name": "odds_2026Q4_zz500",
@@ -72,7 +73,18 @@
    "source": "legacy",
    "note": "从旧 audit 导入：历史证据，不能授权新的 confirmatory 跑批",
    "supersedes": null
+  },
+  {
+   "name": "directional_v1",
+   "spec_sha1": "4bb5bd1dea2215a12b646850320449e94f119445",
+   "registered_at": "2026-12-11T18:35:36+08:00",
+   "locked_at": "2026-12-11T18:36:21+08:00",
+   "author": "lead",
+   "git_sha": "dff9478e1d1af569706ee11ed51691f9cec13e5d",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "首次锁定",
+   "supersedes": null
   }
- ],
- "_note": "预登记锁（append-only，随 git 提交）。同一 name 的有效锁 = 最新非 legacy 条目；legacy 只作历史证据。W1 基线：odds_2026Q4 / odds_2026Q4_alt 的当前 spec 与旧 audit spec_sha1 不一致，因此只导入 legacy、不自动 confirmatory；下次正式跑批前需显式 `lock --spec ...`（或 --exploratory）。"
+ ]
 }

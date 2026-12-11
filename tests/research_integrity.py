@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """W1：研究诚信（预登记强制 / exploratory / 审计归档 / 全局 FDR）测试。
 
-覆盖 docs/design/RESEARCH_INTEGRITY.md §8 的 12 条：
+覆盖 docs/design/RESEARCH_INTEGRITY.md §8 的 12 条，外加 D5 扩展（第 13 条）：
+
+13. ``directional_v1`` 预登记（D5）：family 登记且不并入 efficacy_v1（W8b）、spec 可
+    加载、未锁拒绝 confirmatory、锁定后放行、exploratory 永不 verified、global_q 存在。
 
 1. 无锁 + confirmatory → SystemExit，错误含 lock 提示（先于 Panel.load）；
 2. 无锁 + exploratory → 跑通，audit ``mode=exploratory``，``verified=0``；
@@ -44,6 +47,7 @@ from workbench.research import report as R
 from workbench.research import runner as RUN
 from workbench.research import verdict as V
 from workbench.research.power import PowerResult
+from workbench.paths import ROOT
 
 AS_OF = "2025-12-31"
 SPEC_NAME = "integrity_demo"
@@ -713,6 +717,57 @@ def _archive_failure(s: Suite) -> None:
                 not (data / "odds_audit.json.tmp").exists())
 
 
+# ---------------------------------------------------------------- 13 directional_v1 (D5)
+def _directional_v1(s: Suite) -> None:
+    s.section("13/13 directional_v1 预登记（D5）：未锁拒绝 / exploratory 不 verified / global_q 存在")
+    # 结构：directional_v1 family 已登记（独立于 efficacy_v1，W8b）+ spec 可加载。
+    families = FAM.load_families()
+    s.check("directional_v1 family 已登记",
+            "directional_v1" in families["families"],
+            str(list(families["families"])))
+    s.check("directional_v1 不并入 efficacy_v1（W8b）",
+            "directional_v1" not in families["families"]["efficacy_v1"]["members"])
+    spec = X.ExperimentSpec.from_json(ROOT / "specs" / "directional_v1.json")
+    s.check("directional_v1 spec 可加载", spec.name == "directional_v1", spec.name)
+    s.check("spec 含 4 个稳健假设（rp/erp_attrib/dgz/margin_participation）",
+            {h.key for h in spec.hypotheses} == {"rp", "erp_attrib", "dgz",
+                                                 "margin_participation"},
+            str([h.key for h in spec.hypotheses]))
+    # 未锁拒绝：临时空 registry + 真实 directional_v1 spec → confirmatory 被拒。
+    with temp_dir() as raw_tmp:
+        registry = Path(raw_tmp) / "reg.json"
+        msg = _run_expect_exit(lambda: L.ensure_run_allowed(
+            spec, registry_path=registry))
+        s.check("未锁 directional_v1 拒绝 confirmatory",
+                bool(msg) and not msg.startswith("__EXC__"), msg)
+        s.check("拒绝含 lock/未锁定提示",
+                ("lock" in msg or "未锁定" in msg), msg)
+        # 临时锁定后 → confirmatory 放行。
+        with contextlib.redirect_stdout(io.StringIO()):
+            L.lock(spec, registry_path=registry)
+        decision = L.ensure_run_allowed(spec, registry_path=registry)
+        s.check("锁定后 directional_v1 → confirmatory",
+                decision.mode == "confirmatory", decision.mode)
+    # exploratory 永不 verified（promotion 门槛不放宽）。
+    power = PowerResult(n_eff=100.0, mde_ic=0.1, mde_group_pp=1.0,
+                        passed=True, reason="")
+    kw = dict(sign=1, effect_pp=10.0, q=0.01, ci_pp=(2.0, 18.0), power=power,
+              price_controlled_pp=8.0, wf_pass=True, placebo_ok=True)
+    exp = V.decide(global_q=0.01, mode="exploratory", **kw)
+    s.check("exploratory 永不 verified", exp.status != "verified"
+            and "confirmatory" in exp.reason, exp.reason)
+    # global_q 存在：directional_v1 检验格子的族全局 BH 可计算。
+    tests = [{"id": f"directional_v1:{k}:odds:60", "p": p}
+             for k, p in (("rp", 0.001), ("erp_attrib", 0.002), ("dgz", 0.01),
+                          ("margin_participation", 0.05))]
+    scored = FAM.compute_global(tests, 0.05)
+    s.check("global_q 全部计算", all(t.get("q_global") is not None for t in scored),
+            str([t.get("q_global") for t in scored]))
+    s.check("global_q_min 存在且手算正确（min p=.001 → q=.004）",
+            scored and abs(scored[0]["q_global"] - 0.004) < 1e-9,
+            str(scored[0]["q_global"] if scored else None))
+
+
 # ---------------------------------------------------------------- main
 def main() -> int:
     s = Suite("research integrity (W1)")
@@ -728,6 +783,7 @@ def main() -> int:
     _global_gate(s)
     _corrupt_registry(s)
     _archive_failure(s)
+    _directional_v1(s)
     return s.finish()
 
 
