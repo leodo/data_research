@@ -87,6 +87,7 @@ golden 测试结构：
 ## 5. 对下游（D1 方向性扫描）的影响
 
 - D1 扫描（`data/research/directional/scan.{json,md,csv}`，as_of 2026-12-10）的显著结果——dgz h=60 尾部 P(up) +24.1pp（p_shift=0.012）、qschsl h=60 +14.5pp（p=0.033）、margin_participation h=60 +15.1pp（p=0.057）、h=1 nhnl/adv_ratio/mcclellan +4pp——**建立在 §2.1 已验证的公式之上**，不因计算错误而失效。
+- **多重检验校正（BH-FDR，2026-12-11 加，commit `cb9dc1f`）**：对方向性扫描全部 120 格（20 因子 × 6 horizon）做 BH-FDR（`directional.apply_directional_fdr`，与常驻审计单因子族同一 `factor_utils.bh_fdr` 口径）→ **raw_sig=5、fdr_sig=0、q_min=0.75**（as_of 2026-12-11）。上述 raw 显著格（dgz/qschsl h=60、nhnl/adv_ratio/mcclellan h=1、adv_ratio h=5）**全部被消灭**，5 个 ≈ 全 null 期望（120×0.05=6）。**结论：单因子方向性信号经不起多重检验**——印证设计稿 §1.3「单因子 60 检验 FDR 全灭、信号在条件与组合里」。**这不动摇 §2.1 的公式正确性**（公式对 ≠ 因子有效，此处正是「有效」一问答否）；信号需到条件层（D2）与合成层（D3）寻找。`scan.md` 已含 FDR 汇总段与 q 列；`tests.research_directional` §9 覆盖 BH 正确性（known-answer + 全 null 期望）。
 - **caveat 保留**：h=60 单元的方向锚（多/空）取自同一审计 h=60 IC 符号，带 in-sample 选向成分；更短 horizon 更干净。方向命中率 ≠ IC 强度（dgz ic60=−0.0275 弱 IC 但 h=60 尾部 +24.1pp，说明 IC 量级与方向命中是两问）。
 - **期望管理**（不放宽）：1–5d ~50–52%、10–20d 52–55%、20–60d 条件/合成 55–60% 为优秀；in-sample >65% 应怀疑过拟合；`efficacy_v1` 0 个通过 FDR 是可接受基线，新族 `directional_v1` 不并入。
 
