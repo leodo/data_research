@@ -127,6 +127,7 @@ jobs:
           gate tests.factor_formula_golden
           gate tests.research_conditional
           gate tests.research_cv
+          gate tests.research_composite
           gate tests.us_dark_cleanup
       - name: Web/mood/cache static checks
         run: python tools/check_web.py
