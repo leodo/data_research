@@ -425,6 +425,8 @@
       "，胜率 "+(ec.win_pct==null?"—":moodFmt(ec.win_pct,1)+"%")+
       "（基准 "+(ec.base_win_pct==null?"—":moodFmt(ec.base_win_pct,1)+"%")+"）"+
       "，q "+(ec.q==null?"—":moodFmt(ec.q,3))+"，不显著");
+    var rr = p && p.research_role;
+    if(rr && rr.note) parts.push("<b>研究注记</b>（"+esc(rr.role||"")+"·"+esc(rr.level||"")+"）："+esc(rr.note));
     parts.push("<span class='warn'>未验证 ≠ 反向信号</span>：研究层截至 "+(meta.as_of||"—")+
       " 仍 0 verified；本条只说明这张卡的赔率读法可不可测，不构成方向建议。");
     return parts.join("；")+"。";
