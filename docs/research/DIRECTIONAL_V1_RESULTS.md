@@ -1,4 +1,4 @@
-# 方向性 P(上涨) 研究结果（D1–D5 / directional_v1）
+# 方向性 P(上涨) 研究结果（D1–D6 / directional_v1）
 
 > 回答用户问题：**用这 20 个指标判断沪深300 未来 1/3/5/10/20/60 日涨跌，到底有没有用？**
 > 本汇总把 D0→D5 整条研究弧的可证伪证据收敛为一个有效结论。
@@ -18,9 +18,11 @@
 
 **稳健核心**（最值得未来 OOS 确认的信号）：估值因子 **rp / erp_attrib 做多**（高波动 / 底部共振≥60 态）+ **dgz 做空**（confirm=0 态）+ **共振合成**。其中估值簇在 D4 样本外最稳健。
 
+**D6 多指标联立（2026-12-11 补充）**：剂量-反应（共振度计数）与岭 logistic 联立模型同样没有救回信号——D6 族 **0/24 raw 显著（q_min=0.84）**；等权共振计数在 h=60 保留弱余温（+7.6pp，p=0.15），拟合权重模型反而倒挂（高档 −22.5pp）——估计噪声下**等权胜拟合权重**（详见 §3）。
+
 **最终判定**：promotion 门槛不放宽（控价同号 + walk-forward + placebo + 快照 + 全局 q + confirmatory 八项全过才 verified）。当前 D1–D4 均为样本内 / exploratory，**0 verified**；`directional_v1` 已预登记，待**未来新 OOS 样本**确认。
 
-## 1. 证据链（D0→D5，全部零网络、可复现、附 commit + 退出码）
+## 1. 证据链（D0→D6，全部零网络、可复现、附 commit + 退出码）
 
 | 阶段 | 内容 | 关键结果 | commit | 测试 |
 |---|---|---|---|---|
@@ -30,6 +32,7 @@
 | **D4** | purged walk-forward + 校准 + deflated | OOS 命中 **0.565**、平均 edge +3.8pp、衰减 8.3pp、**deflated 0.503≈随机**、校准过自信（pred 0.669 vs actual 0.492）、**最后一折 2025-08→2026-09 转负 −5.9pp**、7/12 持续 | `f03d8b4` | `tests.research_cv` |
 | **D3** | 合成 / 共振正式化 | 通用合成 **0/8** 存活（cluster_equal h=60 P(up)=0.643 edge +10.9pp q=0.174）、弱于单因子 dgz；共振×状态 **0/16**（高波动 h=60 P(up)=0.794 但 n=68 小样本） | `dff9478` | `tests.research_composite` |
 | **D5** | directional_v1 预登记 + promotion | 独立 family + spec 锁定（confirmatory）+ global_q 存在（n_tests=320 q_min=0.0，12 格 q<0.05 = D2 存活数）；**0 verified 判定** | `71d3830` | `tests.research_integrity` §13 |
+| **D6** | 多指标联立：剂量-反应 + 岭 logistic | **0/24 raw 显著**（q_min=0.84）；h=60 剂量趋势 ρ=+0.09（p=0.28）、高共振 +7.6pp（p=0.15）；logistic 逐折 AUC 0.34~0.82 不稳、最近折反转；等权 > 拟合权重 | `22946a7` | `tests.research_joint` |
 
 **核心张力**：D2 条件存活（q=0.0）与 D3 共振把 P(up) 点估计推高，但 D4 样本外 deflated≈0.5、D3 通用合成稀释状态条件信号（0/8）——**点估计优秀 ≠ 样本外可交易**。
 
@@ -40,7 +43,23 @@
 - **合成稀释状态条件**：通用合成（全样本平均）把状态条件信号稀释（D3 0/8）；只有「共振 × 状态」才保住高点估计（高波动 P(up)=0.794），但小样本损失功效。
 - **样本外衰减**：D4 purged walk-forward 显示 OOS edge 衰减 8.3pp、deflated 0.503、最后一折转负——样本内 q=0.0 的「极强」信号在样本外回归现实。
 
-## 3. 边界与 caveat（诚实披露）
+## 3. D6 多指标联立（2026-12-11 补充）：剂量-反应 + 岭 logistic
+
+**动机与方法**（commit `22946a7`）：吸收 N7/N8 负结果教训（样本内挑阈值 / 事件太少 / 需真 OOS），选两种「少检验、无阈值挑选」的联立方法：
+
+- **A 共振剂量-反应**：共振度 k = 当日处于有利侧的指标数（direction 调整）；输出 P(up|k) 全表 + Spearman 趋势检验（循环平移 p，单一检验、不挑阈值）+ 高共振顶尾档格（tail_q=0.20，与 D1/D3 同端点可比）。
+- **B 岭 logistic 联立模型**：P(up | 20 因子百分位向量)，L2 正则（截距不罚，IRLS），λ 由每折训练集内层 purged 时序 CV 选（平票取大 λ）；外层 purged walk-forward（非重叠测试折 + embargo）；OOS = log-loss/Brier/AUC/方向准确率 vs **双朴素基准**（OOS 事后基率 / 逐折训练基率——分离水平漂移与条件技巧）+ call(p≥0.5)/high 顶尾档可比格。
+
+**结果**（as_of 2026-12-11，20 因子 × 6 horizons，D6 族 BH-FDR）：
+
+- **0/24 raw 显著（q_min=0.84）**——联立族连 raw 显著都没有。
+- 剂量-反应：h=60 最强但仍弱——趋势 ρ=+0.090（p=0.280）、高共振格 edge **+7.6pp（p=0.150）**；h=20 +5.3pp（p=0.197）；1–10d ≈ 0。
+- 岭 logistic：内层 CV 的 λ 普遍顶到网格上界 3000（训练内关系弱）；逐折 OOS AUC 极不稳定（h=60：0.348 / 0.532 / **0.819** / 0.338——2024-08→2025-08 折强、首尾折反转）；pooled AUC < 0.5（h≥10）；可靠性表显示 OOS 排序相对实际**倒挂**；最近一折（2025-08→2026-09）与 D4「最后一折转负」一致。
+- **关键对比**：等权共振计数在 h=60 保留弱余温（顶尾档 +7.6pp，p=0.15），拟合权重 logistic 的高档格反而 **−22.5pp**（p=0.162）——估计噪声下**等权胜拟合权重**（与 D3 cluster_equal 优于拟合合成、模型平均文献 Granger–Ramanathan 一致）。
+
+**判定**：D6 没有救回方向信号——它**强化**了 D1–D5 的结论。唯一延续的线索仍是 h=60 高共振（估值驱动），与 D2 稳健核心一致但不显著。联立方法为预登记端点（`workbench/research/joint.py` 模块文档 + experiment_log 登记）；未来 OOS 随 directional_v1 family 一并复测，优先「状态条件联立」（D2×D6 混合：稳健状态内跑联立）与「受限因子集」（估值核心 rp/erp/dgz），等权口径优先。
+
+## 4. 边界与 caveat（诚实披露）
 
 1. **h=60 方向锚含样本内选择 caveat**：方向锚按全样本 h=60 IC 符号选定；短 horizon 更干净。
 2. **D2 存活格 q=0.0 是样本内现象**：p_shift=0.0（强信号循环平移 p）所致；D4 OOS deflated≈0.5 才是样本外真面目。
@@ -49,13 +68,13 @@
 5. **legacy 坏 PE 缓存** `data/mood_all_pe.csv` 不被读取（生产用 `data/mood_all_pe_lg.csv`）。
 6. **共振×状态探针**（`runtime/d3_state_conditional.py`）是 gitignored runtime 产物，可复现但未提交。
 
-## 4. 后续（非结论必需）
+## 5. 后续（非结论必需）
 
-- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；这是设计明指的「未来新 OOS 样本」路径。
+- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；D6 联立方法（剂量-反应/岭 logistic）为预登记端点，随 family 一并复测。这是设计明指的「未来新 OOS 样本」路径。
 - **D0 可选跟进**：6 个供应商/代理因子的语义保真、7 张非矩阵卡片（审计 §6）。
 - **治理项**（非本研究弧）：今晚 ~23:00 收敛后刷新 composite 基线快照 + research golden（4 个迁移 red 自愈）；`storage:high` 决策；odds_2026Q4 baseline-lock；W8b promotion。
 
-## 5. 复现命令（零网络）
+## 6. 复现命令（零网络）
 
 ```
 python -m tests.factor_formula_golden     # D0 因子正确性
@@ -63,11 +82,13 @@ python -m tests.research_directional      # D1 方向性扫描
 python -m tests.research_conditional      # D2 条件化
 python -m tests.research_cv               # D4 walk-forward
 python -m tests.research_composite        # D3 合成/共振
+python -m tests.research_joint            # D6 多指标联立
 python -m tests.research_integrity        # D5 预登记诚信（§13 directional_v1）
 # 真实数据产物（写 data/research/directional/）：
 python -m workbench.research.directional_run
 python -m workbench.research.conditional_run
 python -m workbench.research.cv_run
 python -m workbench.research.composite_run
+python -m workbench.research.joint_run          # D6 跑批（写 joint.{json,md,csv}）
 python -m workbench.research.directional_promote   # D5 audit + family global_q
 ```
