@@ -12,7 +12,7 @@ mcclellan(mcc_osc)、rp/erp。
 口径备注（非错误，记录在案）：
 * mcc_osc 用 EMA19/EMA39（build_arms: MCC_FAST=19, MCC_SLOW=39）；
   经典 McClellan Oscillator 是 EMA19/EMA41——本仓为已记录偏差，非笔误。
-* rp = 100/PE(月频 ffill) − 10年国债（mood_core calc_rp），EP 与 bond10 同为百分数。
+* rp = 100/PE(月频 ffill) - 10年国债（mood_core calc_rp），EP 与 bond10 同为百分数。
 
 运行：python -m tests.factor_formula_golden
 """
@@ -32,6 +32,8 @@ TOL_TRIN = 1e-2       # TRIN：CSV 的 ad_ratio/adv_amt_ratio 存 4 位小数，
 # （涨家数占比 ~0.02）小比值除法放大舍入，公式正确、残差属舍入传播
 TOL_RSI = 1.0         # RSI 复算（生产值可能舍入 + 预热口径差异）
 TOL_RP = 0.5          # rp 复算（百分点；PE 月频对齐 + 舍入）
+TOL_BELOW_NET = 2e-2  # below_net：ratio 早期存 2 位小数、后期 ratio 与分量各自插值，
+# 恒等式在 ≤0.02pp 内成立（公式错误会是 O(1) 量级，仍能被识别）
 
 
 # ---------------------------------------------------------------- 参考实现
@@ -252,6 +254,108 @@ def main() -> int:
             print(f"  SKIP  rp 重叠样本不足 (n={len(j)})")
     else:
         print("  SKIP  rp 卡片 / PE 缓存 / bond10 缓存缺失")
+
+    s.section("R7 below_net：ratio == asset/total*100")
+    bnet = _read_csv("mood_below_net.csv")
+    if bnet is not None and len(bnet) > 10:
+        ok = bnet.dropna(subset=["below_net_ratio", "below_net_asset", "total_company"])
+        ok = ok[ok["total_company"] > 0]
+        calc = ok["below_net_asset"] / ok["total_company"] * 100.0
+        d = (ok["below_net_ratio"] - calc).abs()
+        # 残差来源：早期 ratio 存 2 位小数 + 后期 ratio 与 asset/total 各自插值。
+        s.check(f"below_net_ratio==asset/total*100 (n={len(ok)})",
+                float(d.max()) < TOL_BELOW_NET, f"max={d.max():.2e}")
+    else:
+        print("  SKIP  mood_below_net.csv 缺失")
+
+    s.section("R8 qschsl：卡片 == mood_turnover_rate.csv 同步 + 值域")
+    qs = _hist(m, "qschsl")
+    tr = _read_csv("mood_turnover_rate.csv")
+    if len(qs) > 100 and tr is not None:
+        tr_s = pd.Series({pd.Timestamp(r["date"]): float(r["turnover_rate"])
+                          for _, r in tr.iterrows()
+                          if pd.notna(r.get("turnover_rate"))}).sort_index()
+        j = pd.concat([qs.rename("card"), tr_s.rename("src")], axis=1).dropna()
+        if len(j) > 50:
+            d = (j["card"] - j["src"]).abs()
+            s.check(f"qschsl==turnover_rate 同步 (n={len(j)})",
+                    float(d.max()) < TOL_EXACT, f"max={d.max():.2e}")
+        else:
+            print(f"  SKIP  qschsl 重叠不足 (n={len(j)})")
+        s.check("qschsl 值域 (0,15)% 占比>99%",
+                bool(((qs > 0) & (qs < 15)).mean() > 0.99),
+                f"out={(~((qs > 0) & (qs < 15))).sum()}/{len(qs)}")
+    else:
+        print("  SKIP  qschsl 卡片或 turnover csv 缺失")
+
+    s.section("R9 dgz：低估行业个数独立复算（申万行业 expanding 分位<30 计数）")
+    dgz_card = _hist(m, "dgz")
+    sw_dir = DATA / "sw_industries"
+    if len(dgz_card) > 100 and sw_dir.exists():
+        flags = {}
+        for fp in sorted(sw_dir.glob("*.csv")):
+            try:
+                d = pd.read_csv(fp)
+                dcol = next((c for c in d.columns if "日期" in c or "date" in c.lower()),
+                            d.columns[0])
+                vcol = next((c for c in d.columns if c != dcol), None)
+                if vcol is None:
+                    continue
+                ser = pd.Series({pd.Timestamp(r[dcol]): float(r[vcol])
+                                 for _, r in d.iterrows()
+                                 if pd.notna(r.get(vcol))}).sort_index()
+                ser = ser[~ser.index.duplicated(keep="last")]
+                if len(ser) < 250:
+                    continue
+                pr = ser.expanding(min_periods=250).rank(pct=True) * 100
+                flags[fp.stem] = (pr < 30).where(pr.notna())
+            except Exception:
+                continue
+        if len(flags) >= 20:
+            df = pd.concat(flags, axis=1).sort_index()
+            n_low = df.sum(axis=1, min_count=1).dropna()
+            j = pd.concat([dgz_card.rename("card"), n_low.rename("re")], axis=1).dropna()
+            j = j.iloc[250:]
+            if len(j) > 50:
+                d = (j["card"] - j["re"]).abs()
+                s.check(f"dgz 复算一致 max|d|<=1 (n={len(j)}, 行业={len(flags)})",
+                        float(d.max()) <= 1.0,
+                        f"max={d.max():.2f} mean={d.mean():.4f} n_exact={int((d == 0).sum())}/{len(j)}")
+            else:
+                print(f"  SKIP  dgz 重叠不足 (n={len(j)})")
+        else:
+            print(f"  SKIP  sw_industries 有效行业不足 ({len(flags)})")
+    else:
+        print("  SKIP  dgz 卡片或 sw_industries 缺失")
+
+    s.section("R10 breadth_score：6 维 expanding 分位等权复算（≥4 维）")
+    bs_card = _hist(m, "breadth_score")
+    mb2, mbe2, mba = _read_csv("mood_breadth.csv"), _read_csv("mood_breadth_extra.csv"), \
+        _read_csv("mood_breadth_advance.csv")
+    if len(bs_card) > 100 and mb2 is not None and mbe2 is not None and mba is not None:
+        cal = pd.DatetimeIndex(pd.to_datetime(mba["date"])).drop_duplicates().sort_values()
+        dims = {}
+        for col, src in [("pct_above_ma200", mb2), ("pct_above_ma60", mb2),
+                         ("nh_nl", mbe2), ("adv_ratio", mbe2),
+                         ("mom20_ratio", mbe2), ("ma_bull", mbe2)]:
+            ser = pd.to_numeric(src.set_index(pd.to_datetime(src["date"]))[col],
+                                errors="coerce").dropna()
+            ser = ser[~ser.index.duplicated(keep="last")]
+            pr = ser.expanding(min_periods=20).rank(pct=True) * 100
+            dims[col] = pr.reindex(cal).ffill(limit=10)
+        mat = pd.DataFrame(dims)
+        cnt = mat.notna().sum(axis=1)
+        score = mat.sum(axis=1) / cnt.where(cnt >= 4)
+        j = pd.concat([bs_card.rename("card"), score.rename("re")], axis=1).dropna()
+        if len(j) > 50:
+            d = (j["card"] - j["re"]).abs()
+            s.check(f"breadth_score 复算 max|d|<{TOL_EXACT} (n={len(j)})",
+                    float(d.max()) < TOL_EXACT,
+                    f"max={d.max():.2e} mean={d.mean():.2e} corr={j['card'].corr(j['re']):.5f}")
+        else:
+            print(f"  SKIP  breadth_score 重叠不足 (n={len(j)})")
+    else:
+        print("  SKIP  breadth_score 输入缺失")
 
     return s.finish()
 
