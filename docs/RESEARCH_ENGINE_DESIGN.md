@@ -413,6 +413,7 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 | R16 周频研究刷新 | `refresh.py` + daily 钩子 | verifiability 周频；odds/IC 变更才跑；state 去重 |
 | R17 可验证性总览 | `sections/verifiability.py` + `review.js` | 71 序列筛选/搜索；只读 research_cards |
 | R18 条件格校验与轨迹 | `cards.py` conditional 块 + `sections/trajectory.py` + `review.js` | A2 层级/D2 存活格/D8 可复现性上卡（日报悬停/情绪面板）；B2 滚动 3 年窗轨迹上复盘页；样本内体检非终考；缺产物降级 |
+| R19 结论层研究背景 | `sections/narrative.py` 研究背景行 + 日报 balance 研究佐证 | 叙事卡结论附只读体检状态行（verdict/closing 判定逻辑不动）；日报支持/逆风项带 A2/D2/D8 佐证；缺 research_cards 降级；BANNED 预测词纪律沿用 |
 
 每批一个提交或一组小提交，必须过该批目标测试 + 相关零网络门禁；证据写 [research/CHECKLIST](research/CHECKLIST.md)。
 

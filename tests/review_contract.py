@@ -423,6 +423,11 @@ def main() -> int:
                 traj.get("title") == "条件格轨迹" and traj.get("available") is False
                 and isinstance(traj.get("cells"), list) and bool(traj.get("reason")),
                 str(traj)[:200])
+        nar = out["sections"].get("narrative") or {}
+        s.check("叙事章节空数据降级且无研究背景线",
+                isinstance(nar.get("cards"), list) and not nar.get("research_note")
+                and all("research" not in cc for cc in nar.get("cards") or []),
+                str(nar)[:200])
         s.check("血缘 missing 不混进 n_stale",
                 out["sections"]["lineage"]["n_stale"] == 0
                 and out["sections"]["lineage"]["n_missing"] == out["sections"]["lineage"]["n_total"]

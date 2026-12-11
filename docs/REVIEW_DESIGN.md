@@ -54,7 +54,7 @@ workbench/core.py                     复用 pct_rank / write_json_js / atomic_w
 | `meta` | `generated_at` / `as_of` / `data_date` / `method` / `disclaimer` / `pit` / `axes` / `compat` / `archive` |
 | `source_keys` | 序列键数组（顺序 = `catalog.SPECS`）。**v3 起不再复制整份血缘**：序列身份只落 `sections.evidence.rows`，出处与新鲜度只在 `sections.lineage.sources` |
 | `sections` | 章节字典，键为章节 `key`，值含 `title` + 章节自己的字段（17 个） |
-| `narrative` | 规则生成的一句话数组（不调 LLM），含 `structure.lines` 的结构主线 |
+| `narrative` | 规则生成的一句话数组（不调 LLM），含 `structure.lines` 的结构主线；卡片结论附「研究背景」行（`cards[].research` + 章级 `research_note`，读 research_cards 只读体检状态，判定逻辑不变，缺失降级） |
 | `history_index` | 最近 60 个归档日的精简索引（v2 记录 `hot/cold/n_verified/n_conflicts`） |
 
 `products.py` 登记 `Product(..., schema=3)`，`review_contract` 断言它与 `contract.SCHEMA_VERSION` 同步。

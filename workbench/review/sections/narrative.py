@@ -3,12 +3,79 @@
 
 只读已落盘序列（经 narrative.load_all 在 ctx.as_of 处截断），零网络、零新序列。
 前端渲染见 web/review.js 的 rvNarrative()。
+
+研究背景行（2026-12-11）：把 research_cards 压成一句「研究背景」附在卡片结论
+（c.research）与章级 research_note 上；narrative 引擎的判定逻辑（verdict/
+closing）完全不动，研究背景只是并列的可读性上下文；research_cards 缺失 →
+无线无注（优雅降级）。助手 research_line/attach_research 为纯函数，
+tests.narrative_contract 的「0/6」段在无数据机器上也能测。
 """
 from __future__ import annotations
 
 from workbench.review import narrative as N
 
 TITLE = "叙事复盘"
+
+STATUS_LABEL = {"testable": "可检验", "unbalanced": "尾部失衡",
+                "low_power": "功效不足", "no_data": "无数据"}
+
+
+def research_line(item: dict | None) -> str:
+    """把 research_cards 单行压成叙事卡结论用的研究背景一句；无条目返回 ""。
+
+    只陈述只读体检状态（可检验性/MDE/平衡 + A2 预登记 + D2 存活格 + D8 可复现），
+    不产方向判定；未验证 ≠ 反向。
+    """
+    if not item:
+        return ""
+    parts = []
+    st = STATUS_LABEL.get(item.get("status") or "", "无数据")
+    seg = f"可检验性={st}"
+    mde, bal = item.get("mde_pp"), item.get("balance")
+    if mde is not None:
+        seg += f"（20日 MDE {mde:.2f}pp"
+        seg += f"，尾部平衡 {bal:.2f}）" if bal is not None else "）"
+    parts.append(seg)
+    for e in (item.get("conditional") or {}).get("entries") or []:
+        bits = []
+        if e.get("a2_tier"):
+            bits.append(f"A2 预登记 {str(e['a2_tier']).upper()}"
+                        f"（{e.get('a2_cell') or ''}，h{e.get('a2_horizon')}，"
+                        f"sign {e.get('a2_sign')}）")
+        for cell in e.get("d2_cells") or []:
+            bits.append(f"D2 存活格 {cell.get('state')} h{cell.get('horizon')} "
+                        f"{cell.get('edge_pp'):+.1f}pp（q={cell.get('q_cond'):.3f}，样本内）")
+        d8 = [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
+        if d8:
+            bits.append("D8 可复现 " + "/".join(str(x) for x in d8 if x))
+        if bits:
+            parts.append("；".join(bits))
+    return "研究背景（只读体检，未验证 ≠ 反向）：" + "。".join(parts) + "。"
+
+
+def attach_research(cards: list[dict], rc: dict) -> str:
+    """给叙事卡挂研究背景行（原地写 c["research"]），返回章级 research_note。
+
+    rc 为空（research_cards 缺失/降级）→ 不挂线、note 为 ""。
+    """
+    by = (rc or {}).get("by_key") or {}
+    al = (rc or {}).get("aliases") or {}
+    n_hit = n_cond = 0
+    for c in cards or []:
+        key = c.get("key")
+        item = by.get(al.get(key, key)) if key else None
+        line = research_line(item)
+        if line:
+            c["research"] = line
+            n_hit += 1
+            if item.get("conditional"):
+                n_cond += 1
+    if not n_hit:
+        return ""
+    return (f"研究背景：本期 {len(cards)} 张叙事卡中 {n_hit} 张有研究校验条目"
+            f"（{n_cond} 张含条件格校验：A2 预登记层级 / D2 存活格 / D8 可复现性，"
+            "均为样本内体检，0 verified）；条件格滚动轨迹与 A2 协议状态见"
+            "「条件格轨迹」章。未验证 ≠ 反向。")
 
 
 def build(ctx) -> dict:
@@ -17,10 +84,12 @@ def build(ctx) -> dict:
     except Exception as exc:  # noqa: BLE001 - 失败要显式降级，由编排层记录
         ctx.note_error("narrative", exc)
         return {"market": "", "lead": [], "summary": "", "cards": [],
-                "n_cards": 0, "degraded": f"{type(exc).__name__}: {exc}"}
+                "n_cards": 0, "research_note": "",
+                "degraded": f"{type(exc).__name__}: {exc}"}
 
     cards = [N.card_to_dict(c) for c in rep["cards"]]
     # v3：不再输出 10 行摘要表——它与 10 张卡逐项同名同值，页面只渲染卡片。
+    research_note = attach_research(cards, ctx.payload("research_cards") or {})
     return {
         "title": TITLE,
         "market": rep["market"],
@@ -29,4 +98,5 @@ def build(ctx) -> dict:
         "cards": cards,
         "n_cards": len(cards),
         "as_of": rep["as_of"],
+        "research_note": research_note,
     }

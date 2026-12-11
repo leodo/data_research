@@ -25,6 +25,50 @@ VERDICTS = {"样本不足", "时期依赖", "与常态无异", "有历史差异"
 def main() -> int:
     s = Suite("narrative contract")
 
+    # 0/6 插件层研究背景行：纯函数助手（research_line/attach_research），
+    # 无数据机器（CI）也能跑；1/6 起才需要真实序列。
+    s.section("0/6 研究背景行（插件助手，无需数据）")
+    from workbench.review.sections import narrative as SN
+    fx_item = {
+        "key": "pct_above_ma200", "status": "testable", "mde_pp": 3.25, "balance": 0.98,
+        "conditional": {"entries": [{
+            "l0_key": "breadth_ma200", "a2_tier": None,
+            "d2_cells": [{"state": "高波动(RV20分位>=70)", "horizon": 60,
+                          "edge_pp": -28.5, "q_cond": 0.0}],
+            "d8": [{"target": "zz500", "sig": True}, {"target": "zz1000", "sig": True},
+                   {"target": "cyb", "sig": False}],
+        }]},
+    }
+    line = SN.research_line(fx_item)
+    s.check("研究背景行：状态+D2+D8（只列 sig=true）",
+            "可检验性=可检验" in line and "D2 存活格" in line
+            and "zz500/zz1000" in line and "cyb" not in line, line)
+    s.check("研究背景行：含降级纪律措辞",
+            "未验证 ≠ 反向" in line and "样本内" in line, line)
+    lp = SN.research_line({"status": "low_power", "mde_pp": 9.9,
+                           "conditional": {"entries": [
+                               {"a2_tier": "primary", "a2_cell": "低波动",
+                                "a2_horizon": 60, "a2_sign": -1}]}})
+    s.check("研究背景行：A2 层级与无 balance 的 MDE 段",
+            "A2 预登记 PRIMARY" in lp and "功效不足" in lp
+            and "（20日 MDE 9.90pp）" in lp, lp)
+    s.check("研究背景行：无条目 → 空串",
+            SN.research_line(None) == "" and SN.research_line({}) == "")
+    s.check("研究背景行不含预测词", not [w for w in BANNED if w in line], line)
+    cards = [{"key": "pct_above_ma200"}, {"key": "adv_share"}, {"key": "nope"}]
+    rc = {"by_key": {"pct_above_ma200": fx_item,
+                     "adv_share": {"status": "unbalanced", "mde_pp": 3.6, "balance": 0.61}},
+          "aliases": {"breadth_ma200": "pct_above_ma200"}}
+    note = SN.attach_research(cards, rc)
+    s.check("attach_research：挂 2 线、1 条件格、note 计数一致",
+            "research" in cards[0] and "research" in cards[1]
+            and "research" not in cards[2]
+            and "3 张叙事卡中 2 张有研究校验条目" in note
+            and "1 张含条件格校验" in note, str((cards, note)))
+    bare = [{"key": "x"}]
+    s.check("attach_research：空 rc → 不挂线、空注",
+            SN.attach_research(bare, {}) == "" and "research" not in bare[0])
+
     # 这个契约要用真实序列生成叙事（mood_hs300.csv 等）；CI 的零网络作业没有 data/，
     # 显式跳过并不伪装通过——本地/生产机照常全跑。
     if not (ROOT / "data" / "mood_hs300.csv").exists():

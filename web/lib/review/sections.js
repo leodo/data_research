@@ -735,6 +735,10 @@
       h += '<div style="margin:12px 0;padding:10px 12px;border-left:3px solid #5b8ff9;' +
         'background:rgba(91,143,249,.08);font-size:14px;font-weight:600">' + esc(sec.summary) + '</div>';
     }
+    if (sec.research_note) {
+      h += '<div style="margin:10px 0;font-size:12px;line-height:1.7;opacity:.85">' +
+        esc(sec.research_note) + '</div>';
+    }
     if (sec.cards && sec.cards.length) {
       h += '<div style="font-size:12px;opacity:.75;margin:4px 0 2px;line-height:1.9">跳到：' +
         sec.cards.map(function (c) {
@@ -778,6 +782,10 @@
           c.analogs.length + ' 次，括号内为之后 20 个交易日沪深300：' + items + '</div>';
       }
       h += '<div style="font-size:13px;margin:8px 0 0"><b>' + esc(c.closing) + '</b></div>';
+      if (c.research) {
+        h += '<div style="margin-top:8px;font-size:12px;line-height:1.7;opacity:.85;' +
+          'border-left:2px solid var(--line);padding-left:8px">' + esc(c.research) + '</div>';
+      }
       if (c.how && c.how.length) {
         h += '<div style="margin-top:8px;font-size:12px;line-height:1.7;opacity:.85">' +
           '<span style="font-weight:600">怎么看这一项：</span>';

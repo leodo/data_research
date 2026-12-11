@@ -101,6 +101,19 @@ test("rvNarrative: 卡片/位置尺/前瞻条/折叠说明齐全，degraded 告�
   assert.ok(h.includes('id="narr-k"') && h.includes("怎么看这一项") && h.includes("5 日"));
   assert.ok(h.includes("同档最近 1 次") && h.includes("20 个交易日"));
   assert.ok(h.includes("左:50%") || h.includes("left:50%"));
+  assert.ok(!h.includes("研究背景"));
+});
+
+test("rvNarrative: 研究背景行与章级注记渲染；缺失时不出现", () => {
+  const card = {key: "k", name: "卡", now: "1", pct: 50, band: "中位", plain: "p",
+    headline: "H", body: ["B"], closing: "C", how: [], fwd: {},
+    research: "研究背景（只读体检，未验证 ≠ 反向）：可检验性=可检验。"};
+  const sec = {cards: [card], research_note: "研究背景：本期 1 张叙事卡中 1 张有研究校验条目。"};
+  const h = S.rvNarrative(sec, {});
+  assert.ok(h.includes("研究背景（只读体检，未验证 ≠ 反向）：可检验性=可检验。"));
+  assert.ok(h.includes("本期 1 张叙事卡中 1 张有研究校验条目"));
+  const bare = S.rvNarrative({cards: [{key: "k2", name: "卡2", closing: "C"}]}, {});
+  assert.ok(!bare.includes("研究背景"));
 });
 
 test("rvStructure/rvEtfShare: 坐标表唯一、ETF 双口径表与图表占位", () => {

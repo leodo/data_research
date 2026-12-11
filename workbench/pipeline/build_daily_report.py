@@ -227,7 +227,7 @@ def horizon_table(t, cur):
     return out, base
 
 
-def build_report(m, c, cf, idx, t, cur, hs):
+def build_report(m, c, cf, idx, t, cur, hs, research=None):
     # cur 可能是 composite_date 的行（当日缺综合分点时），不能锚定 t 的最后一行。
     cur_ts = pd.Timestamp(cur.name) if getattr(cur, "name", None) is not None else t.index[-1]
     cur_date = cur_ts.date().isoformat()
@@ -262,7 +262,8 @@ def build_report(m, c, cf, idx, t, cur, hs):
                 continue
             items.append({"key": k, "name": p.get("name", k), "group": group,
                           "score": p.get("score"), "pct": p.get("pct_all"),
-                          "state": p.get("state"), "role": role.get("role")})
+                          "state": p.get("state"), "role": role.get("role"),
+                          "research": _balance_research(k, research)})
     # rp 与 ERP 股债归因 r=1.0，是同一底层序列的两张卡，不在同一份日报里重复出现
     DEDUPE = {"erp_attrib": "rp"}
     def dedupe(rows):
@@ -275,6 +276,11 @@ def build_report(m, c, cf, idx, t, cur, hs):
         return out
     supports = dedupe(sorted([x for x in items if x["state"] == "积极"], key=lambda x: x["score"]))[:3]
     headwinds = dedupe(sorted([x for x in items if x["state"] == "谨慎"], key=lambda x: -x["score"]))[:3]
+    # 研究佐证（只读体检状态）：支持/逆风条目里带 A2/D2/D8 标记的才列，未验证 ≠ 反向。
+    bal_research = [f"{x['name']}（{x['research']}）"
+                    for x in supports + headwinds if x.get("research")]
+    balance_extra = ("研究佐证：" + "、".join(bal_research) +
+                     "（只读体检，样本内状态，未验证 ≠ 反向）。") if bal_research else ""
 
     # 数据源日期
     idx_dates = [v.get("date") for v in (idx.get("indices") or {}).values() if v.get("date")]
@@ -321,7 +327,8 @@ def build_report(m, c, cf, idx, t, cur, hs):
                   f"趋势确认 {d_trend:+d}，底部确认 {d_bc:+d}。")},
         {"key": "balance", "title": "支持项 / 逆风项",
          "text": ("支持（偏冷/偏底）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in supports) or "—") +
-                  "；逆风（偏热/偏紧）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in headwinds) or "—") + "。")},
+                  "；逆风（偏热/偏紧）：" + ("、".join(f"{x['name']} {x['score']:.0f}" for x in headwinds) or "—") +
+                  "。" + balance_extra)},
         {"key": "horizons", "title": "多窗口历史条件分布",
          "text": "；".join(x.rstrip("。") for x in horizon_text) + analog_text},
         {"key": "boundary", "title": "边界",
@@ -363,6 +370,35 @@ def _research_for(key, research):
             "first_evaluation": cmeta.get("first_evaluation"),
         } if entries else None),
     }
+
+
+def _balance_research(key: str, research: dict | None) -> str:
+    """支持/逆风条目的研究佐证标记：A2 层级 / D2 存活格数 / D8 可复现目标。
+
+    只陈述只读体检状态；无 research_cards 条目或无相关字段时返回 ""（降级）。
+    """
+    if not research:
+        return ""
+    by = research.get("by_key") or {}
+    al = research.get("aliases") or {}
+    it = by.get(al.get(key, key)) or {}
+    cond = it.get("conditional") or {}
+    tiers, d8, n_d2 = [], [], 0
+    for e in cond.get("entries") or []:
+        if e.get("a2_tier"):
+            tiers.append(str(e["a2_tier"]).upper())
+        n_d2 += len(e.get("d2_cells") or [])
+        d8 += [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
+    if not tiers and not n_d2 and not d8:
+        return ""
+    bits = []
+    if tiers:
+        bits.append("A2 预登记 " + "/".join(dict.fromkeys(tiers)))
+    if n_d2:
+        bits.append(f"D2 存活格 ×{n_d2}（样本内）")
+    if d8:
+        bits.append("D8 可复现 " + "/".join(dict.fromkeys(x for x in d8 if x)))
+    return "；".join(bits)
 
 
 def build_overview(m, composite_date=None, research=None):
@@ -463,7 +499,7 @@ def main():
         cur = cand.iloc[-1] if len(cand) else t.iloc[-1]
     else:
         cur = t.iloc[-1]
-    sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"))
+    sections, supports, headwinds, sources, hz = build_report(m, c, cf, idx, t, cur, m.get("hs300_close"), research=research)
     overview = build_overview(m, composite_date=cd, research=research)
     obs = build_observations(t, m, cur=cur)
     rm = research.get("meta") or {}
