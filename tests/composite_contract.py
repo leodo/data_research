@@ -136,6 +136,11 @@ def main() -> int:
         # 422 个 pct 点变化；其余 7 个 composite 组件零差异、权重未变，
         # composite 106/1194 点漂移 max 0.58，属数据修订而非口径回归。
         # 旧基线留 mood_data.pre_fxfe_20261209.json.gz；新增权重/指标数断言，防止刷新掩盖口径变化。
+        # 2026-12-11 再刷新：fx_fe（新基金发行）源端历史再次修订，359 个 value、
+        # 358 个 pct 点变化（max|Δpct|=16.98，范围 2023-03→2026-11）；其余 7 个
+        # composite 组件历史零漂移、权重未变，composite 87/1194 点漂移 max 2.36，
+        # 属数据修订而非口径回归。旧基线留 mood_data.pre_fxfe_20261211.json.gz；
+        # 新基线 SHA256 4a9348f5…（generated_at 2026-12-11 20:10:50）。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
