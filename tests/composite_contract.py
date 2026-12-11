@@ -141,6 +141,12 @@ def main() -> int:
         # composite 组件历史零漂移、权重未变，composite 87/1194 点漂移 max 2.36，
         # 属数据修订而非口径回归。旧基线留 mood_data.pre_fxfe_20261211.json.gz；
         # 新基线 SHA256 4a9348f5…（generated_at 2026-12-11 20:10:50）。
+        # 2026-12-11 深夜再刷新：mood_data 于 22:10 重建时补录 pcr（_put/call_）
+        # 12-11 当日数据（value 0.7067 / pct 20.49，EOD 迟到）；基线冻结于 20:10，
+        # 当时 pcr 当日缺席（可用组件 7 → 末点 34.36），补录后可用组件 8 → 33.36；
+        # 其余 7 个组件共享日零漂移、权重/指标数未变，1/1195 点漂移 max 1.0，
+        # 属数据补录而非口径回归。旧基线留 mood_data.pre_pcr_late_20261211.json.gz；
+        # 新基线 SHA256 fc5db30b…（generated 2026-12-11 22:10:44）。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
