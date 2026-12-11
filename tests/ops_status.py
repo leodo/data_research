@@ -955,7 +955,7 @@ def _check_module_storage_rules(s: Suite):
     for label, value in (("None", None), ("空 dict", {}), ("缺 summary", {"assets": []})):
         s.check(f"storage 输入缺失跳过（{label}）",
                 "storage:high" not in _ids(rules.evaluate(_ctx(storage_report=value))))
-    bad_assets = {"summary": {"total_mb": 2000.0}, "assets": "坏数据"}
+    bad_assets = {"summary": {"total_mb": 2400.0}, "assets": "坏数据"}
     s.check("storage assets 脏数据仍按 summary 判总量",
             "storage:high" in _ids(rules.evaluate(_ctx(storage_report=bad_assets))))
 
@@ -1072,8 +1072,8 @@ def _check_extra_inputs(s: Suite):
         }, ensure_ascii=False), encoding="utf-8")
         (tmp / "storage_report.json").write_text(json.dumps({
             "generated_at": "2026-12-12T23:00:00",
-            "summary": {"total_mb": 2000.0, "n_assets": 3, "n_unclassified": 0},
-            "assets": [{"mb": 2000.0, "level": "B"}],
+            "summary": {"total_mb": 2400.0, "n_assets": 3, "n_unclassified": 0},
+            "assets": [{"mb": 2400.0, "level": "B"}],
         }, ensure_ascii=False), encoding="utf-8")
         inputs, warnings = S.load_inputs(tmp)
         s.check("load_inputs 读取 module_build_status",

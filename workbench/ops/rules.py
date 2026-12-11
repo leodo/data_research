@@ -53,7 +53,9 @@ from dataclasses import dataclass, replace
 
 _LOG = logging.getLogger(__name__)
 
-from workbench.ops.status import (
+# 延迟导入（非疏漏）：status.py 在函数内反向导入本模块（见其 L661 注释），
+# 顶层互导会成环，故本模块的 status 导入放在 _LOG 之后。
+from workbench.ops.status import (  # noqa: E402
     as_int,
     assets_mapping,
     failure_streak,
@@ -81,8 +83,13 @@ RESEARCH_STALE_DAYS = 14
 #: ``module:<id>:error``：running 超过该秒数视为构建中断（与 module_build 心跳一致）。
 MODULE_RUNNING_STALE_SEC = 30 * 60
 
-#: ``storage:high`` 总占用预算（docs/remediation/CHECKLIST W3：磁盘 ≤1.5GB）。
-STORAGE_TOTAL_MB_MAX = 1536.0
+#: ``storage:high`` 总占用预算。
+#: 2026-12-11 由 1536（W3 出口里程碑 ≤1.5GB）上调至 2304：post-W3 合法增长
+#: ——stock_daily_adj +192MB（12-10 新增复权层）、option_chain 543MB 滚动缓存、
+#: 快照累积 +55MB；实测 2015MB，其中 B+D+C 底层 1907MB、A 类可清理仅 99.5MB
+#: （不足以回落），U 类占比 44% < 50% 阈值不变。2304 = 底层 + ~21% 增长余量。
+#: 旧快照清理（W0/P2_BASE/R1_02_*，~40MB）涉 docs 证据引用，列为可选后续。
+STORAGE_TOTAL_MB_MAX = 2304.0
 #: ``storage:high`` U 类（未分类）资产占比上限（设计：U 类 > 50%）。
 STORAGE_U_RATIO_MAX = 0.5
 

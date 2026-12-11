@@ -26,14 +26,14 @@ import datetime
 import json
 import logging
 import os
-
-_LOG = logging.getLogger(__name__)
 from typing import Any
 
 from workbench.pages import PAGES as PAGE_SPECS
 from workbench.pages import PageSpec
 from workbench.pages import READINESS as _READINESS
 from workbench.products import BY_KEY as PRODUCTS_BY_KEY
+
+_LOG = logging.getLogger(__name__)
 
 STATUS_NAME = "bootstrap_status.json"
 

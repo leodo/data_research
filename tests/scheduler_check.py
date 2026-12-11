@@ -48,8 +48,9 @@ def main() -> int:
     tree = ast.parse(src)
     fn = next(n for n in tree.body
               if isinstance(n, ast.FunctionDef) and n.name == "_main_locked")
-    calls = lambda node: [(n.func.id, n.lineno) for n in ast.walk(node)
-                          if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    def calls(node):
+        return [(n.func.id, n.lineno) for n in ast.walk(node)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
     serve = [ln for name, ln in calls(fn) if name == "ThreadedServer"]
     collect = [ln for name, ln in calls(fn) if name == "run_steps"]
     s.check("站点绑定先于后台采集", bool(serve) and bool(collect) and min(serve) < min(collect))
