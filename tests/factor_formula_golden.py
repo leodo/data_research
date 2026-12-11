@@ -56,6 +56,11 @@ def ema(x: pd.Series, span: int) -> pd.Series:
     return x.ewm(span=span, adjust=False).mean()
 
 
+def _pct_rank(s: pd.Series) -> pd.Series:
+    """情绪面板口径 expanding 分位（core.pct_rank：min_periods=20，0-100）。"""
+    return s.expanding(min_periods=20).rank(pct=True) * 100
+
+
 def _card(m: dict, key: str) -> dict | None:
     for grp in ("panels", "macro_panels", "signal_panels"):
         g = m.get(grp, {})
@@ -356,6 +361,54 @@ def main() -> int:
             print(f"  SKIP  breadth_score 重叠不足 (n={len(j)})")
     else:
         print("  SKIP  breadth_score 输入缺失")
+
+    s.section("R11 erp_attrib：erp==rp 底座 + illusion_gap==pct_rank(erp)-pct_rank(ep)")
+    ea = _read_csv("mood_erp_attrib.csv")
+    rp_card2 = _hist(m, "rp")
+    if ea is not None and len(ea) > 100 and len(rp_card2) > 100:
+        ea_s = pd.Series({pd.Timestamp(r["date"]): float(r["erp"])
+                          for _, r in ea.iterrows() if pd.notna(r.get("erp"))}).sort_index()
+        j = pd.concat([rp_card2.rename("rp"), ea_s.rename("erp")], axis=1).dropna()
+        d = (j["rp"] - j["erp"]).abs()
+        s.check(f"erp_attrib.erp == rp 卡片底座 (n={len(j)})",
+                float(d.max()) < 1e-6, f"max={d.max():.2e}")
+        if all(c in ea.columns for c in ("ep", "illusion_gap")):
+            ep_s = pd.Series({pd.Timestamp(r["date"]): float(r["ep"])
+                              for _, r in ea.iterrows()
+                              if pd.notna(r.get("ep"))}).sort_index()
+            ig_s = pd.Series({pd.Timestamp(r["date"]): float(r["illusion_gap"])
+                              for _, r in ea.iterrows()
+                              if pd.notna(r.get("illusion_gap"))}).sort_index()
+            re_ig = _pct_rank(ea_s) - _pct_rank(ep_s)
+            j2 = pd.concat([ig_s.rename("card"), re_ig.rename("re")], axis=1).dropna()
+            if len(j2) > 50:
+                c = float(j2["card"].corr(j2["re"]))
+                d2 = (j2["card"] - j2["re"]).abs()
+                # CSV 存 erp/ep 为 4 位小数 -> 分位秩抖动；公式正确性以 corr 判定。
+                s.check(f"illusion_gap==pct_rank(erp)-pct_rank(ep) corr>0.999 (n={len(j2)})",
+                        c > 0.999 and float(d2.max()) < 2.0,
+                        f"corr={c:.6f} max|d|={d2.max():.2f}")
+    else:
+        print("  SKIP  mood_erp_attrib.csv 或 rp 卡片缺失")
+
+    s.section("R12 margin：growth_60d==60日增速 + safety_gap==mid_750-maintenance_ratio")
+    mm = _read_csv("mood_margin.csv")
+    if mm is not None and len(mm) > 100:
+        d2 = mm.sort_values("date").copy()
+        d2["g60_re"] = (d2["margin_bal"] / d2["margin_bal"].shift(60) - 1) * 100.0
+        j = d2.dropna(subset=["growth_60d", "g60_re"])
+        if len(j) > 50:
+            dd = (j["growth_60d"] - j["g60_re"]).abs()
+            s.check(f"margin_growth==(margin_bal/shift60-1)*100 (n={len(j)})",
+                    float(dd.max()) < 1e-6, f"max={dd.max():.2e}")
+        j2 = mm.dropna(subset=["safety_gap", "mid_750", "maintenance_ratio"])
+        if len(j2) > 50:
+            sg = j2["mid_750"] - j2["maintenance_ratio"]
+            dd2 = (j2["safety_gap"] - sg).abs()
+            s.check(f"safety_gap==mid_750-maintenance_ratio (n={len(j2)})",
+                    float(dd2.max()) < 1e-6, f"max={dd2.max():.2e}")
+    else:
+        print("  SKIP  mood_margin.csv 缺失")
 
     return s.finish()
 
