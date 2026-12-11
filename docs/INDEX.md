@@ -20,6 +20,7 @@
 | [research/CHECKLIST](research/CHECKLIST.md) | 研究引擎执行清单：R0–R17 批次、验收、证据与门禁记录 |
 | [research/COVERAGE_RESULTS](research/COVERAGE_RESULTS.md) | W8b 覆盖扩展探索性结果（odds 48/52、IC 44/44，0 verified；不做 promotion 的理由） |
 | [research/FACTOR_CORRECTNESS_AUDIT](research/FACTOR_CORRECTNESS_AUDIT.md) | D0 因子正确性审计：14/20 因子 golden-value 校验通过，6 个取数/代理分级披露 |
+| [research/DIRECTIONAL_V1_RESULTS](research/DIRECTIONAL_V1_RESULTS.md) | D1–D5 方向性 P(上涨) 结果：单因子 0/120、条件 12/320（样本内）、OOS deflated≈0.5、合成 0/8；0 verified，directional_v1 已预登记待未来 OOS |
 | [OPERATIONS](OPERATIONS.md) | 首次启动、定时增量、数据校验修复、更新策略、口径局限 |
 | [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) | 代码分层与目录职责 |
 | [DATA_LAYOUT](DATA_LAYOUT.md) | data/ 目录、可删性、体积 |
