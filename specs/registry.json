@@ -85,6 +85,30 @@
    "source": "lock",
    "note": "首次锁定",
    "supersedes": null
+  },
+  {
+   "name": "odds_2026Q4",
+   "spec_sha1": "64e8519a7c53c2e9350b9066cc79749dad9faf97",
+   "registered_at": "2026-12-09T20:30:00+08:00",
+   "locked_at": "2026-12-11T20:47:09+08:00",
+   "author": "lead",
+   "git_sha": "ffd542f62cc04027a808327acdffc20d3dbbb25b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "基线锁收尾：锁定当前 spec（预登记时间早于锁定时间；legacy 条目保留为历史证据）",
+   "supersedes": null
+  },
+  {
+   "name": "odds_2026Q4_alt",
+   "spec_sha1": "12eabbe4ebe53d8733ab93d4abc4111bfbefde34",
+   "registered_at": "2026-12-09T21:35:00+08:00",
+   "locked_at": "2026-12-11T20:47:09+08:00",
+   "author": "lead",
+   "git_sha": "ffd542f62cc04027a808327acdffc20d3dbbb25b",
+   "mode": "confirmatory",
+   "source": "lock",
+   "note": "基线锁收尾：锁定当前 spec（预登记时间早于锁定时间；legacy 条目保留为历史证据）",
+   "supersedes": null
   }
  ]
 }

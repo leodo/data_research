@@ -217,6 +217,8 @@ W4 注册表 ──► W6 前端（页面/模块清单）
 **基线锁注意**：`odds_2026Q4` / `odds_2026Q4_alt` 的当前 spec 与旧 audit `spec_sha1`
 不一致，registry 只导入 legacy、不自动 confirmatory；正式跑批前需
 `python -m workbench.research.lock --spec ...` 或 `--exploratory --reason ...`。
+（2026-12-11 已完成：两 spec 均锁为 confirmatory，`64e8519a…` / `12eabbe4…`；
+legacy 条目保留为历史证据，幂等再锁返回"已确认"。）
 
 ## 10. 不做清单（本计划周期内）
 
