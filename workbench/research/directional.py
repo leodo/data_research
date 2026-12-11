@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.research.stats import (
+    bh_fdr,
     circular_shift_p,
     mde_group,
     n_eff,
@@ -194,4 +195,38 @@ def row_to_dict(r: DirectionalRow) -> dict:
         "p_shift": (None if r.p_shift is None or r.p_shift != r.p_shift
                     else round(r.p_shift, 4)),
         "p_floor": r.p_floor,
+    }
+
+
+def apply_directional_fdr(rows: list[dict], alpha: float = 0.05) -> dict:
+    """方向性单因子族的多重检验校正（BH-FDR）。
+
+    族 = 扫描中全部 p_shift 非 None 的（因子 × horizon）格子，与常驻审计单因子族
+    同一 BH 口径（factor_utils.bh_fdr）。对每个行 dict 写入 ``q`` 与 ``sig_fdr``；
+    p_shift 为 None 的格子 q=None、sig_fdr=False（不进族、不校正）。
+
+    事后校正层：不改动任何 p_shift/edge/p_up 值，只追加 q 与族统计。
+    返回 {"n_tests","alpha","raw_sig","fdr_sig","q_min",...} 供跑批汇总与入档。
+
+    纪律：120 格（20 因子 × 6 horizon）里 raw p<0.05 的个数若 ≈ 120×alpha，
+    即与全 null 期望无异——单因子方向性信号在多重校正下存活才算数。
+    """
+    for r in rows:
+        r["q"] = None
+        r["sig_fdr"] = False
+    idx = [i for i, r in enumerate(rows) if r.get("p_shift") is not None]
+    ps = [float(rows[i]["p_shift"]) for i in idx]
+    qs = bh_fdr(ps) if ps else np.array([])
+    for i, q in zip(idx, qs):
+        rows[i]["q"] = round(float(q), 4)
+        rows[i]["sig_fdr"] = bool(q < alpha)
+    return {
+        "method": "BH-FDR",
+        "family": "directional_single_factor",
+        "family_desc": "all factors x all horizons, cells with non-None p_shift",
+        "n_tests": len(ps),
+        "alpha": alpha,
+        "raw_sig": int(sum(1 for p in ps if p < alpha)),
+        "fdr_sig": int(sum(1 for q in qs if q < alpha)),
+        "q_min": (round(float(min(qs)), 4) if len(qs) else None),
     }

@@ -25,6 +25,7 @@ from workbench.paths import DATA
 from workbench.research.directional import (
     DEFAULT_HORIZONS,
     DEFAULT_TAIL_Q,
+    apply_directional_fdr,
     decay_curve,
     directional_scan,
     row_to_dict,
@@ -73,6 +74,8 @@ def run(*, dry_run: bool = False, n_boot: int = 1200,
     pct = {k: v for k, v in pct.items() if direction.get(k)}
     rows = directional_scan(pct, close, direction_map=direction, names=names,
                             horizons=horizons, tail_q=tail_q, n_boot=n_boot)
+    rows_dict = [row_to_dict(r) for r in rows]
+    fdr = apply_directional_fdr(rows_dict)
     payload = {
         "_schema": 1,
         "as_of": str(close.index.max().date()),
@@ -83,7 +86,8 @@ def run(*, dry_run: bool = False, n_boot: int = 1200,
         "direction_source": "efficacy_audit.json h=60 IC sign",
         "endpoint": "P(hs300 up over next h days | favorable pct_exp tail) vs baseline",
         "n_factors": len(pct),
-        "rows": [row_to_dict(r) for r in rows],
+        "rows": rows_dict,
+        "fdr": fdr,
         "decay": decay_curve(rows),
     }
     if not dry_run:
@@ -96,26 +100,51 @@ def run(*, dry_run: bool = False, n_boot: int = 1200,
 
 
 def _write_markdown(payload: dict) -> None:
+    fdr = payload.get("fdr") or {}
+    qmap = {(r["key"], r["horizon"]): r.get("q") for r in payload.get("rows", [])}
     lines = [
         f"# 方向性扫描：指标 × horizon → P(上涨) / edge（as_of {payload['as_of']}）",
         "",
         f"> 端点：P(hs300 未来 h 日上涨 | 有利 {int(payload['tail_q']*100)}% 尾档) vs 基准；"
         f"方向锚={payload['direction_source']}；h=60 含 in-sample 方向选择。",
         f"> 样本 {payload['start']} → {payload['as_of']}，{payload['n_factors']} 因子，"
-        f"horizons {payload['horizons']}。p_shift=循环平移抗自相关 p。",
+        f"horizons {payload['horizons']}。p_shift=循环平移抗自相关 p；q=BH-FDR（单因子族）。",
         "",
     ]
+    if fdr:
+        lines.append("## 多重检验校正（BH-FDR，单因子族）")
+        lines.append("")
+        lines.append(f"> 族={fdr.get('family_desc', '')}，n={fdr.get('n_tests')}，"
+                     f"raw p<{fdr.get('alpha')} = {fdr.get('raw_sig')}，"
+                     f"FDR 后 = {fdr.get('fdr_sig')}，q_min={fdr.get('q_min')}。")
+        sig = [r for r in payload.get("rows", []) if r.get("sig_fdr")]
+        if sig:
+            lines.append("")
+            lines.append("| 因子 | h | 方向 | edge(pp) | p_shift | q |")
+            lines.append("|---|---|---|---|---|---|")
+            for r in sorted(sig, key=lambda x: x.get("q") or 1.0):
+                d = "多" if r["direction"] > 0 else "空"
+                lines.append(f"| {r['key']} | {r['horizon']} | {d} | {r['edge_pp']:+.1f} | "
+                             f"{r['p_shift']:.4f} | {r['q']:.4f} |")
+        else:
+            lines.append("")
+            lines.append(f"**结论：BH-FDR 校正后 {fdr.get('fdr_sig')}/{fdr.get('n_tests')} 格存活"
+                         f"（q_min={fdr.get('q_min')}）——单因子方向性信号经不起多重检验；"
+                         f"raw 显著格 ≈ 全 null 期望。信号需在条件层与合成层寻找（D2/D3）。**")
+        lines.append("")
     for key, c in payload["decay"].items():
         d = "多" if c["direction"] > 0 else "空"
         lines.append(f"## {c['name']}（{key}，方向={d}）")
         lines.append("")
-        lines.append("| h | P(上涨) | edge(pp) | Wilson CI | 基准 | 尾档n | n_eff | p_shift |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("| h | P(上涨) | edge(pp) | Wilson CI | 基准 | 尾档n | n_eff | p_shift | q |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         for r in c["curve"]:
             ci = "—" if r["ci"][0] is None else f"[{r['ci'][0]:.2f},{r['ci'][1]:.2f}]"
             ps = "—" if r["p_shift"] is None else f"{r['p_shift']:.3f}"
+            q = qmap.get((key, r["h"]))
+            qs = "—" if q is None else f"{q:.3f}"
             lines.append(f"| {r['h']} | {r['p_up']:.3f} | {r['edge_pp']:+.1f} | {ci} | "
-                         f"{r['baseline']:.3f} | {r['n_signal']} | {r['n_eff']} | {ps} |")
+                         f"{r['baseline']:.3f} | {r['n_signal']} | {r['n_eff']} | {ps} | {qs} |")
         lines.append("")
     (OUT_DIR / "scan.md").write_text("\n".join(lines), encoding="utf-8")
 
@@ -123,7 +152,8 @@ def _write_markdown(payload: dict) -> None:
 def _write_csv(payload: dict) -> None:
     import csv
     cols = ["key", "name", "direction", "horizon", "p_up", "ci_lo", "ci_hi",
-            "baseline", "edge_pp", "n_signal", "n_eff", "mde_pp", "p_shift"]
+            "baseline", "edge_pp", "n_signal", "n_eff", "mde_pp", "p_shift",
+            "q", "sig_fdr"]
     with (OUT_DIR / "scan.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
@@ -142,6 +172,11 @@ def main() -> int:
                   horizons=tuple(a.horizons), tail_q=a.tail_q)
     print(f"[directional] factors={payload['n_factors']} horizons={payload['horizons']} "
           f"as_of={payload['as_of']} dry_run={a.dry_run}")
+    fdr = payload.get("fdr") or {}
+    if fdr:
+        print(f"[directional] BH-FDR 单因子族: n={fdr.get('n_tests')} "
+              f"raw_sig={fdr.get('raw_sig')} fdr_sig={fdr.get('fdr_sig')} "
+              f"q_min={fdr.get('q_min')}")
     # 汇总：各 horizon 上 edge>0 且 p_shift<0.05 的因子数。
     from collections import defaultdict
     by_h: dict[int, list] = defaultdict(list)
