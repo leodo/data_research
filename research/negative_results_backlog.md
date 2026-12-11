@@ -40,6 +40,7 @@
 | N9 | 原生频率/更新率折算 | 折算假设被实测推翻；两个因子量级不确定 | n_eff 4.3 vs 4.5；IC −0.604 vs −0.606；低估指数行业 +0.256→+0.533 | 不是独立信号；只作区间上下界 | P3 |
 | N10 | 宽度类“状态分层” | 宽度指标只在状态内可用，不能给单一方向 | 全A站上200日：上 +0.268 / 下 −0.570（极差 0.838） | 已写进卡片边界，不做独立卡 | P3 |
 | N11 | 多指标联立（剂量-反应 + 岭 logistic） | 联立没救回方向信号：0/24 FDR；D7 状态条件复测 0/8；等权>拟合权重；核心状态内共线退化 | D6 族 n=24 q_min=0.84；D7 族 n=8 q_min=0.32；h=60 趋势 ρ=+0.09（p=0.28）、高共振 +7.6pp（p=0.15）；逐折 AUC 0.34~0.82 不稳 | 训练内关系弱（λ 顶格）、OOS regime 反转；等权>拟合权重；k≥2 状态内共线退化 | P2 |
+| N12 | 情绪/换手簇条件格疑 hs300 特异 | D8 跨指数复测：qschsl/margin/dgz/confirm 格三目标全不显著；估值/breadth 簇 FDR 级复现 | D8 族 n=36 fdr_sig=8 q_min=0.0 零显著反转；未复现格同号不显著（p=0.11–0.99） | 样本内复测 + 守卫不对称（不复现≠特异证明）；D2 条件族整体待未来 OOS | P2 |
 
 > 优先级：P1 = 样本/数据一旦补齐最值得重跑；P2 = 需要新数据或更长历史；P3 = 方法性结论，重跑收益低。
 
@@ -247,6 +248,22 @@
 **什么条件下重跑**：「状态条件联立」已被 D7 试过且失败（见上）；未来新 OOS 样本随 `directional_v1` 预登记一并复测两条预登记痕迹——状态内趋势检验与 k=3 全共振格（预登记事件数门槛 ≥30，避免 N8 式小样本）；若再研究联立，选状态内低共线的因子组合而非估值核心（rp/erp 同向共线）。
 
 **文件**：`workbench/research/joint.py`、`workbench/research/joint_run.py`、`workbench/research/hybrid.py`、`workbench/research/hybrid_run.py`、`tests/research_joint.py`、`tests/research_hybrid.py`、`data/research/directional/joint.{json,md,csv}`、`data/research/directional/hybrid.{json,md,csv}`、[方向性研究结果](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+
+---
+
+### N12 情绪/换手簇条件格疑 hs300 特异（D8 跨指数不复现）
+
+**假设**：D2 条件存活格（q_cond<0.05）中的情绪/换手簇（qschsl、margin_participation、dgz、confirm=0）与估值簇一样携带可跨指数复现的增量信息。
+
+**数据/方法**（D8，2026-12-11，commit `6a928a2`）：目标换中证500/中证1000/创业板指（`data/index_px` 本地缓存，2016→2026 全覆盖），因子/状态/日历同 D2，复用 `conditional_directional_scan`；复现族 = 12 格 × 3 目标 = 36 检验，预登记判据（同号 + 族 BH q<0.05）+ 解释守卫（指数高相关→复现成功弱证据、显著反转才是 hs300 特异强证据）。`workbench/research/replicate.py` / `replicate_run.py`，测试 `tests/research_replicate.py`。
+
+**结果**：D8 族 n=36，**FDR 复现 8、q_min=0.0、零显著反转**。复现子集 = 市场-wide 宏观/估值簇（底部共振 h=60 rp/erp：zz500 +35.6、cyb +39.0 ≈ 参考 +39.2；高波动 breadth h=60 负格三目标全复现且更强 −40~−47 vs −28.5；低波动 margin 仅 zz500 +23.8）。**不复现子集 = 情绪/换手簇**：qschsl（上涨/底部共振<60）、margin（底部共振<60/上涨）、confirm=0 dgz——三目标全不显著（p=0.11–0.99），部分同号不显著（守卫「居中」）。rp==erp 状态内同值（n=95 同日，共线再证）。
+
+**为什么没成卡**：不复现≠特异证明（守卫不对称）；样本内复测非 OOS；D2 条件族整体仍待未来 OOS 确认（directional_v1 预登记）。
+
+**什么条件下重跑**：未来新 OOS 样本随 `directional_v1` 一并复测——若情绪/换手簇格在新 OOS × 跨指数仍不显著，降级为「hs300 特异」并移出确认清单；估值/breadth 簇格应在新 OOS 上跨指数同样复现（若不复现则「市场-wide」判读存疑）。
+
+**文件**：`workbench/research/replicate.py`、`workbench/research/replicate_run.py`、`tests/research_replicate.py`、`data/research/directional/replicate.{json,md,csv}`、[方向性研究结果](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
 
 ---
 

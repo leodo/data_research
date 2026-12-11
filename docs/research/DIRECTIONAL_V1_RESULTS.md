@@ -1,4 +1,4 @@
-# 方向性 P(上涨) 研究结果（D1–D7 / directional_v1）
+# 方向性 P(上涨) 研究结果（D1–D8 / directional_v1）
 
 > 回答用户问题：**用这 20 个指标判断沪深300 未来 1/3/5/10/20/60 日涨跌，到底有没有用？**
 > 本汇总把 D0→D5 整条研究弧的可证伪证据收敛为一个有效结论。
@@ -22,9 +22,11 @@
 
 **D7 状态条件联立共振（2026-12-11 补充）**：D2×D6 混合（高波动/底部共振状态 × rp/erp/dgz 核心 × k≥2 等权共振）仍 **0/8（q_min=0.32）**；结构发现——稳健状态内 k≥2 覆盖 91-93% 状态日（核心因子状态内共线，共振是默认而非信号）→ 折端点退化；最佳痕迹为高波动 h=20（格 raw p=0.053 边缘、趋势 ρ=+0.295 p=0.080）与 k=3 全共振小样本迹（详见 §4）。
 
+**D8 跨指数复现（2026-12-11 补充）**：D2 存活格换目标为中证500/中证1000/创业板指——**FDR 复现 8/36、零显著反转**：估值核心（底部共振 h=60）与 breadth 过热（高波动 h=60 负格）是市场-wide 现象（创业板指 +39.0 ≈ 参考 +39.2）；情绪/换手簇（qschsl/margin/dgz/confirm）三目标全不复现（疑 hs300 特异，N12）。样本内复测、不升级 verified（详见 §5）。
+
 **最终判定**：promotion 门槛不放宽（控价同号 + walk-forward + placebo + 快照 + 全局 q + confirmatory 八项全过才 verified）。当前 D1–D4 均为样本内 / exploratory，**0 verified**；`directional_v1` 已预登记，待**未来新 OOS 样本**确认。
 
-## 1. 证据链（D0→D7，全部零网络、可复现、附 commit + 退出码）
+## 1. 证据链（D0→D8，全部零网络、可复现、附 commit + 退出码）
 
 | 阶段 | 内容 | 关键结果 | commit | 测试 |
 |---|---|---|---|---|
@@ -36,6 +38,7 @@
 | **D5** | directional_v1 预登记 + promotion | 独立 family + spec 锁定（confirmatory）+ global_q 存在（n_tests=320 q_min=0.0，12 格 q<0.05 = D2 存活数）；**0 verified 判定** | `71d3830` | `tests.research_integrity` §13 |
 | **D6** | 多指标联立：剂量-反应 + 岭 logistic | **0/24 raw 显著**（q_min=0.84）；h=60 剂量趋势 ρ=+0.09（p=0.28）、高共振 +7.6pp（p=0.15）；logistic 逐折 AUC 0.34~0.82 不稳、最近折反转；等权 > 拟合权重 | `22946a7` | `tests.research_joint` |
 | **D7** | 状态条件联立共振（D2×D6 混合） | **0/8 raw 显著**（q_min=0.32）；高波动 h=20 格 raw p=0.053 边缘、趋势 ρ=+0.295（p=0.080）；k≥2 覆盖 91-93% 状态日 → 折端点退化；k=3 迹强但 n=36-46 | `e24a868` | `tests.research_hybrid` |
+| **D8** | 跨指数复现（目标换 zz500/zz1000/创业板指） | **FDR 复现 8/36、q_min=0.0、零显著反转**；估值/breadth 簇市场-wide（cyb +39.0 ≈ ref +39.2）；情绪/换手簇三目标全不复现（N12） | `6a928a2` | `tests.research_replicate` |
 
 **核心张力**：D2 条件存活（q=0.0）与 D3 共振把 P(up) 点估计推高，但 D4 样本外 deflated≈0.5、D3 通用合成稀释状态条件信号（0/8）——**点估计优秀 ≠ 样本外可交易**。
 
@@ -75,7 +78,21 @@
 
 **判定**：D7 强化总结论——方向信号在「状态条件 × 受限核心 × 等权」的最优组合下仍不存活；**新负发现：受限核心在稳健状态内过于共线，等权计数失去区分力**。最有希望的两条线索（趋势检验 ρ=0.295 p=0.080；k=3 全共振迹）均为预登记端点产物，待未来新 OOS 样本复测。
 
-## 5. 边界与 caveat（诚实披露）
+## 5. D8 跨指数复现（2026-12-11 补充）：市场-wide 还是 hs300 特异？
+
+**动机与方法**（commit `6a928a2`）：D0–D7 全部以 hs300 为目标；D2 的 12 个条件存活格可能是「市场-wide 现象」或「hs300 特异」。D8 只换一个变量——目标收益换成中证500/中证1000/创业板指（`data/index_px` 本地缓存，2016→2026 全覆盖、零网络），因子（市场-wide 分位轨）、状态（hs300 长历史 + turning_panel）、日历同 D2；机器复用 `conditional_directional_scan`（不造第二套）。复现族 = q_cond<0.05 全部 12 格（程序化提取、无二次挑选）× 3 目标 = 36 检验；**复现判据预登记**：同号 + 族内 BH q<0.05。实现：`workbench/research/replicate.py` / `replicate_run.py`。
+
+**结果**（as_of 2026-12-11，D8 族 BH-FDR n=36）：
+
+- **raw 12、FDR 复现 8、q_min=0.0；零显著反转**——按预登记解释守卫（指数高相关→复现成功是弱证据、显著反转才是 hs300 特异的强证据），**零反转 = 无 hs300 特异证据**。
+- **复现子集 = 市场-wide 宏观/估值簇**：底部共振≥60 rp/erp_attrib h=60 在 zz500（+35.6）与创业板指（**+39.0 ≈ 参考 +39.2**，几乎相同）FDR 复现；高波动 breadth_ma200 h=60 负格三目标全复现且更强（−47.4/−46.5/−40.9 vs 参考 −28.5）；低波动 margin_participation h=60 仅 zz500 复现（+23.8）。
+- **不复现子集 = 情绪/换手簇**：qschsl（上涨/底部共振<60）、margin（底部共振<60/上涨）、confirm=0 dgz——三目标全不显著（p=0.11–0.99，部分同号不显著 → 守卫「居中」，登记 N12）。
+- 边缘痕迹：高波动 h=20 估值格（rp/erp/magic）在 cyb 同号 raw 显著（+20~26.4，p=0.025–0.035，q=0.08–0.11）、zz1000 magic 同号 raw（+19.7）；zz500 全不显著。
+- rp==erp_attrib 状态内同值（n=95 同日）——再次印证 D7 共线发现。
+
+**解释守卫（不对称性）**：hs300/zz500/zz1000/创业板指高度相关（共同宏观驱动），且这是**样本内同期复测（非 OOS）**——复现成功不把格升级为 verified；但零反转 + 几乎相同的幅度支持「市场-wide 现象」判读。D2 存活格的证据状态由「hs300 样本内」升级为「**市场-wide 样本内、跨指数复现、待 OOS**」。情绪/换手簇不复现提示其可能 hs300 特异（N12：未来 OOS 仍不复现则降级移出确认清单）。
+
+## 6. 边界与 caveat（诚实披露）
 
 1. **h=60 方向锚含样本内选择 caveat**：方向锚按全样本 h=60 IC 符号选定；短 horizon 更干净。
 2. **D2 存活格 q=0.0 是样本内现象**：p_shift=0.0（强信号循环平移 p）所致；D4 OOS deflated≈0.5 才是样本外真面目。
@@ -84,14 +101,14 @@
 5. **legacy 坏 PE 缓存** `data/mood_all_pe.csv` 不被读取（生产用 `data/mood_all_pe_lg.csv`）。
 6. **共振×状态探针**（`runtime/d3_state_conditional.py`）是 gitignored runtime 产物，可复现但未提交。
 
-## 6. 后续（非结论必需）
+## 7. 后续（非结论必需）
 
-- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；D6 联立方法（剂量-反应/岭 logistic）与 D7 状态条件联立（含趋势检验与 k=3 全共振假设）为预登记端点，随 family 一并复测。这是设计明指的「未来新 OOS 样本」路径。
+- **未来 OOS 确认**：`directional_v1` 已预登记 + 锁定，待新 OOS 样本（显式 lock + 全局 FDR）确认；D6 联立方法（剂量-反应/岭 logistic）与 D7 状态条件联立（含趋势检验与 k=3 全共振假设）为预登记端点，随 family 一并复测。**D8 追加**：估值/breadth 簇格（复现子集）应在新 OOS 上跨指数同样复现——若不复现则「市场-wide」判读存疑；情绪/换手簇（N12）预期弱，若新 OOS × 跨指数仍不显著则降级为「hs300 特异」并移出确认清单。这是设计明指的「未来新 OOS 样本」路径。
 - **D7 教训 → 方法方向**：等权共振在共线核心上退化（k≥2 覆盖 >90% 状态日）；若再研究联立，应选**状态内低共线的因子组合**或把端点移到 k 表两端（k=3 全共振 / k≤1 尾部），并预登记事件数门槛。
 - **D0 可选跟进**：6 个供应商/代理因子的语义保真、7 张非矩阵卡片（审计 §6）。
 - **治理项**（非本研究弧）：今晚 ~23:00 收敛后刷新 composite 基线快照 + research golden（4 个迁移 red 自愈）；`storage:high` 决策；odds_2026Q4 baseline-lock；W8b promotion。
 
-## 7. 复现命令（零网络）
+## 8. 复现命令（零网络）
 
 ```
 python -m tests.factor_formula_golden     # D0 因子正确性
@@ -101,6 +118,7 @@ python -m tests.research_cv               # D4 walk-forward
 python -m tests.research_composite        # D3 合成/共振
 python -m tests.research_joint            # D6 多指标联立
 python -m tests.research_hybrid           # D7 状态条件联立共振
+python -m tests.research_replicate        # D8 跨指数复现
 python -m tests.research_integrity        # D5 预登记诚信（§13 directional_v1）
 # 真实数据产物（写 data/research/directional/）：
 python -m workbench.research.directional_run
@@ -109,5 +127,6 @@ python -m workbench.research.cv_run
 python -m workbench.research.composite_run
 python -m workbench.research.joint_run          # D6 跑批（写 joint.{json,md,csv}）
 python -m workbench.research.hybrid_run         # D7 跑批（写 hybrid.{json,md,csv}）
+python -m workbench.research.replicate_run      # D8 跑批（写 replicate.{json,md,csv}）
 python -m workbench.research.directional_promote   # D5 audit + family global_q
 ```
