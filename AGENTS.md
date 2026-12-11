@@ -114,6 +114,7 @@ python -m tests.factor_formula_golden
 python -m tests.research_conditional
 python -m tests.research_cv
 python -m tests.research_composite
+python -m tests.research_joint
 python -m tests.us_dark_cleanup
 python tools/check_web.py
 python -m tests.hygiene_check
