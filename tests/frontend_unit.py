@@ -17,7 +17,7 @@ from tests._harness import Suite
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "web" / "lib"
 # 交付清单中的单测；新增 *.test.js 会被 glob 自动带上，无需改这里。
-EXPECTED = ("core/format.test.js", "research/cards.test.js")
+EXPECTED = ("core/format.test.js", "research/cards.test.js", "research/labels.test.js")
 TIMEOUT_S = 300
 
 
@@ -26,9 +26,10 @@ def _page_script(page: str) -> str:
 
 
 def _check_page_loads_lib(s: Suite, page: str) -> None:
-    """页面按序加载：research_age.js -> core/format.js -> research/cards.js -> 页面脚本。"""
+    """页面按序加载：research_age.js -> core/format.js -> research/cards.js -> research/labels.js -> 页面脚本。"""
     txt = (ROOT / "web" / page).read_text(encoding="utf-8")
-    names = ("lib/research_age.js", "lib/core/format.js", "lib/research/cards.js")
+    names = ("lib/research_age.js", "lib/core/format.js", "lib/research/cards.js",
+             "lib/research/labels.js")
     order = []
     for marker in names + (_page_script(page),):
         s.check(f"{page} 加载 {marker}", marker in txt, marker)

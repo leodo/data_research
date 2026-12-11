@@ -40,21 +40,27 @@
   // 研究校验列：与情绪卡片同一份 data/research_cards；查询/标签/过期/链接统一走
   // web/lib/research/cards.js（唯一实现，Node 单测覆盖），缺失显示 —。
   var researchCards = (window.WB && window.WB.research) || null;
+  // R20 白话层：片段与说明区字符串唯一出处 lib/research/labels.js；模块缺失时全降级。
+  var researchLabels = (window.WB && window.WB.researchLabels) || null;
+  var rLabTip = researchLabels && typeof researchLabels.labTip === "function"
+    ? researchLabels.labTip : function () { return ""; };
+  var labelsHelpHtml = researchLabels && typeof researchLabels.helpHtml === "function"
+    ? researchLabels.helpHtml() : "";
   function dailyResearchBadge(r){
     if(!r || !researchCards) return '<span class="muted">—</span>';
     var meta = (D.meta||{}).research||{};
     var age = researchCards.ageDays(meta.as_of);
     var stale = researchCards.staleOf(meta.as_of);
     var label = researchCards.badgeLabel(r, {mode:"daily"});
-    var tip = "可检验性="+(r.status||"—")+
-      "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+
-      "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+
-      "；审计="+(r.as_of||"—")+"；只说明 70/30 赔率读法可不可测，不是方向";
+    var tip = "可检验性="+(r.status||"—")+rLabTip("status")+
+      "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+rLabTip("mde")+
+      "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+rLabTip("balance")+
+      "；审计="+(r.as_of||"—")+rLabTip("audit")+"；只说明 70/30 赔率读法可不可测，不是方向";
     if(r.conditional && r.conditional.tiers && r.conditional.tiers.length) {
-      tip += "；A2 终考预登记 "+r.conditional.tiers.join("/")+"；D2 存活格 "+
-        (r.conditional.n_d2_cells||0)+" 个（样本内）；D8 可复现 "+
-        ((r.conditional.d8_replicated||[]).join("/")||"无")+"；首考 "+
-        (r.conditional.first_evaluation||"—");
+      tip += "；A2 终考预登记 "+r.conditional.tiers.join("/")+rLabTip("a2")+
+        "；D2 存活格 "+(r.conditional.n_d2_cells||0)+rLabTip("d2")+
+        "；D8 可复现 "+((r.conditional.d8_replicated||[]).join("/")||"无")+rLabTip("d8")+
+        "；首考 "+(r.conditional.first_evaluation||"—")+rLabTip("first");
     }
     if(stale) { label = "过期·" + label; tip += "；研究审计已 " + age + " 天未更新"; }
     var sty = "cursor:help;" + (stale
@@ -211,6 +217,7 @@
     });
     h+='</tbody></table></div>';
     h+='<div class="match-note">角色徽章来自 2026-11-29 顶底状态标签审计：绿 A=较稳锚，黄 B=候选/位置，灰 C=状态依赖/机械/弱，浅灰 D=观察项/未入日频审计；悬停看依据。校验列来自研究引擎同一份 <span class="src">research_cards</span>：只说明 70/30 赔率读法可不可测，不是方向。</div></div>';
+    h+=labelsHelpHtml;
     return h;
   }
 

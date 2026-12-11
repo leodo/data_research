@@ -361,6 +361,12 @@
   // 不是方向信号；数据来自 data/research_cards.js，查询/标签/过期/链接统一走
   // web/lib/research/cards.js（唯一实现，Node 单测覆盖），缺失时静默降级。
   var researchCards = (window.WB && window.WB.research) || null;
+  // R20 白话层：片段与说明区字符串唯一出处 lib/research/labels.js；模块缺失时全降级。
+  var researchLabels = (window.WB && window.WB.researchLabels) || null;
+  var rLabTip = researchLabels && typeof researchLabels.labTip === "function"
+    ? researchLabels.labTip : function () { return ""; };
+  var labelsHelpHtml = researchLabels && typeof researchLabels.helpHtml === "function"
+    ? researchLabels.helpHtml() : "";
   function researchMeta(){ return (window.RESEARCH_CARDS && window.RESEARCH_CARDS.meta) || {}; }
   function researchBadge(key,p){
     if(p && p.__asOf) return "";
@@ -376,14 +382,14 @@
     if(c){
       tip = "研究引擎 " + (c.h||20) + " 日赔率检验：" + label +
             (c.reason ? "（"+c.reason+"）" : "") +
-            "；20 日 MDE " + (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") +
-            "，尾部平衡 " + (r.balance==null ? "—" : moodFmt(r.balance,2)) +
-            "；审计日 " + (o.as_of||asOf) + staleTxt;
+            "；20 日 MDE " + (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + rLabTip("mde") +
+            "，尾部平衡 " + (r.balance==null ? "—" : moodFmt(r.balance,2)) + rLabTip("balance") +
+            "；审计日 " + (o.as_of||asOf) + rLabTip("audit") + staleTxt;
     } else {
       tip = "研究引擎可验证性：" + label + "；n_eff " +
-            (r.n_eff==null ? "—" : moodFmt(r.n_eff,1)) + "，20 日 MDE " +
-            (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + "，尾部平衡 " +
-            (r.balance==null ? "—" : moodFmt(r.balance,2)) + "；审计日 " + asOf + staleTxt;
+            (r.n_eff==null ? "—" : moodFmt(r.n_eff,1)) + rLabTip("neff") + "，20 日 MDE " +
+            (r.mde_pp==null ? "—" : moodFmt(r.mde_pp,1)+"pp") + rLabTip("mde") + "，尾部平衡 " +
+            (r.balance==null ? "—" : moodFmt(r.balance,2)) + rLabTip("balance") + "；审计日 " + asOf + rLabTip("audit") + staleTxt;
     }
     if(stale) label = "过期·" + label;
     var sty = "margin-left:6px;cursor:help;" + (stale
@@ -401,16 +407,16 @@
     var st = researchCards.statusLabel(r.status);
     var age = researchCards.ageDays(meta.as_of);
     var stale = researchCards.staleOf(meta.as_of);
-    var parts = ["<b>可检验性：</b>"+st+"（尾部平衡 "+(r.balance==null?"—":moodFmt(r.balance,2))+
-      "，n_eff "+(r.n_eff==null?"—":moodFmt(r.n_eff,1))+
-      "，20 日 MDE "+(r.mde_pp==null?"—":moodFmt(r.mde_pp,1)+"pp")+"）"];
+    var parts = ["<b>可检验性：</b>"+st+"（尾部平衡 "+(r.balance==null?"—":moodFmt(r.balance,2))+rLabTip("balance")+
+      "，n_eff "+(r.n_eff==null?"—":moodFmt(r.n_eff,1))+rLabTip("neff")+
+      "，20 日 MDE "+(r.mde_pp==null?"—":moodFmt(r.mde_pp,1)+"pp")+rLabTip("mde")+"）"];
     if(stale) parts.unshift("<span class='warn'>研究审计已 " + age +
       " 天未更新（" + (meta.as_of||"—") + "），以下结论可能过期。</span>");
     var o = r.odds || {}, oc = researchCards.cellOf(o.cells);
     if(oc){
       parts.push("<b>赔率五态：</b>20 日 "+researchCards.stateLabel(oc.state, true)+
-        "，effect "+(oc.effect_pp==null?"—":moodFmt(oc.effect_pp,2)+"pp")+
-        "，q "+(oc.q==null?"—":moodFmt(oc.q,3))+
+        "，effect "+(oc.effect_pp==null?"—":moodFmt(oc.effect_pp,2)+"pp")+rLabTip("edge")+
+        "，q "+(oc.q==null?"—":moodFmt(oc.q,3))+rLabTip("q")+
         (oc.reason?"（"+esc(oc.reason)+"）":""));
       var c60 = o.cells && o.cells["60"];
       if(c60) parts.push("60 日 "+researchCards.stateLabel(c60.state, true)+
@@ -493,6 +499,7 @@
         '<span class="rt-hint" id="replayHint">开启后，把鼠标移到任意走势图上即可重现那一天的读数与解读</span>'+
       '</div></div>';
     html += researchSummaryHtml();
+    html += labelsHelpHtml;
     // Hero 综合情绪分
     var comp = D.composite || {score:50,state:"中立",history:[]};
     var cs = Number(comp.score)||50;
