@@ -109,6 +109,7 @@ python -m tests.research_consistency
 python -m tests.research_coverage
 python -m tests.research_coverage_run
 python -m tests.research_export
+python -m tests.research_directional
 python -m tests.us_dark_cleanup
 python tools/check_web.py
 python -m tests.hygiene_check
