@@ -416,7 +416,7 @@ CI 只跑 fixture 版；完整 golden 用 `data/factor_matrix.csv` 在本地跑�
 | R19 结论层研究背景 | `sections/narrative.py` 研究背景行 + 日报 balance 研究佐证 | 叙事卡结论附只读体检状态行（verdict/closing 判定逻辑不动）；日报支持/逆风项带 A2/D2/D8 佐证；缺 research_cards 降级；BANNED 预测词纪律沿用 |
 | R20 标签白话层 | `lib/research/labels.js` + mood/daily 接线 | 可折叠「徽章说明」区（默认收起）+ 悬停文字白话片段（TIPS 唯一出处，labTip 拼接）；模块缺失全降级；不含预测词 |
 | R21 条件格拆单卡计数 | `_research_for` / `_balance_research` / `research_line` / daily.js | 一个 canonical 行挂多条 l0 序列时（rp 与 erp_attrib 同映射 erp）按序列归组、逐条计数并标来源：日报 `conditional.series[{l0_key,tiers,n_d2_cells,d8_replicated}]` + `n_series`，D2 格数不再把两卡混成 4、tiers 去重、叙事行不再整段重复；单序列不加来源噪音 |
-| R22 A2 年度轨迹核查 | `tools/a2_annual_check.py` + 年度定时任务 | 补位规格 `oos_schedule.annual_trajectory` 与 `stop_rule`（此前全仓零实现）：复用复盘页轨迹口径按自然年汇总 edge 中位数，判「近 3 年内连续 2 年反号且 n>=100」→ 降级预警；**只报不改 specs**，判定权在人；样本不足明确记「不计入」而非「没翻转」；快照归档另补 `tools/snapshot_cleanup.py`（legacy_cleanup 只管逐股缓存） |
+| R22 A2 年度轨迹核查 | `tools/a2_annual_check.py` | 补位规格 `oos_schedule.annual_trajectory` 与 `stop_rule`（此前全仓零实现）：复用复盘页轨迹口径按自然年汇总 edge 中位数，判「近 3 年内连续 2 年反号且 n>=100」→ 降级预警；**只报不改 specs**，判定权在人；样本不足明确记「不计入」而非「没翻转」；快照归档另补 `tools/snapshot_cleanup.py`（legacy_cleanup 只管逐股缓存）。两者均为**手动运行**的只读工具，不挂定时器（2026-12-12 用户定：本仓库不用定时任务） |
 
 每批一个提交或一组小提交，必须过该批目标测试 + 相关零网络门禁；证据写 [research/CHECKLIST](research/CHECKLIST.md)。
 
