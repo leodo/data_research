@@ -24,11 +24,15 @@ def main() -> int:
     for pat, cap in (("*.log", 30), ("*.err", 10), ("*.png", 20), ("*.tmp.*", 0)):
         fs = list(DATA.rglob(pat))
         s.check(f"{pat} ≤ {cap}", len(fs) <= cap, f"{len(fs)} 个")
-    # us_dark 30→40MB（2026-12-11）：保留机制（US_DARK_KEEP_DAYS=7，按 mtime 在 feed
-    # 启动时清理）正常工作，但近 7 日快照实测 ~31MB（单日 1.4–8.6MB 波动），原 30MB
-    # 预算（2026-12-01 设置、早于数据成熟）低于 7 天稳态。40MB 覆盖稳态留 ~28% 余量，
-    # 仍能在日量结构性上涨时报警。DATA_LAYOUT「7 天约 23MB」估算同步偏旧。
-    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 40), ("own_iv", 40), ("_backup", 50)):
+    # us_dark 40→48MB（2026-12-12）：保留机制（US_DARK_KEEP_DAYS=7，按 mtime 在
+    # feed 启动时清理）**已验证正常工作**——8 个快照的 mtime 全在 7 天窗口内
+    # （D−7 至 D 的边界效应下最多可存在 8 个文件），清理没坏。涨的是稳态：
+    # 近 7 个完整日实测单日 1.39–8.56MB、均值 5.29MB/日，8 文件共 41.44MB
+    # （含当日仍在写入的快照，日终可达 ~45MB）。原 40MB（2026-12-11 设，
+    # 基于当时 ~31MB 稳态）低于新稳态。48MB 对 41.4–45MB 留 ~7–16% 余量，
+    # 仍能在日量结构性上涨时报警——若日均持续超过 ~6MB 需重评上限。
+    # DATA_LAYOUT / FEATURES 的「7 天约 23MB」估算同步更新。
+    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 48), ("own_iv", 40), ("_backup", 50)):
         p = DATA / sub
         mb = (sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1048576
               if p.exists() else 0)

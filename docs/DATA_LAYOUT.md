@@ -124,7 +124,7 @@ data/
 - **页面产物**：`<栏目>_data.json` + 同名 `.js`（`window.XXX_DATA=…`），两者内容必须一致；
 - **压力面板**：`mood_cn_stress.csv` + `cn_stress.json/js`；中债原始长表 `cn_stress/cbond_yield.csv`（固定文件名，不按日分文件）；
 - **逐股缓存**：`data/breadth_prices/<code>.csv`、`data/crowding_amounts/<code>.csv`，按代码分文件便于断点续抓；
-- **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl.gz`，一行一次 5 秒快照（gzip 压缩，7 天约 23MB）；
+- **快照/日志**：`data/us_dark/snapshots/YYYYMMDD.jsonl.gz`，一行一次 5 秒快照（gzip 压缩；2026-12-12 实测：单日 1.4–8.6MB、均值 5.3MB/日，7 天保留窗口含边界最多 8 个文件、合计约 41–45MB）；
 - **临时探针输出**：以 `_` 开头（如 `_conditional_probe.json`），便于和正式产物区分；
 - **研究产物**：`odds_audit.json` + 同名 `.js`（`window.ODDS_AUDIT`）；跑批明细落 `research/runs/<run_id>/`，不按日期命名，不带源缓存含义。
 
