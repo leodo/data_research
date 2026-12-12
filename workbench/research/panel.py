@@ -88,8 +88,49 @@ def _load_mood_json(spec: SeriesSpec, data_dir: Path) -> pd.Series:
         return _empty(spec)
 
 
+# ---------------- 发布滞后截断（publish_lag）----------------
+# M4 PIT 审计（2026-12-12）实测：panel.load_series 此前只有 as_of 上界截断、
+# 不强制执行声明的发布滞后，lag>0 且数据写入发生在数据日当天的序列构成前视。
+# 用户批准（2026-12-12）后仅对 bond10/shibor_3m/fund_position 三条设
+# registry.publish_lag，这里按交易日历回退后再截断；其余 68 条 publish_lag=0，
+# 行为与改动前完全一致。
+
+_CAL_TAGS: list[str] | None = None
+
+
+def _trade_calendar_tags() -> list[str]:
+    """缓存交易日历（YYYYMMDD 字符串）；无缓存/读失败返回空表（退化为自然日截断）。"""
+    global _CAL_TAGS
+    if _CAL_TAGS is None:
+        p = Path(DATA) / "_trade_calendar.csv"
+        try:
+            _CAL_TAGS = sorted(
+                pd.read_csv(p)["trade_date"].astype(str).str.strip().tolist())
+        except Exception:                                # noqa: BLE001
+            _CAL_TAGS = []
+    return _CAL_TAGS
+
+
+def _publish_cutoff(as_of_ts: pd.Timestamp, lag: int) -> pd.Timestamp:
+    """as_of 回退 lag 个交易日得截断日；无日历时退化为 lag 个自然日。"""
+    if lag <= 0:
+        return as_of_ts
+    cal = _trade_calendar_tags()
+    if cal:
+        as_tag = as_of_ts.strftime("%Y%m%d")
+        prior = [d for d in cal if d <= as_tag]
+        if prior:
+            i = max(0, len(prior) - 1 - lag)
+            return pd.Timestamp(prior[i])
+    return as_of_ts - pd.Timedelta(days=lag)
+
+
 def load_series(spec: SeriesSpec, data_dir=DATA, as_of=None) -> pd.Series:
-    """按 SeriesSpec 读一条原生序列；缺失返回空 Series，不抛异常。"""
+    """按 SeriesSpec 读一条原生序列；缺失返回空 Series，不抛异常。
+
+    as_of 截断两段：先按 ``spec.publish_lag`` 回退交易日（仅 publish_lag>0 的
+    序列受影响，见上），再按 as_of 上界截断。publish_lag=0 时与旧行为逐位一致。
+    """
     root = Path(data_dir)
     if spec.kind == "own_iv":
         s = _load_own_iv(spec, root)
@@ -100,7 +141,9 @@ def load_series(spec: SeriesSpec, data_dir=DATA, as_of=None) -> pd.Series:
     if s.empty:
         return s
     if as_of is not None:
-        s = s.loc[s.index <= pd.Timestamp(as_of)]
+        cutoff = _publish_cutoff(
+            pd.Timestamp(as_of), int(getattr(spec, "publish_lag", 0) or 0))
+        s = s.loc[s.index <= cutoff]
     return s
 
 

@@ -125,6 +125,7 @@ python -m tests.research_cost_layer
 python -m tests.research_portfolio_layer
 python -m tests.research_reexam
 python -m tests.research_expansion_value
+python -m tests.research_publish_lag
 python -m tests.research_cv
 python -m tests.research_composite
 python -m tests.research_joint

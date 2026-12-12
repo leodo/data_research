@@ -20,19 +20,21 @@ def _check_source_facts(s: Suite) -> None:
     s.section("1/5 源码事实（不猜，读源码）")
     from workbench.research import panel as P
     src = inspect.getsource(P.load_series)
-    s.check("panel.load_series 只有 as_of 上界截断",
-            "s.index <= pd.Timestamp(as_of)" in src, src[-200:])
-    s.check("panel.load_series 无 shift(lag)（即不截断发布滞后）",
+    # 2026-12-12 用户批准：面板现按 publish_lag 交易日历回退截断，不再是
+    # 「只有 as_of 上界截断」；但仍是日期截断、不用 shift（截断≠位移）。
+    s.check("panel.load_series 按 publish_lag 截断（_publish_cutoff）",
+            "_publish_cutoff" in src and "publish_lag" in src)
+    s.check("panel.load_series 用日期截断而非 shift",
             "shift" not in src)
-    s.check("_has_panel_truncation 实测返回 False",
-            A._has_panel_truncation() is False)
+    s.check("_has_panel_truncation 实测返回 True（publish_lag 机制在）",
+            A._has_panel_truncation() is True)
     # verify.py 里 lag 的用法是采集新鲜度，不是面板截断。
     vsrc = (ROOT / "workbench" / "verify.py").read_text(encoding="utf-8")
     s.check("verify.py 用 Clock.expected(lag) 判新鲜度",
             "Clock" in vsrc and "expected(lag" in vsrc.replace(" ", "")
             or "expected(lag" in vsrc)
-    s.check("两处口径确实不同（verify 判新鲜度 / panel 不截断）",
-            A._has_panel_truncation() is False and "expected" in vsrc)
+    s.check("lag 与 publish_lag 是两个字段（verify 判新鲜度 / 面板按 publish_lag 截断）",
+            A._has_panel_truncation() is True and "expected" in vsrc)
 
 
 def _check_manifest_index(s: Suite) -> None:
@@ -72,15 +74,27 @@ def _check_artifact(s: Suite) -> None:
             all(obj["counts"].get(c, 0) ==
                 sum(1 for r in rows if r["category"] == c)
                 for c in obj["counts"]))
-    s.check("panel_truncates_lag 为 False（源码事实）",
-            obj["panel_truncates_lag"] is False)
-    s.check("每条 lag>0 都归入口径分歧类",
-            all(r["category"].startswith(("前视风险", "口径分歧"))
-                for r in rows if r["lag"] > 0),
+    s.check("panel_truncates_lag 为 True（publish_lag 机制在）",
+            obj["panel_truncates_lag"] is True)
+    # 2026-12-12：publish_lag>0 的 3 条改归「一致（按 publish_lag 截断）」；
+    # 其余 lag>0（未设 publish_lag）仍属前视风险/口径分歧类。
+    s.check("publish_lag>0 的行归「一致（面板按 publish_lag 截断）」",
+            all(r["category"].startswith("一致（面板按 publish_lag 截断）")
+                for r in rows if r.get("publish_lag", 0) > 0),
             str([r["key"] for r in rows
-                 if r["lag"] > 0 and not r["category"].startswith(
-                     ("前视风险", "口径分歧"))][:3]))
-    s.check("前视风险类的 pub_gap_days <= 0",
+                 if r.get("publish_lag", 0) > 0
+                 and not r["category"].startswith("一致（面板按 publish_lag 截断）")]))
+    s.check("lag>0 且 publish_lag==0 的行归前视风险/口径分歧类",
+            all(r["category"].startswith(("前视风险", "口径分歧"))
+                for r in rows if r["lag"] > 0 and r.get("publish_lag", 0) == 0),
+            str([r["key"] for r in rows
+                 if r["lag"] > 0 and r.get("publish_lag", 0) == 0
+                 and not r["category"].startswith(("前视风险", "口径分歧"))][:3]))
+    s.check("publish_lag>0 的恰是 bond10/fund_position/shibor_3m 三条",
+            sorted(r["key"] for r in rows if r.get("publish_lag", 0) > 0)
+            == ["bond10", "fund_position", "shibor_3m"],
+            str(sorted(r["key"] for r in rows if r.get("publish_lag", 0) > 0)))
+    s.check("前视风险类（若存在）的 pub_gap_days <= 0",
             all((r.get("pub_gap_days") is not None
                  and r["pub_gap_days"] <= 0)
                 for r in rows if r["category"].startswith("前视风险")))
@@ -88,9 +102,10 @@ def _check_artifact(s: Suite) -> None:
             all(r["category"] != "口径分歧但实测无前视（写入晚于数据日）"
                 for r in rows if not r.get("manifest_key")))
     s.check("key 唯一", len({r["key"] for r in rows}) == len(rows))
-    s.check("method 披露只披露不改代码", "只披露" in obj["method"]
-            or "不改代码" in obj["disclaimer"])
-    s.check("disclaimer 含两种读法都列出", "两种都列出" in obj["disclaimer"])
+    s.check("disclaimer 披露「只修三条」（2026-12-12 用户批准）",
+            "只修" in obj["disclaimer"] and "三条" in obj["disclaimer"])
+    s.check("disclaimer 列出两种读法", "两种读法都列出" in obj["disclaimer"])
+    s.check("method 说明逐序列 publish_lag 判据", "publish_lag" in obj["method"])
 
 
 def _check_zero_network_and_csv(s: Suite) -> None:

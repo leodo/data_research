@@ -8,29 +8,24 @@
 问题（docs/RESEARCH_VALIDITY_PLAN_V1.md §3 M4）：
 数据在 T 日发布 T−1（甚至 T−2）的值，是 PIT（point-in-time）研究的基本
 前提。本仓 `workbench/registry.py` 的 REGISTRY 条目声明了 `lag`
-（如 margin/below_net/etf_share 均为 lag=1），但**实测 `panel.py` 完全没有
-发布滞后截断**：
+（如 margin/below_net/etf_share 均为 lag=1）。M4 审计（2026-12-12）实测
+发现 `panel.py` 当时**完全没有发布滞后截断**（只有 `s.index <= as_of`
+上界截断），并据此把 71 条分类：50 无滞后声明 / 17 口径分歧但实测无前视 /
+**3 前视风险**（bond10、shibor_3m、fund_position：声明 lag>0、面板不截断、
+且数据写入发生在数据日当天或之前）/ 1 隐式滞后。
 
-    panel.load_series(spec, as_of) -> s.loc[s.index <= as_of]
+2026-12-12 用户批准后续修复：**只对这 3 条**设 `registry.publish_lag`
+（= 各自声明的 lag），`panel.load_series` 按交易日历回退截断。其余 68 条
+`publish_lag=0`，行为不变。`lag`（采集新鲜度，verify.py 的 Clock.expected
+用）与 `publish_lag`（面板截断）是两个字段、两件事，不再混用。
 
-只有日期上界截断，没有 `shift(lag)`。而 `verify.py:133` 的 `lag` 用法是
-**采集新鲜度**判据（`Clock.expected(lag)` 判断数据是否过期），
-与面板前视是两件事。
+⇒ 本审计现按**逐序列** publish_lag 分类：设了 publish_lag 的报「一致
+  （面板按 publish_lag 截断）」；lag>0 未设 publish_lag 的仍用采集章
+  written_at 对比最后数据日实测判前视。
 
-⇒ 若某序列声明 lag=1 但面板不截断，则「T 日使用该序列」实际用了
-  T 日才发布的 T−1 值——这在回测里是**合法**的（T 日收盘后确实拿得到），
-  但在「T 日盘中/开盘使用该值」的读法下是**前视**。
-
-审计范围（预登记，只报真问题）：
-  A 声明 lag>0 且面板未截断 → 报「口径分歧」，说明是设计选择还是缺陷；
-  B 声明 lag=0 但源本身晚发布（如月频序列 freq="M"）→ 报「隐式滞后」；
-  C 声明与源实际发布节奏一致 → PASS。
-
-判据（预登记）：
-  不修代码，只出审计表。理由：`lag` 的语义在仓内是**采集新鲜度**而非
-  面板截断，两处口径不同是既有设计；把它改成面板截断会改变所有下游
-  结论的数值（属口径改动，须新增 trial_log 条目而非就地改），
-  故本批只**披露**分歧，把是否统一口径的决定权留给用户。
+判读口径（两种都列出，不替用户决定）：
+  若回测口径是「T 日收盘后才拿到 T−1 值」，则不截断是**合法**的；
+  只有「T 日盘中/开盘使用该值」的读法下才构成**前视**。
 
 产出 pit_audit.{json,md,csv}；纯读产物，零网络。
 """
@@ -56,31 +51,37 @@ LATE_FREQ = {"M": "月频源：当月值在次月初才可得",
              "Q": "季频源：当季值在次季初才可得"}
 
 METHOD = (
-    "逐条读 workbench/registry.py 的 REGISTRY（经 catalog.resolve 解析为 "
-    "SeriesSpec），检查三件事：① 声明的 lag 值；② panel.load_series 是否"
-    "对该 lag 做了截断（实测结论：只有 as_of 上界截断，无 shift(lag)）；"
+    "逐条读 workbench/registry.py 的 REGISTRY（解析为 SeriesSpec），检查："
+    "① 声明的 lag 值与是否设了 publish_lag（面板按 publish_lag 截断，"
+    "2026-12-12 用户批准，仅对实测有前视风险的 bond10/shibor_3m/"
+    "fund_position 三条）；② 对 lag>0 但未设 publish_lag 的序列，用 "
+    "data/_manifest.json 采集章的 written_at 对比「该序列最后一个数据日」："
+    "写入日 <= 数据日 → 前视风险；写入日 > 数据日 → 实测无前视；"
     "③ 该序列的频率是否意味着隐式滞后（freq in M/Q/E）。"
-    "另用实测证据确认口径分歧：对每条 lag>0 的序列，比较「as_of 当日值」"
-    "与「as_of−lag 当日值」，若两者相等则该序列在 as_of 当日已含未来信息。"
     "纯读产物，零网络。"
 )
 DISCLAIMER = (
-    "**本批只披露口径分歧，不改代码**。`lag` 在仓内的既有语义是采集新鲜度"
-    "（verify.py 的 Clock.expected），不是面板截断；两处口径不同是既有设计"
-    "而非笔误。把它统一成面板截断会改变所有下游结论的数值（属口径改动），"
-    "故须新增 trial_log 条目而非就地改——这个决定是否留给用户。"
-    "另外：若回测口径是「T 日收盘后才能拿到 T−1 值」，则不截断是**正确**的；"
-    "只有「T 日盘中使用该值」的读法下才构成前视。本审计无法判定用户"
-    "实际想要哪种读法，故两种都列出。"
+    "**2026-12-12 用户批准：只修 bond10/shibor_3m/fund_position 三条**"
+    "（registry.publish_lag，面板按交易日历截断），其余 68 条不动。"
+    "`lag` 在仓内的既有语义是采集新鲜度（verify.py 的 Clock.expected），"
+    "与面板截断（registry.publish_lag）是两个字段、两件事，不再混用。"
+    "若回测口径是「T 日收盘后才能拿到 T−1 值」，则不截断是**正确**的；"
+    "只有「T 日盘中使用该值」的读法下才构成前视——两种读法都列出。"
+    "其余 lag>0 未设 publish_lag 的 17 条按采集章写入时刻实测无前视，"
+    "暂不强制截断；若用户读法为盘中使用，可逐条补 publish_lag。"
 )
 
 
 def _has_panel_truncation() -> bool:
-    """实测 panel.load_series 是否对 lag 做截断（读源码，不猜）。"""
+    """实测 panel.load_series 是否按 publish_lag 做截断（读源码，不猜）。
+
+    2026-12-12 用户批准后，panel 对 registry.publish_lag>0 的序列按交易日历
+    回退截断；本函数检测该机制是否存在（逐序列是否真截断看 publish_lag 字段）。
+    """
     import inspect
     from workbench.research import panel as P
     src = inspect.getsource(P.load_series)
-    return "shift" in src
+    return "_publish_cutoff" in src and "publish_lag" in src
 
 
 def _manifest_index() -> tuple[dict, dict]:
@@ -138,6 +139,7 @@ def run(*, dry_run: bool = False) -> dict:
         key = spec.key
         lag = int(getattr(spec, "lag", 0) or 0)
         freq = str(getattr(spec, "freq", "") or "")
+        pt_lag = int(getattr(spec, "publish_lag", 0) or 0)
         # 实测判据（2026-12-12 改）：第一版用「末日值 == lag 日前值」作代理，
         # 结果 20 条全 False——该代理不解决问题（值本身逐日变动，与是否
         # 前视无关）。改用真正的判据：data/_manifest.json 的 **written_at**
@@ -166,7 +168,11 @@ def run(*, dry_run: bool = False) -> dict:
         except Exception:                             # noqa: BLE001
             pass
 
-        if lag > 0 and not truncates:
+        if pt_lag > 0:
+            # 面板已按 publish_lag 截断该序列 → 前视已修复（2026-12-12 用户批准）。
+            cat = "一致（面板按 publish_lag 截断）"
+        elif lag > 0:
+            # lag>0 但无 publish_lag 截断 → 用采集章实测判前视。
             if written_on_last_day is True:
                 cat = "前视风险（声明 lag>0，面板不截断，且写入发生在数据日当天）"
             elif written_on_last_day is False:
@@ -175,13 +181,11 @@ def run(*, dry_run: bool = False) -> dict:
                 cat = "口径分歧（无采集章，无法判定）"
         elif lag == 0 and freq in LATE_FREQ:
             cat = "隐式滞后（日频声明但源为 M/Q/E）"
-        elif lag > 0:
-            cat = "一致"
         else:
             cat = "无滞后声明"
         rows.append({
             "key": key, "name": getattr(spec, "name", key),
-            "freq": freq, "lag": lag,
+            "freq": freq, "lag": lag, "publish_lag": pt_lag,
             "panel_truncates_lag": truncates,
             "manifest_key": _file_manifest_key.get(
                 Path(str(getattr(spec, "file", "") or "")).name, ""),
@@ -204,8 +208,11 @@ def run(*, dry_run: bool = False) -> dict:
         "panel_truncates_lag": truncates,
         "evidence": {
             "panel_load_series_source": (
-                "s.loc[s.index <= pd.Timestamp(as_of)]  # 只有上界截断"),
+                "s.loc[s.index <= _publish_cutoff(as_of, spec.publish_lag)]"
+                "  # publish_lag 交易日历截断（2026-12-12 起）"),
             "verify_lag_usage": "verify.py:133 Clock.expected(lag) — 采集新鲜度",
+            "publish_lag_keys": (
+                "registry._PUBLISH_LAG = {bond10:1, shibor_3m:1, fund_position:5}"),
         },
         "counts": counts, "rows": rows,
         "method": METHOD, "disclaimer": DISCLAIMER,
@@ -241,11 +248,12 @@ def _write_markdown(p: dict) -> None:
     for k in sorted(c):
         lines.append(f"| {k} | {c[k]} |")
     lines += ["", "## 声明 lag>0 的逐条明细", "",
-              "| 序列 | 频率 | lag | 面板截断 | 采集章 | 写入日−数据日 | 类别 |",
-              "|---|---|---|---|---|---|---|"]
+              "| 序列 | 频率 | lag | publish_lag | 面板截断 | 采集章 | 写入日−数据日 | 类别 |",
+              "|---|---|---|---|---|---|---|---|"]
     for r in sorted((x for x in p["rows"] if x["lag"] > 0),
                     key=lambda x: x["key"]):
         lines.append(f"| {r['key']} | {r['freq']} | {r['lag']} | "
+                     f"{r.get('publish_lag', 0)} | "
                      f"{r['panel_truncates_lag']} | "
                      f"{r.get('manifest_key') or '（无章）'} | "
                      f"{r.get('pub_gap_days')} | {r['category']} |")
@@ -257,12 +265,14 @@ def _write_csv(p: dict) -> None:
     import csv
     with PIT_CSV.open("w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["key", "name", "freq", "lag", "panel_truncates_lag",
+        w.writerow(["key", "name", "freq", "lag", "publish_lag",
+                    "panel_truncates_lag",
                     "manifest_key", "written_at", "pub_gap_days",
                     "written_on_last_data_day", "category", "note"])
         for r in p["rows"]:
             w.writerow([r["key"], r.get("name", ""), r.get("freq", ""),
-                        r.get("lag", ""), r.get("panel_truncates_lag", ""),
+                        r.get("lag", ""), r.get("publish_lag", ""),
+                        r.get("panel_truncates_lag", ""),
                         r.get("manifest_key", ""), r.get("written_at", ""),
                         r.get("pub_gap_days", ""),
                         r.get("written_on_last_data_day", ""),

@@ -28,7 +28,12 @@ class SeriesSpec:
     file: str
     field: str
     freq: str = "D"                 # D / W / M，原生频率
-    lag: int = 0                    # 发布滞后（交易日）；0 表示收盘可见
+    lag: int = 0                    # 发布滞后（交易日）；0 表示收盘可见。
+    #                           采集新鲜度语义（verify.py 的 Clock.expected 用）。
+    publish_lag: int = 0            # 面板截断（交易日）：panel.load_series 在 as_of
+    #                           回退 publish_lag 个交易日后再截断；0 = 不截断。
+    #                           与 lag 分开：lag 是采集侧声明，publish_lag 是面板侧
+    #                           强制执行（M4 审计后仅对实测有前视风险的序列设置）。
     unit: str = ""
     kind: str = "csv"               # csv | own_iv | mood_json
     aliases: tuple[str, ...] = ()   # 旧 key / 卡片 key
@@ -41,6 +46,8 @@ class SeriesSpec:
             raise ValueError(f"{self.key}: freq 只能是 D/W/M，得到 {self.freq!r}")
         if self.lag < 0:
             raise ValueError(f"{self.key}: lag 不能为负")
+        if self.publish_lag < 0:
+            raise ValueError(f"{self.key}: publish_lag 不能为负")
         if not self.key or self.key != self.key.strip():
             raise ValueError(f"非法 key：{self.key!r}")
         if self.key in self.aliases:
@@ -56,6 +63,17 @@ _REVIEW_META: dict[str, dict] = {
     "m1m2_gap": {"freq": "M"},
     "holder_net12": {"freq": "M"},
     "repurchase12": {"freq": "M"},
+}
+
+# 面板截断（publish_lag）覆盖：M4 PIT 审计（2026-12-12）实测，以下 3 条声明
+# lag>0 但数据写入发生在数据日当天或之前（pub_gap_days<=0），面板又不截断，
+# 构成前视风险。仅对这 3 条强制面板截断（publish_lag = 声明的 lag）；其余
+# lag>0 的 17 条实测写入晚于数据日（无前视），publish_lag 保持 0 不动。
+# 值与各自 lag 一致：bond10/shibor_3m 日频 lag=1，fund_position 周频 lag=5。
+_PUBLISH_LAG: dict[str, int] = {
+    "bond10": 1,
+    "shibor_3m": 1,
+    "fund_position": 5,
 }
 
 # L0 旧 key -> canonical review key。只映射"同一张卡/同一序列"的别名；
@@ -121,6 +139,7 @@ def _build() -> tuple[tuple[SeriesSpec, ...], dict[str, str]]:
             key=s.key, name=s.name, group=s.group, file=s.file, field=s.field,
             freq=meta.get("freq", "D"), lag=s.lag_days, unit=s.unit, kind=s.kind,
             aliases=tuple(sorted(alias_map.get(s.key, ()))),
+            publish_lag=_PUBLISH_LAG.get(s.key, 0),
             note=s.note,
         ))
     for d in _L0_ONLY:
