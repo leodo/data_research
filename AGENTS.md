@@ -116,6 +116,7 @@ python -m tests.research_conditional
 python -m tests.research_robustness
 python -m tests.research_calibration
 python -m tests.research_threshold
+python -m tests.research_ledger
 python -m tests.research_cv
 python -m tests.research_composite
 python -m tests.research_joint

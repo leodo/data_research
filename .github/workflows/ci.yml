@@ -130,6 +130,7 @@ jobs:
           gate tests.research_robustness
           gate tests.research_calibration
           gate tests.research_threshold
+          gate tests.research_ledger
           gate tests.research_cv
           gate tests.research_composite
           gate tests.research_joint
