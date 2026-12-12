@@ -41,7 +41,8 @@ REASON_TEXT = {
     "unbalanced": "尾部样本失衡：有利尾档样本太小，检验功效不足",
     "low_power": "功效不足：MDE 大于有意义的效应量",
     "not_in_odds_scope": "未登记进 catalog.ODDS_SCOPE（scope=none）——"
-                         "六步准入第 1 步没做，故不进 odds/条件格族",
+                         "状态量下属正确分级（逐条判断见 docs/ODDS_SCOPE_ADMISSION.md），"
+                         "故不进 odds/条件格族",
     "no_direction_anchor": "缺方向锚（efficacy_audit 无 h=60 IC 符号）",
     "no_ic": "已在 odds_scope 内但无 IC 检验行",
     "not_testable": "可检验性判定为 testable 但无任何检验格且无其他说明",
@@ -67,7 +68,8 @@ def _classify(row: dict) -> tuple[str, str]:
 
     2026-12-12 修：第一版把「未登记进 ODDS_SCOPE」误归为 no_ic。
     实测 19 条 no_ic 里 18 条 scope=none——真正的结构性原因是
-    **catalog.ODDS_SCOPE 未登记**（六步准入第 1 步没做），与 IC 无关：
+    **catalog.ODDS_SCOPE 未登记**（状态量下属正确分级，逐条判断见
+    docs/ODDS_SCOPE_ADMISSION.md），与 IC 无关：
     scope=none 时 catalog.odds_scope() 返回 "none"，该序列根本不进
     odds/条件格族。判定顺序改为 unbalanced/low_power → scope → IC。
     """

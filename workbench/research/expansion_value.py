@@ -79,7 +79,8 @@ def run(*, dry_run: bool = False) -> dict:
         "n_keys": led.get("n_keys"),
         "not_in_odds_scope": counts.get("not_in_odds_scope", 0),
         "note": ("c_pool 为空 ⇒ 「加序列」无对象。18 条 not_in_odds_scope "
-                 "是**登记缺口**（六步准入第 1 步没做），补齐它们会增加"
+                 "是 **scope=none**（状态量下属正确分级，逐条判断见 "
+                 "docs/ODDS_SCOPE_ADMISSION.md），补齐它们会增加"
                  "检验对象但不增加维度——属另一件事。"),
     }
 
@@ -173,8 +174,8 @@ def run(*, dry_run: bool = False) -> dict:
             "因为 M2 实测 28 个「符号相反」格里只有 1 个两侧都强，"
             "故「符号相反但单侧弱」103 格主要是**不显著那一侧的噪声**；"
             "严口径（真反转 + 幅度差异大）才是新维度提供的真实新信息；"
-            "③ 18 条 not_in_odds_scope 是登记缺口（六步准入第 1 步没做），"
-            "补齐它们属另一件事，不属 E2 的维度扩容；"
+            "③ 18 条 not_in_odds_scope 是 scope=none（状态量下属正确分级，"
+            "见 ODDS_SCOPE_ADMISSION.md），补齐它们属另一件事，不属 E2 的维度扩容；"
             "④ 本路径**不扩容任何序列**——E1 已判 C 类为空，"
             "扩容没有对象；本路径只判定「换维度 vs 加序列」哪个更有价值；"
             "⑤ 未验证 ≠ 反向。"),
@@ -208,8 +209,8 @@ def _write_markdown(p: dict) -> None:
         "",
         f"- `c_pool` 大小：**{q1['c_pool_size']}**（空 = {q1['c_pool_empty']}）",
         f"- 台账各类计数：{json.dumps(q1['counts'], ensure_ascii=False)}",
-        f"- `not_in_odds_scope` {q1['not_in_odds_scope']} 条是**登记缺口**"
-        "（六步准入第 1 步没做），属另一件事",
+        f"- `not_in_odds_scope` {q1['not_in_odds_scope']} 条是 **scope=none**"
+        "（状态量下属正确分级，见 ODDS_SCOPE_ADMISSION.md），属另一件事",
         "",
         "## Q2 换维度已产出多少新信息（**以严口径为准**）",
         "",

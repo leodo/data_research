@@ -62,6 +62,17 @@
 - 重跑 `tests.research_ledger` / `tests.research_cards` / `tests.review_contract`
   确认 18 条的 scope 归类与产物一致；追加 trial_log 条目。
 
-## 4. 决议记录（待填）
+## 4. 决议记录
 
-> 用户逐条拍板后在此记录最终分级与日期。当前：**待拍板**。
+**2026-12-12 用户拍板：18 条全部维持 `none`（选项 A）。**
+
+- 8 条宽度类：维持 `none`（N10：状态量、不给单一方向）。
+- 10 条非宽度类：维持 `none`。依据——`narrative.py`（方向性文本生成器）对
+  这 10 条零提及（产品当前未对其生成方向/赔率断言）；E1/E2 + backlog 未给出
+  已验证方向边际；多为状态/合成量（水平/比率/份额）。
+- **不写 `catalog.ODDS_SCOPE`**（默认即 none，复盘证据区已显示「状态量·不适用」）。
+- `term_spread`/`idx_chg20` 为最像方向先验的两条，**留作未来选项**：若日后产品
+  要承认其先验，可登记 weak（注意台账副作用：会由 not_in_odds_scope 移入 no_ic）。
+- 配套纠正：`ledger.py` 的 `not_in_odds_scope` 措辞由「六步准入第 1 步没做」
+  改为「状态量下属正确分级」；`expansion_value.py` 同口径；计划文档 §6 E1 行
+  追加拍板注记。trial_log 条目 `ODDS-20261212`。
