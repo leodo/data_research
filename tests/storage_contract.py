@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ast
+from datetime import date
 from pathlib import Path
 
 from tests._harness import Suite, temp_dir
@@ -149,7 +150,108 @@ def main() -> int:
                 obj["summary"]["n_assets"] == len(obj["assets"]),
                 str(obj["summary"]["n_assets"]))
 
-    s.section("6/6 页面接线")
+    s.section("6/7 快照归档工具（legacy_cleanup 不管 _snapshots 的补位）")
+    import importlib.util
+    import time as _time
+    tool = ROOT / "tools" / "snapshot_cleanup.py"
+    s.check("snapshot_cleanup.py 存在", tool.is_file(), str(tool))
+    if tool.is_file():
+        spec = importlib.util.spec_from_file_location("snapclean", tool)
+        sc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sc)
+        s.check("默认保护当前基线 P2_BASE_FINAL",
+                sc.DEFAULT_KEEP == ("P2_BASE_FINAL",), str(sc.DEFAULT_KEEP))
+        src = tool.read_text(encoding="utf-8")
+        s.check("只移动不删除（shutil.move，无 unlink/rmtree）",
+                "shutil.move" in src and "unlink" not in src and "rmtree" not in src)
+        s.check("--apply 仍需 --yes 双闸",
+                src.index("--apply") < src.index("--yes")
+                and "if not a.yes" in src)
+        s.check("归档落 _legacy_archive（可恢复）",
+                "_legacy_archive" in src and "ARCHIVE /" in src)
+        s.check("零网络：不 import requests/urlopen",
+                "requests" not in src and "urlopen" not in src)
+        # 计龄语义：按目录内最新 mtime，且有新文件的目录不算旧。
+        with temp_dir() as tmp:
+            base = Path(tmp)
+            old, new = base / "OLD", base / "NEW"
+            old.mkdir()
+            new.mkdir()
+            f_old = old / "a.txt"
+            f_old.write_text("x", encoding="utf-8")
+            past = _time.time() - 40 * 86400
+            import os
+            os.utime(f_old, (past, past))
+            (new / "b.txt").write_text("y", encoding="utf-8")
+            # 直接调内部计龄函数，避免依赖真实 data/_snapshots 布局。
+            now = _time.time()
+            age_old = sc._dir_age_days(old, now)
+            age_new = sc._dir_age_days(new, now)
+            s.check("旧目录计龄 >= 阈值", age_old is not None and age_old >= 30,
+                    str(age_old))
+            s.check("含新文件的目录不算旧",
+                    age_new is not None and age_new < 30, str(age_new))
+            s.check("空目录计龄 None（不误判到期）",
+                    sc._dir_age_days(base / "EMPTY", now) is None
+                    or not (base / "EMPTY").exists())
+            (base / "EMPTY").mkdir()
+            s.check("空目录计龄 None",
+                    sc._dir_age_days(base / "EMPTY", now) is None)
+
+    s.section("7/8 A2 年度核查工具（规格 annual_trajectory/stop_rule 的补位）")
+    a2p = ROOT / "tools" / "a2_annual_check.py"
+    s.check("a2_annual_check.py 存在", a2p.is_file(), str(a2p))
+    if a2p.is_file():
+        spec = importlib.util.spec_from_file_location("a2chk", a2p)
+        ac = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ac)
+        src = a2p.read_text(encoding="utf-8")
+        s.check("年度工具零网络、不写数值",
+                "requests" not in src and "urlopen" not in src
+                and "to_csv" not in src and "to_json" not in src)
+        s.check("门槛与规格原文一致（n>=100）", ac.MIN_N_ANNUAL == 100)
+        s.check("复用复盘页轨迹口径（import trajectory）",
+                "from workbench.review.sections import trajectory" in src)
+
+        def ann(*t):
+            return [{"year": y, "sign": sg, "max_n": n, "edge_median_pp": 0.0,
+                     "edge_min_pp": 0.0, "edge_max_pp": 0.0, "n_windows": 2}
+                    for y, sg, n in t]
+
+        # 真实场景：2016/2017 早期反号（sign 与 direction=−1 相反 → +1），
+        # 近期 2024–2026 与预登记同号（−1）→ 不应触发。
+        r = ac.stop_rule_flag(ann((2015, 1, 455), (2016, -1, 455), (2017, -1, 427),
+                                  (2018, 1, 291), (2019, 1, 342), (2020, 1, 354),
+                                  (2021, 1, 467), (2022, 1, 507), (2023, 1, 527),
+                                  (2024, -1, 363), (2025, -1, 211), (2026, -1, 58)), -1)
+        s.check("早期反号不误判为近期触发", r["triggered"] is False, str(r))
+        s.check("窗口只取最近 3 个年度",
+                r["window"] == [2024, 2025, 2026], str(r.get("window")))
+        r2 = ac.stop_rule_flag(ann((2020, 1, 354), (2021, 1, 467), (2022, -1, 507),
+                                   (2023, -1, 527), (2024, -1, 363)), 1)
+        s.check("近期连续反号触发且只记当前段",
+                r2["triggered"] is True and r2["years"] == [2022, 2023], str(r2))
+        r3 = ac.stop_rule_flag(ann((2024, 1, 363), (2025, 1, 50), (2026, -1, 60)), 1)
+        s.check("样本不足明确记不计入（不是没翻转）",
+                r3["triggered"] is False and "n<100 不计入" in r3["reason"], str(r3))
+        r4 = ac.stop_rule_flag(ann((2015, -1, 455), (2016, 1, 455), (2017, 1, 427)), 1)
+        s.check("单年反号不触发", r4["triggered"] is False and r4["years"] == [], str(r4))
+        # 年度汇总：滚动窗按自然年取中位数与符号。
+        a = ac.annual_from_windows([
+            {"start": "2024-01-01", "edge_pp": 10.0, "n": 100},
+            {"start": "2024-07-01", "edge_pp": 20.0, "n": 120},
+            {"start": "2025-01-01", "edge_pp": -5.0, "n": 90},
+            {"start": "2025-06-01", "edge_pp": None, "n": 5}])
+        s.check("年度汇总按年取中位数", len(a) == 2 and a[0]["year"] == 2024
+                and a[0]["edge_median_pp"] == 15.0 and a[0]["sign"] == 1, str(a))
+        s.check("年度汇总跳过 None edge 窗",
+                a[1]["n_windows"] == 1 and a[1]["sign"] == -1, str(a))
+        s.check("空窗列表 → 空年度", ac.annual_from_windows([]) == [])
+        s.check("距首考月数为正且约 24 个月",
+                20 <= ac._months_to("2028-12-31", date(2026, 12, 12)) <= 25,
+                str(ac._months_to("2028-12-31", date(2026, 12, 12))))
+
+    s.section("7/7 页面接线")
     s.check("storage.html 存在且引用报告",
             (ROOT / "web" / "storage.html").exists() and
             "storage_report.js" in (ROOT / "web" / "storage.html").read_text(encoding="utf-8"))
