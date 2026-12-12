@@ -117,6 +117,33 @@ def _robustness(data_dir=DATA) -> dict:
     return idx
 
 
+def _regime(data_dir=DATA) -> dict:
+    """M2 体制分层索引：(state, key, horizon) → {category, diff_pp}。
+
+    只读 ``data/research/directional/regime.json``；缺文件返回 {}
+    （CI 无该产物时 d2_cells 不带体制字段，前端降级为不显示）。
+
+    2026-12-12 M2：实测 D2 的 320 格里只有 71 格（22.2%）在趋势/震荡
+    两个体制下同样成立，24 格是「真反转」（两侧 |edge| 都 >=10pp 但
+    符号相反）。不带这个信息，读者会把「只在趋势市成立」的格当成
+    全体制可用——这正是 M2 判据要求的：卡片必须标注适用体制。
+    """
+    reg = _load("research/directional/regime.json", data_dir) or {}
+    idx: dict[tuple, dict] = {}
+    for c in reg.get("summary") or []:
+        cat = str(c.get("category") or "")
+        idx[(str(c.get("state")), str(c.get("key")), c.get("horizon"))] = {
+            "category": cat,
+            "diff_pp": c.get("diff_pp"),
+            "edge_trend_pp": c.get("edge_trend_pp"),
+            "edge_range_pp": c.get("edge_range_pp"),
+            # 「需打适用体制标签」= 真反转或两侧都强的幅度差异大。
+            "regime_dependent": cat in (
+                "真反转（两侧同号检验都强）", "幅度差异大"),
+        }
+    return idx
+
+
 def _conditional(data_dir=DATA) -> dict:
     """条件格体检状态块：A2 预登记（specs）+ D2 存活格 + D8 可复现性。
 
@@ -133,6 +160,7 @@ def _conditional(data_dir=DATA) -> dict:
     cond = _load("research/directional/conditional.json", data_dir) or {}
     rep = _load("research/directional/replicate.json", data_dir) or {}
     rob_idx = _robustness(data_dir)
+    reg_idx = _regime(data_dir)
     spec: dict = {}
     sp = ROOT / "specs" / "directional_oos_v1.json"
     if sp.exists():
@@ -169,7 +197,16 @@ def _conditional(data_dir=DATA) -> dict:
                  "robust_verdict": rob_idx[(str(r.get("state")), str(r.get("key")),
                                             r.get("horizon"))]["verdict"]}
                 if (str(r.get("state")), str(r.get("key")), r.get("horizon"))
-                in rob_idx else {})}
+                in rob_idx else {}),
+            # M2 体制分层（缺 regime.json 时不挂字段，前端自然降级）。
+            # 实测 D2 的 320 格里只有 22.2% 在趋势/震荡两体制下同样成立，
+            # 故「适用体制」必须进卡片，否则读者会把趋势市专属结论
+            # 当成全体制可用。
+            **({"regime_category": reg_idx[_k]["category"],
+                "regime_diff_pp": reg_idx[_k]["diff_pp"],
+                "regime_dependent": reg_idx[_k]["regime_dependent"]}
+               if (_k := (str(r.get("state")), str(r.get("key")),
+                          r.get("horizon"))) in reg_idx else {})}
             for r in crows if r.get("key") == k]
         e["d8"] = [
             {"target": r.get("target"), "state": r.get("state"), "horizon": r.get("horizon"),

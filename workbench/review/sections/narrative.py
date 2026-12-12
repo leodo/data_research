@@ -64,6 +64,15 @@ def research_line(item: dict | None) -> str:
             if cell.get("robust") is not None:
                 seg += (f"；参数稳健性 {float(cell['robust']):.2f}"
                         f"（{cell.get('robust_verdict') or ''}）")
+            # M2 体制分层（2026-12-12）：缺 regime.json 时无此字段，
+            # 此时不加后缀（降级）；有则标明该格是否只在某一体制下成立。
+            # 实测 320 格里只有 22.2% 在趋势/震荡两体制下同样成立，
+            # 35 格是真反转（两侧同号检验都强但符号相反）。
+            if cell.get("regime_category"):
+                seg += f"；适用体制：{cell['regime_category']}"
+                if cell.get("regime_diff_pp") is not None:
+                    seg += (f"（两体制 edge 差 "
+                            f"{float(cell['regime_diff_pp']):.1f}pp）")
             bits.append(seg)
         d8 = [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
         if d8:

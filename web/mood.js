@@ -446,8 +446,14 @@
           var rb = (c.robust===null||c.robust===undefined) ? "" :
             "；参数稳健性 "+moodFmt(c.robust,2)+
             (c.robust_verdict ? "（"+esc(c.robust_verdict)+"）" : "");
+          // M2 体制分层（2026-12-12）：实测 320 格里只有 22.2% 在趋势/震荡
+          // 两体制下同样成立、24 格是真反转。不带这个后缀，读者会把
+          // 趋势市专属结论当成全体制可用。缺字段时不显示。
+          var rg = (c.regime_category) ? "；适用体制："+esc(c.regime_category)+
+            ((c.regime_diff_pp===null||c.regime_diff_pp===undefined) ? ""
+              : "（两体制 edge 差 "+moodFmt(c.regime_diff_pp,1)+"pp）") : "";
           bits.push("D2 存活格 "+esc(c.state)+" h"+esc(String(c.horizon))+" edge "+
-            (c.edge_pp>=0?"+":"")+moodFmt(c.edge_pp,1)+"pp（q "+moodFmt(c.q_cond,3)+"，样本内）"+rb);
+            (c.edge_pp>=0?"+":"")+moodFmt(c.edge_pp,1)+"pp（q "+moodFmt(c.q_cond,3)+"，样本内）"+rb+rg);
         });
         var d8rep = (e.d8||[]).filter(function(x){return x.sig;}).map(function(x){return x.target;});
         if(d8rep.length) bits.push("D8 可复现："+esc(d8rep.join("/"))+"（轨迹见复盘页「条件格轨迹」）");
