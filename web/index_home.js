@@ -34,13 +34,5 @@
       '<div class="stat"><div class="k">中位溢价率</div><div class="v">'+Number(cb.mid_premium).toFixed(1)+'%</div></div>'+
       '<div class="stat"><div class="k">平均双低</div><div class="v">'+Number(cb.dblow).toFixed(1)+'</div></div>');
   }
-  // 研究成效总览入口卡（2026-12-12）：已验证数与复考日期读 RESEARCH_CARDS meta；
-  // 四法收敛叙述在卡片文案硬编码（来源 RESEARCH_VALIDITY_PLAN §6 + trial_log）。
-  var RC=window.RESEARCH_CARDS||{}, rmeta=RC.meta||{}, rev=(rmeta.evidence||{}).confirmatory||{};
-  var rfe=((rmeta.conditional||{}).first_evaluation||"").match(/20\d{2}-\d{2}-\d{2}/);
-  if(rev.n_verified!=null){
-    set('resStats','<div class="stat"><div class="k">已验证</div><div class="v">'+rev.n_verified+'</div></div>'+
-      '<div class="stat"><div class="k">首次复考</div><div class="v" style="font-size:15px">'+(rfe?rfe[0]:'—')+'</div></div>');
-  }
   if(H.as_of){var d=document.getElementById('topDate');if(d)d.textContent='数据至 '+H.as_of;}
 })();
