@@ -472,11 +472,6 @@
     return parts.join("；")+"。";
   }
 
-  // 研究成效总览（2026-12-12 聚合卡）：把 0 verified、四法收敛、复考时间线集中在
-  // 一张卡，省去跨页。①④ 数据驱动读 RESEARCH_CARDS meta；②③ 为研究弧稳定结论，
-  // 硬编码叙述（来源：docs/RESEARCH_VALIDITY_PLAN_V1.md §6、trial_log C1/M1/M2/M3/S2
-  // 条目；产物 robustness/leadlag/regime/weight_compare/portfolio_layer.json；
-  // 复考 specs/directional_oos_v1.json + meta.conditional）。
   function researchSummaryHtml(){
     var meta = researchMeta(), ev = meta.evidence || {};
     var c = ev.confirmatory || {}, f = ev.family || {}, x = ev.exploratory || {};
@@ -484,28 +479,18 @@
     var xo = x.odds || {}, xi = x.ic || {};
     var nConf = (c.odds_tested||0)+(c.ic_tested||0)+(c.event_tested||0);
     var nGated = c.odds_gated||0;
-    var html = '<div class="card" data-toc="研究成效总览" data-toc-group="总览" id="toc_research" style="padding:14px 16px">';
+    var html = '<div class="card" data-toc="研究校验" data-toc-group="总览" id="toc_research" style="padding:14px 16px">';
     html += '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline">';
-    html += '<b>研究成效总览</b>';
+    html += '<b>研究校验结论</b>';
     html += '<span>确认性检验 <b>'+nConf+'</b> 项（全族 '+esc(f.n_tests==null?"—":f.n_tests)+' 项）· <b>0 verified</b> · 全族 q_min <b>'+
       (f.q_min==null?"—":moodFmt(f.q_min,3))+'</b></span>';
     html += '<span>探索性扩展：赔率 '+esc(xo.n_tested==null?"—":xo.n_tested)+' 格测过（'+esc(xo.n_gated==null?"—":xo.n_gated)+
       ' 格不可测，全部 null）；IC '+esc(xi.n_tested==null?"—":xi.n_tested)+' 格测过（无 FDR 显著）</span>';
     html += '</div>';
-    html += '<div style="margin-top:8px;font-size:12px;line-height:1.7">'+
-      '<b>四法收敛（0 verified 的原因）</b>：C1 参数稳健——12 个存活格仅 1 个稳健；'+
-      'M1 领先-滞后——L=0 同期对照显著数=0，「领先」多为同期共动；'+
-      'M2 体制分层——仅 22.2% 格体制稳健；M3 合成权重——拟合权重优势大半为样本内自证；'+
-      'S2 组合层——0/8 格优于最优单信号。⇒ 现有条件格是<b>体制/参数依赖的同期共动</b>，'+
-      '不是可外推的规律。</div>';
-    html += '<div style="margin-top:6px;font-size:12px;line-height:1.7;color:var(--text-2)">'+
-      '<b>复考时间线</b>：A2 首次复考最早 <b>2028-12-31</b>（需 ≥24 个月新 OOS）；'+
-      '停止规则——主/次格连续 2 个年度轨迹翻转且 n≥100 → 降级 monitoring 并登记负面台账。'+
-      '（预登记 specs/directional_oos_v1，非本页自创）</div>';
     html += '<div style="margin-top:6px;color:var(--text-2);font-size:12px;line-height:1.7">'+
       '现有指标尚未通过 OOS + placebo + 控价 + 全局 FDR；'+
       (nGated?'另有 '+nGated+' 个赔率格因尾部失衡/样本不足不可测；':'')+
-      '研究结论是<b>历史证据与判定</b>，不是次日方向，也不构成任何交易建议；未验证 ≠ 反向。</div>';
+      '研究结论是<b>历史证据与判定</b>，不是次日方向，也不构成任何交易建议。</div>';
     html += '</div>';
     return html;
   }
