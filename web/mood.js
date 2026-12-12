@@ -440,8 +440,14 @@
         if(e.a2_tier) bits.push("A2 预登记 "+esc(String(e.a2_tier))+"："+esc(e.a2_cell||"")+
           "，h"+esc(String(e.a2_horizon))+"，sign "+esc(String(e.a2_sign)));
         (e.d2_cells||[]).forEach(function(c){
+          // C1 参数稳健性（2026-12-12）：实测 12 个存活格里只有 1 个在
+          // tail_q 网格下稳健、4 个只在 20% 这一档成立。不带这个后缀，
+          // 读者会把「参数撞出来的」当规律。缺字段时（CI 无该产物）不显示。
+          var rb = (c.robust===null||c.robust===undefined) ? "" :
+            "；参数稳健性 "+moodFmt(c.robust,2)+
+            (c.robust_verdict ? "（"+esc(c.robust_verdict)+"）" : "");
           bits.push("D2 存活格 "+esc(c.state)+" h"+esc(String(c.horizon))+" edge "+
-            (c.edge_pp>=0?"+":"")+moodFmt(c.edge_pp,1)+"pp（q "+moodFmt(c.q_cond,3)+"，样本内）");
+            (c.edge_pp>=0?"+":"")+moodFmt(c.edge_pp,1)+"pp（q "+moodFmt(c.q_cond,3)+"，样本内）"+rb);
         });
         var d8rep = (e.d8||[]).filter(function(x){return x.sig;}).map(function(x){return x.target;});
         if(d8rep.length) bits.push("D8 可复现："+esc(d8rep.join("/"))+"（轨迹见复盘页「条件格轨迹」）");

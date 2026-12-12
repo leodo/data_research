@@ -49,8 +49,14 @@ def research_line(item: dict | None) -> str:
                         f"（{e.get('a2_cell') or ''}，h{e.get('a2_horizon')}，"
                         f"sign {e.get('a2_sign')}）")
         for cell in e.get("d2_cells") or []:
-            bits.append(f"D2 存活格 {cell.get('state')} h{cell.get('horizon')} "
-                        f"{cell.get('edge_pp'):+.1f}pp（q={cell.get('q_cond'):.3f}，样本内）")
+            seg = (f"D2 存活格 {cell.get('state')} h{cell.get('horizon')} "
+                   f"{cell.get('edge_pp'):+.1f}pp（q={cell.get('q_cond'):.3f}，样本内）")
+            # C1 参数稳健性（2026-12-12）：缺 robustness.json 时无此字段，
+            # 此时不加后缀（降级）；有则标明该格是否只在特定参数下成立。
+            if cell.get("robust") is not None:
+                seg += (f"；参数稳健性 {float(cell['robust']):.2f}"
+                        f"（{cell.get('robust_verdict') or ''}）")
+            bits.append(seg)
         d8 = [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
         if d8:
             bits.append("D8 可复现 " + "/".join(str(x) for x in d8 if x))

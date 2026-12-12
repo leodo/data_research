@@ -99,16 +99,40 @@ def _empty(reason: str) -> dict:
     }
 
 
+def _robustness(data_dir=DATA) -> dict:
+    """C1 参数稳健性评级索引：(state, key, horizon) → {robust, verdict}。
+
+    只读 ``data/research/directional/robustness.json``；缺文件返回 {}
+    （CI 无该产物时 d2_cells 不带稳健性字段，前端降级为不显示）。
+    """
+    rob = _load("research/directional/robustness.json", data_dir) or {}
+    idx: dict[tuple, dict] = {}
+    for c in rob.get("cells") or []:
+        idx[(str(c.get("state")), str(c.get("key")), c.get("horizon"))] = {
+            "robust": c.get("robust"),
+            "verdict": c.get("verdict") or "",
+            "n_tail_q": c.get("n_tail_q"),
+            "n_sig": c.get("n_sig"),
+        }
+    return idx
+
+
 def _conditional(data_dir=DATA) -> dict:
     """条件格体检状态块：A2 预登记（specs）+ D2 存活格 + D8 可复现性。
 
-    只读 ``data/research/directional/{conditional,replicate}.json`` 与仓库内
-    ``specs/directional_oos_v1.json``；三个来源全缺时返回 {}（CI 无 conditional 块）。
+    只读 ``data/research/directional/{conditional,replicate,robustness}.json``
+    与仓库内 ``specs/directional_oos_v1.json``；三个来源全缺时返回 {}
+    （CI 无 conditional 块）。
     tier 从 hypothesis note 提取（tier=xxx），sign/horizon 取结构化字段；
     D2 格为样本内存活（sig_fdr_cond），不是终考结论。
+
+    2026-12-12 C1：每个 D2 格附参数稳健性评级（robust/verdict），
+    因为实测 12 个存活格里只有 1 个在 tail_q 网格下稳健、4 个只在
+    20% 这一档成立——不带这个信息，读者会把「参数撞出来的」当规律。
     """
     cond = _load("research/directional/conditional.json", data_dir) or {}
     rep = _load("research/directional/replicate.json", data_dir) or {}
+    rob_idx = _robustness(data_dir)
     spec: dict = {}
     sp = ROOT / "specs" / "directional_oos_v1.json"
     if sp.exists():
@@ -138,7 +162,14 @@ def _conditional(data_dir=DATA) -> dict:
         e["d2_cells"] = [
             {"state": r.get("state"), "horizon": r.get("horizon"),
              "edge_pp": _num(r.get("edge_pp"), 1), "q_cond": _num(r.get("q_cond"), 4),
-             "direction": r.get("direction"), "n_signal": r.get("n_signal")}
+             "direction": r.get("direction"), "n_signal": r.get("n_signal"),
+             # C1 稳健性（缺 robustness.json 时不挂字段，前端自然降级）。
+             **({"robust": rob_idx[(str(r.get("state")), str(r.get("key")),
+                                    r.get("horizon"))]["robust"],
+                 "robust_verdict": rob_idx[(str(r.get("state")), str(r.get("key")),
+                                            r.get("horizon"))]["verdict"]}
+                if (str(r.get("state")), str(r.get("key")), r.get("horizon"))
+                in rob_idx else {})}
             for r in crows if r.get("key") == k]
         e["d8"] = [
             {"target": r.get("target"), "state": r.get("state"), "horizon": r.get("horizon"),
