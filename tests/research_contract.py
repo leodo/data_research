@@ -72,6 +72,34 @@ def main() -> int:
             meta.get("n_verified") == len(verified),
             f'{meta.get("n_verified")} vs {len(verified)}')
 
+    # C2（2026-12-12）：walkforward 产物此前把统计结论只埋在内层
+    # payload["walkforward"]，读者在顶层找不到 n_folds/oos_hit_rate 而误判
+    # 「R7 空转」（连作者本人都读错层）。此处锁定顶层摘要与内层恒等。
+    WF = AUDIT.parent / "research" / "directional" / "walkforward.json"
+    if not WF.exists():
+        print("  SKIP  无 data/research/directional/walkforward.json（CI 正常）")
+    else:
+        wf = json.loads(WF.read_text(encoding="utf-8"))
+        inner = wf.get("walkforward") or {}
+        for k in ("n_folds", "n_candidates", "oos_hit_rate",
+                  "mean_oos_edge_pp", "mean_train_edge_pp", "decay_pp",
+                  "anchor_match_rate"):
+            s.check(f"walkforward 顶层摘要 {k} 与内层恒等",
+                    k in wf and wf[k] == inner.get(k),
+                    f"top={wf.get(k)} inner={inner.get(k)}")
+        fs = wf.get("fold_summary") or []
+        s.check("walkforward fold_summary 条数=内层 folds",
+                len(fs) == len(inner.get("folds") or []),
+                f"{len(fs)} vs {len(inner.get('folds') or [])}")
+        if fs and inner.get("folds"):
+            s.check("fold_summary 逐折与内层一致",
+                    all(a["fold"] == b.get("fold")
+                        and a["mean_oos_edge_pp"] == b.get("mean_oos_edge_pp")
+                        for a, b in zip(fs, inner["folds"])),
+                    str([(a.get("fold"), a.get("mean_oos_edge_pp")) for a in fs]))
+        s.check("_schema 已升至 2（顶层摘要版）", wf.get("_schema") == 2,
+                str(wf.get("_schema")))
+
     s.section("3/3 evidence 五态映射")
     dates = pd.bdate_range("2025-01-01", periods=80)
     frame = pd.DataFrame({

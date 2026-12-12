@@ -130,12 +130,29 @@ def run(*, dry_run: bool = False, oos_frac: float = OOS_FRAC,
                                     avg_ns, 20)
 
     payload = {
-        "_schema": 1,
+        "_schema": 2,
         "as_of": str(idx.max().date()),
         "start": str(idx.min().date()),
         "horizons": list(horizons),
         "oos_frac": oos_frac, "embargo": embargo, "test_size": test_size,
         "n_factors": len(pct), "n_states": len(states),
+        # 顶层摘要（2026-12-12 C2 补）：统计结论此前只埋在内层
+        # payload["walkforward"]，导致读者（含作者本人）在顶层找不到
+        # n_folds/oos_hit_rate 而误判为「空转」。这里复制一份到顶层，
+        # 内层原样保留（向后兼容），两者恒等。
+        "n_folds": wf.get("n_folds"),
+        "n_candidates": wf.get("n_candidates"),
+        "oos_hit_rate": wf.get("oos_hit_rate"),
+        "mean_oos_edge_pp": wf.get("mean_oos_edge_pp"),
+        "mean_train_edge_pp": wf.get("mean_train_edge_pp"),
+        "decay_pp": wf.get("decay_pp"),
+        "anchor_match_rate": wf.get("anchor_match_rate"),
+        "fold_summary": [
+            {"fold": f.get("fold"), "test_range": f.get("test_range"),
+             "n_candidates": f.get("n_candidates"),
+             "mean_train_edge_pp": f.get("mean_train_edge_pp"),
+             "mean_oos_edge_pp": f.get("mean_oos_edge_pp")}
+            for f in (wf.get("folds") or [])],
         "walkforward": wf,
         "d2_persistence": d2,
         "calibration": calib,
