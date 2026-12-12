@@ -135,6 +135,7 @@ jobs:
           gate tests.research_regime
           gate tests.research_point_in_time
           gate tests.research_weight_compare
+          gate tests.research_cost_layer
           gate tests.research_cv
           gate tests.research_composite
           gate tests.research_joint
