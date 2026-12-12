@@ -119,6 +119,7 @@ python -m tests.research_threshold
 python -m tests.research_ledger
 python -m tests.research_leadlag
 python -m tests.research_regime
+python -m tests.research_point_in_time
 python -m tests.research_cv
 python -m tests.research_composite
 python -m tests.research_joint
