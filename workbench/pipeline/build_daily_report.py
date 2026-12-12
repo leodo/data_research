@@ -353,6 +353,22 @@ def _research_for(key, research):
     cond = item.get("conditional") or {}
     entries = cond.get("entries") or []
     cmeta = (research.get("meta") or {}).get("conditional") or {}
+    # 一个 canonical 行可能挂多条 l0 序列（rp 与 erp_attrib 同映射 erp）：按序列
+    # 归组、逐条计数并带来源标签，避免 tiers 重复与 D2 格数混账（2026-12-12 拆单卡）。
+    by_l0: dict[str, list] = {}
+    for e in entries:
+        by_l0.setdefault(str(e.get("l0_key") or ""), []).append(e)
+    per_series = []
+    for l0 in sorted(by_l0):
+        es = by_l0[l0]
+        tiers = sorted({str(e["a2_tier"]).upper() for e in es if e.get("a2_tier")})
+        per_series.append({
+            "l0_key": l0 or None,
+            "tiers": tiers,
+            "n_d2_cells": sum(len(e.get("d2_cells") or []) for e in es),
+            "d8_replicated": sorted({x.get("target") for e in es
+                                     for x in (e.get("d8") or []) if x.get("sig")}),
+        })
     return {
         "key": canon,
         "status": item.get("status"),
@@ -363,10 +379,11 @@ def _research_for(key, research):
         "q": cell.get("q"),
         "as_of": (research.get("meta") or {}).get("as_of"),
         "conditional": ({
-            "tiers": [e.get("a2_tier") for e in entries if e.get("a2_tier")],
-            "n_d2_cells": sum(len(e.get("d2_cells") or []) for e in entries),
-            "d8_replicated": sorted({x.get("target") for e in entries
-                                     for x in (e.get("d8") or []) if x.get("sig")}),
+            "n_series": len(per_series),
+            "series": per_series,
+            "tiers": sorted({t for s in per_series for t in s["tiers"]}),
+            "n_d2_cells": sum(s["n_d2_cells"] for s in per_series),
+            "d8_replicated": sorted({t for s in per_series for t in s["d8_replicated"]}),
             "first_evaluation": cmeta.get("first_evaluation"),
         } if entries else None),
     }
@@ -376,6 +393,9 @@ def _balance_research(key: str, research: dict | None) -> str:
     """支持/逆风条目的研究佐证标记：A2 层级 / D2 存活格数 / D8 可复现目标。
 
     只陈述只读体检状态；无 research_cards 条目或无相关字段时返回 ""（降级）。
+
+    一个 canonical 行可能挂多条 l0 序列（rp 与 erp_attrib 同映射 erp）：按序列
+    归组、逐条计数并标明来源，避免 D2 格数把两张卡混成一个数（2026-12-12 拆单卡）。
     """
     if not research:
         return ""
@@ -383,21 +403,29 @@ def _balance_research(key: str, research: dict | None) -> str:
     al = research.get("aliases") or {}
     it = by.get(al.get(key, key)) or {}
     cond = it.get("conditional") or {}
-    tiers, d8, n_d2 = [], [], 0
-    for e in cond.get("entries") or []:
-        if e.get("a2_tier"):
-            tiers.append(str(e["a2_tier"]).upper())
-        n_d2 += len(e.get("d2_cells") or [])
-        d8 += [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
-    if not tiers and not n_d2 and not d8:
-        return ""
+    entries = cond.get("entries") or []
+    by_l0: dict[str, list] = {}
+    for e in entries:
+        by_l0.setdefault(str(e.get("l0_key") or ""), []).append(e)
     bits = []
-    if tiers:
-        bits.append("A2 预登记 " + "/".join(dict.fromkeys(tiers)))
-    if n_d2:
-        bits.append(f"D2 存活格 ×{n_d2}（样本内）")
-    if d8:
-        bits.append("D8 可复现 " + "/".join(dict.fromkeys(x for x in d8 if x)))
+    for l0 in sorted(by_l0):
+        es = by_l0[l0]
+        tiers = sorted({str(e["a2_tier"]).upper() for e in es if e.get("a2_tier")})
+        n_d2 = sum(len(e.get("d2_cells") or []) for e in es)
+        d8 = sorted({x.get("target") for e in es
+                     for x in (e.get("d8") or []) if x.get("sig")})
+        if not tiers and not n_d2 and not d8:
+            continue
+        sub = []
+        if tiers:
+            sub.append("A2 预登记 " + "/".join(tiers))
+        if n_d2:
+            sub.append(f"D2 存活格 ×{n_d2}（样本内）")
+        if d8:
+            sub.append("D8 可复现 " + "/".join(x for x in d8 if x))
+        # 多条序列时标明来自哪条，单条时不加噪音。
+        bits.append(f"{l0}：" + "；".join(sub) if len(by_l0) > 1 and l0
+                    else "；".join(sub))
     return "；".join(bits)
 
 

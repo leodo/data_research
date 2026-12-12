@@ -96,6 +96,88 @@ def _overview_case(s: Suite, payload: dict) -> None:
     reviewjs = (ROOT / "web" / "review.js").read_text(encoding="utf-8")
     s.check("总览前后端注册", '"verifiability"' in reviewjs and "rvVerifiability" in reviewjs)
     s.check("总览筛选控件", "rvVerifyStatus" in reviewjs and "rvVerifyTable" in reviewjs)
+    _split_case(s, payload)
+
+
+def _split_case(s: Suite, payload: dict) -> None:
+    """拆单卡口径（2026-12-12）：一个 canonical 行挂多条 l0 序列时，
+    两个消费端（日报 _research_for / 叙事 research_line）都必须按序列分别计数，
+    不得把两张卡的 D2 格混成一个数、也不得原样重复打印相同条目。纯函数、无需数据。
+    """
+    from workbench.pipeline import build_daily_report as BDF
+    from workbench.review.sections import narrative as SN
+
+    research = {"available": True, "aliases": {"rp": "erp", "erp_attrib": "erp"},
+                "by_key": {"erp": {
+                    "status": "unbalanced", "mde_pp": 3.53, "balance": 0.224,
+                    "odds": {"cells": {"20": {"state": "insufficient",
+                                              "effect_pp": -0.25, "q": None}}},
+                    "conditional": {"entries": [
+                        {"l0_key": "erp_attrib", "a2_tier": "secondary",
+                         "a2_cell": "高波动", "a2_horizon": 20, "a2_sign": 1,
+                         "d2_cells": [{"state": "高波动", "horizon": 20,
+                                       "edge_pp": 23.6, "q_cond": 0.0,
+                                       "direction": 1, "n_signal": 68},
+                                      {"state": "底部共振>=60", "horizon": 60,
+                                       "edge_pp": 39.2, "q_cond": 0.0,
+                                       "direction": 1, "n_signal": 55}],
+                         "d8": [{"target": "zz500", "sig": True},
+                                {"target": "cyb", "sig": True}]},
+                        {"l0_key": "rp", "a2_tier": "secondary",
+                         "a2_cell": "高波动", "a2_horizon": 20, "a2_sign": 1,
+                         "d2_cells": [{"state": "高波动", "horizon": 20,
+                                       "edge_pp": 23.6, "q_cond": 0.0,
+                                       "direction": 1, "n_signal": 68},
+                                      {"state": "底部共振>=60", "horizon": 60,
+                                       "edge_pp": 39.2, "q_cond": 0.0,
+                                       "direction": 1, "n_signal": 55}],
+                         "d8": [{"target": "zz500", "sig": True},
+                                {"target": "cyb", "sig": True}]}]}}},
+                "meta": {"as_of": "2026-12-11", "conditional": {}}}
+    cond = (BDF._research_for("rp", research) or {}).get("conditional") or {}
+    s.check("日报 _research_for 按序列拆分（n_series=2）",
+            cond.get("n_series") == 2, str(cond))
+    s.check("日报每序列单独计数（各 2 格，不是混成 4）",
+            [x.get("n_d2_cells") for x in cond.get("series") or []] == [2, 2],
+            str(cond.get("series")))
+    s.check("日报 tiers 去重（不再重复 secondary）",
+            cond.get("tiers") == ["SECONDARY"], str(cond.get("tiers")))
+    s.check("日报 series 带来源 l0_key",
+            [x.get("l0_key") for x in cond.get("series") or []] == ["erp_attrib", "rp"],
+            str(cond.get("series")))
+    line = SN.research_line(research["by_key"]["erp"])
+    s.check("叙事研究背景行标注来源序列",
+            "[erp_attrib]" in line and "[rp]" in line, line)
+    # 夹具：2 条序列 × 每条 2 个 D2 格 = 4 次；拆开后各自带来源标签，
+    # 旧口径会把两条内容相同的 entry 原样打印两遍（无标签、无法区分）。
+    s.check("叙事研究背景行 D2 格数与来源标签一一对应",
+            line.count("D2 存活格") == 4
+            and line.count("[erp_attrib]") == 1 and line.count("[rp]") == 1, line)
+    bal = BDF._balance_research("rp", research)
+    s.check("日报 balance 佐证按序列标明来源",
+            "erp_attrib：" in bal and "rp：" in bal, bal)
+    s.check("日报 balance 佐证每序列各 2 格",
+            bal.count("×2") == 2 and "×4" not in bal, bal)
+    # 单序列行不得加来源噪音。
+    single = {"available": True, "aliases": {},
+              "by_key": {"part_rate": {
+                  "status": "testable", "mde_pp": 3.46, "balance": 0.656,
+                  "conditional": {"entries": [
+                      {"l0_key": "margin_participation", "a2_tier": "primary",
+                       "a2_cell": "低波动", "a2_horizon": 60, "a2_sign": -1,
+                       "d2_cells": [{"state": "低波动", "horizon": 60,
+                                     "edge_pp": 30.8, "q_cond": 0.0,
+                                     "direction": -1, "n_signal": 90}],
+                       "d8": [{"target": "zz500", "sig": True}]}]}}},
+              "meta": {"as_of": "2026-12-11", "conditional": {}}}
+    c1 = (BDF._research_for("part_rate", single) or {}).get("conditional") or {}
+    s.check("单序列行 n_series=1", c1.get("n_series") == 1, str(c1))
+    s.check("单序列 balance 佐证不带来源前缀",
+            BDF._balance_research("part_rate", single).startswith("A2 预登记"),
+            BDF._balance_research("part_rate", single))
+    s.check("单序列研究背景行不带来源标签",
+            "[" not in SN.research_line(single["by_key"]["part_rate"]),
+            SN.research_line(single["by_key"]["part_rate"]))
 
 
 def main() -> int:
@@ -168,6 +250,21 @@ def main() -> int:
                 str(p["meta"].get("conditional")))
         s.check("n_conditional 与挂载行数一致",
                 p["meta"].get("n_conditional") == len(cond_rows))
+        # 拆单卡口径（2026-12-12）：一个 canonical 行挂多条 l0 序列时，
+        # entries 必须逐条保留 l0_key，供消费端按序列分别计数。
+        multi = [it for it in cond_rows
+                 if len({e.get("l0_key") for e in it["conditional"]["entries"]}) > 1]
+        s.check("多序列 canonical 行的 entries 各带 l0_key",
+                all(all(e.get("l0_key") for e in it["conditional"]["entries"])
+                    for it in multi),
+                str([(it["key"], [e.get("l0_key") for e in it["conditional"]["entries"]])
+                     for it in multi]))
+        s.check("rp 与 erp_attrib 同映射 erp（合并而非覆盖）",
+                (not multi) or any(
+                    {e.get("l0_key") for e in it["conditional"]["entries"]}
+                    >= {"rp", "erp_attrib"} for it in multi),
+                str([(it["key"], [e.get("l0_key") for e in it["conditional"]["entries"]])
+                     for it in multi]))
 
     _overview_case(s, p)
 

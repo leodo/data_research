@@ -56,11 +56,21 @@
       "；20日 MDE="+(r.mde_pp===null||r.mde_pp===undefined?"—":dailyFmt(r.mde_pp,1)+"pp")+rLabTip("mde")+
       "；尾部平衡="+(r.balance===null||r.balance===undefined?"—":dailyFmt(r.balance,2))+rLabTip("balance")+
       "；审计="+(r.as_of||"—")+rLabTip("audit")+"；只说明 70/30 赔率读法可不可测，不是方向";
-    if(r.conditional && r.conditional.tiers && r.conditional.tiers.length) {
-      tip += "；A2 终考预登记 "+r.conditional.tiers.join("/")+rLabTip("a2")+
-        "；D2 存活格 "+(r.conditional.n_d2_cells||0)+rLabTip("d2")+
-        "；D8 可复现 "+((r.conditional.d8_replicated||[]).join("/")||"无")+rLabTip("d8")+
-        "；首考 "+(r.conditional.first_evaluation||"—")+rLabTip("first");
+    if(r.conditional && r.conditional.series && r.conditional.series.length) {
+      // 一个 canonical 行可能挂多条 l0 序列（rp 与 erp_attrib 同映射 erp）：
+      // 按序列逐条显示，避免 D2 格数把两张卡混成一个数（2026-12-12 拆单卡）。
+      // 白话标签紧贴各自的术语，不堆在句尾（否则三个括号连排、且 a2 会贴到 D2 上）。
+      var many = r.conditional.series.length > 1;
+      var segs = [];
+      r.conditional.series.forEach(function(s){
+        var bits = [];
+        if(s.tiers && s.tiers.length) bits.push("A2 终考预登记 "+s.tiers.join("/")+rLabTip("a2"));
+        if(s.n_d2_cells) bits.push("D2 存活格 "+s.n_d2_cells+rLabTip("d2"));
+        if(s.d8_replicated && s.d8_replicated.length) bits.push("D8 可复现 "+s.d8_replicated.join("/")+rLabTip("d8"));
+        if(bits.length) segs.push((many && s.l0_key ? s.l0_key+"：" : "")+bits.join("，"));
+      });
+      if(segs.length) tip += "；"+segs.join("；");
+      tip += "；首考 "+(r.conditional.first_evaluation||"—")+rLabTip("first");
     }
     if(stale) { label = "过期·" + label; tip += "；研究审计已 " + age + " 天未更新"; }
     var sty = "cursor:help;" + (stale

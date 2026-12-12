@@ -25,6 +25,10 @@ def research_line(item: dict | None) -> str:
 
     只陈述只读体检状态（可检验性/MDE/平衡 + A2 预登记 + D2 存活格 + D8 可复现），
     不产方向判定；未验证 ≠ 反向。
+
+    一个 canonical 行可能挂多条 l0 序列（rp 与 erp_attrib 同映射 erp），故按
+    l0_key 归组、逐条单独计数并标注来源序列名，避免两条内容相同的 entry 被
+    原样打印两遍（2026-12-12 拆单卡口径）。
     """
     if not item:
         return ""
@@ -36,7 +40,9 @@ def research_line(item: dict | None) -> str:
         seg += f"（20日 MDE {mde:.2f}pp"
         seg += f"，尾部平衡 {bal:.2f}）" if bal is not None else "）"
     parts.append(seg)
-    for e in (item.get("conditional") or {}).get("entries") or []:
+    entries = (item.get("conditional") or {}).get("entries") or []
+    n_entries = len(entries)
+    for e in entries:
         bits = []
         if e.get("a2_tier"):
             bits.append(f"A2 预登记 {str(e['a2_tier']).upper()}"
@@ -48,8 +54,12 @@ def research_line(item: dict | None) -> str:
         d8 = [x.get("target") for x in e.get("d8") or [] if x.get("sig")]
         if d8:
             bits.append("D8 可复现 " + "/".join(str(x) for x in d8 if x))
-        if bits:
-            parts.append("；".join(bits))
+        if not bits:
+            continue
+        # 多条 entry 时标明来自哪条 l0 序列，单条时不加噪音。
+        if n_entries > 1 and e.get("l0_key"):
+            bits.insert(0, f"[{e['l0_key']}]")
+        parts.append("；".join(bits))
     return "研究背景（只读体检，未验证 ≠ 反向）：" + "。".join(parts) + "。"
 
 
