@@ -1094,6 +1094,19 @@
   if(maskStatic) maskStatic.innerHTML = expandFacts(maskStatic.innerHTML);
 
   moodRender();
+  // 锚点落地（2026-12-12）：卡片为 JS 渲染，浏览器初始锚点滚动时目标尚不存在；
+  // 渲染完成后补滚到 location.hash 目标（首页研究成效卡 → #toc_research）。
+  if(location.hash){
+    // 渲染后仍有代码滚动页面；延迟到布局 settled 后按 sticky 目录条底边重滚一次。
+    setTimeout(function(){
+      var _hel = document.getElementById(location.hash.slice(1));
+      if(!_hel) return;
+      var _bar = document.getElementById("tocBar");
+      var _off = _bar ? (_bar.getBoundingClientRect().bottom + 12) : 90;
+      var _top = _hel.getBoundingClientRect().top + window.scrollY - _off;
+      window.scrollTo(0, Math.max(0, _top));
+    }, 400);
+  }
   renderChartsWithECharts();
   (function(){
     var V = window.COMPOSITE_V2, el = document.getElementById("compV2Tip");
