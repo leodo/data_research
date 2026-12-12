@@ -179,6 +179,29 @@ def _conditional(data_dir=DATA) -> dict:
         entries.append(e)
     if not entries:
         return {}
+    # C3 概率校准（2026-12-12）：D4 walk-forward 的候选格概率系统性高估
+    # 17.7pp（预测 0.669 vs 实际 0.492）。把这个事实挂到 conditional 块，
+    # 读者看到卡片里的概率时知道要打多少折。缺 calibration.json 时不挂。
+    cal = _load("research/directional/calibration.json", data_dir) or {}
+    calib_summary = None
+    if cal.get("available"):
+        _bp = (cal.get("before") or {}).get("mean_pred")
+        _ba = (cal.get("before") or {}).get("mean_actual")
+        # _num 只做四舍五入不换算单位：0.1767 传 nd=1 会得到 0.2，
+        # 必须显式 ×100 才是「高估 17.7pp」。
+        _ovr = (_num((_bp - _ba) * 100, 1)
+                if isinstance(_bp, (int, float)) and isinstance(_ba, (int, float))
+                else None)
+        calib_summary = {
+            "n": cal.get("n"),
+            "mean_pred_before": _bp,
+            "mean_actual": _ba,
+            "overestimate_pp": _ovr,
+            "brier_before": (cal.get("before") or {}).get("brier"),
+            "brier_after": (cal.get("after") or {}).get("brier"),
+            "oof_note": cal.get("oof_note") or "",
+            "disclaimer": cal.get("disclaimer") or "",
+        }
     return {
         "as_of": spec.get("as_of") or cond.get("as_of"),
         "spec": spec.get("name") or "directional_oos_v1",
@@ -186,6 +209,7 @@ def _conditional(data_dir=DATA) -> dict:
         "first_evaluation": sched.get("first_formal_evaluation"),
         "pass_rule": rules.get("pass"),
         "stop_rule": sched.get("stop_rule"),
+        "calibration": calib_summary,
         "entries": entries,
         "note": "条件格=样本内体检（D2 全样本存活格，经严格切分/Tier2/B1 placebo 校准"
                 "3/12 为真信号）；未验证 ≠ 反向；终考=未来 OOS（directional_oos_v1）。",

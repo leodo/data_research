@@ -454,6 +454,12 @@
         if(bits.length) parts.push("<b>条件格校验</b>："+bits.join("；"));
       });
       if(ci.first_evaluation) parts.push("<b>A2 首次复考</b>："+esc(ci.first_evaluation));
+      // C3 概率校准（2026-12-12）：候选格概率系统性高估，告诉读者打几折。
+      var cb = ci.calibration;
+      if(cb && cb.overestimate_pp!=null) parts.push("<b>概率高估</b>："+
+        "历史候选格预测均值 "+moodFmt(cb.mean_pred_before,3)+"，实际 "+
+        moodFmt(cb.mean_actual,3)+"，系统性高估 "+moodFmt(cb.overestimate_pp,1)+
+        "pp——看到高概率请按此打折（"+esc((cb.oof_note||"").slice(0,60))+"…）");
     }
     parts.push("<span class='warn'>未验证 ≠ 反向信号</span>：研究层截至 "+(meta.as_of||"—")+
       " 仍 0 verified；本条只说明这张卡的赔率读法可不可测，不构成方向建议。");

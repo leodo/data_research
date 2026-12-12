@@ -42,6 +42,14 @@ def research_line(item: dict | None) -> str:
     parts.append(seg)
     entries = (item.get("conditional") or {}).get("entries") or []
     n_entries = len(entries)
+    # C3 概率校准（2026-12-12）：候选格概率系统性高估，写进研究背景行。
+    calib = (item.get("conditional") or {}).get("calibration") or {}
+    if calib.get("overestimate_pp") is not None:
+        parts.append(f"概率校准：历史候选格预测均值 {calib.get('mean_pred_before')}"
+                     f" vs 实际 {calib.get('mean_actual')}，系统性高估 "
+                     f"{float(calib['overestimate_pp']):.1f}pp（brier "
+                     f"{calib.get('brier_before')}→{calib.get('brier_after')}；"
+                     f"样本内校准，非泛化证据）")
     for e in entries:
         bits = []
         if e.get("a2_tier"):
