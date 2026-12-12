@@ -34,3 +34,4 @@
 | [remediation/CHECKLIST_P2](remediation/CHECKLIST_P2.md) | P2 逐项勾选、验收命令、审查记录与批次复盘 |
 | [CHANGELOG](../CHANGELOG.md) | 版本/批次变更记录 |
 | [research/negative_results_backlog](../research/negative_results_backlog.md) | 研究待办：效果不显著、暂未成卡的研究与复活条件 |
+| [RESEARCH_VALIDITY_PLAN_V1](RESEARCH_VALIDITY_PLAN_V1.md) | **有效性研究长期计划 V1**：P0 可信度（参数稳健性/walkforward 空转归因/概率校准/t>3 门槛）→ P1 覆盖率（71 序列台账/条件格扩容/复现异常归因）→ P2 方法维度（Granger 领先滞后/体制分层）→ P3 策略化（成本层）；含与 backlog N1–N12 的重叠对照，避免重复劳动 |
