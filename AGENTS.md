@@ -122,6 +122,7 @@ python -m tests.research_regime
 python -m tests.research_point_in_time
 python -m tests.research_weight_compare
 python -m tests.research_cost_layer
+python -m tests.research_portfolio_layer
 python -m tests.research_cv
 python -m tests.research_composite
 python -m tests.research_joint
