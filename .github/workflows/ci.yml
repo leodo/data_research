@@ -138,6 +138,7 @@ jobs:
           gate tests.research_cost_layer
           gate tests.research_portfolio_layer
           gate tests.research_reexam
+          gate tests.research_expansion_value
           gate tests.research_cv
           gate tests.research_composite
           gate tests.research_joint
