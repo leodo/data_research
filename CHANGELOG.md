@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-16 — base_assets 索引自愈修复（adj stale 告警不再不自愈）
+
+- **问题**：`data/stock_daily_adj/_index.json` 设计上仅缺失/校验失败才重建，而 `build_adj_close` 推进文件后从不写索引（设计 §4.1「结束写 _index.json」未实现）。文件推进到 12-14 后索引停在 12-09（生成于 12-10 12:45），`base_assets_status` 持续报 `stale_days=4` 且随交易日只增不减——告警不自愈、回测守卫默认拒绝。证据：`data/base_assets_status.json`（2026-12-15 18:14，note=索引复用）；抽样 40/40 只 CSV last_date=12-14（T+1 正常）；`workbench.verify` 59 序列 FAIL 0（数据本身无漏采）。
+- **修复**：`workbench/entry/base_assets.py` 新增 `_adj_index_outdated` 守卫，`_scan_adj` 复用分支改为「索引自报超期（as_of 越过容忍界）且目录内 CSV 新于索引 generated_at」才重扫重建；容忍界内照旧复用（保留「索引是状态机唯一输入、避免重扫 5000+ 文件」设计与既有契约测试），超期但文件未变也复用（真实滞后时避免逐时重扫，stale 状态不被掩盖）。scandir 只读 mtime、零内容读取、零新增写路径；不触碰 builder 与采集层。
+- **测试**：`tests.base_assets` §5 新增 2 组回归（超期+文件推进→重建取真值、状态回 ok；超期+文件未变→复用不重扫、不掩盖超期），ALL PASS。全量零网络套件（anaconda python，113 项 tests.* + check_web + verify）109/115 过；6 项红（error_budget / composite_contract / data_bundle / research_golden / research_cards / hygiene_check）在 stash 本修复 4 文件后逐项复现一致，均为本树/数据状态既有问题（与 12-11 条目的数据过渡红同类），与本改动无关。设计文档 §4.1/§7 同步。
+- **生效说明**：常驻站点进程内存中仍是旧模块，本守卫需站点重启后才进入小时级循环；索引本身已用新代码手动重建。
+
 ## 2026-12-11 — runner 判据修复 + 门禁治理清理（option_oi_stats 豁免 / us_dark 预算）
 
 - **问题**：`option_chain` 是 `require_advance` 步且依赖 `mood`/`own_iv`。每晚晚到源（PCR/恐贪指数等）带动 `mood` 重算时，`option_chain` 被「上游已更新」规则带进同日重算，而自身探针已到位、永远无法「前进」→ 判失败 → 依赖它的 `review` 被阻塞 → `step:option_chain:fail2` / `step:review:fail2` critical 告警自 2026-12-09 起反复出现（证据：`data/_runs/20261210-221000-599.jsonl`、`data/_runs/20261210-231000-760.jsonl`，rc=0 但探针 12-10→12-10 判失败）。

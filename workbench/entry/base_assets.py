@@ -13,7 +13,7 @@
 
 只读扫描对象
 ------------
-- ``data/stock_daily_adj/``   优先复用 ``_index.json``；缺失/校验失败才 glob 逐文件读首尾；
+- ``data/stock_daily_adj/``   优先复用 ``_index.json``；缺失/校验失败、或自报超期且索引生成后文件已推进才 glob 逐文件读首尾；
 - ``data/delisted/``           ``list.json`` / ``quality.json`` / 逐股 csv；优先复用 ``index.json``；
 - ``data/sw_industry_hist.json``、``data/sw_industry_cons.json`` 的 ``meta.as_of / meta.n_codes``；
 - ``data/_manifest.json``      取 ``collected_at`` 作为 ``last_run``（采集出处章，只读）；
@@ -25,7 +25,7 @@
 派生产出（可重建、不入库；全部原子写）
 ------------------------------------
 - ``data/base_assets_status.json``   ``_schema=1`` + ``assets[key]`` 状态模型；
-- ``data/stock_daily_adj/_index.json`` 仅当缺失/校验失败时由全量扫描重建；
+- ``data/stock_daily_adj/_index.json`` 仅当缺失/校验失败、或自报超期且索引生成后文件已推进时由全量扫描重建；
 - ``data/delisted/index.json``        同上。**已存在的有效索引不覆盖**；
 - ``data/_base_assets.lock``           Phase 2 独立维护锁（不与 DAG 抢 ``_run.lock``）。
 
@@ -498,6 +498,37 @@ def _valid_adj_index(obj: Any) -> bool:
     return True
 
 
+def _adj_index_outdated(adj_dir: Path, idx: dict, now: datetime.datetime,
+                        calendar: list[datetime.date] | None) -> bool:
+    """有效索引是否已不可信：自报超期，且目录文件在索引生成后又有推进。
+
+    状态机只关心是否越过容忍界：索引自报 as_of 在允许滞后内时直接复用
+    （保留设计「索引是状态机唯一输入、避免重扫 5000+ 文件」与既有契约）；
+    自报超期才 scandir 读 mtime 核对文件是否推进——文件未变说明上次扫描
+    即真值（真实滞后），复用避免逐时重扫；文件已推进（或生成时间不可解析）
+    返回 True，由调用方走全量扫描重建，使 stale 告警随数据推进自愈。
+    """
+    st, _lag = compute_state(as_of=_to_date(idx.get("last_date")), now=now,
+                             max_lag=MAX_LAG[ADJ], lag_unit=LAG_UNIT[ADJ],
+                             present=True, calendar=calendar)
+    if st != STATE_STALE:
+        return False
+    try:
+        gen_ts = datetime.datetime.fromisoformat(str(idx.get("generated_at"))).timestamp()
+    except ValueError:
+        return True
+    try:
+        for entry in os.scandir(adj_dir):
+            name = entry.name
+            if name.endswith(".csv") and not name.startswith("bj"):
+                if entry.stat().st_mtime > gen_ts:
+                    return True
+    except OSError as e:
+        log(f"[base_assets] adj 目录不可读，按索引过期处理：{adj_dir.name}（{type(e).__name__}）")
+        return True
+    return False
+
+
 def _valid_delisted_index(obj: Any) -> bool:
     if not isinstance(obj, dict) or any(k not in obj for k in DELISTED_INDEX_FIELDS):
         return False
@@ -527,14 +558,17 @@ def _scan_adj(root: Path, now: datetime.datetime, calendar: list[datetime.date] 
 
     if index_path.exists():
         idx = _read_json(index_path)
-        if _valid_adj_index(idx):
+        if _valid_adj_index(idx) and not _adj_index_outdated(adj_dir, idx, now, calendar):
             rec = asset_record(ADJ, now=now, as_of=idx.get("last_date"),
                                n_files=idx.get("n_files"), expected=idx.get("expected"),
                                coverage=idx.get("coverage"), last_run=last_run,
                                calendar=calendar, note="索引复用")
             rec["quarantined"] = idx.get("quarantined")
             return rec, None
-        note = "索引校验失败，扫描重建"
+        if _valid_adj_index(idx):
+            note = "索引自报超期且文件已推进，扫描重建"
+        else:
+            note = "索引校验失败，扫描重建"
     else:
         note = "缺 _index.json，扫描重建"
 

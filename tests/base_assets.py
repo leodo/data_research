@@ -16,6 +16,7 @@ import datetime
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 
 from tests._harness import Suite, patched, temp_dir
@@ -358,6 +359,55 @@ def _check_index_reuse(s: Suite) -> None:
         dl_repaired = json.loads(dl_path.read_text(encoding="utf-8"))
         s.check("残缺 delisted 索引重建", set(dl_repaired) == set(B.DELISTED_INDEX_FIELDS)
                 and dl_repaired["n_codes"] == 2, str(dl_repaired))
+
+    with temp_dir() as td:
+        # 回归（2026-12-16 修复）：索引自报超期且文件在索引生成后推进 -> 必须重建取真值，
+        # 否则 base_assets stale 告警随交易日只增不减、永不自愈（本次修复的真实故障）
+        _make_fixture(td)
+        stale_text = json.dumps({
+            "n_files": 99, "expected": 3, "last_date": "2026-12-03",
+            "min_date": "2024-01-02", "coverage": 0.5,
+            "generated_at": "2026-01-01T00:00:00+08:00", "quarantined": 7,
+        }, ensure_ascii=False)
+        stale_path = td / B.ADJ / B.ADJ_INDEX_NAME
+        stale_path.write_text(stale_text, encoding="utf-8")
+        result = B.run(data_dir=td, now=NOW)
+        status = json.loads((td / B.STATUS_NAME).read_text(encoding="utf-8"))
+        repaired = json.loads(stale_path.read_text(encoding="utf-8"))
+        s.check("超期索引+文件已推进 -> 重建", repaired["n_files"] == 2
+                and repaired["last_date"] == "2026-12-09", str(repaired))
+        s.check("重建后状态回 ok（告警自愈）",
+                status["assets"][B.ADJ]["state"] == "ok"
+                and status["assets"][B.ADJ]["as_of"] == "2026-12-09",
+                str(status["assets"][B.ADJ]))
+        s.check("重建原因写入 note", "扫描重建" in status["assets"][B.ADJ]["note"],
+                status["assets"][B.ADJ]["note"])
+
+    with temp_dir() as td:
+        # 回归：索引自报超期但生成后文件未变 -> 复用（上次扫描即真值，
+        # 真实滞后时避免逐时重扫；超期状态本身不被掩盖）
+        _make_fixture(td)
+        kept_text = json.dumps({
+            "n_files": 88, "expected": 3, "last_date": "2026-12-03",
+            "min_date": "2024-01-02", "coverage": 0.5,
+            "generated_at": "2026-12-10T18:20:00+08:00", "quarantined": 7,
+        }, ensure_ascii=False)
+        kept_path = td / B.ADJ / B.ADJ_INDEX_NAME
+        kept_path.write_text(kept_text, encoding="utf-8")
+        old_ts = datetime.datetime.fromisoformat("2026-12-10T10:00:00+08:00").timestamp()
+        for fp in sorted((td / B.ADJ).glob("*.csv")):
+            os.utime(fp, (old_ts, old_ts))
+        result = B.run(data_dir=td, now=NOW)
+        status = json.loads((td / B.STATUS_NAME).read_text(encoding="utf-8"))
+        s.check("超期索引+文件未变 -> 复用不重扫",
+                status["assets"][B.ADJ]["n_files"] == 88,
+                str(status["assets"][B.ADJ]))
+        s.check("复用不掩盖真实超期", status["assets"][B.ADJ]["state"] == "stale",
+                str(status["assets"][B.ADJ]))
+        s.check("复用不重写 adj 索引",
+                kept_path.read_text(encoding="utf-8") == kept_text
+                and not any(p.startswith(f"{B.ADJ}/") for p in result["wrote"]),
+                str(result["wrote"]))
 
 
 # ---------------------------------------------------------------------------

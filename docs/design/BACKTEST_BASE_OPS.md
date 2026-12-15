@@ -103,6 +103,8 @@
 
 索引是状态机的唯一输入，避免扫描 5000+ 文件算 as_of。
 
+读侧保护（2026-12-16）：索引自报超期（as_of 越过容忍界）且目录内任一 CSV 新于索引 `generated_at` 时，索引判为不可信，全量扫描重建；容忍界内、或超期但文件自上次扫描未变时照旧复用（scandir 只读 mtime，零内容读取）。防止文件推进后索引滞后、stale 告警永不自愈。
+
 ## 5. 维护任务
 
 新增 `workbench/entry/base_assets.py`（**不是 DAG 步**）：
@@ -182,6 +184,7 @@ def assert_fresh(key: str, allow_stale_days: int | None = None) -> dict:
 | 源限流/超时 | 停止本轮，写 `partial`，不删任何文件 |
 | 坏文件 | 隔离到 `stock_daily_adj_bad/` / `delisted_bad/`，不删除 |
 | 索引损坏 | 全量扫描重建索引，状态标 `rebuild` |
+| 索引自报超期且文件已推进 | 全量扫描重建索引，更新 `generated_at` |
 | 磁盘满 | 中止，保留旧索引/旧文件 |
 | 误删 | 不在代码中出现 unlink 清除；只有隔离 rename |
 
