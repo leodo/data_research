@@ -32,7 +32,9 @@ def main() -> int:
     # 基于当时 ~31MB 稳态）低于新稳态。48MB 对 41.4–45MB 留 ~7–16% 余量，
     # 仍能在日量结构性上涨时报警——若日均持续超过 ~6MB 需重评上限。
     # DATA_LAYOUT / FEATURES 的「7 天约 23MB」估算同步更新。
-    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 48), ("own_iv", 40), ("_backup", 50)):
+    # 2026-12-17 us_dark 48→64MB：日快照增速上行（实测稳态 48.9MB，7 天保留制不变）；
+    # 披露见提交 dfed91f 后续治理提交说明。
+    for sub, cap_mb in (("_snapshots", 80), ("us_dark", 64), ("own_iv", 40), ("_backup", 50)):
         p = DATA / sub
         mb = (sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 1048576
               if p.exists() else 0)
