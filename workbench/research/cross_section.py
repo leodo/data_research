@@ -42,6 +42,13 @@ LEGACY_FACTOR_ORDER = ("mom60", "mom250", "dist_high250", "rv20",
 # P2b 扩展（§P2b 预登记锁定 2026-12-16 14:53）：只加一个 breadth_divergence，
 # 主族 6×2=12 格 → 7×2=14 格 BH；旧 6 因子顺序与 seed 不变。
 FACTOR_ORDER = LEGACY_FACTOR_ORDER + ("breadth_divergence",)
+# P2c 扩展（§P2c 预登记锁定见 docs/research/V3_P2_cross_section.md）：加行业估值分位
+# industry_pe_pct_exp，主族 7×2=14 格 → 8×2=16 格 BH；旧 7 因子顺序与 seed 不变。
+# market_pe_pct_exp（申万 A 指 pe 分位）为市场对照列，不进主族 BH。
+P2C_FACTOR = "industry_pe_pct_exp"
+MARKET_PE_FACTOR = "market_pe_pct_exp"
+FACTOR_ORDER_V3 = FACTOR_ORDER + (P2C_FACTOR,)
+PE_PUB_LAG = 1                # swsresearch T+1 早晨发布口径（bargaindate 08:00+08:00 实测）
 
 
 # ---------------------------------------------------------------- 加载层
@@ -371,3 +378,66 @@ def strict_split(calendar: pd.DatetimeIndex) -> tuple[pd.DatetimeIndex, pd.Datet
     assert len(train) and len(holdout), "严格切分一侧为空"
     assert train.max() < holdout.min(), f"切分重叠：{train.max()} vs {holdout.min()}"
     return train, holdout
+
+
+# ---------------------------------------------------------------- P2c 行业估值分位
+def load_industry_pe_wide(data_dir: Path) -> pd.DataFrame:
+    """申万官方行业估值宽表：index=日期(Timestamp)，columns=801 代码，values=pe。
+
+    源缓存 data/mood_industry_pe_sw_<code>.csv（date,pe 两列，T+1 早晨发布口径）。
+    与 load_industry_closes 的 sw_industries 行业集精确同码（2026-12-16 实测 31=31）。
+    """
+    d = Path(data_dir)
+    frames = {}
+    for p in sorted(d.glob("mood_industry_pe_sw_*.csv")):
+        code = p.stem.rsplit("_", 1)[-1]
+        df = pd.read_csv(p, encoding="utf-8")
+        if "date" not in df.columns or "pe" not in df.columns:
+            continue
+        ser = pd.to_numeric(df["pe"], errors="coerce")
+        ser.index = pd.to_datetime(df["date"], errors="coerce")
+        ser = ser[~ser.index.isna()]
+        ser = ser[~ser.index.duplicated(keep="last")].sort_index()
+        frames[code] = ser.rename(code)
+    out = pd.concat(frames.values(), axis=1)
+    out.columns.name = "industry"
+    return out
+
+
+def load_market_pe_a(data_dir: Path) -> pd.Series:
+    """申万 A 指（801003）日频 pe 单序列：data/mood_market_pe_sw_a.csv（date,pe）。"""
+    p = Path(data_dir) / "mood_market_pe_sw_a.csv"
+    if not p.exists():
+        return pd.Series(dtype=float)
+    df = pd.read_csv(p, encoding="utf-8")
+    if "date" not in df.columns or "pe" not in df.columns:
+        return pd.Series(dtype=float)
+    s = pd.to_numeric(df["pe"], errors="coerce")
+    s.index = pd.to_datetime(df["date"], errors="coerce")
+    s = s[~s.index.isna()]
+    return s[~s.index.duplicated(keep="last")].sort_index()
+
+
+def pe_factor_pct(pe_wide: pd.DataFrame, window: pd.DatetimeIndex,
+                  lag: int = PE_PUB_LAG) -> pd.DataFrame:
+    """industry_pe_pct_exp：行业 PE 窗内 expanding(250) 分位 + 发布对齐 shift(lag)。
+
+    PIT 双保险：① expanding 窗口只含 ≤t 观测（与 P2 六因子同口径，min_periods=250）；
+    ② lag=1（T+1 早晨发布实测口径）→ t 日因子值 = t−1 交易日 PE 分位，即 t 日早晨
+    已发布的信息；若源改为当日傍晚发布，shift(1) 仅保守一天，无前视风险。
+    """
+    pe_w = pe_wide.reindex(window)
+    pct = pe_w.expanding(min_periods=EXPANDING_MIN_PERIODS).rank(pct=True)
+    if lag > 0:
+        pct = pct.shift(lag)
+    return pct
+
+
+def market_pe_factor_pct(market_pe: pd.Series, window: pd.DatetimeIndex,
+                         lag: int = PE_PUB_LAG) -> pd.Series:
+    """market_pe_pct_exp：市场级 PE expanding(250) 分位 + 发布对齐 shift(lag)。"""
+    s = market_pe.reindex(window)
+    pct = s.expanding(min_periods=EXPANDING_MIN_PERIODS).rank(pct=True)
+    if lag > 0:
+        pct = pct.shift(lag)
+    return pct

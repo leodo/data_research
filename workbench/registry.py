@@ -214,3 +214,30 @@ REGISTRY = [
          freq="D", start=None, step="futures", refetch=None, range=(0, 1000),
          source="CFFEX 前20会员派生：逐日回看快照覆盖索引"),
 ]
+
+# ---- 申万行业估值日频（V3-P2c 六步准入，2026-12-16 登记）----
+# swsresearch index_analysis_report 一级行业 pe：31 个一级行业指数与
+# data/sw_industries/ 行业集精确同码；bargaindate=交易日、时间戳 08:00+08:00
+# → T+1 早晨发布口径 lag=1（P8 结论：日频 lag=1 组 IC 衰减 ±11% 内可忽略）。
+# range 上下界按全历史实测登记（build_industry_pe 抓取后回填测量值）。
+from workbench.pipeline.build_industry_pe import INDUSTRY_CODES as _SW_PE_CODES
+
+_SW_PE_RANGE = (0.0, 500.0)   # 实测回填占位；min/max 越界时由测量脚本调整
+
+for _c in _SW_PE_CODES:
+    REGISTRY.append(dict(
+        key=f"industry_pe_sw_{_c}", file=f"mood_industry_pe_sw_{_c}.csv",
+        value="pe", freq="D", start=None, step="industry_val", lag=1,
+        refetch=("workbench.pipeline.build_industry_pe",
+                  f"fetch_industry_pe_sw_{_c}", "full"),
+        range=_SW_PE_RANGE,
+        source=f"swsresearch index_analysis_report 一级行业 {_c} pe"
+               f"（T+1 早晨发布收盘口径 lag=1）"))
+
+REGISTRY.append(dict(
+    key="market_pe_sw_a", file="mood_market_pe_sw_a.csv", value="pe",
+    freq="D", start=None, step="industry_val", lag=1,
+    refetch=("workbench.pipeline.build_industry_pe", "fetch_market_pe_sw_a", "full"),
+    audit="market_pe_sw_a_audit.json", range=(0.0, 100.0),
+    source="swsresearch index_analysis_report 市场表征 申万A指(801003) pe"
+           "（T+1 早晨发布收盘口径 lag=1；P2c market_pe_pct_exp 市场对照源）"))

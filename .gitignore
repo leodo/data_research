@@ -62,3 +62,6 @@ research/_tail_*.csv
 research/_tail_*.json
 research/_tdx_tail_*.csv
 research/_tdx_tail_*.json
+
+# 浏览器冒烟截图：tests/browser_smoke.py 每次运行再生（二进制 churn，历史 blob 堆积主源之一），派生产物不入库
+reports/_browser_smoke/

@@ -288,6 +288,13 @@ STEPS_RAW = [
          audit="mood_breadth_audit.json"),
     dict(key="below_net", group="mood", label="破净率",
          module="workbench.pipeline.build_below_net", probe=_p_csv("mood_below_net.csv", "date"), lag=1),
+    # 申万官方行业估值日频（V3-P2c 准入）：swsresearch index_analysis 一级行业 pe×31，
+    # T+1 早晨发布（lag=1，对齐 margin 惯例不进 _REQUIRE_ADVANCE）；探针锚定 801010
+    # （2003 起全窗覆盖行业）；审计 industry_pe_sw_audit.json 顶层 hard_gaps=最近窗口判脏。
+    dict(key="industry_val", group="mood", label="申万行业估值（31 一级行业 PE 日频，T+1 发布）",
+         module="workbench.pipeline.build_industry_pe",
+         probe=_p_csv("mood_industry_pe_sw_801010.csv", "date"), lag=1,
+         audit="industry_pe_sw_audit.json"),
     dict(key="breadth_extra", group="mood", label="宽度扩展包",
          module="workbench.pipeline.build_breadth_extra", probe=_p_csv("mood_breadth_extra.csv", "date"), lag=0),
     dict(key="arms", group="mood", label="阿姆氏指标与宽广度体系",

@@ -15,8 +15,13 @@
 8. P2b breadth_divergence 定义：行业分位−市场分位手算对账、市场口径=全 A 等权、
    expanding 截断不变无前视、NaN 传播、FACTOR_ORDER 7 因子结构；
 9. P2b 产物对账：主族 14 格完整性、旧 12 格与 panel.json 逐格相等（10 字段）、
-   BH q 重算一致、严格切分无重叠复用断言、方向对账/共线性披露节存在、
-   trial_entry_p2b 独立条目（id=T_V3_P2B）且 P2 原 trial_entry 未被覆盖。
+    BH q 重算一致、严格切分无重叠复用断言、方向对账/共线性披露节存在、
+    trial_entry_p2b 独立条目（id=T_V3_P2B）且 P2 原 trial_entry 未被覆盖。
+10. P2c 产物对账：主族 16 格完整性（8 因子×2h）、旧 14 格×10 字段 140 项逐格不变、
+    运行时守卫 meta、BH q16 重算、old_q 对照列、industry_pe_pct_exp 两格 holdout 非空、
+    方向对账节（预期负号）、共线性披露节（2 peer×2h）、市场对照节（不进 BH）、
+    PE 正值率/审计摘要登记、trial_entry_p2c 独立条目（id=T_V3_P2C）、
+    ic_daily_v3 双 h 行数、真实缓存 shift(1) 发布对齐手算对账。
 """
 from __future__ import annotations
 
@@ -274,6 +279,7 @@ def main() -> int:
 
     # ---- 9/9 P2b 产物对账（panel_v2 vs panel 旧 12 格 + 14 格完整性 + 切分 + 披露节）----
     s.section("9/9 P2b 产物对账（14 格完整/旧 12 格逐格相等/切分无重叠/披露节）")
+    cells2 = []
     p2_path = CS_DIR / "panel.json"
     p2b_path = CS_DIR / "panel_v2.json"
     if not p2b_path.exists():
@@ -341,6 +347,93 @@ def main() -> int:
         s.check("ic_daily_p2b.csv breadth_divergence 双 h 行存在且行数充足",
                 set(div_rows["h"]) == {20, 60} and len(div_rows) > 1000,
                 f"n={len(div_rows)}")
+
+    # ---- 10/10 P2c：行业估值分位因子入主族（panel_v3.json 对账）----
+    s.section("10/10 P2c industry_pe_pct_exp 主族 16 格 + 发布对齐 + 独立条目")
+    pv3_path = CS_DIR / "panel_v3.json"
+    if pv3_path.exists():
+        pv3 = json.loads(pv3_path.read_text(encoding="utf-8"))
+        cells3 = pv3["cells"]
+        s.check("P2c 主族 16 格完整（8 因子 × 2h）",
+                len(cells3) == 16
+                and {(c["factor"], c["h"]) for c in cells3}
+                == {(f, h) for f in cs.FACTOR_ORDER_V3 for h in cs.HORIZONS})
+        s.check("meta.trial_id=T_V3_P2C 且 spec_lock_ts 登记",
+                pv3["meta"].get("trial_id") == "T_V3_P2C"
+                and bool(pv3["meta"].get("spec_lock_ts")))
+        s.check("FACTOR_ORDER_V3 == FACTOR_ORDER + industry_pe_pct_exp（8 因子）",
+                tuple(cs.FACTOR_ORDER_V3) == tuple(cs.FACTOR_ORDER) + (cs.P2C_FACTOR,)
+                and len(cs.FACTOR_ORDER_V3) == 8)
+        guard_fields = ("mean_ic", "p", "ci_lo", "ci_hi", "seed", "n_days",
+                        "train_mean_ic", "train_p", "holdout_mean_ic", "holdout_p")
+        old_by = {(c["factor"], c["h"]): c for c in cells2}
+        mism, n_checked = [], 0
+        for c in cells3:
+            oc = old_by.get((c["factor"], c["h"]))
+            if oc is None:
+                continue
+            n_checked += 1
+            for k in guard_fields:
+                if c.get(k) != oc.get(k):
+                    mism.append((c["factor"], c["h"], k))
+        s.check("旧 14 格 × 10 字段逐格不变（140 项）",
+                n_checked == 14 and not mism, str(mism[:5]))
+        s.check("运行时守卫 meta：checked=14 mismatch=0",
+                pv3["meta"]["legacy_guard"]["checked_cells"] == 14
+                and pv3["meta"]["legacy_guard"]["mismatches"] == 0)
+        ps16 = [c["p"] if c["p"] is not None else 1.0 for c in cells3]
+        q16 = bh_fdr(ps16)
+        s.check("16 格存储 q == bh_fdr(16 p) 重算一致",
+                all(abs(c["q"] - float(q)) < 1e-12 for c, q in zip(cells3, q16)))
+        s.check("old_q 对照列登记（panel_v2 q14）", all("old_q" in c for c in cells3))
+        pec = [c for c in cells3 if c["factor"] == cs.P2C_FACTOR]
+        s.check("industry_pe_pct_exp 两格存在且 holdout 非空",
+                len(pec) == 2 and all(c["holdout_n_days"] > 0 for c in pec))
+        dr3 = pv3["direction_reconciliation"]
+        s.check("P2c 方向对账节（2 horizon、预期负号登记、verdict 非空）",
+                len(dr3["rows"]) == 2 and all(r["expected_sign"] == -1 for r in dr3["rows"])
+                and bool(dr3.get("verdict")))
+        col3 = pv3["collinearity_vs_pe"]
+        s.check("P2c 共线性披露节（2 peer × 2h = 4 行、判级合法）",
+                len(col3) == 4
+                and {r["peer"] for r in col3} == {"breadth_divergence", "crowding_share"}
+                and all(r["grade"] in ("共线", "中度共线", "低", "无级（天数不足）")
+                        for r in col3))
+        mc = pv3["market_contrast"]
+        s.check("市场对照节（不进 BH、双 horizon rho/p 非空）",
+                mc.get("in_bh_family") is False and len(mc["rows"]) == 2
+                and all(r["rho"] is not None and r["p"] is not None for r in mc["rows"]))
+        cov3 = pv3["coverage"]
+        s.check("PE 窗内正值率登记 ∈(0,1]",
+                cov3.get("pe_positive_rate_window") is not None
+                and 0 < float(cov3["pe_positive_rate_window"]) <= 1)
+        s.check("PE 审计摘要登记（industry_pe_sw_audit.json 链）",
+                cov3.get("pe_audit_summary") is not None)
+        te3 = json.loads((CS_DIR / "trial_entry_p2c.json").read_text(encoding="utf-8"))
+        s.check("trial_entry_p2c 独立条目 id=T_V3_P2C、n_tests=16",
+                te3.get("id") == "T_V3_P2C" and te3.get("n_tests") == 16)
+        icv3 = pd.read_csv(CS_DIR / "ic_daily_v3.csv")
+        pe_rows = icv3[icv3["factor"] == cs.P2C_FACTOR]
+        s.check("ic_daily_v3.csv industry_pe_pct_exp 双 h 行存在且行数充足",
+                set(pe_rows["h"]) == {20, 60} and len(pe_rows) > 1000,
+                f"n={len(pe_rows)}")
+        p801 = Path(DATA) / "mood_industry_pe_sw_801010.csv"
+        if p801.exists():
+            dfp = pd.read_csv(p801, encoding="utf-8")
+            sr = pd.to_numeric(dfp["pe"], errors="coerce")
+            sr.index = pd.to_datetime(dfp["date"], errors="coerce")
+            sr = sr[~sr.index.isna()].sort_index().tail(600)
+            win = sr.index
+            pct_real = cs.pe_factor_pct(sr.to_frame("801010"), win, lag=1)
+            exp_real = cs.expanding_pct(sr.to_frame("801010"))["801010"]
+            ok_align = True
+            for t in range(260, len(win), 53):
+                g, w = pct_real["801010"].iloc[t], exp_real.iloc[t - 1]
+                if not (np.isnan(g) and np.isnan(w)) and abs(g - w) > 1e-12:
+                    ok_align = False
+            s.check("真实缓存 shift(1) 发布对齐手算一致", ok_align)
+    else:
+        s.check("panel_v3.json 存在（先跑 cross_section_run --v3）", False, "missing")
 
     return s.finish()
 

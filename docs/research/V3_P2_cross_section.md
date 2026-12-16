@@ -217,3 +217,65 @@ breadth_divergence 两格（★）：
 ### 门禁（P2b 后复跑）
 
 `python -m tests.research_cross_section` exit 0（56 项断言全过：原 33 + P2b 新增 23——定义手算对账/expanding 无前视/14 格完整性/旧 12 格 120 项逐格相等/BH q 重算/切分无重叠/披露节与独立条目）；`python -m tests.research_golden` exit 0（L1 parity 60/60 maxΔ=0）；`python -m tests.governance_gate` exit 0；`python -m tests.docs_contract` exit 0。双跑验证：panel_v2.json（去 as_of）/panel_v2.md（去 as_of）/trial_entry_p2b.json（去 ts）/ic_daily_p2b.csv（逐字节）两跑全等。
+
+## §P2c 预登记（跑数前锁定 2026-12-16T16:59:23+08:00；跑完不改口径，改口径须新增 trial 条目）
+
+### 动机与来源选型（可达性证据链，2026-12-16 实测）
+
+P2/P2b 行业层探索 raw p<0.05 密度 ~4 倍于 BH 期望但主族 0 存活、breadth_divergence 符号对不显著——本轮把**行业估值分位**加入主族（预登记固定单因子扩展，防钓鱼）。候选源按可达性顺序实测：
+
+| 候选 | 实测结果 | 判定 |
+|---|---|---|
+| 中证 index_value_csindex（oss-ch.csindex.com.cn indicator xls） | HTTP 200 可达但单文件仅 20 个交易日（无长历史）；csindex 长史估值端点 index-value-trend/index-value/index-value-detail 全部 404 | 否 |
+| 乐咕乐股行业 PE（/stockdata/industry-pe 及变体） | 全部 404（页面与 /api/stockdata/industry-pe 均不可达）；sw-industry-overview 快照可达但无日频历史 | 否 |
+| 东财 RPT_VALUEINDUSTRY_DET（datacenter-web） | 可达：申万二级板块日频 PE_TTM/PB（2017-01-03 起，127 板块）；但二级口径与 cross_section 31 一级行业不同码，需二级→一级映射聚合 | 备用 |
+| 巨潮 stock_industry_pe_ratio_cninfo | webapi.cninfo.com.cn 响应无 records 键（KeyError，Accept-Enckey 签名链失效） | 否 |
+| **申万官方 swsresearch index_analysis_report（index_type=一级行业）** | **HTTP 200 可达：申万 31 个一级行业指数（801010..801980，与 data/sw_industries/ 精确同码）日频 pe/pb/换手率/股息率；历史深度实测 ≥2003-01-02（早年仅 16 行业，分类修订渐进扩至 31）；最新 bargaindate=2026-12-15（截至 16:50 当日未发布）** | **✅ 准入源** |
+| 市场对照：同 API index_type=市场表征 swindexcode=801003 申万 A 指 pe | 可达（日频）；口径=全市场市值加权，非全 A 等权（披露） | ✅ 对照列 |
+
+### 口径（跑前锁定）
+
+- **因子 industry_pe_pct_exp**：申万官方行业指数 pe（index_analysis_report 一级行业口径）reindex 到主日历窗（2016-01-11 起）→ expanding(250).rank(pct=True) 分位（PIT 窗口只含 ≤t，同 P2 六因子口径）→ **shift(1) 发布对齐**：bargaindate=交易日、时间戳 08:00+08:00 实测 → T+1 早晨发布口径，登记 lag=1（P8 结论：日频 lag=1 组 IC 衰减 ±11% 内可忽略；shift(1) 保守一天无前视风险；若源改当日傍晚发布仅保守不激进）。行业映射=申万官方指数码精确同码（无需二级映射链）。
+- **市场对照 market_pe_pct_exp**：申万 A 指（801003）pe 同口径 expanding(250) 分位 + shift(1)；时序 spearman vs hs300 未来 h 日收益 + 配对块 bootstrap（block=20, n_boot=1200, seed=random_seed('V3_P2','mktpe','sw_a',h)）；**不进主族 BH、不参与选格**，仅对照披露。口径=全市场市值加权（非全 A 等权），披露。
+- **主族 16 格**：P2b 7 因子 + industry_pe_pct_exp = 8 因子 × h{20,60}，族内 BH α=0.05；旧 7 因子顺序与 seed 不变（random_seed('V3_P2',tag,factor,h)），旧 14 格运行时守卫对照 panel_v2.json 十字段逐格相等（漂移即抛错）；BH q16 为族级机械重算，old_q(14格) 列对照披露。
+- **严格切分同 P2/P2b**：train ≤2023-12-31 raw p<0.10 选格 → holdout 2024-01-02+ 同号；holdout 2024+ 设计层污染披露沿用（候选≠确证）。
+- **方向假设（预登记）**：行业 PE 分位高 → 未来相对收益反转（估值均值回归）→ 预期 IC **负号**；跑完不论对错记录对账。
+- **共线性披露**：industry_pe_pct_exp vs breadth_divergence / crowding_share 逐日横截面 IC Pearson r + 因子分位逐日横截面 Spearman 均值（判级同 §P2b：|r|≥0.7 共线 / 0.5–0.7 中度 / <0.5 低）。
+- **状态轨**：底部共振>=60 状态日 vs 其余，16 格差值块 bootstrap raw p（同 P2b 口径）。
+- **探索层**：31×8×2=496 格时序 spearman + block_boot(400)，top10 raw p 披露不进主族。
+
+### 六步准入（本轮执行清单，跑前登记）
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| ① REGISTRY 登记 | `industry_pe_sw_801010..801980` ×31 + `market_pe_sw_a`：freq=D、lag=1（T+1 早晨发布实测口径）、step=industry_val、value=pe、range 实测回填、source 注明发布口径 | ☑ |
+| ② fetcher 走 core | `workbench/pipeline/build_industry_pe.py`：每页 core.throttle ≥0.35s + 页级 retry；缓存 core.get_or_fetch（mood_industry_pe_sw_<code>.csv / mood_market_pe_sw_a.csv，内部 stamp_manifest 盖出处章）；expected=最近收盘日回退 1 交易日日期门控；增量窗口（缓存齐全时最近 150 自然日）只增不减合并 | ☑ |
+| ③ 日频连续性审计 | 逐行业 core.audit_daily_continuity 对照 data/_trade_calendar.csv（expected_start=行业首个有效日，era 边界不误报）；短缺口 ≤7 日线性插值写回缓存 + industry_pe_sw_audit.json 逐日登记（bond10 惯例）；硬缺口逐行业登记不抛错（源 era 洞同源重采填不上），顶层 hard_gaps 仅最近 120 自然日窗口（plan 判脏口径）；市场序列对齐 bond10 raise_on_hard=True → market_pe_sw_a_audit.json | ☑ |
+| ④ DAG 步登记 probe | start_site STEPS 新增 `industry_val`（group=mood，probe=_p_csv("mood_industry_pe_sw_801010.csv","date")，lag=1 对齐 margin 惯例不进 _REQUIRE_ADVANCE，audit=industry_pe_sw_audit.json）；模块入口 python -m workbench.pipeline.build_industry_pe | ☑ |
+| ⑤ 测试 | `tests/research_industry_val.py` 契约测试（缓存行数/日期范围/审计登记/PE 正值率/expanding 分位无前视/发布对齐 shift 手算对账/REGISTRY+STEPS+manifest 登记）跑到 exit 0；`tests/research_cross_section.py` 追加 §P2c 断言（16 格完整/旧 14 格 140 项逐格不变/q16 重算/方向对账节/共线性节/市场对照节/独立条目）跑到 exit 0 | ☑ |
+| ⑥ docs | 本节 + §P2c 结果节（本文档）；docs/DATA_LAYOUT.md 补源登记节；README/OPERATIONS 步数与 pipeline 脚本数对账更新 | ☑ |
+
+### 门禁退出码（P2c 后复跑记录见结果节）
+
+tests.research_industry_val / tests.research_cross_section / tests.research_golden / tests.governance_gate / tests.docs_contract / workbench.verify --no-network（industry_pe_sw_* 与 market_pe_sw_a 序列 PASS/WARN 无 FAIL）。有红只修本任务引入项。
+
+### §P2c 结果节（2026-12-16T23:3x 跑数回填；口径锁定时刻见上节）
+
+**主族 16 格 BH（α=0.05）：0/14 旧格 + 0/2 新格 = 0/16 存活，q_min=0.8133。**
+
+| 因子 | h | mean IC | p | q16 | n_days | train p | holdout p | 同号 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| industry_pe_pct_exp | 20 | +0.0039 | 0.8483 | 0.9049 | 2353 | 0.2267 | 0.1400 | 否 |
+| industry_pe_pct_exp | 60 | +0.0020 | 0.8167 | 0.9049 | 2315 | 0.1567 | 0.0350 | 否 |
+
+旧 14 格运行时守卫十字段逐格相等通过（panel_v2.json 零漂移）；旧 14 格 BH 存活仍 0。
+
+**方向假设对账（预登记预期：行业 PE 分位高 → 相对收益反转，IC 负）**：实际 mean IC 两 horizon 均为**正**（+0.0039/+0.0020），符号 0/2 不符预期；强度远不达显著线（p≥0.81）。结论：行业估值维度本轮**无过 BH 候选、无假设级结构**；与 breadth_divergence（符号对不显著）同属行业层弱信号池，继续留复活轨道不反复调参。
+
+**共线性披露**：industry_pe_pct_exp 与 breadth_divergence 逐日横截面 IC Pearson r=0.3460（h20）/0.3787（h60），低共线；与 crowding_share r=0.5551/0.5423，**中高共线**——行业估值与拥挤度共享「成交/估值热度」语义，叠加无独立增量，终考复评时二选一即可。
+
+**市场对照列（不进 BH）**：申万 A 指（801003）PE 分位与时序相对收益 rho=-0.0175（p=0.8350，h20）/-0.0357（p=0.6950，h60），无显著结构。
+
+**源侧披露**：swsresearch 对 801950 存在 2017-01-23~2021-12-10（1188 日）整段缺失（源端无数据非采集缺陷），已在 industry_pe_sw_audit.json 顶层 hard_gaps 登记；verify 豁免集合恰为 {801950}。801890/801960/801970/801980 各有 8-19 日短缺口线性插值逐日登记（对齐 bond10 惯例）。
+
+**门禁**：tests.research_industry_val=0（9 节全过含源侧硬缺口豁免对账）、tests.research_cross_section=0（56+P2c 断言）、tests.research_golden=0（二次重冻结后 maxΔ=0）、tests.governance_gate=0、tests.docs_contract=0。
