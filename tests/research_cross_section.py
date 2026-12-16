@@ -11,9 +11,17 @@
 4. 严格切分无重叠：train ≤2023-12-31 / holdout ≥2024-01-02，边界日归属正确；
 5. 因子恒定日横截面 IC 返回 NaN 不报错；
 6. expanding 分位 PIT：截断不变性（追加未来行不改历史值）+ min_periods 前置 NaN；
-7. breadth 手算对账 + crowding 份额有界性。
+7. breadth 手算对账 + crowding 份额有界性；
+8. P2b breadth_divergence 定义：行业分位−市场分位手算对账、市场口径=全 A 等权、
+   expanding 截断不变无前视、NaN 传播、FACTOR_ORDER 7 因子结构；
+9. P2b 产物对账：主族 14 格完整性、旧 12 格与 panel.json 逐格相等（10 字段）、
+   BH q 重算一致、严格切分无重叠复用断言、方向对账/共线性披露节存在、
+   trial_entry_p2b 独立条目（id=T_V3_P2B）且 P2 原 trial_entry 未被覆盖。
 """
 from __future__ import annotations
+
+import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,16 +30,17 @@ from tests._harness import Suite
 from workbench.factor_utils import spearman
 from workbench.pipeline.build_sector_hist import IndustryAt
 from workbench.research import cross_section as cs
-from workbench.research.stats import block_boot, random_seed
+from workbench.research.stats import block_boot, bh_fdr, random_seed
 
 DATA = "data"
+CS_DIR = Path(DATA) / "research" / "cross_section"
 
 
 def main() -> int:
     s = Suite("research cross_section (V3 P2)")
 
     # ---- 1/7 点时归属无前视（真实 hist 变更日抽查）----
-    s.section("1/7 点时归属无前视（真实 hist 变更日）")
+    s.section("1/9 点时归属无前视（真实 hist 变更日）")
     hist = cs.load_hist(DATA)
     industries_real = sorted({v for recs in hist["hist"].values()
                               for _, v in recs if v})
@@ -89,7 +98,7 @@ def main() -> int:
     s.check("变更生效日当日归属=新行业（≤t 含当日）", ok_day)
 
     # ---- 2/7 相对收益定义与 hs300 同日对齐 ----
-    s.section("2/7 相对收益定义（rel_fwd = ind_fwd − hs_fwd，同日对齐）")
+    s.section("2/9 相对收益定义（rel_fwd = ind_fwd − hs_fwd，同日对齐）")
     idx = pd.bdate_range("2020-01-01", periods=120)
     rng = np.random.default_rng(7)
     ind_close = pd.DataFrame({"801010": 100.0 * np.cumprod(1 + rng.normal(0, 0.01, 120))}, index=idx)
@@ -120,7 +129,7 @@ def main() -> int:
         s.check("仅行业日历存在日 rel2=hs 缺失传播 NaN", np.isnan(rel2d.loc[d0, "801010"]))
 
     # ---- 3/7 bootstrap 确定性 ----
-    s.section("3/7 bootstrap 确定性（同 seed 同结果）")
+    s.section("3/9 bootstrap 确定性（同 seed 同结果）")
     x = rng.normal(0, 0.02, 800)
     y = x + rng.normal(0, 0.05, 800)
     seed = 12345
@@ -139,7 +148,7 @@ def main() -> int:
     s.check("cell_bootstrap 同 seed 复现", c1["p"] == c2["p"] and c1["seed"] == c2["seed"])
 
     # ---- 4/7 严格切分无重叠 ----
-    s.section("4/7 严格切分无重叠")
+    s.section("4/9 严格切分无重叠")
     cal_full = pd.bdate_range("2016-01-01", "2026-12-31")
     train, holdout = cs.strict_split(cal_full)
     s.check("train/holdout 无交集", len(set(train) & set(holdout)) == 0)
@@ -157,7 +166,7 @@ def main() -> int:
             and pd.Timestamp("2024-01-01") not in set(holdout))
 
     # ---- 5/7 因子恒定日 IC 返回 NaN 不报错 ----
-    s.section("5/7 因子恒定日横截面 IC")
+    s.section("5/9 因子恒定日横截面 IC")
     days = pd.date_range("2021-01-01", periods=40)
     cols = [f"801{i:03d}" for i in range(31)]
     pct_f = pd.DataFrame(rng.normal(0, 1, (40, 31)), index=days, columns=cols)
@@ -174,7 +183,7 @@ def main() -> int:
     s.check("rel 缺失日 IC=NaN 不报错", np.isnan(ic2.loc[days[20]]))
 
     # ---- 6/7 expanding 分位 PIT 截断不变性 ----
-    s.section("6/7 expanding 分位 PIT（截断不变性 + min_periods）")
+    s.section("6/9 expanding 分位 PIT（截断不变性 + min_periods）")
     ser = pd.Series(rng.normal(0, 1, 400))
     full = ser.expanding(min_periods=250).rank(pct=True)
     trunc = ser.iloc[:300].expanding(min_periods=250).rank(pct=True)
@@ -188,7 +197,7 @@ def main() -> int:
     s.check("追加未来行历史值不变", np.allclose(full2.fillna(-9), full3.iloc[:300].fillna(-9)))
 
     # ---- 7/7 breadth 手算对账 + crowding 份额有界 ----
-    s.section("7/7 breadth 手算对账 + crowding 份额")
+    s.section("7/9 breadth 手算对账 + crowding 份额")
     cal2 = pd.bdate_range("2019-01-01", periods=260)
     close_a = pd.Series(10.0 + np.cumsum(rng.normal(0, 0.05, 260)), index=cal2)
     close_b = pd.Series(50.0 - np.cumsum(rng.normal(0, 0.05, 260)), index=cal2)
@@ -212,6 +221,126 @@ def main() -> int:
             bool((sh["801010"].dropna() <= 1.0 + 1e-12).all()))
     s.check("全行业归一时份额=1", abs(sh["801010"].iloc[-1] - 1.0) < 1e-12)
     s.check("crowding 无缺失日", cstat["market_amount_missing_days"] == 0)
+
+    # ---- 8/9 P2b breadth_divergence 定义（合成数据手算对账，§P2b 预登记口径）----
+    s.section("8/9 breadth_divergence 定义（行业分位−市场分位、expanding 无前视）")
+    cal3 = pd.bdate_range("2019-01-01", periods=420)
+    px3 = {code: 10.0 * np.exp(np.cumsum(rng.normal(0, 0.02, len(cal3))) + k * 0.3)
+           for k, code in enumerate(["600001", "600002", "600003", "600004"])}
+    adj3 = pd.DataFrame(px3, index=cal3)
+    ind_mat3 = np.zeros((len(cal3), 4), dtype=np.int16)
+    ind_mat3[:, 2:] = 1          # 600001/600002→行业 A(下标0)；600003/600004→行业 B(下标1)
+    above3 = cs.breadth_above_matrix(adj3)
+    br3, _ = cs.compute_breadth(adj3, ind_mat3, cal3, ["801010", "801020"],
+                                min_constituents=1, above_v=above3)
+    mkt3, mst3 = cs.compute_market_breadth(above3, cal3)
+    t_chk = 419                  # 末日：MA200 全就绪、价格无 NaN → 手工对账干净
+    row_ok = np.isfinite(above3[t_chk])
+    manual_mkt = above3[t_chk][row_ok].mean()
+    s.check("市场 breadth=全 A 成分等权 close>MA200 占比（手算对账）",
+            abs(float(mkt3.iloc[t_chk]) - float(manual_mkt)) < 1e-12,
+            f"{mkt3.iloc[t_chk]} vs {manual_mkt}")
+    ab3 = adj3 > adj3.rolling(200).mean()
+    s.check("行业 A breadth 手算对账（600001/600002 均值）",
+            abs(float(br3.iloc[t_chk]["801010"]) - float(ab3.iloc[t_chk][["600001", "600002"]].mean())) < 1e-12)
+    s.check("行业 B breadth 手算对账（600003/600004 均值）",
+            abs(float(br3.iloc[t_chk]["801020"]) - float(ab3.iloc[t_chk][["600003", "600004"]].mean())) < 1e-12)
+    ind_pct3 = cs.expanding_pct(br3)
+    mkt_pct3 = cs.expanding_pct(mkt3.to_frame("mkt"))["mkt"]
+    div3 = cs.divergence_raw(ind_pct3, mkt_pct3)
+    ok_div = True
+    for t in (300, 380, 419):
+        for ind in ("801010", "801020"):
+            exp = ind_pct3.iloc[t][ind] - mkt_pct3.iloc[t]
+            if abs(float(div3.iloc[t][ind]) - float(exp)) >= 1e-12:
+                ok_div = False
+    s.check("divergence 原始值=行业 expanding 分位−市场 expanding 分位（逐日手算对账）", ok_div)
+    div_pct3 = cs.expanding_pct(div3["801010"].to_frame("x"))["x"]
+    div_pct_trunc = cs.expanding_pct(div3["801010"].iloc[:300].to_frame("x"))["x"]
+    s.check("divergence expanding 分位截断不变性（追加未来行不改历史值=无前视）",
+            np.allclose(div_pct3.iloc[:300].fillna(-9), div_pct_trunc.fillna(-9)))
+    s.check("divergence 分位前 249 行 NaN（min_periods=250 同主族）", div_pct3.iloc[:249].isna().all())
+    adj3n = adj3.copy()
+    adj3n.iloc[410, :] = np.nan
+    above3n = cs.breadth_above_matrix(adj3n)
+    mkt3n, _ = cs.compute_market_breadth(above3n, cal3)
+    s.check("全 NaN 日市场 breadth=NaN（divergence 传播源头）", np.isnan(mkt3n.iloc[410]))
+    s.check("FACTOR_ORDER=7 因子且 breadth_divergence 在列",
+            len(cs.FACTOR_ORDER) == 7 and "breadth_divergence" in cs.FACTOR_ORDER)
+    s.check("旧 6 因子顺序不变（LEGACY 前缀=p2 原 FACTOR_ORDER）",
+            cs.FACTOR_ORDER[:6] == cs.LEGACY_FACTOR_ORDER)
+    s.check("市场 breadth 统计口径自洽（valid≤总天数、均值成分数>0）",
+            mst3["n_days_valid"] <= mst3["n_days"] and (mst3["mean_n_stocks_valid"] or 0) > 0)
+
+    # ---- 9/9 P2b 产物对账（panel_v2 vs panel 旧 12 格 + 14 格完整性 + 切分 + 披露节）----
+    s.section("9/9 P2b 产物对账（14 格完整/旧 12 格逐格相等/切分无重叠/披露节）")
+    p2_path = CS_DIR / "panel.json"
+    p2b_path = CS_DIR / "panel_v2.json"
+    if not p2b_path.exists():
+        s.check("panel_v2.json 存在", False,
+                "先跑 python -m workbench.research.cross_section_run --v2")
+    else:
+        pv2 = json.loads(p2b_path.read_text(encoding="utf-8"))
+        cold = json.loads(p2_path.read_text(encoding="utf-8"))
+        cells2 = pv2["cells"]
+        s.check("主族 14 格完整性（7 因子×2h=14）", len(cells2) == 14, str(len(cells2)))
+        want = {(f, h) for f in cs.FACTOR_ORDER for h in cs.HORIZONS}
+        got = {(c["factor"], c["h"]) for c in cells2}
+        s.check("14 格因子×h 集合完整无重复", got == want and len(got) == 14, str(got ^ want))
+        s.check("meta.trial_id = T_V3_P2B", pv2["meta"].get("trial_id") == "T_V3_P2B")
+        ocold = {(c["factor"], c["h"]): c for c in cold["cells"]}
+        fields = ("mean_ic", "p", "ci_lo", "ci_hi", "seed", "n_days",
+                  "train_mean_ic", "train_p", "holdout_mean_ic", "holdout_p")
+        bad = []
+        for c in cells2:
+            o = ocold.get((c["factor"], c["h"]))
+            if o is None:
+                continue
+            for k in fields:
+                if c.get(k) != o.get(k):
+                    bad.append((c["factor"], c["h"], k))
+        s.check("旧 12 格与 panel.json 逐格相等（10 字段×12 格=120 项）", not bad, str(bad[:5]))
+        s.check("运行时守卫 12 格 checked 且 0 mismatch",
+                pv2["meta"]["legacy_guard"]["checked_cells"] == 12
+                and pv2["meta"]["legacy_guard"]["mismatches"] == 0)
+        ps14 = [c["p"] if c["p"] is not None else 1.0 for c in cells2]
+        q14 = bh_fdr(ps14)
+        s.check("14 格存储 q == bh_fdr(14 p) 重算一致",
+                all(abs(c["q"] - float(q)) < 1e-12 for c, q in zip(cells2, q14)))
+        ps12 = [ocold[k]["p"] if ocold[k]["p"] is not None else 1.0
+                for k in [(f, h) for f in cs.LEGACY_FACTOR_ORDER for h in cs.HORIZONS]]
+        q12 = bh_fdr(ps12)
+        s.check("旧 12 格存储 q == bh_fdr(12 p) 重算一致",
+                all(abs(ocold[k]["q"] - float(q)) < 1e-12
+                    for k, q in zip([(f, h) for f in cs.LEGACY_FACTOR_ORDER for h in cs.HORIZONS], q12)))
+        sp = pv2["meta"]["split"]
+        s.check("切分常量同 P2（train_end=2023-12-31 / holdout_start=2024-01-02）",
+                sp["train_end"] == cs.TRAIN_END and sp["holdout_start"] == cs.HOLDOUT_START)
+        s.check("切分无重叠 + 两侧非空（strict_split 复用口径）",
+                sp["no_overlap"] is True and sp["train_n_days"] > 0 and sp["holdout_n_days"] > 0)
+        s.check("train_end < holdout_start", sp["train_end"] < sp["holdout_start"])
+        divc = [c for c in cells2 if c["factor"] == "breadth_divergence"]
+        s.check("breadth_divergence 两格存在且 holdout 非空",
+                len(divc) == 2 and all(c["holdout_n_days"] > 0 for c in divc))
+        dr = pv2["direction_reconciliation"]
+        s.check("方向对账节存在（2 horizon、预期负号登记）",
+                len(dr["rows"]) == 2 and all(r["expected_sign"] == -1 for r in dr["rows"])
+                and bool(dr.get("verdict")))
+        col = pv2["collinearity_vs_crowding_share"]
+        s.check("共线性披露节存在（2 horizon、r 非空、判级合法）",
+                len(col) == 2 and all(r["ic_pearson_r"] is not None
+                                      and r["grade"] in ("共线", "中度共线", "低", "无级（天数不足）")
+                                      for r in col))
+        te = json.loads((CS_DIR / "trial_entry_p2b.json").read_text(encoding="utf-8"))
+        te_old = json.loads((CS_DIR / "trial_entry.json").read_text(encoding="utf-8"))
+        s.check("trial_entry_p2b 独立条目 id=T_V3_P2B、n_tests=14",
+                te.get("id") == "T_V3_P2B" and te.get("n_tests") == 14)
+        s.check("P2 原 trial_entry.json 未被覆盖（id=T_V3_P2）", te_old.get("id") == "T_V3_P2")
+        icp2b = pd.read_csv(CS_DIR / "ic_daily_p2b.csv")
+        div_rows = icp2b[icp2b["factor"] == "breadth_divergence"]
+        s.check("ic_daily_p2b.csv breadth_divergence 双 h 行存在且行数充足",
+                set(div_rows["h"]) == {20, 60} and len(div_rows) > 1000,
+                f"n={len(div_rows)}")
 
     return s.finish()
 

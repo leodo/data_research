@@ -133,6 +133,18 @@
    "source": "relock",
    "note": "修正 preregistered_at 时间戳（22:40→22:30，使其早于锁定时刻；hypotheses/extra 内容无变化）",
    "supersedes": "7afb472e544f826d55c44857d70ff9cfe1f1ceea"
+  },
+  {
+   "name": "directional_oos_v1",
+   "spec_sha1": "5c2ed783872dc4e55e9e8ef2601fb4423db04b21",
+   "registered_at": "2026-12-16T14:47:20+08:00",
+   "locked_at": "2026-12-16T14:47:20+08:00",
+   "author": "lead",
+   "git_sha": "510c55f12f76bd85ebea8a676aecaaebebde9520",
+   "mode": "confirmatory",
+   "source": "relock",
+   "note": "stop_rule_revision_v1：新增 extra.stop_rule_revision_v1 块（依据 V3-P4 regime 正式化 / backlog N19 / DIRECTIONAL_V1_RESULTS §5 补遗第 2 条），原 extra.oos_schedule.stop_rule 文本逐字未改；spec 修订本体随下一提交（V3 后续批次）落库，git_sha 指 commit 510c55f 为锁链基线。",
+   "supersedes": "53e1a707a3856c3ba348b5f9b2feaaf045c75363"
   }
  ]
 }

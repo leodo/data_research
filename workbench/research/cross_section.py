@@ -37,8 +37,11 @@ BOOT_BLOCK = 20                      # 块 bootstrap 块长（交易日）
 BOOT_N = 1200                        # 主族/状态轨 bootstrap 次数
 EXPLOR_BOOT_N = 400                  # 探索层 bootstrap 次数
 
-FACTOR_ORDER = ("mom60", "mom250", "dist_high250", "rv20",
-                 "breadth_ma200", "crowding_share")
+LEGACY_FACTOR_ORDER = ("mom60", "mom250", "dist_high250", "rv20",
+                       "breadth_ma200", "crowding_share")
+# P2b 扩展（§P2b 预登记锁定 2026-12-16 14:53）：只加一个 breadth_divergence，
+# 主族 6×2=12 格 → 7×2=14 格 BH；旧 6 因子顺序与 seed 不变。
+FACTOR_ORDER = LEGACY_FACTOR_ORDER + ("breadth_divergence",)
 
 
 # ---------------------------------------------------------------- 加载层
@@ -173,14 +176,15 @@ def expanding_pct(raw: pd.DataFrame) -> pd.DataFrame:
 
 def compute_breadth(adj_close: pd.DataFrame, ind_mat: np.ndarray,
                      calendar: pd.DatetimeIndex, industries: list[str],
-                     min_constituents: int = MIN_CONSTITUENTS_BREADTH):
+                     min_constituents: int = MIN_CONSTITUENTS_BREADTH,
+                     above_v: np.ndarray | None = None):
     """逐日点时归属行业成分中 close>自身 rolling200 MA 的占比（bincount 向量化）。
 
     adj_close 列序必须与 ind_mat 列序一致。返回 (breadth 宽表, 统计 dict)。
+    above_v 给定时复用预计算矩阵（P2b 市场口径共享，不重算逐股 rolling200）。
     """
-    ma200 = adj_close.rolling(200).mean()
-    above = (adj_close > ma200).where(ma200.notna() & adj_close.notna())
-    above_v = above.to_numpy(dtype=float)            # NaN=无 MA 或无收盘
+    if above_v is None:
+        above_v = breadth_above_matrix(adj_close)    # NaN=无 MA 或无收盘
     n_ind = len(industries)
     breadth = pd.DataFrame(np.nan, index=calendar, columns=industries)
     cnt_below = 0
@@ -209,6 +213,48 @@ def compute_breadth(adj_close: pd.DataFrame, ind_mat: np.ndarray,
         "min_valid_constituents_seen": min_seen,
     }
     return breadth, stats
+
+
+def breadth_above_matrix(adj_close: pd.DataFrame) -> np.ndarray:
+    """adj_close → (n_days × n_codes) float 矩阵：1=close>MA200，0=close≤MA200，NaN=无 MA 或无收盘。
+
+    P2b 纪律：行业口径（compute_breadth）与市场口径（compute_market_breadth）共享同一份，只算一次。
+    """
+    ma200 = adj_close.rolling(200).mean()
+    above = (adj_close > ma200).where(ma200.notna() & adj_close.notna())
+    return above.to_numpy(dtype=float)
+
+
+def compute_market_breadth(above_v: np.ndarray,
+                            calendar: pd.DatetimeIndex):
+    """市场口径 breadth：逐日全 A 成分（adj 宇宙全部股票）中 close>自身 MA200 的等权占比。
+
+    不做行业归属过滤（市场口径=全 A 等权，§P2b 预登记）；above_v 行内有限值（1.0/0.0）
+    的均值，当日全 NaN → NaN。返回 (Series index=calendar, stats dict)。
+    """
+    ok = np.isfinite(above_v)
+    cnt = ok.sum(axis=1)
+    sums = np.where(ok, above_v, 0.0).sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mkt = np.where(cnt > 0, sums / np.maximum(cnt, 1), np.nan)
+    s = pd.Series(mkt, index=calendar, name="mkt_breadth")
+    valid = cnt > 0
+    stats = {
+        "n_days_valid": int(valid.sum()),
+        "n_days": len(calendar),
+        "mean_n_stocks_valid": float(cnt[valid].mean()) if valid.any() else None,
+    }
+    return s, stats
+
+
+def divergence_raw(ind_breadth_pct: pd.DataFrame,
+                    mkt_breadth_pct: pd.Series) -> pd.DataFrame:
+    """breadth_divergence 原始值 = 行业 breadth_ma200 expanding 分位 − 市场 breadth_ma200 expanding 分位。
+
+    市场分位为单一序列 expanding(250).rank(pct=True)（PIT 同口径），逐日广播相减；
+    任一侧 NaN → 差值 NaN（自然传播，不填补）。
+    """
+    return ind_breadth_pct.sub(mkt_breadth_pct, axis=0)
 
 
 def compute_crowding(amount: pd.DataFrame, ind_mat: np.ndarray,

@@ -378,6 +378,7 @@
 **发现**：directional_oos_v1 PRIMARY（低波动|margin h60）确实 regime 条件依赖——低波动**下跌**子格 holdout +22.52pp（p=0.01，n=32）确证，低波动**上涨**子格 −41.44pp 翻转；现行 stop_rule「连续 2 年轨迹翻转且 n≥100」按低波动整格评估实测不会触发，但整格轨迹掩盖 regime 结构。SECONDARY 高波动|rp/erp 体制依赖更强（极差 59.87pp、高波动上涨格翻转 −21.75）；全样本最强格实为低波动下跌 rp/erp +38.12pp（q=0.0）而非预登记高波动格。
 **建议（未动锁定 spec）**：stop_rule 改为按低波动×涨/跌子格分别评估、翻转判定先剔除 regime 切换年；卡片边界写明适用体制；终考复评带状态。specs/directional_oos_v1.json 为 confirmatory 锁定件，修订须新开 spec 修订条目，本条仅作证据与建议登记。
 **文件**：[V3_P4_regime_formal.md](../docs/research/V3_P4_regime_formal.md)、`data/research/regime_formal/`、[DIRECTIONAL_V1_RESULTS §5 补遗](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+**状态**：2026-12-16 用户批准修订已实现（specs/directional_oos_v1.json extra.stop_rule_revision_v1；tests.research_oos_spec 更新）。
 
 ### N20 发布滞后敏感性（P8，边界注记候选）
 

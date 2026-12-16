@@ -41,6 +41,16 @@
       "annual_trajectory": "每年报滚动 3 年窗 edge 轨迹（B2 方法）；轨迹为语境，不替代正式复考",
       "stop_rule": "PRIMARY/SECONDARY 格连续 2 个年度轨迹翻转且 n>=100 → 降级为 monitoring 并登记 negative backlog"
     },
+    "stop_rule_revision_v1": {
+      "ts": "2026-12-16T14:47:20+08:00",
+      "basis": "V3-P4 regime 正式化（data/research/regime_formal/；backlog N19；DIRECTIONAL_V1_RESULTS §5 补遗）",
+      "changes": {
+        "sub_cell_evaluation": "PRIMARY/SECONDARY 按低波动×涨/跌（或高波动×涨/跌）子格分别评估轨迹与翻转",
+        "flip_year_exclusion": "翻转判定先剔除 regime 切换年（B2 滚动轨迹显示 2018H2-2019 三格同变）",
+        "card_boundary": "卡片边界写明适用体制：低波动下跌态确证、低波动上涨态未确证；rp/erp 终考复评带状态"
+      },
+      "original_stop_rule_untouched": true
+    },
     "regime_check": "报 2018-2019 regime 特征是否延续（状态占比结构、两融参与率/换手率分布漂移、rp 分布漂移）作解释语境，不作判据门槛",
     "power_disclosure_years_80pct": {
       "margin_participation_lowvol_h60": {"observed_edge": 1.7, "edge_halved": 6.7},

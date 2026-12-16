@@ -137,3 +137,83 @@ crowding_share 双 horizon train→holdout 同号（负向拥挤反转），但�
 ### 门禁
 
 `python -m tests.research_cross_section` exit 0（33 项断言全过）；`python -m tests.research_golden`、`python -m tests.governance_gate` 见提交回复。测试覆盖：点时归属无前视（真实变更日抽查+双实现对账+生效日当日断言）、相对收益同日对齐（含错位日历标签对齐）、bootstrap 确定性、严格切分无重叠+边界/间隙日、恒定日 IC=NaN 不报错、expanding 分位截断不变性、breadth/crowding 手算对账。
+
+## §P2b 因子池扩展预登记（breadth_divergence；锁定时刻 2026-12-16 14:53:24+08:00，跑数前写死，跑完不改口径）
+
+### 动机（引 P2 §结果，不重跑不重判）
+
+P2 主族 0/12 过 BH（q_min=0.61），但探索层 raw p<0.05 共 **77/372 格**（BH 期望 ~19 格，高 4 倍）→ 行业层存在弱信号密度，只是被 12 格主族的多重检验稀释。唯一 train→holdout 同号结构 = crowding_share 拥挤反转（h60 raw p=0.053、双 horizon 同号）。P2b 预登记扩展因子**只加一个**（防钓鱼：单一预登记因子，不做结果导向的二轮筛选）。
+
+### 因子定义（全部 PIT，与主族同口径 expanding min_periods=250）
+
+`breadth_divergence(i,t) = 行业 breadth_ma200 分位 − 全市场 breadth_ma200 分位`，差值序列再逐行业过 `expanding(min_periods=250).rank(pct=True)`：
+
+| 量 | 口径 |
+|---|---|
+| 行业 breadth_ma200 分位 | 复用 P2 `breadth_ma200` 因子现有 expanding(250) 分位（点时归属 × stock_daily_adj 后复权 close>自身 rolling(200) MA，行业-日有效成分数 <10 → NaN） |
+| 全市场 breadth_ma200 分位 | **市场口径 = 全 A 成分等权**：stock_daily_adj 宇宙全部股票中 close>自身 rolling(200) MA 的当日占比（不做行业归属过滤；当日全 NaN → NaN）；该单一序列 expanding(250).rank(pct=True) 后逐日广播减 |
+| 差值再分位 | div_raw(i,t) = 行业分位 − 市场分位（任一侧 NaN → NaN 自然传播）；`breadth_divergence` 因子 = div_raw 逐行业 expanding(250).rank(pct=True) |
+
+语义：行业宽度相对市场宽度偏离——行业独热（市场弱行业强，分位高）或独冷（分位低）。
+
+**中间产物复用纪律**：close>MA200 的逐股 float 矩阵（above_v）只算一次，`compute_breadth`（行业口径）与 `compute_market_breadth`（市场口径）共享；不重算逐股 rolling 矩阵、不自建第二套 breadth 链。
+
+### 方向假设（跑数前锁定；跑完不论对错记录对账）
+
+**行业独热（divergence 分位高）→ 未来 h 日相对收益（−hs300）反转 → 预期横截面 IC 为负**（与 crowding_share 拥挤反转同族语义：宽度独热=拥挤领先指标）；对称地，行业独冷（分位低）预期 IC 为正。对账口径：看 breadth_divergence 两格 mean IC 符号 vs 预期负号、raw p、14 格 BH q、train→holdout 同号性，全部如实记录。
+
+### 主检验与主族（与 P2 §预登记逐条同口径，仅因子池 6→7）
+
+- 主族 = **7 因子 × h{20,60} = 14 格**，族内 BH（`factor_utils.bh_fdr`），**q<0.05**；块 bootstrap block=**20**、n_boot=**1200**、statistic=均值、双侧 null=0、seed=`random_seed('V3_P2',tag,factor,h)` 不变（breadth_divergence 用自身因子名派生 seed，旧 6 因子 seed 不变）。
+- 严格切分同 P2：train ≤ **2023-12-31** raw p<**0.10** 选格（seed tag='train'）→ holdout **2024-01-02+** 同号（tag='holdout'）；holdout 2024+ 已被 D4/Tier2 看过，候选≠确证。
+- **旧 12 格不扰动断言**：同数据同 seed 同计算路径，旧 12 格 mean IC/p/CI/seed/n_days/train/holdout 数字必须与 P2 panel.json 逐格相等；BH q 随族扩容 12→14 漂移是族级统计量的机械结果，在 panel_v2.md 以「旧 12 格 q」对照列披露，不计为扰动。
+- 探索层 31×7×2=434 格、状态轨（底部共振>=60）14 格，口径同 P2（探索层只报 top10 raw p 不进主族；状态轨 raw p 不做 FDR）。
+
+### 共线性披露义务（对 crowding_share 候选）
+
+breadth_divergence 与 crowding_share 的逐日横截面 IC 序列 Pearson r（h=20/60 各报，两序列同日双有限日才进相关）+ 两因子分位矩阵的逐日横截面 Spearman 均值。判级：|r|≥**0.7** → 标共线（解释时不得当作独立证据叠加）；0.5≤|r|<0.7 → 中度共线；其余 → 低。数字如实披露，不论级。
+
+### 产物与验证
+
+- `data/research/cross_section/panel_v2.json`、`panel_v2.md`（14 格主族表含旧 12 格 q 对照列、breadth_divergence 两格单列标记、严格切分 holdout 同号表、方向假设对账节、共线性披露节）、`ic_daily_p2b.csv`（14 组逐日 IC）、`trial_entry_p2b.json`（id=**T_V3_P2B** 独立条目，**不覆盖** P2 原 `trial_entry.json`）；`trial_log.json`/backlog/计划文档集成由 lead 执行。
+- **双跑逐位一致验证**：同口径连跑两次，产物去除 as_of/ts 时间戳后逐位一致（ic_daily_p2b.csv 全文逐字节比对）= 确定性验证；旧产物 panel.json 跑前跑后 SHA256 不变 = 不扰动验证。
+- 测试扩展 `tests/research_cross_section.py`：breadth_divergence 定义手算对账（行业分位−市场分位、expanding 截断不变无前视、NaN 传播）、主族 14 格完整性、旧 12 格逐格数字相等、holdout 切分无重叠复用断言。门禁四件套 exit 0。
+
+## §P2b 结果回填（2026-12-16；跑批 as_of 15:33，双跑逐位一致验证通过）
+
+窗口 2016-01-11→2026-12-15（2655 交易日 × 31 行业）。产物：`data/research/cross_section/{panel_v2.json,panel_v2.md,ic_daily_p2b.csv,trial_entry_p2b.json}`（id=T_V3_P2B 独立条目，P2 原产物未动：panel.json SHA256 跑前跑后同为 0DFE7ABF…9494E）。
+
+### 主族 14 格（BH q<0.05 存活 **0/14**，q_min=0.7117）
+
+breadth_divergence 两格（★）：
+
+| 因子 | h | mean IC | CI95 | p | q(14格) | n_days | n_eff | MDE | train mean IC (p) | holdout mean IC (p) | 同号 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ★ breadth_divergence | 20 | −0.0132 | [−0.0578, +0.0278] | 0.5700 | 0.8789 | 1910 | 95.5 | 0.2833 | −0.0006 (0.9867) | −0.0356 (0.3633) | ✅（train≈0 弱负） |
+| ★ breadth_divergence | 60 | −0.0176 | [−0.0672, +0.0310] | 0.4483 | 0.8789 | 1871 | 31.2 | 0.4836 | +0.0036 (0.8933) | −0.0576 (0.1300) | ❌（翻转） |
+
+旧 12 格对照：原始数字与 P2 逐格相等（运行时守卫 12/12×10 字段 mismatch=0；测试再对账 120 项通过）；BH q 随族扩容机械漂移 11/12 格变化（crowding_share|h60 0.6100→0.7117，其余多格 0.9040→0.8789），panel_v2.md 主表带旧 q 对照列。14 格最强仍为 crowding_share|h60（p=0.0533，q14=0.7117）——扩展因子没有改变主族 0 存活的结论。
+
+### 严格切分（train ≤2023-12-31 raw p<0.10 选格 4 个；holdout 同号候选 2 个）
+
+选格 = dist_high250|h20/h60、crowding_share|h20/h60（同 P2）；同号候选仍只有 crowding_share 双 horizon。breadth_divergence 两格均未过 train 选格线（train p=0.9867/0.8933），h60 holdout 翻转——不构成候选卡。
+
+### 方向假设对账（预登记：行业独热→反转→预期 IC 负）
+
+**符号 2/2 符合预期**：全窗 mean IC h20=−0.0132、h60=−0.0176 均为负（行业独热→未来相对收益走弱，与拥挤反转同族语义一致）。**强度远不达显著**：raw p=0.5700/0.4483、q14=0.8789，CI95 均含 0；严格切分 h20 train≈0（−0.0006）holdout 负同号但无选格资格，h60 train 正 holdout 负翻转。结论：方向假设获弱支持（符号对、量级不够），不进 backlog 候选，记假设级证据。补充：状态轨 breadth_divergence|h60 底部共振态日差值 −0.1257（raw p=0.0117，n_state=272），与 mom250|h60 状态轨反转（p=0.005）同族同量级——状态内宽度发散反转是本轮最一致的弱结构，仍仅假设级。
+
+### 共线性披露（vs crowding_share 候选）
+
+逐日横截面 IC 序列 Pearson r：h20=**0.4162**（1910 配对日）、h60=**0.4992**（1871 配对日）；两因子分位矩阵逐日横截面 Spearman 均值=0.3161（1957 日）。判级均为**低**（<0.5，h60 恰在 0.5 阈值下方）→ breadth_divergence 与 crowding_share 不共线，可作独立证据评估；但本轮 breadth_divergence 无独立显著性，叠加无增量。
+
+### 探索层与覆盖率
+
+31×7×2=434 格 raw p<0.05 共 **87 格**（BH 期望约 22 格，高 ~4 倍）——与 P2 的 77/372≈4 倍自洽，行业层弱信号密度结论不变。市场 breadth 口径（全 A 等权）有效天数 2455/2655、平均有效成分 3538 只；divergence 全行业 NaN 天数 449（主因行业 breadth NaN 传播）；divergence 分位首个就绪日 2018-11-20→2023-08-18 不等。
+
+### 一句话判定
+
+**P2b 单因子扩展未改善主族存活：14 格 BH 仍 0/14（q_min=0.7117），breadth_divergence 方向符号 2/2 符合预登记反转预期但强度远低于显著线（p≥0.44、q14=0.879）、严格切分无候选资格；与 crowding_share 低共线（r=0.42/0.50）亦无独立增量——行业层弱信号（探索层 87/434 raw p<0.05）继续留在 backlog 复活轨道，主族结论维持 P2「无过 BH 横截面 alpha」。**
+
+### 门禁（P2b 后复跑）
+
+`python -m tests.research_cross_section` exit 0（56 项断言全过：原 33 + P2b 新增 23——定义手算对账/expanding 无前视/14 格完整性/旧 12 格 120 项逐格相等/BH q 重算/切分无重叠/披露节与独立条目）；`python -m tests.research_golden` exit 0（L1 parity 60/60 maxΔ=0）；`python -m tests.governance_gate` exit 0；`python -m tests.docs_contract` exit 0。双跑验证：panel_v2.json（去 as_of）/panel_v2.md（去 as_of）/trial_entry_p2b.json（去 ts）/ic_daily_p2b.csv（逐字节）两跑全等。
