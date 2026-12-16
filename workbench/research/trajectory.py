@@ -45,6 +45,11 @@ N_BOOT = 1200
 ROLL_MIN_N = 20
 YEAR_MIN_N = 15
 START_YEAR = 2015
+EXT_START_YEAR = 2005  # 扩展轨滚动起点（2002-01-04 起缓存 + expanding(min_periods=250) 暖机后）
+
+# 终考专用扩展轨键：rp/erp_attrib 卡 history.pct 窗口 2002-base（生产矩阵窗 2016 起，
+# 扩展轨仅作轨迹语境不替代 stop_rule 监控口径）。见 docs/research/V3_P10_bond10_ext.md §4。
+EXT_KEYS = ("rp", "erp_attrib")
 
 # 预登记映射：spec hypothesis key → compute_states 状态标签（与 B2 TARGETS 同标签）。
 STATE_LABEL = {
@@ -73,6 +78,22 @@ def _pct_series(matrix: pd.DataFrame, key: str, index: pd.DatetimeIndex) -> pd.S
         raise SystemExit(f"factor_matrix 缺列 {col}（key={key}）；不静默降级")
     s = pd.to_numeric(matrix[col], errors="coerce")
     s.index = pd.to_datetime(matrix["date"])
+    return s.reindex(index)
+
+
+def _card_pct_2002(mood: dict, key: str, index: pd.DatetimeIndex) -> pd.Series:
+    """rp/erp_attrib 卡 history.pct（2002-base expanding，生产同一定义）对齐到日历索引。"""
+    if key == "rp":
+        hist = mood["panels"]["rp"]["history"]
+    elif key == "erp_attrib":
+        hist = mood["macro_panels"]["erp_attrib"]["history"]
+    else:
+        raise SystemExit(f"扩展轨键 {key!r} 无卡 history 映射；不静默降级")
+    vals = {}
+    for d in hist:
+        p = d.get("pct")
+        vals[pd.Timestamp(d["date"])] = float(p) if p is not None else float("nan")
+    s = pd.Series(vals).sort_index()
     return s.reindex(index)
 
 
@@ -129,6 +150,34 @@ def build_trajectory(now: date | None = None, data_dir=DATA,
             "state": label, "horizon": int(hyp["horizon"]), "sign": int(hyp["sign"]),
             "tier": hyp.get("tier", "primary"), "rolling3y": rolling, "yearly": yearly,
         }
+
+    # 终考专用扩展轨（rp/erp_attrib 2002-base，无条件）：同 B2 方法同参数，仅窗口与口径不同。
+    ext_starts = pd.date_range(f"{EXT_START_YEAR}-01-01", pd.Timestamp(now), freq="6MS")
+    ext_years = list(range(EXT_START_YEAR, now.year + 1))
+    ext = {}
+    for hyp in spec["hypotheses"]:
+        key = hyp["key"]
+        if key not in EXT_KEYS:
+            continue
+        pct2 = _card_pct_2002(mood, key, close.index)
+        if pct2.notna().sum() < ROLL_MIN_N:
+            raise SystemExit(f"扩展轨 {key} 2002-base pct 有效日不足 {ROLL_MIN_N}；不静默降级")
+        up2 = up_full[int(hyp["horizon"])]
+        direction = int(directions[key])
+        uncond = pd.Series(True, index=close.index)
+        rolling2 = []
+        for t0 in ext_starts:
+            t1 = t0 + pd.DateOffset(years=3)
+            inwin = (close.index >= t0) & (close.index < t1)
+            row = _edges(uncond & inwin, pct2, up2, int(hyp["horizon"]), direction, key, ROLL_MIN_N)[0]
+            rolling2.append([str(t0.date()), row[0], row[1], row[2]])
+        yearly2 = {}
+        for y in ext_years:
+            inwin = (close.index >= f"{y}-01-01") & (close.index < f"{y + 1}-01-01")
+            row = _edges(uncond & inwin, pct2, up2, int(hyp["horizon"]), direction, key, YEAR_MIN_N)[0]
+            yearly2[str(y)] = [row[0], row[1]]
+        ext[key] = {"horizon": int(hyp["horizon"]), "rolling3y": rolling2, "yearly": yearly2}
+    out["ext_2002"] = ext
     return out
 
 
@@ -148,6 +197,30 @@ def _md(payload: dict) -> str:
             f"{y}:{'NA' if v[0] is None else f'{v[0]:+.0f}({v[1]})'}"
             for y, v in h["yearly"].items())
         lines.append(f"日历年：{yline}")
+        lines.append("")
+    if payload.get("ext_2002"):
+        lines.append("## 扩展口径轨（rp/erp 2002-base，终考专用语境）")
+        lines.append("")
+        lines.append("口径：mood_data 卡 history.pct（与生产 pct_exp 同一定义 expanding 分位，"
+                     "窗口自 2002-01-04）；不进入 stop_rule 监控（监控用生产矩阵口径）；仅轨迹语境。")
+        lines.append("")
+        for key, h in payload["ext_2002"].items():
+            lines.append(f"### {key}（h={h['horizon']}，无条件）")
+            lines.append("")
+            lines.append("| 滚动窗起点 | edge_pp | n | p_shift |")
+            lines.append("|---|---:|---:|---:|")
+            for t0, edge, n, p in h["rolling3y"]:
+                e = "—" if edge is None else f"{edge:+.1f}"
+                ps = "—" if p is None else f"{p:.3f}"
+                lines.append(f"| {t0} | {e} | {n} | {ps} |")
+            lines.append("")
+            yline2 = "  ".join(
+                f"{y}:{'NA' if v[0] is None else f'{v[0]:+.0f}({v[1]})'}"
+                for y, v in h["yearly"].items())
+            lines.append(f"日历年：{yline2}")
+            lines.append("")
+        lines.append("披露：rp 与 erp_attrib 卡 history 现值逐日相同（rp=ep−bond10 与 erp 列同源），"
+                     "两扩展轨数值将一致；存量卡片构造，非本轮引入。")
         lines.append("")
     lines.append("*研究层产物，append-only；不构成投资建议。*")
     return "\n".join(lines) + "\n"

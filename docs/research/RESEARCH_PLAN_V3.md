@@ -212,6 +212,10 @@ P8: tests.research_lag_sensitivity=0（23 项）；golden=0；governance=0
     产物 data/research/lag_sensitivity/{decay.json,decay.md}；T_V3_P8（n_tests=40）
 P9: tests.research_trajectory=0（12 断言）；refresh.plan(force=True) items 含 trajectory；
     data/research/trajectory/2026-W51.{json,md} 落盘；trial_log V3-P9-2026-W51 自动追加
+P9 扩展轨（终考专用口径低风险版，2026-12-16）：trajectory.py 增 rp/erp_attrib 2002-base
+    扩展轨（mood_data 卡 history.pct 同生产 expanding 定义、窗口 2002-01-04 起、滚动起点 2005、
+    无条件轨不进入 stop_rule 监控）；tests.research_trajectory 扩至 16 断言全绿；
+    W51 产物含扩展节+rp/erp 卡 history 现值同源披露；V3_P10 §4 候选的低风险实现已落地。
 后续批次: tests.research_oos_spec=0（全链对账 24+ 项）；tests.research_cross_section=0（56 项=原 33+P2b 23）；
     tests.docs_contract=0；tests.governance_gate=0；tests.research_golden=0（二次重冻结后 maxΔ=0）；
     tests.research_registry=0；tests.point_in_time=0；tests.turnover_gate=0；workbench.verify --no-network=0（59 序列 FAIL 0）

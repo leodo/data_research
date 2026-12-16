@@ -97,6 +97,23 @@ def main() -> int:
             years_ok = False
     check("日历年轨 2015→当年连续", years_ok)
 
+    # 终考专用扩展轨（rp/erp 2002-base）：键对齐 spec∩EXT_KEYS、滚动起点 2005、首年有边、md 披露在位。
+    ext = payload.get("ext_2002")
+    check("ext_2002 存在", isinstance(ext, dict) and len(ext) > 0, str(type(ext)))
+    ext_keys_expected = sorted(set(keys) & set(TRAJ.EXT_KEYS))
+    check("ext_2002 键 = spec∩EXT_KEYS", sorted(ext.keys()) == ext_keys_expected,
+          f"{sorted(ext.keys())} vs {ext_keys_expected}")
+    ext_ok = True
+    for k, h in ext.items():
+        if not h["rolling3y"] or h["rolling3y"][0][0] != "2005-01-01":
+            ext_ok = False
+        first_year = h["yearly"].get("2005")
+        if first_year is None or first_year[0] is None:
+            ext_ok = False
+    check("扩展轨滚动起点 2005-01-01 且首年有边", ext_ok)
+    check("md 含扩展口径轨节与披露行",
+          "扩展口径轨（rp/erp 2002-base" in md and "rp 与 erp_attrib 卡 history 现值逐日相同" in md)
+
     # 幂等：同周重跑不重复落盘、不重复追加。
     out2 = TRAJ.run(now=today)
     check("同周重跑 written=False", out2["written"] is False, str(out2))
