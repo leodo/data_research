@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>指标总览 · 2026-12-15 · 市场观察台</title>
+<style>
+:root{--bg:#0b1020;--card:#131a2e;--card2:#182138;--line:#232e4a;--txt:#c8d4e8;--dim:#7e8db0;--amber:#f5b942;--teal:#4fd1c5;--red:#ef6461;--blue:#60a5fa;--purple:#a78bfa;--pink:#f472b6}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1a2440 0%,var(--bg) 55%);color:var(--txt);
+font-family:"Microsoft YaHei","PingFang SC",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.65}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 20px 60px}
+header{padding:26px 0 10px}
+.kicker{color:var(--amber);letter-spacing:.35em;font-size:12px;text-transform:uppercase}
+h1{font-size:30px;margin:8px 0 6px;color:#f2f6ff;font-weight:700}
+.sub{color:var(--dim);font-size:13px}
+.hero{margin:18px 0 6px;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(135deg,#182138 0%,#131a2e 70%)}
+.hero .one{font-size:17px;color:#f2f6ff;font-weight:600}
+.hero .one em{color:var(--amber);font-style:normal}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:#0f1526;font-size:12.5px;color:var(--txt)}
+.chip b{color:#fff}
+section{margin-top:30px}
+h2{font-size:19px;color:#f2f6ff;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+h2 .no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--amber);color:#0b1020;font-size:14px;font-weight:700}
+.h2sub{color:var(--dim);font-size:12.5px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.grid{display:grid;gap:14px}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g6{grid-template-columns:repeat(6,1fr)}
+@media(max-width:900px){.g3,.g2,.g6{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.g3,.g2,.g6{grid-template-columns:1fr}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat .k{color:var(--dim);font-size:12px}
+.stat .v{font-size:24px;font-weight:700;color:#f2f6ff;margin-top:2px}
+.stat .v small{font-size:13px;font-weight:400;color:var(--dim)}
+.stat .d{font-size:12px;color:var(--dim);margin-top:2px}
+.stat .d b.up{color:var(--teal)} .stat .d b.dn{color:var(--red)} .stat .d b.am{color:var(--amber)}
+.lead{background:var(--card2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px}
+.lead-t{color:var(--amber);font-weight:700;margin-bottom:4px}
+.lead-x{font-size:13px;color:var(--txt)}
+.note{font-size:12.5px;color:var(--dim);margin-top:10px}
+.note b{color:var(--txt)}
+ul.tight{margin:6px 0 0;padding-left:18px}
+ul.tight li{margin:3px 0;font-size:12.8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--dim);font-weight:600;text-align:left;border-bottom:1px solid var(--line);padding:7px 8px}
+td{border-bottom:1px solid #1b2440;padding:7px 8px;vertical-align:top}
+td.num{font-variant-numeric:tabular-nums;color:#f2f6ff}
+td.dim,.dim{color:var(--dim)}
+td.on{color:var(--teal);font-weight:600} td.off{color:var(--dim)} td.mid{color:var(--amber)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--dim);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.warn{border-left:3px solid var(--red);background:#1c1526;border-radius:10px;padding:10px 14px;font-size:12.8px;color:var(--txt);margin-top:12px}
+.warn b{color:var(--red)}
+footer{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;color:var(--dim);font-size:12px}
+footer code{color:var(--txt);background:#0f1526;padding:1px 6px;border-radius:5px}
+.mood{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.mood.cold{background:#12313a;color:var(--teal)} .mood.hot{background:#3a1c22;color:var(--red)} .mood.mid{background:#33290f;color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">市场观察台 · OBSERVATORY</div>
+  <h1>2026-12-15 指标总览 —— 今夜读数与明日窗口</h1>
+  <div class="sub">盘后派生复盘 · 只读已落盘产物（零网络、零新序列）· 生成于 2026-12-15 23:25</div>
+  <div class="hero">
+    <div class="one">「便宜、杠杆没退、趋势没修复同时成立——结构上更像<em>磨底</em>，不是加速下跌；磨底给不出时点。」</div>
+    <div class="chips">
+      <span class="chip">沪深300 <b>3,991.33</b>（60日线下 <b>-3.5%</b>，一年前 -12.2%）</span>
+      <span class="chip">综合情绪分 <b>31.32</b> <span class="mood cold">偏底部区域</span></span>
+      <span class="chip">恐贪·全市场 <b>12.91</b> <span class="mood cold">恐惧</span></span>
+      <span class="chip">数据置信 <b>57.6</b> <span class="mood mid">黄·仅供参考</span></span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <h2><span class="no">壹</span>今夜三条主线</h2>
+  <div class="h2sub">来自叙事复盘的优先级卡片（priority 越高越靠近结构结论）</div>
+  <div class="grid g3"><div class="lead"><div class="lead-t">钱变散了</div><div class="lead-x">成交额最大的 5% 股票占了全市场 42.5%，比 20 日均值低 3.0 个百分点；按集中度折算相当于有 863 只股票在均分成交量。抱团在松，但绝对水平仍是历史 75% 分位，松得很温和。</div></div><div class="lead"><div class="lead-t">便宜和趋势修复是两件事</div><div class="lead-x">破净率 10.49%（历史 94% 分位）说明估值在极冷一端；但只有 12.5% 的股票还在年线上（历史 11% 分位）。便宜是慢变量的赔率锚，趋势是快变量的结构锚——两者同向偏冷说明磨底区间，不说明反转。</div></div><div class="lead"><div class="lead-t">杠杆没走</div><div class="lead-x">两融余额 2.20 万亿，仍在历史 91% 分位；指数却还在 60 日线下方。杠杆没退，说明这轮调整还没走到「被迫去杠杆」那一步。</div></div></div>
+  <div class="card" style="margin-top:14px">
+    <b style="color:var(--amber)">今日动态</b>
+    <div class="grid g2" style="margin-top:6px">
+      <div><ul class="tight"><li>上涨家数占比 历史分位 38.6（较昨日 -35.4，中性）</li><li>新高新低差 历史分位 54.2（较昨日 -12.6，中性）</li><li>抱团度（前5%成交额占比） 历史分位 74.9（较昨日 +11.5，偏高）</li><li>下跌股放量倍数 档位迁移：中性 → 偏低（今日 25.0 分位）</li></ul></div>
+      <div><ul class="tight" style="color:var(--dim)"><li>两融60日增速 数据截至 12-14，不做当日归因</li><li>两融60日增速 规律时期依赖，2017 年后不延续</li><li>破净率 数据截至 12-14，不做当日归因</li><li>两融余额 数据截至 12-14，不做当日归因</li><li>两融余额 水平含趋势，分位作废、只看变化方向</li><li>票的广度 vs 钱的广度 规律时期依赖，2017 年后不延续</li></ul></div>
+    </div>
+    <div class="note">左：较昨日变化；右：读法约束（数据不删、不插值，只改解读方式）。今日命中 2 条，长期边界 4 条。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">贰</span>仪表盘</h2>
+  <div class="h2sub">状态与确认位 · 位置指标，非择时</div>
+  <div class="grid g6">
+    <div class="stat"><div class="k">综合情绪分</div><div class="v">31.32</div><div class="d">较昨日 <b class="dn">-2.04</b> · 区间 30–40 内 · 偏底部区域</div></div>
+    <div class="stat"><div class="k">底部共振度</div><div class="v">53.9</div><div class="d">目标「回到 60 以上」· 未触发 · 阈值最稳的慢变量</div></div>
+    <div class="stat"><div class="k">顶部共振度</div><div class="v">7.7</div><div class="d">警戒「升破 60」· 远未触发</div></div>
+    <div class="stat"><div class="k">趋势确认</div><div class="v">2/3 <small>已触发</small></div><div class="d">底部确认 1/3 · 反转核心<b class="dn">未成立</b>（迟到过滤器）</div></div>
+    <div class="stat"><div class="k">沪深300 · RSI14</div><div class="v">44.2</div><div class="d">20日低点 3898 上方 · 20日高点 4114 下方</div></div>
+    <div class="stat"><div class="k">置信度（D/E/S）</div><div class="v">57.6 <small>黄</small></div><div class="d">D 86.7 · E 63.5 · S 30.6（尺度错配：年频指标×日频阅读）</div></div>
+  </div>
+  <div class="warn"><b>置信度备注：</b>「数据很全，但证据很薄——这批指标在当前状态下没有通过检验的历史支撑。读数可以看，结论不能据此下。」今日 5 个极值因子：低档「两融60日增速 4.0」；高档「ERP 97 / ERP归因 97 / 破净率 94 / McClellan 91」。</div>
+</section>
+
+<section>
+  <h2><span class="no">叁</span>恐贪七面：大盘撑住，小票极恐</h2>
+  <div class="h2sub">恐惧贪婪指数（0–50 为恐惧区）· 7/7 可用 · 截至 2026-12-15</div>
+  <div class="card"><svg viewBox="0 0 980 264" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><text x="6" y="27" fill="#c8d4e8" font-size="13">cyb</text><rect x="190" y="15" width="82.3" height="17" rx="4" fill="#d64545" opacity="0.9"/><text x="280.3" y="28" fill="#e8eefc" font-size="12.5">7.22</text><text x="830" y="28" fill="#d64545" font-size="12">极度恐惧</text><text x="6" y="61" fill="#c8d4e8" font-size="13">zz2000</text><rect x="190" y="49" width="90.1" height="17" rx="4" fill="#d64545" opacity="0.9"/><text x="288.1" y="62" fill="#e8eefc" font-size="12.5">7.90</text><text x="830" y="62" fill="#d64545" font-size="12">极度恐惧</text><text x="6" y="95" fill="#c8d4e8" font-size="13">zz1000</text><rect x="190" y="83" width="116.2" height="17" rx="4" fill="#e06a5f" opacity="0.9"/><text x="314.2" y="96" fill="#e8eefc" font-size="12.5">10.19</text><text x="830" y="96" fill="#e06a5f" font-size="12">恐惧</text><text x="6" y="129" fill="#c8d4e8" font-size="13">kcb</text><rect x="190" y="117" width="121.1" height="17" rx="4" fill="#e06a5f" opacity="0.9"/><text x="319.1" y="130" fill="#e8eefc" font-size="12.5">10.62</text><text x="830" y="130" fill="#e06a5f" font-size="12">恐惧</text><text x="6" y="163" fill="#c8d4e8" font-size="13">zz500</text><rect x="190" y="151" width="127.3" height="17" rx="4" fill="#e06a5f" opacity="0.9"/><text x="325.3" y="164" fill="#e8eefc" font-size="12.5">11.17</text><text x="830" y="164" fill="#e06a5f" font-size="12">恐惧</text><text x="6" y="197" fill="#c8d4e8" font-size="13">allmarket</text><rect x="190" y="185" width="147.2" height="17" rx="4" fill="#e06a5f" opacity="0.9"/><text x="345.2" y="198" fill="#e8eefc" font-size="12.5">12.91</text><text x="830" y="198" fill="#e06a5f" font-size="12">恐惧</text><text x="6" y="231" fill="#c8d4e8" font-size="13">hs300</text><rect x="190" y="219" width="451.8" height="17" rx="4" fill="#8fa3bf" opacity="0.9"/><text x="649.8" y="232" fill="#e8eefc" font-size="12.5">39.63</text><text x="830" y="232" fill="#8fa3bf" font-size="12">中立</text></svg>
+    <div class="note">沪深300 处于<b>中立（39.63）</b>，而中证2000 / 创业板指在<b>极度恐惧（7.9 / 7.22）</b>，中证1000、科创50、中证500、全市场均在恐惧区——恐惧集中在中小市值一端，大小分化是今日情绪结构的主特征。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">肆</span>估值与杠杆：极冷分位 × 高位杠杆</h2>
+  <div class="h2sub">关键指标历史分位（0–100，按分位排序）· 组别着色 · * 号项数据截至 12-14</div>
+  <div class="card"><svg viewBox="0 0 1300 591" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="232.0" y1="14" x2="232.0" y2="565" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="232.0" y="581" fill="#9fb0cc" font-size="11" text-anchor="middle">0</text><line x1="403.5" y1="14" x2="403.5" y2="565" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="403.5" y="581" fill="#9fb0cc" font-size="11" text-anchor="middle">25</text><line x1="575.0" y1="14" x2="575.0" y2="565" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="575.0" y="581" fill="#9fb0cc" font-size="11" text-anchor="middle">50</text><line x1="746.5" y1="14" x2="746.5" y2="565" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="746.5" y="581" fill="#9fb0cc" font-size="11" text-anchor="middle">75</text><line x1="918.0" y1="14" x2="918.0" y2="565" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="918.0" y="581" fill="#9fb0cc" font-size="11" text-anchor="middle">100</text><text x="6" y="42.5" fill="#c8d4e8" font-size="12.5">宽基ETF份额合计</text><line x1="232" y1="38.5" x2="909.8" y2="38.5" stroke="#60a5fa" stroke-width="2" opacity="0.55"/><circle cx="909.8" cy="38.5" r="4.6" fill="#60a5fa"/><text x="930" y="42.5" fill="#e8eefc" font-size="12">98.8 分位</text><text x="1014" y="42.5" fill="#9fb0cc" font-size="11.5">5652 亿份</text><text x="1128" y="42.5" fill="#ef6461" font-size="11">异常·截至12-14</text><text x="6" y="67.5" fill="#c8d4e8" font-size="12.5">A股风险溢价 ERP</text><line x1="232" y1="63.5" x2="897.4" y2="63.5" stroke="#f5b942" stroke-width="2" opacity="0.55"/><circle cx="897.4" cy="63.5" r="4.6" fill="#f5b942"/><text x="930" y="67.5" fill="#e8eefc" font-size="12">97.0 分位</text><text x="1014" y="67.5" fill="#9fb0cc" font-size="11.5">2.54%</text><text x="6" y="92.5" fill="#c8d4e8" font-size="12.5">ERP 股债归因</text><line x1="232" y1="88.5" x2="897.4" y2="88.5" stroke="#f5b942" stroke-width="2" opacity="0.55"/><circle cx="897.4" cy="88.5" r="4.6" fill="#f5b942"/><text x="930" y="92.5" fill="#e8eefc" font-size="12">97.0 分位</text><text x="1128" y="92.5" fill="#ef6461" font-size="11">债券端占变动31%</text><text x="6" y="117.5" fill="#c8d4e8" font-size="12.5">自建IV·中证500</text><line x1="232" y1="113.5" x2="885.1" y2="113.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="885.1" cy="113.5" r="4.6" fill="#a78bfa"/><text x="930" y="117.5" fill="#e8eefc" font-size="12">95.2 分位</text><text x="1014" y="117.5" fill="#9fb0cc" font-size="11.5">32.48%</text><text x="1128" y="117.5" fill="#ef6461" font-size="11">历史高位 · 截至12-14</text><text x="6" y="142.5" fill="#c8d4e8" font-size="12.5">破净率</text><line x1="232" y1="138.5" x2="873.4" y2="138.5" stroke="#f5b942" stroke-width="2" opacity="0.55"/><circle cx="873.4" cy="138.5" r="4.6" fill="#f5b942"/><text x="930" y="142.5" fill="#e8eefc" font-size="12">93.5 分位</text><text x="1014" y="142.5" fill="#9fb0cc" font-size="11.5">10.49%</text><text x="1128" y="142.5" fill="#ef6461" font-size="11">z=-2.02 · 截至12-14</text><text x="6" y="167.5" fill="#c8d4e8" font-size="12.5">两融余额</text><line x1="232" y1="163.5" x2="856.9" y2="163.5" stroke="#ef6461" stroke-width="2" opacity="0.55"/><circle cx="856.9" cy="163.5" r="4.6" fill="#ef6461"/><text x="930" y="167.5" fill="#e8eefc" font-size="12">91.1 分位</text><text x="1014" y="167.5" fill="#9fb0cc" font-size="11.5">2.20 万亿</text><text x="1128" y="167.5" fill="#ef6461" font-size="11">截至12-14</text><text x="6" y="192.5" fill="#c8d4e8" font-size="12.5">自建IV·科创50</text><line x1="232" y1="188.5" x2="856.9" y2="188.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="856.9" cy="188.5" r="4.6" fill="#a78bfa"/><text x="930" y="192.5" fill="#e8eefc" font-size="12">91.1 分位</text><text x="1014" y="192.5" fill="#9fb0cc" font-size="11.5">51.19%</text><text x="1128" y="192.5" fill="#ef6461" font-size="11">历史高位 · 截至12-14</text><text x="6" y="217.5" fill="#c8d4e8" font-size="12.5">McClellan 摆动</text><line x1="232" y1="213.5" x2="856.3" y2="213.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="856.3" cy="213.5" r="4.6" fill="#4fd1c5"/><text x="930" y="217.5" fill="#e8eefc" font-size="12">91.0 分位</text><text x="1014" y="217.5" fill="#9fb0cc" font-size="11.5">5.72pp</text><text x="6" y="242.5" fill="#c8d4e8" font-size="12.5">自建IV·中证1000</text><line x1="232" y1="238.5" x2="845.3" y2="238.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="845.3" cy="238.5" r="4.6" fill="#a78bfa"/><text x="930" y="242.5" fill="#e8eefc" font-size="12">89.4 分位</text><text x="1014" y="242.5" fill="#9fb0cc" font-size="11.5">30.72%</text><text x="1128" y="242.5" fill="#ef6461" font-size="11">偏高</text><text x="6" y="267.5" fill="#c8d4e8" font-size="12.5">抱团度·前5%成交占比</text><line x1="232" y1="263.5" x2="745.8" y2="263.5" stroke="#60a5fa" stroke-width="2" opacity="0.55"/><circle cx="745.8" cy="263.5" r="4.6" fill="#60a5fa"/><text x="930" y="267.5" fill="#e8eefc" font-size="12">74.9 分位</text><text x="1014" y="267.5" fill="#9fb0cc" font-size="11.5">42.47%</text><text x="1128" y="267.5" fill="#ef6461" font-size="11">较20日均值 -3.0pp</text><text x="6" y="292.5" fill="#c8d4e8" font-size="12.5">已实现波动 RV20</text><line x1="232" y1="288.5" x2="675.8" y2="288.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="675.8" cy="288.5" r="4.6" fill="#a78bfa"/><text x="930" y="292.5" fill="#e8eefc" font-size="12">64.7 分位</text><text x="1014" y="292.5" fill="#9fb0cc" font-size="11.5">18.35%</text><text x="1128" y="292.5" fill="#ef6461" font-size="11">中位区间</text><text x="6" y="317.5" fill="#c8d4e8" font-size="12.5">新高−新低差</text><line x1="232" y1="313.5" x2="603.8" y2="313.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="603.8" cy="313.5" r="4.6" fill="#4fd1c5"/><text x="930" y="317.5" fill="#e8eefc" font-size="12">54.2 分位</text><text x="1014" y="317.5" fill="#9fb0cc" font-size="11.5">1.52</text><text x="6" y="342.5" fill="#c8d4e8" font-size="12.5">上涨家数占比</text><line x1="232" y1="338.5" x2="496.8" y2="338.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="496.8" cy="338.5" r="4.6" fill="#4fd1c5"/><text x="930" y="342.5" fill="#e8eefc" font-size="12">38.6 分位</text><text x="1014" y="342.5" fill="#9fb0cc" font-size="11.5">39.64%</text><text x="1128" y="342.5" fill="#ef6461" font-size="11">较昨日 -35.4</text><text x="6" y="367.5" fill="#c8d4e8" font-size="12.5">宽度综合分</text><line x1="232" y1="363.5" x2="378.8" y2="363.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="378.8" cy="363.5" r="4.6" fill="#4fd1c5"/><text x="930" y="367.5" fill="#e8eefc" font-size="12">21.4 分位</text><text x="1014" y="367.5" fill="#9fb0cc" font-size="11.5">31.44</text><text x="6" y="392.5" fill="#c8d4e8" font-size="12.5">上涨股成交量占比</text><line x1="232" y1="388.5" x2="377.4" y2="388.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="377.4" cy="388.5" r="4.6" fill="#4fd1c5"/><text x="930" y="392.5" fill="#e8eefc" font-size="12">21.2 分位</text><text x="1014" y="392.5" fill="#9fb0cc" font-size="11.5">35.7%</text><text x="6" y="417.5" fill="#c8d4e8" font-size="12.5">ETF期权持仓PCR</text><line x1="232" y1="413.5" x2="361.7" y2="413.5" stroke="#f472b6" stroke-width="2" opacity="0.55"/><circle cx="361.7" cy="413.5" r="4.6" fill="#f472b6"/><text x="930" y="417.5" fill="#e8eefc" font-size="12">18.9 分位</text><text x="1014" y="417.5" fill="#9fb0cc" font-size="11.5">0.699</text><text x="1128" y="417.5" fill="#ef6461" font-size="11">状态与赔率同向偏冷</text><text x="6" y="442.5" fill="#c8d4e8" font-size="12.5">站上200日线占比</text><line x1="232" y1="438.5" x2="310.9" y2="438.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="310.9" cy="438.5" r="4.6" fill="#4fd1c5"/><text x="930" y="442.5" fill="#e8eefc" font-size="12">11.5 分位</text><text x="1014" y="442.5" fill="#9fb0cc" font-size="11.5">12.52%</text><text x="1128" y="442.5" fill="#ef6461" font-size="11">历史11%分位</text><text x="6" y="467.5" fill="#c8d4e8" font-size="12.5">QVIX</text><line x1="232" y1="463.5" x2="310.2" y2="463.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="310.2" cy="463.5" r="4.6" fill="#a78bfa"/><text x="930" y="467.5" fill="#e8eefc" font-size="12">11.4 分位</text><text x="1014" y="467.5" fill="#9fb0cc" font-size="11.5">15.0</text><text x="1128" y="467.5" fill="#ef6461" font-size="11">偏低</text><text x="6" y="492.5" fill="#c8d4e8" font-size="12.5">两融60日增速</text><line x1="232" y1="488.5" x2="259.4" y2="488.5" stroke="#ef6461" stroke-width="2" opacity="0.55"/><circle cx="259.4" cy="488.5" r="4.6" fill="#ef6461"/><text x="930" y="492.5" fill="#e8eefc" font-size="12">4.0 分位</text><text x="1014" y="492.5" fill="#9fb0cc" font-size="11.5">-15.42%</text><text x="1128" y="492.5" fill="#ef6461" font-size="11">极低档 · 截至12-14</text><text x="6" y="517.5" fill="#c8d4e8" font-size="12.5">自建IV·上证50</text><line x1="232" y1="513.5" x2="246.4" y2="513.5" stroke="#a78bfa" stroke-width="2" opacity="0.55"/><circle cx="246.4" cy="513.5" r="4.6" fill="#a78bfa"/><text x="930" y="517.5" fill="#e8eefc" font-size="12">2.1 分位</text><text x="1014" y="517.5" fill="#9fb0cc" font-size="11.5">10.09%</text><text x="1128" y="517.5" fill="#ef6461" font-size="11">今日最反常 z=-3.32</text><text x="6" y="542.5" fill="#c8d4e8" font-size="12.5">腾落线 ADL</text><line x1="232" y1="538.5" x2="236.1" y2="538.5" stroke="#4fd1c5" stroke-width="2" opacity="0.55"/><circle cx="236.1" cy="538.5" r="4.6" fill="#4fd1c5"/><text x="930" y="542.5" fill="#e8eefc" font-size="12">0.6 分位</text><text x="1014" y="542.5" fill="#9fb0cc" font-size="11.5">-2157</text><text x="1128" y="542.5" fill="#ef6461" font-size="11">历史低位</text></svg>
+    <div class="legend">
+      <span><i style="background:var(--amber)"></i>估值</span>
+      <span><i style="background:var(--red)"></i>杠杆</span>
+      <span><i style="background:var(--teal)"></i>宽度</span>
+      <span><i style="background:var(--purple)"></i>波动</span>
+      <span><i style="background:var(--blue)"></i>资金</span>
+      <span><i style="background:var(--pink)"></i>期权</span>
+      <span>注：分位为全历史位置；「状态偏冷/偏热」按各指标自身方向定义，本图不作综合。</span>
+    </div>
+    <div class="note">估值端三条证据同向偏冷（ERP 97、破净率 93.5、底部共振 74.1，含重叠）；杠杆端两融余额 2.20 万亿仍在 91% 分位——<b>便宜与杠杆高位并存</b>，说明调整尚未走到「被迫去杠杆」阶段。两融60日增速 -15.42% 属极低档，但该规律时期依赖（2015-2016 段），2017 年后不延续，只作边际参考。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">伍</span>价格结构与宽度</h2>
+  <div class="h2sub">沪深300 近 120 个交易日 · 60 日线 · 20 日高低点位</div>
+  <div class="card"><svg viewBox="0 0 980 250" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="34" y1="209.5" x2="968" y2="209.5" stroke="#4fd1c5" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.8"/><text x="966" y="204.5" fill="#4fd1c5" font-size="11" text-anchor="end">20日低点 3898</text><line x1="34" y1="174.7" x2="968" y2="174.7" stroke="#f5b942" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.8"/><text x="966" y="169.7" fill="#f5b942" font-size="11" text-anchor="end">20日高点 4114</text><polyline points="34.0,67.9 41.8,66.8 49.7,65.3 57.5,64.4 65.4,63.2 73.2,61.8 81.1,60.6 88.9,59.7 96.8,58.6 104.6,57.5 112.5,57.0 120.3,56.5 128.2,55.9 136.0,55.5 143.9,55.5 151.7,55.2 159.6,55.1 167.4,55.2 175.3,55.8 183.1,56.2 191.0,56.4 198.8,56.6 206.7,56.7 214.5,57.0 222.4,57.2 230.2,57.8 238.1,58.4 245.9,59.3 253.8,60.1 261.6,61.0 269.5,61.9 277.3,62.7 285.2,63.6 293.0,64.2 300.9,64.6 308.7,65.1 316.6,65.5 324.4,66.0 332.3,66.4 340.1,66.6 347.9,67.2 355.8,68.1 363.6,69.0 371.5,69.8 379.3,70.7 387.2,71.4 395.0,72.3 402.9,73.1 410.7,73.9 418.6,74.5 426.4,74.7 434.3,75.4 442.1,75.9 450.0,76.4 457.8,76.9 465.7,77.8 473.5,78.7 481.4,79.7 489.2,80.9 497.1,82.4 504.9,83.7 512.8,84.9 520.6,86.4 528.5,87.4 536.3,88.5 544.2,89.6 552.0,90.8 559.9,91.8 567.7,93.2 575.6,94.5 583.4,95.7 591.3,96.9 599.1,98.4 607.0,99.7 614.8,100.8 622.7,102.4 630.5,104.0 638.4,105.5 646.2,106.4 654.1,107.6 661.9,109.3 669.7,111.1 677.6,112.8 685.4,114.3 693.3,116.0 701.1,117.3 709.0,118.8 716.8,120.4 724.7,121.9 732.5,123.3 740.4,124.7 748.2,126.1 756.1,127.7 763.9,129.5 771.8,131.2 779.6,132.8 787.5,134.5 795.3,136.3 803.2,138.1 811.0,140.2 818.9,142.1 826.7,143.8 834.6,145.5 842.4,147.3 850.3,148.9 858.1,150.6 866.0,152.5 873.8,154.0 881.7,155.3 889.5,156.8 897.4,158.2 905.2,159.6 913.1,161.0 920.9,162.5 928.8,164.0 936.6,165.5 944.5,167.0 952.3,168.5 960.2,169.9 968.0,171.2" fill="none" stroke="#4fd1c5" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.85"/><text x="38" y="12" fill="#4fd1c5" font-size="11">60 日线</text><polyline points="34.0,44.7 41.8,40.9 49.7,28.5 57.5,53.0 65.4,43.5 73.2,35.0 81.1,38.3 88.9,62.0 96.8,57.2 104.6,57.2 112.5,65.2 120.3,71.2 128.2,51.7 136.0,67.1 143.9,80.9 151.7,64.6 159.6,66.1 167.4,80.4 175.3,107.7 183.1,96.5 191.0,73.8 198.8,77.3 206.7,75.6 214.5,88.3 222.4,79.7 230.2,101.2 238.1,96.2 245.9,104.4 253.8,98.2 261.6,105.4 269.5,96.1 277.3,86.9 285.2,88.0 293.0,81.0 300.9,79.8 308.7,86.0 316.6,81.6 324.4,85.9 332.3,85.6 340.1,73.5 347.9,76.0 355.8,98.1 363.6,97.4 371.5,93.2 379.3,102.2 387.2,104.0 395.0,97.7 402.9,91.4 410.7,94.8 418.6,92.2 426.4,94.4 434.3,104.7 442.1,103.9 450.0,104.6 457.8,100.3 465.7,102.9 473.5,100.7 481.4,104.6 489.2,110.8 497.1,115.6 504.9,120.5 512.8,115.6 520.6,118.8 528.5,111.2 536.3,106.0 544.2,105.2 552.0,109.6 559.9,122.2 567.7,138.1 575.6,137.4 583.4,135.4 591.3,143.0 599.1,141.9 607.0,146.6 614.8,148.6 622.7,157.9 630.5,166.3 638.4,165.5 646.2,164.9 654.1,168.5 661.9,175.0 669.7,187.2 677.6,176.1 685.4,176.4 693.3,185.1 701.1,179.5 709.0,186.3 716.8,195.4 724.7,190.3 732.5,191.6 740.4,176.7 748.2,174.8 756.1,184.3 763.9,184.0 771.8,183.5 779.6,180.8 787.5,186.0 795.3,190.4 803.2,196.3 811.0,196.9 818.9,195.7 826.7,195.5 834.6,200.4 842.4,199.8 850.3,198.9 858.1,209.5 866.0,209.1 873.8,182.9 881.7,174.6 889.5,179.8 897.4,180.8 905.2,183.4 913.1,192.1 920.9,194.0 928.8,190.8 936.6,193.7 944.5,190.3 952.3,194.7 960.2,193.3 968.0,194.5" fill="none" stroke="#f5b942" stroke-width="2"/><circle cx="968.0" cy="194.5" r="3.6" fill="#f5b942"/><text x="962.0" y="186.5" fill="#f5b942" font-size="12" text-anchor="end">3,991.3</text><text x="34" y="244" fill="#9fb0cc" font-size="11">2026-06-23</text><text x="968" y="244" fill="#9fb0cc" font-size="11" text-anchor="end">2026-12-15</text><line x1="34" y1="171.5" x2="968" y2="171.5" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="30" y="175.5" fill="#9fb0cc" font-size="10.5" text-anchor="end">4134</text><line x1="34" y1="66.5" x2="968" y2="66.5" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="30" y="70.5" fill="#9fb0cc" font-size="10.5" text-anchor="end">4784</text></svg>
+    <div class="grid g2" style="margin-top:12px">
+      <div>
+        <div class="note" style="margin-top:0"><b>宽度快照</b>（截至 12-15）：上涨家数占比 39.64%（38.6 分位，较昨日 -35.4）；上涨股成交量占比 35.7%（21.2 分位）；票的广度与钱的广度基本一致（缺口 -3.9pp）；站上 200 日线占比仅 12.52%（历史 11% 分位）；ADL -2157（0.6 分位，历史低位）；McClellan 摆动 5.72pp（91 分位，动能仍弱）。</div>
+      </div>
+      <div>
+        <div class="note" style="margin-top:0"><b>结构解读：</b>便宜是慢变量的赔率锚，趋势是快变量的结构锚——两者同向偏冷说明磨底区间，不说明反转。只有 12.5% 的股票还在年线上，趋势修复尚未启动。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">陆</span>资金与筹码：三者分歧，筹码在「国家队」手里堆着</h2>
+  <div class="h2sub">20 日变化三口径 · 期指前 20 会员净持仓 · ETF 份额留存</div>
+  <div class="grid g2">
+    <div class="card">
+      <b style="color:var(--amber)">指数 / 两融 / 成交额（20 日）</b>
+      <svg viewBox="0 0 980 132" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="690.0" y1="8" x2="690.0" y2="114" stroke="#2a3550" stroke-width="1.4"/><text x="6" y="34.7" fill="#c8d4e8" font-size="12.5">指数 20 日涨跌</text><rect x="690.0" y="18.4" width="3320.0" height="17.7" rx="3.5" fill="#4fd1c5" opacity="0.9"/><text x="4018.0" y="34.7" fill="#e8eefc" font-size="12" text-anchor="start">+83.00%</text><text x="6" y="70.0" fill="#c8d4e8" font-size="12.5">两融余额 20 日变化</text><rect x="690.0" y="53.7" width="13560.0" height="17.7" rx="3.5" fill="#4fd1c5" opacity="0.9"/><text x="14258.0" y="70.0" fill="#e8eefc" font-size="12" text-anchor="start">+339.00%</text><text x="6" y="105.3" fill="#c8d4e8" font-size="12.5">成交额 20 日变化</text><rect x="254.0" y="89.0" width="436.0" height="17.7" rx="3.5" fill="#ef6461" opacity="0.9"/><text x="246.0" y="105.3" fill="#e8eefc" font-size="12" text-anchor="end">-10.90%</text></svg>
+      <div class="note">系统判定：<b>三者分歧——不宜写成「资金看多/看空」</b>。两融 20 日 +3.39%（常规状态，无去杠杆信号），成交额 20 日 -10.9% 缩量。</div>
+    </div>
+    <div class="card">
+      <b style="color:var(--amber)">期指前 20 会员净持仓（12-15，手）</b>
+      <svg viewBox="0 0 980 176" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="900" y1="6" x2="900" y2="152" stroke="#2a3550" stroke-width="1.4"/><text x="900" y="168" fill="#9fb0cc" font-size="10.5" text-anchor="middle">0 手</text><text x="6" y="29.6" fill="#c8d4e8" font-size="12.5">IF</text><rect x="703.4" y="15.8" width="196.6" height="15.2" rx="3.5" fill="#ef6461" opacity="0.85"/><text x="695.4" y="29.6" fill="#e8eefc" font-size="12" text-anchor="end">-24,280 手</text><text x="6" y="58.8" fill="#c8d4e8" font-size="12.5">IH</text><rect x="792.5" y="45.0" width="107.5" height="15.2" rx="3.5" fill="#ef6461" opacity="0.85"/><text x="784.5" y="58.8" fill="#e8eefc" font-size="12" text-anchor="end">-13,275 手</text><text x="6" y="88.0" fill="#c8d4e8" font-size="12.5">IC</text><rect x="760.8" y="74.2" width="139.2" height="15.2" rx="3.5" fill="#ef6461" opacity="0.85"/><text x="752.8" y="88.0" fill="#e8eefc" font-size="12" text-anchor="end">-17,190 手</text><text x="6" y="117.2" fill="#c8d4e8" font-size="12.5">IM</text><rect x="563.2" y="103.4" width="336.8" height="15.2" rx="3.5" fill="#ef6461" opacity="0.85"/><text x="555.2" y="117.2" fill="#e8eefc" font-size="12" text-anchor="end">-41,601 手</text><text x="6" y="146.4" fill="#c8d4e8" font-size="12.5">四品种合计</text><rect x="120.0" y="132.6" width="780.0" height="15.2" rx="3.5" fill="#ef6461" opacity="0.85"/><text x="112.0" y="146.4" fill="#e8eefc" font-size="12" text-anchor="end">-96,346 手</text></svg>
+      <div class="note">四品种合计净空 <b>-96,346 手</b>（较昨日净空增加 2,395 手）；中信席位 -68,813、国泰君安 +4,733、其他前 20 会员 -32,266。口径仅覆盖交易所披露的前 20 会员，非全市场。</div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <b style="color:var(--amber)">宽基 ETF 份额：历史高位异常</b>
+      <table style="margin-top:8px">
+        <tr><th>指数</th><th>现值(亿份)</th><th>峰值(亿份)</th><th>留存</th></tr>
+        <tr><td>沪深300</td><td class="num">1,382</td><td class="num">2,487<span class="dim">（2024-09-19）</span></td><td class="num">55.6%</td></tr><tr><td>上证50</td><td class="num">250</td><td class="num">611<span class="dim">（2025-04-21）</span></td><td class="num">40.9%</td></tr><tr><td>中证500</td><td class="num">194</td><td class="num">249<span class="dim">（2026-01-06）</span></td><td class="num">78.1%</td></tr><tr><td>中证1000</td><td class="num">354</td><td class="num">433<span class="dim">（2026-01-13）</span></td><td class="num">81.7%</td></tr>
+      </table>
+      <div class="note">宽基ETF份额合计 <b>5,652 亿份</b>（98.8 分位，今日异常榜 z=+0.95，较昨 +38.5 亿份，截至 12-14）。份额堆积是「托底筹码」的历史罕见位置——但异常只表示历史上少见，<b>不是方向信号</b>。基金股票仓位 93.5%（80.5 分位，截至 12-11）；股东净增持（滚动12月）-3,329 亿（37.9 分位，截至 11-01）。</div>
+    </div>
+    <div class="card">
+      <b style="color:var(--amber)">抱团松绑：钱变散了</b>
+      <svg viewBox="0 0 980 200" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><polyline points="34.0,82.1 57.9,85.7 81.9,114.6 105.8,110.0 129.8,148.6 153.7,112.3 177.7,116.5 201.6,154.7 225.6,156.9 249.5,94.4 273.5,106.9 297.4,76.7 321.4,91.0 345.3,115.6 369.3,125.9 393.2,65.2 417.2,32.5 441.1,70.7 465.1,101.3 489.0,93.4 513.0,87.5 536.9,54.2 560.9,98.9 584.8,104.6 608.8,26.5 632.7,89.3 656.7,91.1 680.6,66.6 704.6,29.2 728.5,44.6 752.5,25.0 776.4,70.1 800.4,26.7 824.3,44.3 848.3,82.2 872.2,56.3 896.2,35.0 920.1,67.2 944.1,163.0 968.0,131.2" fill="none" stroke="#f5b942" stroke-width="2"/><circle cx="968.0" cy="131.2" r="3.6" fill="#f5b942"/><text x="962.0" y="123.2" fill="#f5b942" font-size="12" text-anchor="end">42.5</text><text x="34" y="194" fill="#9fb0cc" font-size="11">2026-10-21</text><text x="968" y="194" fill="#9fb0cc" font-size="11" text-anchor="end">2026-12-15</text><line x1="34" y1="134.0" x2="968" y2="134.0" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="30" y="138.0" fill="#9fb0cc" font-size="10.5" text-anchor="end">42</text><line x1="34" y1="54.0" x2="968" y2="54.0" stroke="#2a3550" stroke-width="1" stroke-dasharray="2 4"/><text x="30" y="58.0" fill="#9fb0cc" font-size="10.5" text-anchor="end">46</text></svg>
+      <div class="note">成交额前 5% 股票占比 <b>42.47%</b>，较 20 日均值（45.5%）低约 3.0pp；按集中度折算相当于 <b>863 只股票</b>在均分成交量（有效股票数 862.74）。抱团在松，但绝对水平仍是历史 74.9 分位——<b>松得很温和</b>。</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">柒</span>杠杆边际：两融 60 日增速（去趋势）</h2>
+  <div class="h2sub">两融余额 60 日变化率（去掉长期上行趋势）· 数据截至 12-14 · 负值=去杠杆</div>
+  <div class="card"><svg viewBox="0 0 980 210" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="34" y1="109.7" x2="968" y2="109.7" stroke="#8fa3bf" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/><text x="966" y="105.7" fill="#8fa3bf" font-size="10.5" text-anchor="end">历史10%分位 -9.72%</text><line x1="34" y1="21.4" x2="968" y2="21.4" stroke="#f5b942" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/><text x="966" y="17.4" fill="#f5b942" font-size="10.5" text-anchor="end">历史中位 +3.21%</text><polyline points="34.0,40.6 43.4,44.0 52.9,44.8 62.3,44.4 71.7,53.9 81.2,51.4 90.6,59.9 100.0,62.2 109.5,81.3 118.9,87.1 128.3,92.9 137.8,96.9 147.2,97.7 156.6,100.1 166.1,100.5 175.5,95.8 184.9,99.0 194.4,97.9 203.8,98.7 213.3,97.3 222.7,93.8 232.1,98.1 241.6,106.6 251.0,107.9 260.4,110.5 269.9,105.2 279.3,103.7 288.7,104.8 298.2,104.0 307.6,106.8 317.0,102.6 326.5,97.1 335.9,99.2 345.3,98.4 354.8,101.6 364.2,98.8 373.6,103.6 383.1,110.0 392.5,116.4 401.9,122.5 411.4,129.5 420.8,130.6 430.2,131.2 439.7,134.1 449.1,130.3 458.5,125.2 468.0,127.8 477.4,130.0 486.8,132.7 496.3,134.8 505.7,133.1 515.2,139.5 524.6,134.8 534.0,137.4 543.5,136.2 552.9,131.5 562.3,131.7 571.8,136.8 581.2,134.3 590.6,118.7 600.1,105.7 609.5,106.0 618.9,112.1 628.4,116.0 637.8,112.4 647.2,118.8 656.7,111.4 666.1,112.3 675.5,114.5 685.0,118.9 694.4,125.3 703.8,127.8 713.3,128.8 722.7,137.5 732.1,137.6 741.6,139.4 751.0,137.8 760.4,139.7 769.9,144.5 779.3,149.6 788.7,158.2 798.2,161.6 807.6,159.3 817.1,169.7 826.5,170.8 835.9,169.8 845.4,175.0 854.8,178.5 864.2,178.6 873.7,162.3 883.1,159.4 892.5,155.9 902.0,153.4 911.4,156.3 920.8,153.6 930.3,154.2 939.7,154.1 949.1,151.1 958.6,153.0 968.0,148.6" fill="none" stroke="#4fd1c5" stroke-width="1.8"/><circle cx="968.0" cy="148.6" r="3.4" fill="#4fd1c5"/><text x="962.0" y="140.6" fill="#4fd1c5" font-size="12" text-anchor="end">-15.42%</text><text x="34" y="206" fill="#9fb0cc" font-size="11">约 100 个交易日窗口</text></svg>
+    <div class="note">当前 <b>-15.42%</b>（历史 4.0 分位，极低档；历史区间 p10 -9.72% / 中位 +3.21% / p90 +34.91%）。A 股经验：单边快速下降超过 10% 往往伴随被动平仓，是下跌中后段特征——<b>但该规律属 2015-2016 段，时期依赖，现在不能照用</b>。去掉连续日重叠后为 25 段独立行情。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">捌</span>波动结构：大盘保险便宜，小票保险贵</h2>
+  <div class="h2sub">已实现波动 vs 各指数自建 IV / QVIX（柱上为数值，柱下为历史分位）</div>
+  <div class="card"><svg viewBox="0 0 980 300" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="40" y1="254" x2="940" y2="254" stroke="#2a3550" stroke-width="1"/><rect x="80.5" y="186.0" width="66.1" height="68.0" rx="4" fill="#8fa3bf" opacity="0.92"/><text x="113.6" y="170.0" fill="#e8eefc" font-size="12.5" text-anchor="middle">18.35</text><text x="113.6" y="182.0" fill="#8fa3bf" font-size="10.5" text-anchor="middle">64.7分位</text><text x="113.6" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">RV20 已实现</text><rect x="207.7" y="198.4" width="66.1" height="55.6" rx="4" fill="#60a5fa" opacity="0.92"/><text x="240.7" y="182.4" fill="#e8eefc" font-size="12.5" text-anchor="middle">15.00</text><text x="240.7" y="194.4" fill="#60a5fa" font-size="10.5" text-anchor="middle">11.4分位</text><text x="240.7" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">QVIX</text><text x="240.7" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">偏低</text><rect x="334.8" y="216.6" width="66.1" height="37.4" rx="4" fill="#4fd1c5" opacity="0.92"/><text x="367.9" y="200.6" fill="#e8eefc" font-size="12.5" text-anchor="middle">10.09</text><text x="367.9" y="212.6" fill="#4fd1c5" font-size="10.5" text-anchor="middle">2.1分位</text><text x="367.9" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">自建IV·上证50</text><text x="367.9" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">历史低位 z=-2.77</text><rect x="461.9" y="198.4" width="66.1" height="55.6" rx="4" fill="#60a5fa" opacity="0.92"/><text x="495.0" y="182.4" fill="#e8eefc" font-size="12.5" text-anchor="middle">15.00</text><text x="495.0" y="194.4" fill="#60a5fa" font-size="10.5" text-anchor="middle">16.3分位</text><text x="495.0" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">自建IV·沪深300</text><text x="495.0" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">偏低</text><rect x="589.1" y="140.1" width="66.1" height="113.9" rx="4" fill="#e06a5f" opacity="0.92"/><text x="622.1" y="124.1" fill="#e8eefc" font-size="12.5" text-anchor="middle">30.72</text><text x="622.1" y="136.1" fill="#e06a5f" font-size="10.5" text-anchor="middle">89.4分位</text><text x="622.1" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">自建IV·中证1000</text><text x="622.1" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">偏高</text><rect x="716.2" y="133.6" width="66.1" height="120.4" rx="4" fill="#d64545" opacity="0.92"/><text x="749.3" y="117.6" fill="#e8eefc" font-size="12.5" text-anchor="middle">32.48</text><text x="749.3" y="129.6" fill="#d64545" font-size="10.5" text-anchor="middle">95.2分位</text><text x="749.3" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">自建IV·中证500</text><text x="749.3" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">历史高位</text><rect x="843.4" y="64.2" width="66.1" height="189.8" rx="4" fill="#d64545" opacity="0.92"/><text x="876.4" y="48.2" fill="#e8eefc" font-size="12.5" text-anchor="middle">51.19</text><text x="876.4" y="60.2" fill="#d64545" font-size="10.5" text-anchor="middle">91.1分位</text><text x="876.4" y="270" fill="#c8d4e8" font-size="11.5" text-anchor="middle">自建IV·科创50</text><text x="876.4" y="284" fill="#ef6461" font-size="10.5" text-anchor="middle">历史高位</text></svg>
+    <div class="note">VRP（方差风险溢价）-3.35（11.8 分位，偏低）；RV20 18.35%（64.7 分位）vs QVIX 15.0——<b>保险相对已实现波动偏便宜</b>（价差是可观测结构量，不等于预测，也不等于卖波动策略收益）。今日最反常：<b>上证50 IV 10.09% 处历史低位（z=-2.77，单日分位 -15.3）</b>，而中证500 IV 32.48%、科创50 IV 51.19% 处历史高位——大盘与小盘的波动定价罕见背离。股跌与隐波关系 corr60 -0.106，不显著。期限结构：IF 近月 3986.0（唯一有现货映射，现货 3991.3）；IC2612 距到期 3 天，四品种远月日历基差均为负（IC2701 -97.9bp / 年化 -1276bp）。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">玖</span>明日窗口：历史频率与条件分布</h2>
+  <div class="h2sub">状态转移的历史描述 + 同状态历史条件分布 —— 不是点位预测、不是次日预测</div>
+  <div class="grid g2">
+    <div class="card">
+      <b style="color:var(--amber)">状态转移（一阶历史频率）</b>
+      <svg viewBox="0 0 980 132" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><rect x="300.0" y="14" width="591.6" height="26" rx="4" fill="#4fd1c5" opacity="0.92"/><text x="595.8" y="31" fill="#0b1020" font-size="11.5" font-weight="600" text-anchor="middle">calm 93.9%</text><rect x="893.6" y="14" width="34.6" height="26" rx="4" fill="#f5b942" opacity="0.92"/><rect x="930.2" y="14" width="3.8" height="26" rx="4" fill="#ef6461" opacity="0.92"/><text x="6" y="31" fill="#c8d4e8" font-size="12.5">压力状态 calm（持续10天，均值16.2天）</text><rect x="300.0" y="58" width="505.3" height="26" rx="4" fill="#4fd1c5" opacity="0.92"/><text x="552.6" y="75" fill="#0b1020" font-size="11.5" font-weight="600" text-anchor="middle">中性 80.2%</text><rect x="807.3" y="58" width="57.3" height="26" rx="4" fill="#f5b942" opacity="0.92"/><text x="835.9" y="75" fill="#0b1020" font-size="11.5" font-weight="600" text-anchor="middle">偏强 9.1%</text><rect x="866.6" y="58" width="67.4" height="26" rx="4" fill="#ef6461" opacity="0.92"/><text x="900.3" y="75" fill="#0b1020" font-size="11.5" font-weight="600" text-anchor="middle">偏弱 10.7%</text><text x="6" y="75" fill="#c8d4e8" font-size="12.5">宽度状态 中性（持续4天，均值5.0天）</text></svg>
+      <div class="note">次日历史频率——压力：calm 93.9% / watch 5.5% / stress 0.6%；宽度：中性 80.2% / 偏强 9.1% / 偏弱 10.7%。压力状态 calm 已持续 10 天（历史均值 16.2 天）；宽度中性已持续 4 天（均值 5.0 天）。cn_stress 明确「压力状态不是抄底信号」，fast≥7 对局部底的领先在 2015–2020 / 2021–2026 分样本不稳（30% vs 75%）。</div>
+    </div>
+    <div class="card">
+      <b style="color:var(--amber)">次日收益条件分布（严格同状态，n=158，置信 A）</b>
+      <svg viewBox="0 0 980 150" width="100%" xmlns="http://www.w3.org/2000/svg" role="img"><line x1="60" y1="62" x2="920" y2="62" stroke="#2a3550" stroke-width="1"/><line x1="490.0" y1="18" x2="490.0" y2="120" stroke="#2a3550" stroke-width="1.2" stroke-dasharray="3 3"/><rect x="309.9" y="45" width="298.3" height="34" rx="6" fill="#60a5fa" opacity="0.35"/><line x1="146.0" y1="62" x2="799.1" y2="62" stroke="#60a5fa" stroke-width="2.4"/><line x1="146.0" y1="53" x2="146.0" y2="71" stroke="#60a5fa" stroke-width="2"/><line x1="799.1" y1="53" x2="799.1" y2="71" stroke="#60a5fa" stroke-width="2"/><line x1="452.4" y1="40" x2="452.4" y2="84" stroke="#f5b942" stroke-width="3"/><text x="146.0" y="102" fill="#9fb0cc" font-size="11.5" text-anchor="middle">q10 -1.28%</text><text x="309.9" y="102" fill="#9fb0cc" font-size="11.5" text-anchor="middle">q25 -0.67%</text><text x="452.4" y="102" fill="#f5b942" font-size="11.5" text-anchor="middle">中位 -0.14%</text><text x="608.2" y="102" fill="#9fb0cc" font-size="11.5" text-anchor="middle">q75 +0.44%</text><text x="799.1" y="102" fill="#9fb0cc" font-size="11.5" text-anchor="middle">q90 +1.15%</text><text x="490.0" y="14" fill="#9fb0cc" font-size="11" text-anchor="middle">0%</text></svg>
+      <div class="note">上涨概率 <b>44.3%</b> vs 基准 50.7%（<b>-6.4pp，弱负优势</b>）；中位 -0.14%，IQR [-0.67%, +0.44%]，10–90% 区间 [-1.28%, +1.15%]。5 日窗口：上涨概率 49.7%、中位 -0.06%，无显著优势；20/60 日窗口有效样本仅 7.5/2.4，只在位置极端时略有参考。</div>
+    </div>
+  </div>
+  <div class="warn"><b>边界（系统原文）：</b>以上是历史同状态/相似历史日的前瞻收益分布，不是点位预测；样本重叠、未计成本与分红；1/5 日通常无显著优势。方法：严格同状态 → 放宽 → 相似历史日(k=200)；历史条件分布，非点位预测。</div>
+</section>
+
+<section>
+  <h2><span class="no">拾</span>明日触发器清单</h2>
+  <div class="h2sub">观察项阈值 · 触发才改变解读，未触发则维持「磨底」框架</div>
+  <div class="card">
+    <table>
+      <tr><th>观察项</th><th>当前</th><th>条件</th><th>状态</th><th>备注</th></tr>
+      <tr><td>综合情绪分</td><td class="num">31.32</td><td>跌破 30 / 升破 40</td><td class="mid">区间内 (30–40)</td><td class="dim">位置指标，非择时</td></tr><tr><td>底部共振度</td><td class="num">53.9</td><td>回到 60 以上</td><td class="off">未触发</td><td class="dim">阈值最稳的慢变量</td></tr><tr><td>顶部共振度</td><td class="num">7.7</td><td>升破 60</td><td class="off">未触发</td><td class="dim">顶部警戒</td></tr><tr><td>底部反转核心</td><td class="num">未成立</td><td>回撤≥8% + 昨日20日新低今收涨</td><td class="off">未触发</td><td class="dim">迟到过滤器，不保证不破位</td></tr><tr><td>趋势确认</td><td class="num">2/3</td><td>≥2</td><td class="on">已触发</td><td class="dim">顺势/顶部确认</td></tr><tr><td>沪深300 20日低点</td><td class="num">3991.0</td><td>守住 3898.0</td><td class="on">上方</td><td class="dim">破位需重估</td></tr><tr><td>沪深300 20日高点</td><td class="num">3991.0</td><td>突破 4114.0</td><td class="mid">下方</td><td class="dim">突破才谈右侧</td></tr><tr><td>全A站上200日线占比</td><td class="num">12.5</td><td>回到 20% / 40%</td><td class="off">未触发</td><td class="dim">宽度修复</td></tr><tr><td>沪深300 RSI14</td><td class="num">44.2</td><td>跌破 30 / 升破 70</td><td class="mid">区间内</td><td class="dim">价格类，非独立</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">附</span>数据质量角</h2>
+  <div class="h2sub">今晚的仪表盘本身也在校准</div>
+  <div class="grid g2">
+    <div class="card">
+      <b style="color:var(--amber)">血缘：63 条序列</b>
+      <div class="stat" style="margin-top:8px"><div class="k">新鲜 60 · 滞后 3 · 缺失 0 · 原始/板块错误 0</div></div>
+      <ul class="tight" style="margin-top:8px"><li>QVIX 缓存(300ETF)：截至 2026-11-18（滞后 19 个观测）</li><li>自建 IV · 中证500：截至 2026-12-14（滞后 1 个观测）</li><li>自建 IV · 科创50：截至 2026-12-14（滞后 1 个观测）</li></ul>
+      <div class="note">QVIX-300ETF 缓存为已知孤本类源；IV 中证500/科创50 滞后 1 个观测，不做当日归因。</div>
+    </div>
+    <div class="card">
+      <b style="color:var(--amber)">管线与口径</b>
+      <ul class="tight">
+        <li>今日 16:23 起 option_chain / review 曾连续 2 轮失败，<b style="color:var(--teal)">21:10 后已恢复</b>，今日复盘产物新鲜（21:14 落盘）。</li>
+        <li>底座 stock_daily_adj 过期 4 天（截至 12-09）：研究/回测消费者应拒绝或显式 override。</li>
+        <li>判断结算：上一归档日（12-14）9 条观察项，今日 0 条状态变化；概率校准已完结样本 55 条，评分 0.104（基准恒50为0.25）——可解读，仍需累积。</li>
+        <li>已知边界：IV 曲面仅 12 个交易日不可回填；股票池存在幸存者偏差、价格未复权；死源缓存为孤本禁删禁隔离。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div><b>数据锚点</b>（全部为已落盘派生产物）：<code>data/review/2026-12-15.json</code> · <code>data/daily_reports/2026-12-15.json</code> · <code>data/home_summary.json</code> · <code>data/mood_tech.csv</code> · <code>data/mood_crowding.csv</code> · <code>data/futures_net.csv</code> · <code>data/mood_cn_stress.csv</code></div>
+  <div style="margin-top:6px">本页为盘后派生复盘的再派生：只给历史位置、结构解释与已完结判断的结算，不是点位预测、不是择时信号、不构成投资建议；样本重叠、未计成本与分红。生成时间 2026-12-15 23:25。</div>
+</footer>
+
+</div>
+</body>
+</html>
