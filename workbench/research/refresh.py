@@ -100,6 +100,7 @@ def plan(now: date | None = None, data_dir=DATA, force: bool = False) -> dict:
     items = []
     if weekly:
         items.append({"task": "verifiability", "reason": "weekly"})
+        items.append({"task": "trajectory", "reason": "weekly"})
         for name, spec_path, audit, kind in SPECS:
             sp = Path(spec_path)
             if not sp.exists():
@@ -130,6 +131,18 @@ def run(now: date | None = None, data_dir=DATA, force: bool = False, dry_run: bo
             payload = VF.build_map(as_of=now)
             VF.write(payload)
             done.append({"task": "verifiability", "n": payload["meta"]["n_series"]})
+            continue
+        if item["task"] == "trajectory":
+            from workbench.research import trajectory as TRAJ
+            try:
+                traj = TRAJ.run(now=now, data_dir=data_dir)
+                done.append({"task": "trajectory", "week": traj["week"],
+                             "written": traj["written"],
+                             **({"reason": traj["reason"]} if traj.get("reason") else {})})
+            except (Exception, SystemExit) as e:
+                # 派生链降级（同 run_if_due W1 语义）：轨迹失败不拖垮周频刷新其余项。
+                done.append({"task": "trajectory", "written": False,
+                             "error": f"{type(e).__name__}: {e}"})
             continue
         sp = next(p for name, p, _a, _k in SPECS if name == item["task"])
         spec = X.ExperimentSpec.from_json(sp)

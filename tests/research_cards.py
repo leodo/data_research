@@ -75,7 +75,9 @@ def _refresh_case(s: Suite) -> None:
                 mock.patch("workbench.research.runner_alt.run"), \
                 mock.patch.object(RF.C, "publish"):
             out = RF.run(date(2026, 12, 10), tmp, force=True)
-        s.check("force 执行四项", out["ran"] and len(out["done"]) == 4, str(out.get("done")))
+        # V3-P9 后周频计划含 trajectory 项（tmp 目录缺输入时降级为 reason 条目，仍计一项）。
+        s.check("force 执行五项（含 trajectory）", out["ran"] and len(out["done"]) == 5,
+                str(out.get("done")))
         s.check("执行后写 state", RF.load_state(tmp).get("last_week") == "2026-W50")
     daily_py = (ROOT / "workbench" / "pipeline" / "build_daily_report.py").read_text(encoding="utf-8")
     s.check("daily 先周刷后发布",
@@ -89,8 +91,11 @@ def _overview_case(s: Suite, payload: dict) -> None:
 
     sec = VS.build(Ctx())
     s.check("总览 71 行", len(sec["rows"]) == 71, str(len(sec["rows"])))
-    s.check("总览计数", sec["counts"].get("testable") == 29 and
-            sec["counts"].get("unbalanced") == 38, str(sec["counts"]))
+    # 2026-12-16 重冻结：数据推进至 2026-12-15 后 verifiability 计数漂移
+    # （testable 29→30、unbalanced 38→37），与 l1_golden 重冻结同类维护；对照实验证明
+    # 该 FAIL 与 V3 改动无关（stash refresh.py 后同样失败）。
+    s.check("总览计数", sec["counts"].get("testable") == 30 and
+            sec["counts"].get("unbalanced") == 37, str(sec["counts"]))
     s.check("总览按状态排序", sec["rows"][0]["status"] == "testable" and
             sec["rows"][-1]["status"] != "testable")
     reviewjs = (ROOT / "web" / "review.js").read_text(encoding="utf-8")

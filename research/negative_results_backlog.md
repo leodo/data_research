@@ -330,3 +330,56 @@
 **复活判据**：① 单信号最优者 `dgz` 若在 OOS 失效（首次复考 2028-12-31），联合可能重新占优——因为联合的优势本就不在峰值而在稳健性；② 若引入**配对显著性检验**（同样本、同 n_signal）后差异不显著，则本条应降级为「未验证」而非「不优于」——当前样本不同源是已知弱点；③ M2 的体制分层若显示联合在**震荡体制**下优于单信号（当前 M2 显示只有 22.2% 格体制稳健），则该分层值得重做。
 
 **关联**：N11（多指标联立没救回方向信号，等权>拟合权重）、M3（拟合权重的全样本优势大半是样本内自证）。
+
+---
+
+## V3 弧增量（2026-12-16，RESEARCH_PLAN_V3 P1–P8）
+
+### N14 共线性聚类剪枝（P1，负面）
+
+**假设**：D1 族系被共线性冗余压低 BH 功效；剪枝后真实效应相对通过率上升。
+**结果**：ρ≥0.85 带符号切割（average linkage）仅并 3 对（{rp,erp} ρ=1.0 与 D7 预期一致、{breadth_score,nhnl} 0.90、{margin_participation,qschsl} 0.886），族系 120→102（−15%，未达预登记 60% 判据）；重扫 0/102 存活 BH，q_min 0.765 vs 同窗对照轨 0.801 仅边际改善。raw 丢 2 格（nhnl h1、qschsl h60）——相关对尾档仅部分重叠，显著性不迁移到 medoid。
+**结论**：共线性不是 D1 功效瓶颈，效应量才是（与 A1 功效分析、D4 deflated≈0.5 同向）。
+**复活条件**：因子池 ρ≥0.85 对数 ≥8，或出现 edge≥25pp 格时重测剪枝收益。
+**文件**：[V3_P1_cluster.md](../docs/research/V3_P1_cluster.md)、`data/research/cluster/`、`workbench/research/cluster_prune*.py`、`tests/research_cluster.py`。
+
+### N15 横截面行业面板（P2，负面 + 候选 + 假设三层）
+
+**假设**：行业自有因子对行业相对收益有横截面预测力且跨时期稳定。
+**结果**：主族 12 格（6 因子×h{20,60}，逐日横截面 Spearman + 块 bootstrap + BH）**0/12 存活**（q_min=0.61）。最强 crowding_share|h60 meanIC=−0.0535（拥挤反转：成交额份额分位高→未来 60 日跑输 hs300），raw p=0.0533 边缘；严格切分 train→holdout **同号仅 crowding_share 双 horizon**（holdout −0.0295/−0.0227）；dist_high250 train 显著（p=0.015/0.032）→ holdout 翻转（+0.092→−0.045）教科书样本内假阳性。状态轨唯一 raw p<0.05：底部共振态内 mom250|h60 反转（状态日 IC −0.126 vs 其余日 +0.020，p=0.005，n_state=396）。探索层 372 格 raw p<0.05 共 77 格（BH 期望 ~19，高 4 倍）→ 行业层有弱信号但被稀释。
+**候选（backlog 级，非卡）**：crowding_share|h60 拥挤反转——复活条件：2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持（holdout 2024+ 已被 D4/Tier2 看过，候选≠确证）。
+**假设（不升级）**：底部共振态 mom250|h60 反转。
+**覆盖率披露**：点时归属缺失逐日平均 22%；行业指数散布缺失毒化 rolling250（dist_high250 有效天 1058/2655）；min_periods 放宽列复活条件候选。
+**文件**：[V3_P2_cross_section.md](../docs/research/V3_P2_cross_section.md)、`data/research/cross_section/`、`workbench/research/cross_section*.py`、`tests/research_cross_section.py`。
+
+### N16 分歧度元信号（P5，负面）
+
+**假设**：估值簇−情绪簇分位差扩大预测波动放大（非方向）。
+**结果**：4 格 BH **0/4**（q_min=0.1133）；唯一近门槛 event_h20 edge=+0.2245（方向符假设同向）、raw p=0.0283、q=0.1133 不翻案；趋势轨全平（|ρ|≤0.005）；361 个事件日**全部 div>0 单边**由估值侧主导，符号对照轨退化；与 cn_stress 压力态重叠 lift=1.68（轻度，同属压力族语义）。
+**复活条件**：新 OOS holdout 上 event_h20 同号复现且过 BH → 升候选卡（语义=避险/仓位压缩触发器）。
+**文件**：[V3_P5_divergence.md](../docs/research/V3_P5_divergence.md)、`data/research/divergence/`、`workbench/research/divergence*.py`、`tests/research_divergence.py`。
+
+### N17 IV 期限结构（P7，负面 + weak 候选）
+
+**假设**：IV 期限结构倒挂/ΔIV → 次日/5 日收益（恐慌峰值→反弹，预登记 sign=+1）。
+**结果**：门槛通过（000300 CFFEX IO 连续 1692 天×6 档位 ≥500 门槛）但 8 格 BH **0 存活**（q_min=0.068）。唯一 weak 格 div20|无条件|h5：effect +0.70pp、raw p=0.017、q=0.068、预登记方向符 4/4 同号。slope 4/4 格为负（−0.14~−7.49pp）**与预登记相反**：期限结构倒挂呈动量/延续语义非底部语义（无显著性只记方向）。高波动态格状态日仅 13.2% 被尾部平衡门结构性拦截（N3 教训执行）。own_iv vs 链算 30D IV 一致性 Pearson 0.985。
+**复活条件**：① div20|h5——新 OOS ≥120 交易日同口径重跑，q<0.05 且严格切分 holdout 同号 → 升候选；② slope|高波动待状态日累计 ≥300 重测；③ 状态日不足时不结论。
+**文件**：[V3_P7_iv_term.md](../docs/research/V3_P7_iv_term.md)、`data/research/iv_term/`、`workbench/research/iv_term.py`、`tests/research_iv_term.py`。
+
+### N18 左尾不对称（P6，假设 4/4 成立但无过 BH 候选）
+
+**假设（预登记）**：情绪类因子左尾强于右尾（过热→崩盘），估值类右尾强。
+**结果**：对账 **4/4 成立**（qschsl/margin 左尾 3/4 状态更强；rp/erp 4/4 状态右尾更强、左尾全负）。FDR 存活 2 格全右尾（底部共振≥60 × rp/erp_attrib，+24.0pp，q=0.0——与 D2 家族/Tier2 holdout 重叠，属尾事件口径再确认非独立信号）；左尾最强痕迹=高波动 × margin_participation 过热尾崩盘率 27.9% vs 状态基率 12.1%（asym=4.90，raw p=0.0233，q=0.2189 未过 BH）。与 N4「顶易底难」同构：对称 P(up) 检验未系统性漏掉左尾信号。
+**复活条件**：左尾格未来 OOS 过 BH（高波动 × margin_participation 与 directional_oos_v1 PRIMARY 同因子不同状态/尾别，独立观察不合并族）。
+**文件**：[V3_P6_lefttail.md](../docs/research/V3_P6_lefttail.md)、`data/research/lefttail/`、`workbench/research/lefttail*.py`、`tests/research_lefttail.py`。
+
+### N19 stop_rule 语义修正建议（P4 证据，待规格修订）
+
+**发现**：directional_oos_v1 PRIMARY（低波动|margin h60）确实 regime 条件依赖——低波动**下跌**子格 holdout +22.52pp（p=0.01，n=32）确证，低波动**上涨**子格 −41.44pp 翻转；现行 stop_rule「连续 2 年轨迹翻转且 n≥100」按低波动整格评估实测不会触发，但整格轨迹掩盖 regime 结构。SECONDARY 高波动|rp/erp 体制依赖更强（极差 59.87pp、高波动上涨格翻转 −21.75）；全样本最强格实为低波动下跌 rp/erp +38.12pp（q=0.0）而非预登记高波动格。
+**建议（未动锁定 spec）**：stop_rule 改为按低波动×涨/跌子格分别评估、翻转判定先剔除 regime 切换年；卡片边界写明适用体制；终考复评带状态。specs/directional_oos_v1.json 为 confirmatory 锁定件，修订须新开 spec 修订条目，本条仅作证据与建议登记。
+**文件**：[V3_P4_regime_formal.md](../docs/research/V3_P4_regime_formal.md)、`data/research/regime_formal/`、[DIRECTIONAL_V1_RESULTS §5 补遗](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+
+### N20 发布滞后敏感性（P8，边界注记候选）
+
+**结果**：20 条 lag>0/publish_lag>0 序列三轨 IC 对比——m1m2_gap 收盘口径 h20 IC +0.186→+0.027，衰减 **85.6%**（45 交易日 lag 红利，真实发布时点趋近无效）→「收盘口径高估」卡片边界注记候选；repurchase12 h20 衰减 36.8% 但 h60 反向（−42.5%）不过度解读；日频 lag=1 组 14 条衰减普遍 ±11% 内。发布滞后风险集中在月频长 lag 组。
+**文件**：[V3_P8_lag_sensitivity.md](../docs/research/V3_P8_lag_sensitivity.md)、`data/research/lag_sensitivity/`、`workbench/research/lag_sensitivity.py`、`tests/research_lag_sensitivity.py`。

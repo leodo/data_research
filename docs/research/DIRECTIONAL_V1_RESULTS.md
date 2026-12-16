@@ -110,6 +110,11 @@
 - **A1 功效分析（`power_analysis.py`）**：由 (edge, n, p) 反推有效方差（n_req=n×(z_req/z_obs)²，z_req=2.80=α0.05 双侧 80% 功效），÷触发率→日历年数：**低波动 margin ~1.7 年**（edge 减半 ~6.7 年）；高波动 rp/erp h20 8.0/9.9 年；margin 端点 8.5 年；**其余全部 >10 年**（上涨 qschsl ~108 年、上涨 margin ~224 年、底部共振簇 13-18 年、rp/erp/dgz 端点 63-109 年）。h=60 重叠收益自相关膨胀下，edge<25pp 的格确证需数十年——**未来终考现实收窄为「低波动 margin（近期）+ 高波动估值簇（中期）」**。
 - **A2 预登记（`specs/directional_oos_v1.json`，锁 `53e1a707a385` confirmatory，族=directional_oos_v1，契约测试 `tests.research_oos_spec`）**：数据到达前锁死——PRIMARY 低波动|margin h60（sign −1）；SECONDARY 高波动|rp/erp h20（sign +1）；MONITORING 上涨|qschsl h60（只报轨迹不计确认）。pass = 同号 ∧ 族内 BH q<0.05 ∧ |edge|≥5pp ∧ n≥30；regime 检查（2018-19 regime 是否延续）仅作语境；首次正式复考 ≥24 个月新 OOS（最早 2028-12-31）+ 年度轨迹汇报（B2 方法）+ stop_rule（连续 2 年轨迹翻转且 n≥100 → 降级）。终考用生产口径，Tier 2 扩展口径仅作轨迹证据。与 directional_v1（端点终考）独立并存：两族分跑。
 
+**V3-P4 regime 正式化补遗（2026-12-16，`data/research/regime_formal/`）**：波动(rv20 分位两带)×动量(mom60 符号)四格网格对 D1 全 20 因子 × h{20,60} 重跑条件 edge（160 格 BH：raw 17 / FDR 11 / q_min=0.0）。对终考清单的三条修正证据：
+1. **PRIMARY 格 regime 条件依赖实锤**：低波动|margin h60 两子格 BH 均存活（低波动上涨 +29.66pp q=0.025、低波动下跌 +26.18pp q=0.0），但 2024+ holdout 分化——低波动下跌子格 +22.52pp（p=0.01，n=32）同号确证，低波动上涨子格 −41.44pp 翻转。稳定性条件于 mom60 状态。
+2. **stop_rule 语义缺陷**：现行「连续 2 年轨迹翻转且 n≥100」按低波动整格评估实测不会触发（无连续翻转），整格轨迹掩盖 regime 结构。建议改为低波动×涨/跌子格分别评估、翻转判定先剔除 regime 切换年（锁定 spec 未动，修订建议登记 negative backlog N19）。
+3. **SECONDARY 格体制依赖超预期**：rp/erp_attrib h60 格间极差 59.87pp（低波动下跌 +38.12 q=0.0 vs 高波动上涨 −21.75 翻转）；全样本最强格是低波动下跌而非预登记高波动格——终考复评须带状态条件。margin 滚动轨迹 2018H2-2019 emergence 在子格层面可见且分化（低波动上涨子格最强 +30.68）。轨迹自动化已上线（V3-P9：`workbench/research/trajectory.py` 挂周频刷新链，首条 V3-P9-2026-W51 已落 trial_log）。
+
 ## 6. 边界与 caveat（诚实披露）
 
 1. **h=60 方向锚含样本内选择 caveat**：方向锚按全样本 h=60 IC 符号选定；短 horizon 更干净。
