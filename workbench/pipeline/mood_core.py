@@ -48,8 +48,10 @@ import pandas as pd
 
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
-from workbench.core import (BASE, DATA, TODAY, get_or_fetch, log, pct_rank,
-                  sjoin, stamp_manifest, throttle, trade_dates, window_pct, write_json_js)
+from workbench.core import (BASE, DATA, TODAY, audit_daily_continuity, atomic_write_text,
+                  get_or_fetch, log, pct_rank, sjoin, stamp_manifest, throttle,
+                  trade_dates, window_pct, write_json_js, write_series)
+from datetime import datetime
 from workbench.clock import clock as market_clock
 
 
@@ -87,7 +89,9 @@ def fetch_bond10():
 
     fresh = None
     try:
-        fresh = ak.bond_zh_us_yield_em(start_date="20100101")
+        # 2026-12-16 V3_P10：源实测有 2002-01-04 起数据，原 start_date="20100101"
+        # 是 fetch 参数自截（Tier2 实证扩展段与生产重叠段 max|diff|=0.0000）。
+        fresh = ak.bond_zh_us_yield_em(start_date="20020101")
     except Exception as e:  # noqa: BLE001 - 东财接口异常种类不固定
         log(f"    [bond10] 抓取失败：{type(e).__name__}，沿用本地缓存")
 
@@ -107,6 +111,34 @@ def fetch_bond10():
     d = old[["日期", "中国国债收益率10年"]].dropna().copy()
     d["日期"] = pd.to_datetime(d["日期"])
     return sjoin(d.set_index("日期")["中国国债收益率10年"], "bond10")
+
+
+# 1b') bond10 连续性审计（2026-12-16 V3_P10 扩展登记）：对照官方交易日历
+# core.audit_daily_continuity（同 below_net 惯例）：内部短缺口线性插值并逐日登记
+# data/bond10_audit.json，硬缺口/边界缺口抛错让 mood 步判脏重采，绝不静默填值。
+# 源实测仅 8 个孤立缺失日（2002-2004，单段最长 2 日），均走插值登记路径。
+def _audit_bond10(s: pd.Series) -> pd.Series:
+    cal = trade_dates("19901219")
+    if not cal:
+        log("    [bond10] 无官方交易日历缓存，跳过连续性审计（不插值）")
+        return s
+    filled, report = audit_daily_continuity(
+        s, cal, max_gap=7, label="bond10",
+        expected_start=str(s.index.min().date()), raise_on_hard=True)
+    report["generated_at"] = datetime.now().isoformat(timespec="seconds")
+    atomic_write_text(DATA / "bond10_audit.json",
+                      json.dumps(report, ensure_ascii=False, indent=1))
+    interp = report.get("interpolated") or []
+    if interp:
+        # 只把缺失交易日以插值补进缓存，保留源自带的周末行（生产 rp 并集日历惯例不变）。
+        add = filled.loc[filled.index.isin([pd.Timestamp(d) for d in interp])]
+        out = pd.concat([s, add])
+        out = out[~out.index.duplicated(keep="last")].sort_index()
+        write_series(DATA / "mood_bond10.csv", out, value_col="bond10")
+        log(f"    [bond10] 日历短缺口插值 {len(interp)} 日已写回缓存并登记 bond10_audit.json")
+    else:
+        log(f"    [bond10] 连续性审计通过（{report.get('n_present', '?')}/{report.get('n_calendar', '?')} 日无缺口）")
+    return out if interp else s
 
 
 # 5) 全市场换手率（交易所权威口径，由 rebuild_turnover.py 生成）
@@ -529,6 +561,8 @@ def load_sources():
     # 10 年国债：东财当天傍晚就出当日值；缓存止于旧交易日时按日期门控重抓
     src["bond10"] = get_or_fetch("bond10", fetch_bond10, value_col="bond10",
                                  expected=market_clock().expected(0))
+    if src["bond10"] is not None:
+        src["bond10"] = _audit_bond10(src["bond10"])
 
     log("[src 2/7] 全市场换手率(交易所权威口径) ...")
     try:
@@ -702,7 +736,7 @@ def calc_rp(src):
         rp = (ep.reindex(idx).ffill() - bond10.reindex(idx).ffill()).dropna()
         rp = rp[rp.index <= TODAY]
         p = make_panel("rp", "A股风险溢价", rp,
-                       "全A平均市盈率(乐咕 stock_market_pe_lg 无参，月频1997-12起)算盈利收益率1/PE，减10年国债收益率(东财 bond_zh_us_yield_em 日频2010起)；两序列各自ffill到交易日历并集后相减。2026-11-20 修复此前 symbol 参数失效误用科创板PE(90.51)的失真口径",
+                       "全A平均市盈率(乐咕 stock_market_pe_lg 无参，月频1997-12起)算盈利收益率1/PE，减10年国债收益率(东财 bond_zh_us_yield_em 日频2002-01-04起，2026-12-16 由 2010 扩展)；两序列各自ffill到交易日历并集后相减。2026-11-20 修复此前 symbol 参数失效误用科创板PE(90.51)的失真口径",
                        reverse=True, desc="股票相对债券的预期收益补偿，越高越接近底部区域(反向指标)。PE 为月频数据按日对齐，月内数值不变属正常；分位基于日频填充序列计算")
         # 联动股债归因：低利率可能制造「便宜错觉」，在主卡直接给出警示
         if p is not None:

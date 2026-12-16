@@ -145,6 +145,18 @@
    "source": "relock",
    "note": "stop_rule_revision_v1：新增 extra.stop_rule_revision_v1 块（依据 V3-P4 regime 正式化 / backlog N19 / DIRECTIONAL_V1_RESULTS §5 补遗第 2 条），原 extra.oos_schedule.stop_rule 文本逐字未改；spec 修订本体随下一提交（V3 后续批次）落库，git_sha 指 commit 510c55f 为锁链基线。",
    "supersedes": "53e1a707a3856c3ba348b5f9b2feaaf045c75363"
+  },
+  {
+   "name": "directional_oos_v1",
+   "spec_sha1": "fdd22042e8cbf017b33dc22455573ee7bfca3761",
+   "registered_at": "2026-12-16T15:13:19+08:00",
+   "locked_at": "2026-12-16T15:13:19+08:00",
+   "author": "lead",
+   "git_sha": "60e1c137afbc371891c1d2bdde65ca7ecd8385ff",
+   "mode": "confirmatory",
+   "source": "relock",
+   "note": "basis_note 修订（V3_P10 bond10 扩展回 2002）：rp/erp 生产口径起点 2010→2002，矩阵窗与终考单行 n 不变披露；hypotheses/stop_rule_revision_v1 无变化。",
+   "supersedes": "5c2ed783872dc4e55e9e8ef2601fb4423db04b21"
   }
  ]
 }

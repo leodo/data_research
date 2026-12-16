@@ -41,6 +41,8 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 
 **状态（2026-12-16 集成完成）**：P0–P9 全部 ☑。八阶段并行执行完毕（8 个研究 agent），lead 集成动作：trial_log 合并 8 条（T_V3_P1–P8，总 51 条，append-only）+ P9 自动条目 V3-P9-2026-W51；backlog 增量 N14–N20；DIRECTIONAL_V1_RESULTS §5 补遗（P4 终考修正三条）；全量研究套件复跑 56 项（53 research_* + governance + docs + frontend contract）除两处已修复/已披露项外全绿。集成期修复：① refresh 周频链对缺输入的降级链（trajectory 模块输入缺失/SystemExit 降级跳过，refresh.run try/except 兜底——research_cards force 五项断言同步更新）；② tests.research_cards 总览计数重冻结（testable 29→30、unbalanced 38→37，对照实验证明与 V3 无关的数据漂移）。
 
+**后续批次状态（2026-12-16 晚，用户批准「全部按建议继续」）**：① stop_rule 修订闭环 ☑（specs/directional_oos_v1.json extra.stop_rule_revision_v1 + registry 锁链 relock v1/v2 + 契约测试全链对账 24+ 项绿 + trial_log T_V3_STOPRULE）；② FEATURES.md 三条卡片边界注记 ☑（commit 60e1c13）；③ P2b 行业因子扩展 ☑（breadth_divergence 主族 14 格仍 0/14，符号 2/2 符合预登记反转预期但不显著；状态内宽度发散反转 p=0.0117 与 mom250|h60 p=0.005 同族假设级；trial_log T_V3_P2B）；④ bond10 扩展回 2002 ☑（缓存 4236→6240 行、连续性审计 8 插值日登记、rp/erp 重叠段 raw max|diff|=0.000000、矩阵窗不变披露、golden 二次重冻结消除存量红、11 门禁绿；trial_log T_V3_P10）；⑤ 提交拆分 ☑：commit 510c55f（V3 弧）/ 60e1c13（后续批次）/ 后续 bond10 扩展提交。trial_log 现 54 条。
+
 ## 3. 各阶段规格
 
 ### P0 基线修复：golden fixture 重冻结
@@ -172,6 +174,9 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 | P7 IV 期限结构 | 负面+weak 候选 | 门槛通过（000300 连续 1692 天×6 档）但 0/8 BH（q_min=0.068）；div20|h5 weak raw p=0.017/q=0.068 方向符预登记；slope 4/4 为负与预登记相反（倒挂=动量延续语义） | own_iv vs 链算 IV 一致性 Pearson 0.985；复活=新 OOS ≥120 日 div20 同号过 BH | N17 |
 | P8 发布滞后敏感性 | ☑ 边界注记候选 | 20 序列三轨对比；m1m2_gap h20 衰减 85.6%（45 日 lag 红利）；日频 lag=1 组 ±11% 内 | m1m2_gap「收盘口径高估」卡片边界注记候选 | N20 |
 | P9 轨迹自动化 | ☑ 上线 | tests.research_trajectory 12/12 绿；refresh 周频计划含 trajectory；首条 V3-P9-2026-W51 落 trial_log | 终考年度轨迹汇报自动化；stop_rule 子格修正建议见 P4/N19 | — |
+| STOPRULE 修订 | ☑ 闭环 | registry 锁链 PREREG(53e1a707)→REV1(5c2ed783, stop_rule_revision_v1)→REV2(fdd22042, basis_note)；契约测试全链对账绿 | 终考按子格规则执行；翻转判定剔除 regime 切换年 | N19 状态行已更新 |
+| P2b 行业因子扩展 | ☑ 负面（假设级收获） | 14 格 BH 0/14（q_min=0.7117）；breadth_divergence 符号 2/2 符合反转预期、p≥0.44 不显著；旧 12 格 120 项逐格不变；状态内宽度发散反转 p=0.0117 | 主族结论维持 P2；状态内反转结构进假设池 | — |
+| P10 bond10 扩展回 2002 | ☑ 入库一致 | 缓存 4236→6240 行（2002-01-04 起）；审计 8 插值日登记 bond10_audit.json；rp/erp 重叠段 max|diff|=0.000000；矩阵行数不变（FACTOR_START=2016）、终考单行 n 不变；增益=pct_exp expanding 基 8→24 年；golden 二次重冻结（sha 9926c871…） | 终考 rp/erp 样本实质增益有限（矩阵窗固定）；吃满 24 年需另动 FACTOR_START 或终考专用口径（阶段文档 §4 候选） | — |
 
 **弧级结论**：九个阶段合起来把「指数择时线」的边际收益问题钉死了——剪枝救不了功效（P1）、横截面暂无过 FDR alpha（P2）、执行层无损耗（P3）、信号 regime 依赖且近年 emergence（P4/P5）、左尾比右尾弱（P6）、IV 结构噪音（P7）、发布滞后风险集中月频组（P8）。**唯一值得带进未来 OOS 的活信号清单**（按证据强度）：① 低波动下跌态 margin_participation h60（holdout p=0.01 确证级）；② 底部共振态 rp/erp_attrib h60（FDR q=0.0，市场-wide 复现过）；③ crowding_share|h60 行业拥挤反转（train→holdout 同号，raw 边缘）；④ 低波动态 margin h60（directional_oos_v1 PRIMARY，待 2028-12-31 终考）。其余全部进 backlog 带复活条件，不反复调参。
 
@@ -207,6 +212,11 @@ P8: tests.research_lag_sensitivity=0（23 项）；golden=0；governance=0
     产物 data/research/lag_sensitivity/{decay.json,decay.md}；T_V3_P8（n_tests=40）
 P9: tests.research_trajectory=0（12 断言）；refresh.plan(force=True) items 含 trajectory；
     data/research/trajectory/2026-W51.{json,md} 落盘；trial_log V3-P9-2026-W51 自动追加
+后续批次: tests.research_oos_spec=0（全链对账 24+ 项）；tests.research_cross_section=0（56 项=原 33+P2b 23）；
+    tests.docs_contract=0；tests.governance_gate=0；tests.research_golden=0（二次重冻结后 maxΔ=0）；
+    tests.research_registry=0；tests.point_in_time=0；tests.turnover_gate=0；workbench.verify --no-network=0（59 序列 FAIL 0）
+    commit 510c55f（V3 弧 42 文件）/ 60e1c13（后续批次 9 文件）/ bond10 扩展提交（见 git log）
+    trial_log：54 条（T_V3_P1–P8 + V3-P9-2026-W51 + T_V3_STOPRULE + T_V3_P2B + T_V3_P10）
 集成: 全量套件 python -m tests.research_*（53 模块）+ governance_gate + docs_contract + frontend_contract
     → 全 0（集成期修复 research_cards 两处：trajectory 五项断言、总览计数重冻结 30/37）
     trial_log：51 条（新增 T_V3_P1–P8 八条 + V3-P9-2026-W51 自动条目；append-only，历史条目未触碰）

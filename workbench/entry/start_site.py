@@ -305,9 +305,10 @@ STEPS_RAW = [
     # ---- 汇总层：只读上游产物，上游一动就必须重算 ----
     dict(key="mood", group="mood", label="情绪面板(综合)",
          module="workbench.pipeline.build_mood", probe=_p_mood, lag=0,
+         audit="bond10_audit.json",
          depends=("turnover", "crowding", "etf_ratio", "margin", "pb", "breadth", "below_net",
-                  "breadth_extra", "arms", "fund_position", "money_supply", "repurchase",
-                  "holder_change")),
+                   "breadth_extra", "arms", "fund_position", "money_supply", "repurchase",
+                   "holder_change")),
     dict(key="confirm", group="mood", label="拐点确认层(背离/涨跌停/VRP)",
          module="workbench.pipeline.build_confirm", probe=_p_json("confirm_data.json", "data_date"), lag=0,
          depends=("mood", "fg")),

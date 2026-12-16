@@ -33,6 +33,10 @@ EXPECTED_SIGNS = {
 # 翻转，整格 stop_rule 实测不触发（backlog N19；DIRECTIONAL_V1_RESULTS §5 补遗第 2 条）。
 LOCKED_SHA1_PREREG = "53e1a707a3856c3ba348b5f9b2feaaf045c75363"
 SPEC_SHA1_REV1 = "5c2ed783872dc4e55e9e8ef2601fb4423db04b21"
+# 2026-12-16T15:13:19+08:00 relock v2：basis_note 修订（V3_P10 bond10 扩展回 2002，
+# rp/erp 生产口径起点 2010→2002；矩阵窗与终考单行 n 不变披露）。锁链：
+# PREREG(53e1a707) → REV1(5c2ed783, stop_rule_revision_v1) → REV2(fdd22042e8cb, basis_note)。
+SPEC_SHA1_REV2 = "fdd22042e8cbf017b33dc22455573ee7bfca3761"
 ORIG_STOP_RULE = ("PRIMARY/SECONDARY 格连续 2 个年度轨迹翻转且 n>=100 "
                   "→ 降级为 monitoring 并登记 negative backlog")
 
@@ -60,20 +64,24 @@ def main() -> int:
     s.check("存在非 legacy 锁条目", len(entries) >= 1, str(len(entries)))
     if entries:
         latest = max(entries, key=lambda e: e["locked_at"])
-        # 2026-12-16 stop_rule_revision_v1 修订后锁链对账（registry append-only）：
-        # 最新非 legacy 条目 = 修订后 sha1（relock，locked_at 14:47:20）；
-        # 其 supersedes 目标 = 修订前锁值 53e1a707（历史证据不动）；spec.sha1() 与修订后一致。
-        s.check("registry 最新锁条目 = 修订后 sha1（relock v1）",
-                latest["spec_sha1"] == SPEC_SHA1_REV1,
+        # 2026-12-16 锁链全链对账（registry append-only）：
+        # 最新非 legacy 条目 = REV2（basis_note relock）；链上 REV2.supersedes=REV1、
+        # REV1.supersedes=PREREG（历史证据不动）；spec.sha1() 与 REV2 一致。
+        s.check("registry 最新锁条目 = REV2 sha1（basis_note relock）",
+                latest["spec_sha1"] == SPEC_SHA1_REV2,
                 latest["spec_sha1"][:12])
-        s.check("锁链 supersedes = 修订前 sha1（历史证据不动）",
-                latest.get("supersedes") == LOCKED_SHA1_PREREG,
+        s.check("锁链 REV2.supersedes = REV1 sha1",
+                latest.get("supersedes") == SPEC_SHA1_REV1,
                 str(latest.get("supersedes"))[:12])
-        prev = [e for e in entries if e["spec_sha1"] == LOCKED_SHA1_PREREG]
-        s.check("修订前锁条目仍在链上（append-only）", len(prev) >= 1, str(len(prev)))
-        s.check("spec_sha1 = 修订后登记值（SPEC_SHA1_REV1）",
-                spec.sha1() == SPEC_SHA1_REV1,
-                f"{spec.sha1()[:12]} vs {SPEC_SHA1_REV1[:12]}")
+        rev1 = [e for e in entries if e["spec_sha1"] == SPEC_SHA1_REV1]
+        prereg = [e for e in entries if e["spec_sha1"] == LOCKED_SHA1_PREREG]
+        s.check("链上 REV1 条目存在且 supersedes=PREREG（append-only）",
+                len(rev1) >= 1 and len(prereg) >= 1
+                and any(e.get("supersedes") == LOCKED_SHA1_PREREG for e in rev1),
+                f"rev1={len(rev1)} prereg={len(prereg)}")
+        s.check("spec_sha1 = 最新登记值（SPEC_SHA1_REV2）",
+                spec.sha1() == SPEC_SHA1_REV2,
+                f"{spec.sha1()[:12]} vs {SPEC_SHA1_REV2[:12]}")
         s.check("mode=confirmatory", latest["mode"] == "confirmatory",
                 latest["mode"])
         s.check("预登记时刻 <= 锁定时刻",
