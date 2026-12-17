@@ -39,13 +39,13 @@
 | id | failure_mode | 复活/终考条件（摘要） |
 |---|---|---|
 | N14 | power_insufficient | 样本延长或更高功率检验重测 |
-| N15 | data_confounded + power_insufficient 分轨 | 修复 801950 缺口后原 spec 重跑，OOS 同号过 BH（P18 R1：混杂源真实存在未修复，维持 data_confounded） |
+| N15 | ~~data_confounded~~ → revival_candidate + power_insufficient 分轨 | R4 已修复 dist_high250 rolling250 毒化（7日插值，有效天 39.8%→54.2%≥50%）；终考原 spec 完整重跑 train→holdout 同号过 BH 后最终判定；801950 PE 缺口仍硬缺口未修 |
 | N16 | power_insufficient | 样本延长重测 |
 | N17 | power_insufficient + method_artifact 分轨 | 换 slope 方向锚重测；功率足仍无效则 true_null |
 | N18 | power_insufficient | 样本延长重测（asym=4.90 q=0.2189 未显著） |
 | N19 | method_artifact 已修复轨 | stop_rule_revision_v1 子格评估 + 剔除 regime 切换年 |
 | N20 | not_applicable | m1m2_gap 边界注记，无需复活 |
-| N21 | method_artifact 已确认 + data_confounded 次因 | 换跨行业 z-score 口径终考复评；801950 缺口修复后原 spec 重跑（P18 R1 确认缺口存在） |
+| N21 | method_artifact 已确认 + data_confounded 次因 | 换跨行业 z-score 口径终考复评；801950 PE 1188日 era 洞仍硬缺口（R2/R3 确认三源均缺、legulegu value5 与 swsresearch PE r=0.095 不可互替）；ind_close 7日缺口已修但 PE 未修 |
 
 ## exam_protocol
 
