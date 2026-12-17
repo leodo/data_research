@@ -234,6 +234,7 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True, publish=True) -> d
     # V5 因子深化产物（只读派生层，零网络）
     raw["v5_factor_deep"] = _load_research_json(root, "v5_factor_deep", "panel_v5.json")
     raw["v5_triggers"] = _load_research_json(root, "v5_factor_deep", "triggers_v5.json")
+    raw["v5_step3456"] = _load_research_json(root, "v5_factor_deep", "panel_v5_step3456.json")
     frame, lineage, missing = sources.load_frame(SPECS, as_of, data_dir=root)
     turning = sources.load_turning(raw, as_of)
     reports = sources.load_reports(root)

@@ -29,15 +29,17 @@ def build(ctx) -> dict:
     # 尝试从 ctx.raw 取已加载的产物
     v5 = ctx.payload("v5_factor_deep") or {}
     v5t = ctx.payload("v5_triggers") or {}
+    v5s = ctx.payload("v5_step3456") or {}
 
     triggers = v5t.get("results") or {}
     factor_deep = v5.get("results") or {}
+    step3_data = v5s.get("results", {}).get("step3_redundancy", {})
 
-    if not triggers and not factor_deep:
+    if not triggers and not factor_deep and not step3_data:
         return {
             "title": TITLE,
             "available": False,
-            "reason": "data/research/v5_factor_deep/ 产物缺失；先跑 python -m workbench.research.v5_triggers",
+            "reason": "data/research/v5_factor_deep/ 产物缺失；先跑 python -m workbench.research.v5_triggers + v5_factor_deep_step3456",
         }
 
     rows = []
@@ -81,8 +83,7 @@ def build(ctx) -> dict:
 
     # 残余 IC 排名（step3）
     residual = []
-    step3 = factor_deep.get("step3_redundancy") or {}
-    for r in step3.get("residual_ic_after_cn_stress", []):
+    for r in step3_data.get("residual_ic_after_cn_stress", []):
         ric = r.get("residual_ic")
         if ric is not None and abs(ric) >= 0.01:
             residual.append({
