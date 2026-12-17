@@ -35,8 +35,10 @@
 | 文档 | 用途 | 最后更新 |
 |---|---|---|
 | RESEARCH_PLAN_V3.md | 弧级计划 + §5 总报告回填 + §7 证据区 | 2026-12-17（P2c/演练/全量套件闭环回填） |
+| RESEARCH_PLAN_V4.md | 极值族深化+连续族抢救+终考锁定计划（P11-P18，用户二分法组织） | 2026-12-17（新建） |
 | DIRECTIONAL_V1_RESULTS.md | 方向性假设终考规格 + P4 补遗三条 | 2026-12-16 |
-| docs/research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 |
+| docs/research/negative_results_backlog.md | N14–N21 复活条件登记（failure_mode 模式特异化） | 2026-12-17 |
+| docs/research/CONFOUNDER_AUDIT_CHECKLIST.md | 混杂审计四层：failure_mode 分类学+前置审计清单+季度扫描协议 | 2026-12-17 |
 | docs/DATA_LAYOUT.md | 数据目录布局 + 行业 PE 条目登记 | 2026-12-16 |
 | README.md | REGISTRY 计数 91 + DAG 34 步 | 2026-12-16 |
 | docs/OPERATIONS.md | DAG 步骤登记 industry_val | 2026-12-16 |
