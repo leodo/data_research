@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from workbench.review.contract import Section
 from workbench.review.sections import (anomalies, audit, basis, breadth, capital, etf_share,
-                                       evidence, hygiene, lineage, narrative, options,
+                                       evidence, factor_deep, hygiene, lineage, narrative, options,
                                        regimes, scorecard, structure, trajectory,
                                        verifiability, volatility)
 
@@ -28,6 +28,7 @@ SECTIONS: tuple[Section, ...] = (
     # ④ 口径与边界：元信息集中在末尾，不再夹在账本与结构之间
     Section("verifiability", "可验证性总览", verifiability.build, 118),
     Section("audit", "研究审计", audit.build, 120),
+    Section("factor_deep", "因子深化", factor_deep.build, 122),
     Section("hygiene", "失真与降级标注", hygiene.build, 125),
     Section("lineage", "数据血缘", lineage.build, 130),
 )

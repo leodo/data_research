@@ -89,6 +89,17 @@ def load_states(data_dir: Path = DATA) -> pd.Series:
         return pd.Series(dtype=str)
 
 
+def _load_research_json(root: Path, subdir: str, filename: str) -> dict:
+    """加载 data/research/<subdir>/<filename>，缺失或损坏返回空 dict。"""
+    p = root / "research" / subdir / filename
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
     """规则生成，不调 LLM；每个数字都能在 payload 里找到出处。"""
     out = []
@@ -110,9 +121,11 @@ def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
     if os_c:
         no_concl = (os_c.get("null", 0) + os_c.get("insufficient", 0)
                     + os_c.get("unverified", 0))
-        odds_text = (f"赔率轴 verified {os_c.get('verified', 0)} 项、"
+        odds_text = (f"赔率轴（研究审计五态）verified {os_c.get('verified', 0)} 项、"
                      f"先验 {os_c.get('weak', 0)} 项、无结论 {no_concl} 项、"
-                     f"不适用 {os_c.get('n/a', 0)} 项；")
+                     f"不适用 {os_c.get('n/a', 0)} 项；"
+                     f"catalog 带依据 {len(ev.get('verified') or [])} 条、"
+                     f"其中审计通过 {os_c.get('verified', 0)} 条；")
     else:
         odds_text = (f"赔率轴有项目内依据 {len(ev.get('verified') or [])} 项、"
                      f"未验证 {od_c.get('未验证', 0)} 项；")
@@ -218,6 +231,9 @@ def build_payload(as_of=None, data_dir=DATA, do_archive=True, publish=True) -> d
     raw["_eod_pcr"] = sources.load_eod_pcr(as_of, data_dir=root)
     raw["_stress_states"] = load_states(root)
     raw["_etf_share"] = sources.load_etf_share(as_of, data_dir=root)
+    # V5 因子深化产物（只读派生层，零网络）
+    raw["v5_factor_deep"] = _load_research_json(root, "v5_factor_deep", "panel_v5.json")
+    raw["v5_triggers"] = _load_research_json(root, "v5_factor_deep", "triggers_v5.json")
     frame, lineage, missing = sources.load_frame(SPECS, as_of, data_dir=root)
     turning = sources.load_turning(raw, as_of)
     reports = sources.load_reports(root)

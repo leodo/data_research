@@ -10,17 +10,17 @@ const S = require("./sections.js");
 
 const KEYS = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
   "capital", "etf_share", "basis", "options", "regimes", "trajectory", "scorecard",
-  "verifiability", "audit", "hygiene", "lineage"];
+  "verifiability", "audit", "factor_deep", "hygiene", "lineage"];
 const RENDERERS = ["rvAnomalies", "rvScorecard", "rvEvidence", "rvVerifiability", "rvAudit",
   "rvStructure", "rvHygiene", "rvBreadth", "rvVolatility", "rvCapital", "rvEtfShare", "rvBasis",
   "rvOptions", "rvMatrixTable", "rvRegimes", "rvTrajectory", "rvIdentity", "rvLineage",
-  "rvFallback", "rvNarrative"];
+  "rvFallback", "rvNarrative", "rvFactorDeep"];
 
-test("UMD: RV_RENDER 覆盖 17 章且每章有渲染器", () => {
+test("UMD: RV_RENDER 覆盖 18 章且每章有渲染器", () => {
   assert.deepEqual(Object.keys(S.RV_RENDER).sort(), KEYS.slice().sort());
   for (const key of KEYS) assert.equal(typeof S.RV_RENDER[key], "function", key);
   for (const name of RENDERERS) assert.equal(typeof S[name], "function", name);
-  assert.equal(Object.keys(S.RV_RENDER).length, 17);
+  assert.equal(Object.keys(S.RV_RENDER).length, 18);
 });
 
 test("全部章节渲染器对空对象不抛异常且返回 HTML 片段", () => {
@@ -114,6 +114,22 @@ test("rvNarrative: 研究背景行与章级注记渲染；缺失时不出现", (
   assert.ok(h.includes("本期 1 张叙事卡中 1 张有研究校验条目"));
   const bare = S.rvNarrative({cards: [{key: "k2", name: "卡2", closing: "C"}]}, {});
   assert.ok(!bare.includes("研究背景"));
+});
+
+test("rvNarrative: 导读（今天变了什么/这些数怎么读）、分位较昨日与走势小图渲染；缺失时不出现", () => {
+  const card = {key: "k", name: "卡", now: "1", pct: 50, band: "中位", plain: "p",
+    headline: "H", body: ["B"], closing: "C", how: [], fwd: {}, chg: "+0.10 个百分点",
+    pct_chg: 1.2, spark: [1, 2, 1.5, 3], scale: {p50: 2}};
+  const sec = {cards: [card], digest: {
+    changes: ["卡 历史分位 50（较昨日 +1.2，中位）"],
+    caveats: ["卡 数据截至 12-10，不做当日归因"]}};
+  const h = S.rvNarrative(sec, {});
+  assert.ok(h.includes("今天变了什么") && h.includes("这些数怎么读"));
+  assert.ok(h.includes("卡 历史分位 50（较昨日 +1.2，中位）"));
+  assert.ok(h.includes("分位较昨日") && h.includes("+1.2"));
+  assert.ok(h.includes("<svg") && h.includes("近 4 个交易日走势"));
+  const bare = S.rvNarrative({cards: [{key: "k2", name: "卡2", closing: "C"}]}, {});
+  assert.ok(!bare.includes("今天变了什么") && !bare.includes("<svg") && !bare.includes("分位较昨日"));
 });
 
 test("rvStructure/rvEtfShare: 坐标表唯一、ETF 双口径表与图表占位", () => {

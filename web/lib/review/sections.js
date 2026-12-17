@@ -291,6 +291,60 @@
     return h + rvFoot(sec);
   }
 
+  function rvFactorDeep(sec) {
+    if (!sec.available) {
+      return rvWarn(sec.reason || "因子深化产物缺失；先跑 python -m workbench.research.v5_triggers") + rvFoot(sec);
+    }
+    var m = sec.meta || {};
+    var h = '<div class="sec-head"><span class="sec-title">因子深化 · V5 离散触发器与状态分层</span>' +
+      '<span class="sec-sub">' + esc(m.window || "—") + ' · ' + esc(m.n_days || "—") + ' 交易日</span></div>';
+
+    // 触发器表
+    var trig = sec.triggers || [];
+    if (trig.length) {
+      var rows = trig.map(function (r) {
+        var sig = r.significant ? "✅" : "";
+        return [esc(r.trigger), esc(r.definition), esc(r.n_days || "—"),
+          esc(rvN(r.base_rate, 4)), esc(rvS(r.fwd_mean, 4)), esc(rvS(r.baseline, 4)),
+          esc(rvN(r.boot_p, 4)), sig, esc(rvN(r.lift_vs_stress, 3))];
+      });
+      h += rvTable(["触发器", "定义", "触发天数", "base rate", "触发组 fwd h20", "基准 fwd h20", "boot p", "显著", "lift vs stress"], rows);
+    }
+
+    // 状态分层发现
+    var sf = sec.state_findings || [];
+    if (sf.length) {
+      h += '<div style="margin:10px 0"><b>状态分层显著格（raw p<0.10）：</b><ul>';
+      sf.forEach(function (r) {
+        h += '<li>' + esc(r.factor) + ' · ' + esc(r.state) + '：mean IC=' + rvN(r.mean_ic, 4) + '，p=' + rvN(r.boot_p, 4) + '（n=' + esc(r.n_days || "—") + '）</li>';
+      });
+      h += '</ul></div>';
+    }
+
+    // 残余 IC 排名
+    var ri = sec.residual_ic_top || [];
+    if (ri.length) {
+      var rrows = ri.map(function (r) {
+        return [esc(r.factor), esc(r.h || "—"), esc(rvS(r.residual_ic, 4)), esc(rvS(r.raw_ic, 4))];
+      });
+      h += '<div style="margin:10px 0"><b>残余 IC（控制 cn_stress 后 |IC|≥0.01）：</b></div>';
+      h += rvTable(["因子", "h", "残余 IC", "原始 IC"], rrows);
+    }
+
+    // 披露
+    var disc = sec.disclosure || {};
+    var discKeys = Object.keys(disc);
+    if (discKeys.length) {
+      h += '<div style="margin:8px 0;font-size:12px;color:var(--fg-muted)">';
+      discKeys.forEach(function (k) {
+        h += '<div><b>' + esc(k) + '：</b>' + esc(disc[k]) + '</div>';
+      });
+      h += '</div>';
+    }
+
+    return h + rvFoot(sec);
+  }
+
   function rvStructure(sec) {
     var h = '';
     // 结构主线由页首摘要渲染（结构章不再重复同一段文字，v3）。
@@ -333,7 +387,8 @@
           '<span style="font-size:12px">' + esc(v.sync) + '</span>', "ERP / 破净率 / 底部共振度") +
         rvMini('<span style="font-size:12px">股端 vs 债端</span>',
           '<span style="font-size:12px">' + esc(v.illusion) + '</span>',
-          "债券端贡献 " + rvN(v.bond_pct_pct, 1) + " 分位") + '</div>';
+          "债券端占变动 " + rvN(v.bond_share, 1) + "%（历史 " +
+          rvN(v.bond_share_pct, 1) + " 分位）") + '</div>';
       h += rvTable(["序列", "PIT 分位", "历史带", "数据日"], (v.rows || []).map(function (r) {
         return [esc(r.name), rvBar(r.pct), rvPill(r.band, "mid"),
           '<span class="src">' + esc(r.date || "—") + '</span>'];
@@ -720,12 +775,54 @@
     return rvTable(["字段", "值"], rows) + rvNote(sec);
   }
 
-  // 叙事复盘：结论先行 + 位置条 + 三个锚 + 「怎么看这一项」折叠
+  // 近端走势小图：spark=近 N 个交易日原始值，虚线=历史中位，右端点=今日。
+  // 只示形态不示预测；scale.p50 越出窗口时不画虚线。
+  function rvSpark(c) {
+    var v = c.spark, n = v.length, w = 220, hh = 26;
+    var mn = Math.min.apply(null, v), mx = Math.max.apply(null, v);
+    var span = (mx - mn) || 1;
+    function yy(x) { return (hh - 3 - (x - mn) / span * (hh - 6)).toFixed(1); }
+    var pts = v.map(function (x, i) {
+      return (i / (n - 1) * w).toFixed(1) + ',' + yy(x);
+    }).join(' ');
+    var p50 = (c.scale || {}).p50;
+    var y50 = (isNum(p50) && p50 >= mn && p50 <= mx) ? yy(p50) : null;
+    return '<div style="margin:2px 0 6px" aria-hidden="true">' +
+      '<svg width="' + w + '" height="' + hh + '" style="display:block;max-width:100%">' +
+      (y50 !== null ? '<line x1="0" y1="' + y50 + '" x2="' + w + '" y2="' + y50 +
+        '" stroke="var(--line)" stroke-dasharray="3 3"></line>' : '') +
+      '<polyline points="' + pts + '" fill="none" stroke="var(--brand)" stroke-width="1.5"></polyline>' +
+      '<circle cx="' + w + '" cy="' + yy(v[n - 1]) + '" r="2.5" fill="var(--brand)"></circle>' +
+      '</svg>' +
+      '<div style="font-size:11px;opacity:.6;margin-top:2px">近 ' + n +
+      ' 个交易日走势' + (y50 !== null ? '（虚线=历史中位）' : '') + '</div></div>';
+  }
+
+  // 叙事复盘：导读（市场行/今天变了什么/这些数怎么读）+ 结论先行 + 位置条 + 三个锚 + 「怎么看这一项」折叠
   function rvNarrative(sec) {
     var h = '';
     if (sec.degraded) return rvWarn("叙事章节降级：" + sec.degraded) + rvFoot(sec);
     if (sec.market) {
       h += '<div style="font-size:14px;margin:0 0 12px">' + esc(sec.market) + '</div>';
+    }
+    // 每日导读：不依赖关系模式命中，安静日也有内容（后端 build_digest 保证非空）。
+    var dg = sec.digest || {};
+    if ((dg.changes || []).length || (dg.caveats || []).length) {
+      h += '<div style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);' +
+        'border-radius:var(--radius);background:var(--bg-soft)">' +
+        ((dg.changes || []).length
+          ? '<div style="font-size:12px;font-weight:700;margin-bottom:4px">今天变了什么</div>' +
+            dg.changes.map(function (t) {
+              return '<div style="font-size:13px;line-height:1.7">· ' + esc(t) + '</div>';
+            }).join("")
+          : '') +
+        ((dg.caveats || []).length
+          ? '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">这些数怎么读</div>' +
+            dg.caveats.map(function (t) {
+              return '<div style="font-size:13px;line-height:1.7;opacity:.9">· ' + esc(t) + '</div>';
+            }).join("")
+          : '') +
+        '</div>';
     }
     (sec.lead || []).forEach(function (p) {
       h += '<div style="margin:0 0 10px;font-size:14px;line-height:1.7">' +
@@ -761,10 +858,12 @@
         esc(c.now) + '</span></div>';
       h += '<div style="padding:10px 14px 14px">';
       h += rvScale(c);
+      if (c.spark && c.spark.length > 1) h += rvSpark(c);
       var posTxt = isNum(c.pct) ? ("历史 " + rvN(c.pct, 0) + "% 分位（" + c.band + "）") : c.band;
       h += '<div style="font-size:12px;opacity:.75;margin:2px 0 8px">' + esc(posTxt) + ' · ' +
         esc(c.plain || "") +
         (c.chg ? ' · 较上一交易日 ' + esc(c.chg) : '') +
+        (isNum(c.pct_chg) ? ' · 分位较昨日 ' + esc(rvS(c.pct_chg, 1)) : '') +
         (c.lag ? ' · ' + esc(c.lag) : '') + '</div>';
       h += '<div style="font-weight:600;margin:6px 0">' + esc(c.headline) + '</div>';
       (c.body || []).forEach(function (b) {
@@ -804,7 +903,8 @@
     evidence: rvEvidence, audit: rvAudit, verifiability: rvVerifiability,
     structure: rvStructure, breadth: rvBreadth, volatility: rvVolatility,
     capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
-    options: rvOptions, regimes: rvRegimes, trajectory: rvTrajectory, lineage: rvLineage
+    options: rvOptions, regimes: rvRegimes, trajectory: rvTrajectory, lineage: rvLineage,
+    factor_deep: rvFactorDeep
   };
 
   return {
@@ -828,6 +928,8 @@
     rvIdentity: rvIdentity,
     rvLineage: rvLineage,
     rvFallback: rvFallback,
-    rvNarrative: rvNarrative
+    rvNarrative: rvNarrative,
+    rvSpark: rvSpark,
+    rvFactorDeep: rvFactorDeep
   };
 });

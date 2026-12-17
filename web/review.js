@@ -54,15 +54,15 @@
     rvOptions = S.rvOptions, rvMatrixTable = S.rvMatrixTable, rvRegimes = S.rvRegimes,
     rvTrajectory = S.rvTrajectory,
     rvIdentity = S.rvIdentity, rvLineage = S.rvLineage, rvFallback = S.rvFallback,
-    rvNarrative = S.rvNarrative;
+    rvNarrative = S.rvNarrative, rvFactorDeep = S.rvFactorDeep;
 
   // ------------------------------------------------------------ 注册表（与后端 SECTIONS 一一对应）
   // 顺序 = 四段：今天 → 账本 → 派生 → 口径与边界（后端 order 见 sections/__init__.py）
   var RV_ORDER = ["narrative", "anomalies", "evidence", "structure", "breadth", "volatility",
     "capital", "etf_share", "basis", "options", "regimes", "trajectory", "scorecard",
-    "verifiability", "audit", "hygiene", "lineage"];
+    "verifiability", "audit", "factor_deep", "hygiene", "lineage"];
   var RV_META = {
-    narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "三段话 + 10 张指标卡", home: true },
+    narrative: { group: "① 今天发生了什么", label: "叙事复盘", sub: "导读 + 今天这三件事 + 10 张指标卡", home: true },
     anomalies: { group: "① 今天发生了什么", label: "今日异常", sub: "历史上少见 ≠ 方向信号", home: true },
     evidence: { group: "② 账本", label: "两轴证据表", sub: "状态 / 赔率分开，保留分歧" },
     structure: { group: "③ 派生", label: "结构解读", sub: "几个独立市场讲的是不是同一个故事" },
@@ -77,6 +77,7 @@
     scorecard: { group: "③ 派生", label: "判断结算", sub: "昨日判断今天对没对" },
     verifiability: { group: "④ 口径与边界", label: "可验证性总览", sub: "71 序列：能不能检验 / MDE / 平衡" },
     audit: { group: "④ 口径与边界", label: "研究审计", sub: "赔率/IC 证据、OOS 与五态判定" },
+    factor_deep: { group: "④ 口径与边界", label: "因子深化", sub: "V5 离散触发器 · 状态分层 · 残余 IC" },
     hygiene: { group: "④ 口径与边界", label: "失真与降级", sub: "哪些卡片今天不能照常读" },
     lineage: { group: "④ 口径与边界", label: "数据血缘", sub: "每个数字的出处与截止日" }
   };
@@ -86,7 +87,8 @@
     anomalies: rvAnomalies, scorecard: rvScorecard, hygiene: rvHygiene,
     evidence: rvEvidence, audit: rvAudit, verifiability: rvVerifiability, structure: rvStructure, breadth: rvBreadth,
     volatility: rvVolatility, capital: rvCapital, etf_share: rvEtfShare, basis: rvBasis,
-    options: rvOptions, regimes: rvRegimes, trajectory: rvTrajectory, lineage: rvLineage
+    options: rvOptions, regimes: rvRegimes, trajectory: rvTrajectory, lineage: rvLineage,
+    factor_deep: rvFactorDeep
   };
 
   // ------------------------------------------------------------ 页首 / 日期回看
