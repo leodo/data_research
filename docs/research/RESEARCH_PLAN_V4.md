@@ -10,7 +10,7 @@
 | 阶段 | 轨 | 假设 | 状态 | 门禁 |
 |---|---|---|---|---|
 | P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | ☑ 部分证伪：触发器非冗余投影，条件结构各异 | tests.research_trigger_registry=0 |
-| P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | **最高优先** | tests.research_leadlag_labels |
+| P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | ☑ 部分证实：cn_stress 领先底部（botD lift=2.206 同号/botC lift=2.132 同号），对顶部无结构（topD lift=0.158）；顶底不对称吻合审计报告 | tests.research_leadlag_labels=0 |
 | P13 左尾候选晋升预登记 | A 极值 | asym=4.90 (q=0.2189) 在 n_state≥500 时过 BH | 待登记 | tests.research_lefttail_prereg |
 | P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | 待跑 | tests.research_borderline_audit |
 | P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | 待跑 | tests.research_shorthorizon |
@@ -110,11 +110,11 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 
 ## 5. 全局证伪/成功判据
 
-**极值族 pivot 整体证伪条件**（三条同时成立）：
-1. P12 无 lead-lag 结构（触发器不领先审计顶底标签）；
+**极值族 pivot 整体证伪条件**（三条同时成立；2026-12-17 P12 结果更新）：
+1. P12 无 lead-lag 结构（触发器不领先审计顶底标签）→ **已部分证伪**：cn_stress 领先 botD lift=2.206（命中率 71.8%，train/holdout 同号 2.225/2.151）、botC lift=2.132（69.4%，同号 2.113/2.166）；对顶部无结构（topD lift=0.158）。顶底不对称与审计报告自身发现吻合（顶部易识别底部难）。dist_high250×botD 弱候选（lift=1.349 但 holdout=0.971 不同号）。9 弱线索（divergence/lefttail/dist/iv 多组合 lift>1 但命中率<55%）。
 2. P15 短视界全灭（连续族全视界耗尽）；
 3. P13 终考 left-tail true_null（功率足仍无效）。
-→ pivot 至纯风险管理产品（止损/仓位压缩触发器），放弃方向择时语义。
+→ 三条全成立时 pivot 至纯风险管理产品；当前仅条件1部分证伪，**cn_stress 底部择时触发器保留**，pivot 未触发。P15/P13 待跑。
 
 **极值族成功条件**：P12 lead-lag 确认 + P13 终考过 BH + P11 登记册显示触发器互补 → 极值族升为一级研究家族，终考后产出择时触发器卡族。
 
@@ -133,6 +133,7 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 | 阶段 | trial_log id | 产物路径 | 门禁退出码 | 回填日期 |
 |---|---|---|---|---|
 | P11 | T_V4_P11-2026-12 | data/research/trigger_registry/registry.{json,md} | 0 | 2026-12-17 |
+| P12 | T_V4_P12-2026-12 | data/research/leadlag_trigger_labels/leadlag_labels.{json,md} | 0 | 2026-12-17 |
 | P12 | T_V4_P12 | data/research/leadlag_trigger_labels/ | — | — |
 | P13 | T_V4_P13 | specs/lefttail_promotion_prereg.json | — | — |
 | P14 | T_V4_P14 | data/research/borderline_audit/ | — | — |
