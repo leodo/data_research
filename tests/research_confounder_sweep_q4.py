@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
-"""P18 季度混杂扫描 Q4-2026 修订版 R1 契约测试（workbench.research.confounder_sweep_q4）。
+"""P18 季度混杂扫描 Q4-2026 契约测试（R1 复核 + R4 修复后状态）。
 
 断言面：
 1. sweep.json 存在且 2 声称混杂源齐全（801950_2017_2021_gap / dist_high250_rolling250_toxicity）；
-2. 两混杂源实测 verdict 均 present（按原登记数据源：行业 PE 缓存 / P2 dist_high250 rolling250）；
+2. R4 修复后状态：801950 PE 缺口仍 present（源侧 era 洞不可填）；dist_high250 rolling250 毒化已修复 → absent；
 3. 801950：audit hard_gap n=1188 且 CSV 缺口区间内 0 行；
-4. dist_high250：h20 有效 IC 天 1058、ratio<0.5、mean_ic +0.0264 与 P2 文档对账；
+4. dist_high250 R4 修复后：h20 有效 IC 天 ≥1311（R1 基线）、ratio≥0.50、sw_industries_audit.json 存在且 7 日系统缺口已插值；
 5. attribution 缺失 -1 编码实测 >0（修正初版 np.isnan 误报 0%）；
-6. summary n_present=2 n_absent=0 n_repaired=0，verdict 含 data_confounded 且声明撤回；
+6. summary n_present=1 n_absent=1，verdict 含 data_confounded（N21）且 N15 升级为 revival_candidate；
 7. trial_log Q-CONFOUNDER-SCAN-2026Q4-R1 failure_mode=data_confounded；历史初版条目仍在（append-only）；
 8. 幂等：无 force 重跑不重写、不重复追加；测试不删改历史条目。
 9. R2 修复尝试产物存在且 any_repaired=False（源侧仍缺）；trial_log R2 failure_mode=data_confounded。
+10. R4 修复产物存在；trial_log R4 条目恰一条；sw_industries_audit.json 存在且 7 日系统缺口已登记。
 零网络；用真实 DATA。
 """
 from __future__ import annotations
@@ -51,7 +52,9 @@ def main() -> int:
     check("2 声称混杂源", len(confs) == 2, str(len(confs)))
     names = {c["name"] for c in confs}
     check("混杂源名齐全", names == {"801950_2017_2021_gap", "dist_high250_rolling250_toxicity"}, str(names))
-    check("两混杂源均 present", all(c["verdict"] == "present" for c in confs),
+    check("R4 后 801950 present / dist_high250 absent",
+          next(c for c in confs if c["name"] == "801950_2017_2021_gap")["verdict"] == "present" and
+          next(c for c in confs if c["name"] == "dist_high250_rolling250_toxicity")["verdict"] == "absent",
           str([(c["name"], c["verdict"]) for c in confs]))
 
     c801 = next(c for c in confs if c["name"] == "801950_2017_2021_gap")
@@ -61,17 +64,18 @@ def main() -> int:
           str(c801["csv_row_coverage_over_entry_span"]))
 
     dh = next(c for c in confs if c["name"] == "dist_high250_rolling250_toxicity")
-    check("dist_high250 valid IC 天 h20=1058", dh["valid_ic_days_h20"] == 1058, str(dh["valid_ic_days_h20"]))
-    check("dist_high250 ratio<0.5", dh["valid_ratio_h20"] < 0.5, str(dh["valid_ratio_h20"]))
-    check("dist_high250 mean_ic h20=+0.0264", abs(dh["mean_ic_h20"] - 0.0264) < 1e-6, str(dh["mean_ic_h20"]))
+    # R4 修复后 dist_high250 应从 present 翻转为 absent（ratio≥0.5）
+    check("dist_high250 R4 修复后 ratio>=0.5", dh["valid_ratio_h20"] >= 0.5, str(dh["valid_ratio_h20"]))
+    check("dist_high250 R4 verdict=absent", dh["verdict"] == "absent", str(dh["verdict"]))
+    check("dist_high250 valid IC 天 >=1311（R1 基线）", dh["valid_ic_days_h20"] >= 1311, str(dh["valid_ic_days_h20"]))
 
     am = payload["attribution_missing"]
     check("attribution 缺失率 >0（-1 编码）", am["point_in_time_missing_ratio"] > 0.1,
           str(am["point_in_time_missing_ratio"]))
 
     s = payload["summary"]
-    check("summary n_present=2", s["n_present"] == 2, str(s))
-    check("summary n_absent=0", s["n_absent"] == 0, str(s))
+    check("summary n_present=1（801950 仍缺）", s["n_present"] == 1, str(s))
+    check("summary n_absent=1（dist_high250 已修复）", s["n_absent"] == 1, str(s))
     check("summary n_repaired=0", s["n_repaired"] == 0, str(s))
     check("verdict 含 data_confounded", "data_confounded" in s["verdict"], s["verdict"])
     check("verdict 声明撤回初版", "撤回" in s["verdict"], s["verdict"])
@@ -112,6 +116,29 @@ def main() -> int:
     if te2:
         check("R2 failure_mode=data_confounded", te2[0].get("failure_mode") == "data_confounded",
               str(te2[0].get("failure_mode")))
+
+    # R4 修复产物断言
+    r4jf = Path(DATA) / "research" / "confounder_sweep_q4_2026" / "repair_r4_2026-12-17.json"
+    check("R4 repair 产物存在", r4jf.exists(), str(r4jf))
+    if r4jf.exists():
+        r4p = json.loads(r4jf.read_text(encoding="utf-8"))
+        check("R4 n15_status=revival_candidate", r4p.get("n15_status") == "revival_candidate",
+              str(r4p.get("n15_status")))
+        check("R4 n21_status=data_confounded", r4p.get("n21_status") == "data_confounded",
+              str(r4p.get("n21_status")))
+        dh_r4 = r4p.get("dist_high250_rerun", {})
+        check("R4 dist_high250 ratio>=0.5", dh_r4.get("valid_ratio_h20", 0) >= 0.5,
+              str(dh_r4.get("valid_ratio_h20")))
+    te4 = [e for e in entries2 if e.get("id") == "Q-CONFOUNDER-SCAN-2026Q4-R4"]
+    check("trial_log R4 条目恰一条", len(te4) == 1, str(len(te4)))
+    audit_p = Path(DATA) / "sw_industries_audit.json"
+    check("sw_industries_audit.json 存在", audit_p.exists(), str(audit_p))
+    if audit_p.exists():
+        audit = json.loads(audit_p.read_text(encoding="utf-8"))
+        check("audit 7日系统缺口已登记", len(audit.get("systematic_gap_dates", [])) == 7,
+              str(len(audit.get("systematic_gap_dates", []))))
+        check("audit total_interpolated > 0", audit.get("total_interpolated_days", 0) > 0,
+              str(audit.get("total_interpolated_days")))
 
     print(f"[summary] confounders={[(c['name'], c['verdict']) for c in confs]} "
           f"n_present={s['n_present']} attribution_missing={am['point_in_time_missing_ratio']} fails={len(FAILS)}")

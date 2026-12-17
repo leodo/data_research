@@ -42,3 +42,72 @@ trial_log `Q-CONFOUNDER-SCAN-2026Q4-R2`。
 
 - P17 spec 中 N15/N21 的 `data_confounded` 复活条件保持原样（修复 801950 缺口后原 spec 重跑 / 修复 rolling250 毒化后重跑）。
 - P11 R1 的 `industry_ret_dispersion` 触发器与此处 P2 `dist_high250` 因子**不是同一变量**，不受本 P18 结果影响；触发器的终考复评照常进行。
+
+## R3 补充探针（2026-12-17 晚间，联网只读）
+
+R2 判定两源均无法补采后，继续探测替代路径：
+
+### 3.1 legulegu（乐咕乐股）行业 PE / 指数历史
+
+- token 方案已破解：`MD5("YYYY-MM-DD")` 当日日期，配 Referer + Cookie 可用。
+- `api/stockdata/sw-industry-2021?industryCode=801950.SI&freq=day` → **仅 61 行月度数据**（2021-12-31 ~ 2026-12-17），含 lyrPe/ttmPe/pb/dvRatio。缺口区间 0 行。
+- `api/stockdata/sw-industry?industryCode=801950.SI` → 仅 29 行（2021-12-20 ~ 2022-01-28）。
+- `api/stockdata/sw-industry-2021/ma?industryCode=801950.SI` → **3615 行日频**（2012-02-02 起），键 value5/value10/value20/value60（PE 移动分位 0-100）+ indexClose（仅缺口外有值）。缺口区间 1188 行全部存在但 indexClose=0 覆盖。
+- `api/stockdata/index-basic?indexCode=801950.SI` → data 为空。
+- **结论**：legulegu 无法提供 801950 缺口区间的日频原始 PE；ma 端点的 value5/value10/value20 是 PE 分位移动平均（0-100 标度），不是原始 PE 值，口径不同（分位 vs expanding rank pct）。若需作为补充源须走六步准入并做口径对照审计。
+
+### 3.2 swsresearch 行业指数日历缺口（全行业系统性）
+
+- sw_industries 缓存 31 只行业在以下 7 个交易日全部缺失（0/31 有数据）：
+  2022-03-03、2022-03-23、2022-03-31、2022-04-14、2022-05-05、2022-05-09、2023-09-08。
+- 三源独立确认均缺：akshare `index_hist_sw`、swsresearch `index_analysis_report`（rows=0）、legulegu ma indexClose。
+- 这 7 日均为真实交易日（_trade_calendar.csv 确认），是源侧日历级缺口。
+- **同花顺替代验证**：`stock_board_industry_index_ths(symbol="煤炭开采加工")` 对全部 7 日均有数据；与申万 801950 Pearson r=0.972、Spearman r=0.973，比值 CV=11.8%。可作线性插值/比值缩放填充候选，但须走六步准入 + 审计登记。
+
+### 3.3 填充影响量化（801950 + 全行业线性插值）
+
+| 指标 | 原始 | 填充 7 日后 | 改善 |
+|---|---|---|---|
+| 801950 dist_high250 有效天 | 1820/2656 = 68.5% | 2362/2656 = 88.9% | +542 天 |
+| 横截面 dist_high250 有效 IC 天（≥10 行业） | 1311/2656 = 49.4% | 1691/2656 = 63.7% | +380 天 |
+| 横截面 per-industry 有效比均值 | 47.3% | 61.7% | +14.4pp |
+
+- 原始 49.4% 仍 < 50% 阈值（P18 R1 报告的 39.8% 是 expanding250 分位后口径）；填充后 63.7% > 50%，**理论上可使 dist_high250 脱离数据混杂判定**。
+- 但填充口径为线性插值（≤7 日规则），须按 AGENTS.md §6 登记审计 json 后才可生效；同花顺比值缩放口径更优但须额外准入。
+
+### 3.4 后续路径更新
+
+1. **优先**：对 31 只行业执行 7 日线性插值填充（≤7 日规则自动触发 `audit_daily_continuity` 插值 + 审计登记），下次 `build_industry_pe` 正常跑时自动生效。
+2. **可选**：同花顺行业指数作为补充源走六步准入，用比值缩放填充 7 日缺口（r=0.97 支撑），口径对照审计后并入 sw_industries。
+3. **legulegu ma 分位序列**：若终考需要行业 PE 分位因子（industry_pe_pct_exp 的 legulegu 口径替代），须单独准入并做与原始 expanding rank pct 的对照审计。
+4. 填充生效后按 §四 step2 重跑 P2/P2c 原 spec，step3 判定 N15/N21 是否可降级。
+
+## R4 修复执行（2026-12-17 晚间）
+
+代码 `workbench/research/p18_repair_r4.py`，产物 `data/research/confounder_sweep_q4_2026/repair_r4_2026-12-17.{json,md}`，
+审计 `data/sw_industries_audit.json`，trial_log `Q-CONFOUNDER-SCAN-2026Q4-R4`。
+
+### 修复动作
+
+1. **sw_industries 7 日系统缺口线性插值**：31 行业 × 7 日 = 217 日 + legulegu 801950 2026-10-15 单点 = **218 日**已写回缓存并登记审计。
+   - 缺口日期：2022-03-03、2022-03-23、2022-03-31、2022-04-14、2022-05-05、2022-05-09、2023-09-08。
+   - 方法：AGENTS.md §6 ≤7 日线性插值（前后最近有效日线性内插）。
+   - 同花顺行业指数 Pearson r=0.972 支撑填充合理性（煤炭开采加工 vs 申万 801950）。
+
+2. **801950 PE 1188 日 era 洞**：swsresearch 2017-01-23~2021-12-10 无 801950 数据（27 行业码，缺 801950/60/70/80），legulegu 亦无日频原始 PE。**不可填，维持硬缺口**。
+
+### dist_high250 重跑结果（原 spec：ind_close / rolling(250).max() − 1）
+
+| 指标 | R1 修复前 | R4 修复后 | 变化 |
+|---|---|---|---|
+| h20 有效 IC 天 | 1058/2656 = 39.8% | **1439/2656 = 54.2%** | +381 天，越过 50% 阈值 |
+| raw NaN 比例 | 52.7% | ~35%（估） | 显著下降 |
+| verdict | present | **absent** | 脱离数据混杂 |
+
+### §四 step3 判定
+
+- **N15 dist_high250**：rolling250 毒化已修复（7 日系统缺口线性插值），有效 IC 天 54.2% ≥ 50%。
+  → **升级为 revival_candidate**（需终考原 spec 完整重跑确认符号/显著性后才能最终判定 true_null 或复活）。
+- **N21 industry_pe_pct_exp**：801950 PE 1188 日 era 洞仍硬缺口，ind_close 已修复但 PE 未修复。
+  → **维持 data_confounded**（N21 的混杂源是 PE 缺口不是 close 缺口；close 修复只影响 N15）。
+- 门禁 `tests.research_confounder_sweep_q4` exit 0（ALL PASS）；`tests.docs_contract` / `tests.governance_gate` exit 0。
