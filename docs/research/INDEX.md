@@ -3,7 +3,7 @@
 > 本索引把 docs/research/ 阶段文档、data/trial_log.json 条目、data/research/ 产物族、
 > research/negative_results_backlog.md 复活条件与 git 提交链一一对齐。
 > 维护规则：每完成一个阶段/批次，同步更新本表 + RESEARCH_PLAN_V3.md §5/§7 + trial_log 追加条目。
-> 最后同步：2026-12-17T10:10+08:00（trial_log 59 条）。
+> 最后同步：2026-12-17T10:35+08:00（trial_log 59 条；data/research/ 18 目录全覆盖对账）。
 
 ## 阶段文档 ↔ trial_log ↔ 产物族 ↔ backlog ↔ commit
 
@@ -26,6 +26,7 @@
 | P2c 行业估值六步准入 | V3_P2_cross_section.md §P2c | T_V3_P2C | data/research/cross_section/（panel_v3）+ data/mood_industry_pe_sw_*.csv×31 + industry_pe_sw_audit.json + market_pe_sw_a_audit.json | — | de4f0b3 |
 | stop_rule 修订演练 | data/research/stoprule_rehearsal/2026-12.md | V3-REHEARSAL-2026-12 | data/research/stoprule_rehearsal/ | — | dfed91f |
 | 全量套件 6 红闭环 | RESEARCH_PLAN_V3.md §7 全量套件闭环块 | —（治理动作） | tests/error_budget.py / tests/hygiene_check.py / data/_snapshots/P2_BASE_FINAL/ | — | dfed91f + 968ec9e |
+| docs_contract 新鲜度断言 | tests/docs_contract.py 5/6 节 | —（门禁动作） | — | — | 7f01e4f |
 
 ## 总报告与状态文档
 
@@ -37,14 +38,55 @@
 | docs/DATA_LAYOUT.md | 数据目录布局 + 行业 PE 条目登记 | 2026-12-16 |
 | README.md | REGISTRY 计数 91 + DAG 34 步 | 2026-12-16 |
 | docs/OPERATIONS.md | DAG 步骤登记 industry_val | 2026-12-16 |
+| docs/research/CHECKLIST.md | R0–R17 研究批次清单（docs_contract 校验区间） | 2026-12-10 |
+| docs/research/COVERAGE_RESULTS.md | 覆盖率审计结果 | 2026-12-10 |
+| docs/research/FACTOR_CORRECTNESS_AUDIT.md | 因子正确性审计 | 2026-12-11 |
+| docs/INDEX.md | 顶层研究批次区间索引（R0–R17） | — |
+
+## data/research/ 全目录覆盖表（18 目录，2026-12-17 对账）
+
+| 目录 | 内容 | 关联阶段/文档 |
+|---|---|---|
+| cluster/ | P1 共线剪枝产物 prune/rescan | P1 / V3_P1_cluster.md |
+| cross_section/ | P2/P2b/P2c 横截面 panel+holdout+ic_daily | P2/P2b/P2c / V3_P2_cross_section.md |
+| executability/ | P3 可执行性审计 audit+cells | P3 / V3_P3_executability.md |
+| regime_formal/ | P4 regime 网格 grid+holdout+margin_trajectory | P4 / V3_P4_regime_formal.md |
+| divergence/ | P5 分歧度 div+events | P5 / V3_P5_divergence.md |
+| lefttail/ | P6 左尾不对称 asym+cells | P6 / V3_P6_lefttail.md |
+| iv_term/ | P7 IV 期限结构 audit+termslope | P7 / V3_P7_iv_term.md |
+| lag_sensitivity/ | P8 发布滞后衰减 decay | P8 / V3_P8_lag_sensitivity.md |
+| trajectory/ | P9 周频轨迹产物（含 rp/erp 扩展节） | P9 / V3_P9_trajectory.md |
+| stoprule_revision/ | STOPRULE 修订锁链产物 | STOPRULE / specs/directional_oos_v1.json |
+| bond10_ext/ | P10 bond10 扩展审计 | P10 / V3_P10_bond10_ext.md |
+| stoprule_rehearsal/ | 修订规则演练产物 2026-12 | 演练 / V3-REHEARSAL-2026-12 |
+| audits/ | runner 审计产物 event/ic/odds_2026Q4 + index.json | 周频刷新链 refresh.run |
+| coverage_audits/ | 覆盖率审计 stage + ic/odds.json | tests.research_coverage |
+| family/ | 家族级产物 directional_v1.json + efficacy_v1.json | DIRECTIONAL_V1_RESULTS.md / L1 efficacy_audit |
+| runs/ | runner 逐次运行产物（时间戳目录 20261209-*） | refresh.run 历史 |
+| directional/ | 方向性假设校准 calibration + composite | DIRECTIONAL_V1_RESULTS.md |
+| snapshots/ | sha 命名快照目录（历史冻结点） | docs/DATA_LAYOUT.md _snapshots 节 |
+
+## research/ 根目录预 V3 研究笔记（未入 docs/research/，显式登记）
+
+| 文件 | 主题 | 日期 | 状态 |
+|---|---|---|---|
+| research/cn_stress_phase0.md | A 股压力面板 Phase 0 数据可行性与事件研究 | 2026-12-02 | 预 V3，未迁移 |
+| research/margin_retail_indicator_review.md | 两融散户/大户委托结构指标考证 | 2026-12-01 | 预 V3，未迁移 |
+| research/tail_signal_study.md | 尾盘 20 分钟期指贴水+期权隐波→次日涨跌（IC 中证500/IM 中证1000） | 2026-12-02 | 预 V3，未迁移 |
+| research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 | 已索引（见总报告表） |
+
+research/ 根目录另有 ~60 个遗留探针脚本/png/csv（_tail_*.py、cn_stress_*.png 等，11 月–12 月初），
+属派生 clutter 非研究结论，清理需单独授权（涉及移动/删除他人历史文件）。
 
 ## trial_log 完整性披露
 
 - 现 59 条，append-only，历史条目未触碰。
 - **已知缺陷（预存在，未修）**：R-20261216-155413 ×2 同秒碰撞——三个 runner（odds/ic/event）同秒追加无 id 去重。
   append-only 历史不动；后续给 runner 追加逻辑加 id 去重时一并处理。
-- docs_contract 门禁不校验计划文档新鲜度（P2c 行缺失曾无门禁捕获，本轮人工补齐）；
-  建议后续给 docs_contract 加「§5 表行数 == trial_log T_V3_* 条目数」一致性断言。
+- docs_contract 门禁新鲜度断言**已上线**（commit 7f01e4f）：trial_log T_V3_* ↔ PLAN §5/§2 ↔ INDEX 四方对账 +
+  重复 id 披露断言；P2c 行缺失盲区已固化。
+- 本索引覆盖范围：V3 弧全阶段 + data/research/ 18 目录全覆盖对账 + docs/research/ 16 文件全登记 +
+  research/ 根目录预 V3 笔记显式登记。非 V3 的 R0–R17 批次条目见 docs/INDEX.md 顶层区间索引。
 
 ## 复活候选清单（按证据强度，绑 OOS 触发条件）
 
