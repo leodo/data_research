@@ -1,0 +1,49 @@
+{
+  "_schema": 1,
+  "spec_id": "lefttail_promotion_prereg_v1",
+  "locked_at": "2026-12-17",
+  "final_exam_date": "2028-12-31",
+  "family": "left_tail",
+  "primary_factors": ["margin_participation", "qschsl", "dgz"],
+  "secondary_factors": ["rp", "erp_attrib"],
+  "direction_anchors": {"margin_participation": -1, "qschsl": -1, "dgz": -1, "rp": 1, "erp_attrib": 1},
+  "endpoint": "P(fwd20≤-5% | state, 崩盘侧尾档) 不对称比 edge_state=状态内增量为主口径；edge_full=全样本基础率对照",
+  "horizon": 20,
+  "left_thr": -0.05,
+  "right_thr": 0.05,
+  "tail_q": 0.2,
+  "states": ["高波动(RV20分位>=70)", "底部共振>=60", "低波动(RV20分位<30)", "上涨(60日动量>0)"],
+  "current_evidence": {
+    "asym_ratio_best_cell": 4.90,
+    "q_best_cell": 0.2189,
+    "alpha": 0.05,
+    "significant": false,
+    "p15_track_b_market_ts": "dgz/qschsl × h{1,3,5} 全灭 p>0.45 q>0.89 holdout同号全否",
+    "p14_div20_h5": "true_null_candidate（continuity 87.3% pass、lag decay 38.3%<50% pass、无符号翻转；iv_term q=0.068 弱支撑）",
+    "p11_cn_stress_regime_split": "stress=86 capitulation=5 watch=386 calm=1839（P14 item6）"
+  },
+  "power_target": {
+    "metric": "n_state_stress_plus_capitulation",
+    "threshold": 500,
+    "current_value": 91,
+    "met": false,
+    "note": "stress+capitulation 当前仅 91 日 << 500 目标；left-tail 终考功率不足是主要瓶颈"
+  },
+  "exam_spec": {
+    "test": "state-conditional left-tail endpoint 不对称比 + BH 校正跨 factor×state 格",
+    "bootstrap": {"block": 20, "n_boot": 1200, "seed_scheme": "random_seed(V4_P13, factor, state, tail)"},
+    "strict_split": {"train_end": "2023-12-31", "holdout_start": "2024-01-02", "same_sign_required": true},
+    "mde_gate": {"ratio": 0.5, "note": "终考格 |edge_state| > 0.5×MDE(n_eff) 才升触发器卡"},
+    "bh_family": "per-factor 4-state 独立 BH；跨 factor 不合并族系",
+    "verdict_rule": "任一格 BH q<0.05 + holdout 同号 + MDE-pass → 左尾择时触发器卡升格；全灭 → left_tail true_null 锁死仅结构性锚点复活"
+  },
+  "revival_conditions": {
+    "power_insufficient": "样本延长至 n_state≥500（预计 2028-12-31 终考日可达）或换更高功率检验（deflated Sharpe / 事件研究功率校正）重测",
+    "true_null_candidate_div20": "仅监管 regime 切换 / 市场微观结构突变等结构性锚点出现时复活",
+    "method_artifact_crowding_h60": "换 rolling250 或 stress 子格口径重测原假设，同号过 BH（P14 已触发，归连续族边缘轨道非左尾族）"
+  },
+  "append_only_chain": [
+    {"date": "2026-12-17", "action": "v1 锁定", "spec_sha1_pending": true}
+  ],
+  "notes": "左尾族终考 2028-12-31 执行；当前功率不足（n_state=91<<500），P15 Track B 市场时序全灭 + P14 div20 true_null_candidate 双重佐证左尾短视界无效。cn_stress 底部择时触发器（P12 确认）是极值族唯一存活结构，与左尾族独立。"
+}
