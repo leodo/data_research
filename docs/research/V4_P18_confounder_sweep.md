@@ -1,8 +1,8 @@
-# V4 P18 — 季度混杂扫描 Q4-2026（修订版 R1）
+# V4 P18 — 季度混杂扫描 Q4-2026（修订版 R1 + 修复尝试 R2）
 
 > 计划：[RESEARCH_PLAN_V4.md](RESEARCH_PLAN_V4.md) §3 · 门禁 `python -m tests.research_confounder_sweep_q4` exit 0
 > 产物：`data/research/confounder_sweep_q4_2026/sweep.{json,md}` · 代码：`workbench/research/confounder_sweep_q4.py`
-> trial_log：`Q-CONFOUNDER-SCAN-2026Q4-R1`（supersedes 初版 `Q-CONFOUNDER-SCAN-2026Q4`，初版条目保留不删）
+> trial_log：`Q-CONFOUNDER-SCAN-2026Q4-R1`（supersedes 初版 `Q-CONFOUNDER-SCAN-2026Q4`，初版条目保留不删）、`Q-CONFOUNDER-SCAN-2026Q4-R2`（修复尝试）
 > 协议：[CONFOUNDER_AUDIT_CHECKLIST.md](CONFOUNDER_AUDIT_CHECKLIST.md) §四
 
 ## 协议步骤
@@ -20,10 +20,23 @@
 
 ## 判定
 
-- 本轮没有进行源修复（补采 sw 行业 PE 801950 缺口、修 sw_industries 缺失需走工具链联网节流 + `stamp_collected` 盖章，本轮 review 未做网络采集）。
+- R1 复核时未做网络采集；随后 R2 修复尝试（见下节）确认官方/同源目前仍取不到缺失数据，repair 仍为 performed=False。
 - 因此 §四 step2/step3 不成立：**两个混杂源真实存在且未修复 → N15 / N21 维持 `data_confounded`，不得降级 true_null**。
 - **撤回初版 `Q-CONFOUNDER-SCAN-2026Q4` 的"混杂源 absent → N15 dist_high250 降级 true_null"结论**。初版误查数据源：把 `load_industry_closes()`（sw_industries 行业指数收盘价）当作 801950 行业 PE；把 crowding 横截面 std 的 expanding250 有效天当作 P2 dist_high250 rolling250 有效天。初版条目不删（append-only），R1 条目明确其撤回。
 - 后续季度扫描：补采/修复两个源后用原 spec 重跑 P2（dist_high250）与 P2c（跨行业行业 PE 口径）再按 §四 step3 判定。
+
+## R2 修复尝试（2026-12-17，联网只读探针，经 `core.throttle` 节流）
+
+产物 `data/research/confounder_sweep_q4_2026/repair_attempt_2026-12-17.{json,md}`，代码 `workbench/research/p18_repair_attempt.py`，
+trial_log `Q-CONFOUNDER-SCAN-2026Q4-R2`。
+
+1. **行业 PE 801950 缺口**：直接按 `swindexcode=801950` 向 swsresearch `index_analysis_report` 查询全缺口 2017-01-23~2021-12-10，
+   HTTP 200 但 `count=0, rows=0`；连查 801960/801970/801980 亦全部 count=0。→ 官方源缺口仍在，无法补采。
+2. **sw_industries 缺失**：逐只调用 akshare `index_hist_sw(symbol=code, period='day')` 最新源重取 31/31 只（只读比较，不改缓存）。
+   历史段（≤2026-11-30）缺失 cell 缓存 4911 vs 新源 4911，逐日缺失集合完全一致（每只 23 日左右）；差异仅在最近边界
+   （缓存独有 2026-12-16、新源独有 2026-12-07 的单日差异，属数据更新边界不是修复）。→ 同源重取不能填历史缺口。
+3. **判定**：两源均无法补 → `any_repaired=false`、repair performed=False。按 §四 step1 未完成，不重跑、不降级，
+   **N15/N21 维持 `data_confounded`**。后续唯一路径：待官方源修订或引入已准入的替代行业 PE / 行业指数历史源后重试。
 
 ## 对终考口径的影响
 

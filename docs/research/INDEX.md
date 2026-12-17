@@ -3,7 +3,7 @@
 > 本索引把 docs/research/ 阶段文档、data/trial_log.json 条目、data/research/ 产物族、
 > docs/research/negative_results_backlog.md 复活条件与 git 提交链一一对齐。
 > 维护规则：每完成一个阶段/批次，同步更新本表 + RESEARCH_PLAN_V3.md §5/§7 + trial_log 追加条目。
-> 最后同步：2026-12-17 review 后（trial_log 74 条；data/research/ 24 目录；docs/research/ 31 个 md；V4 P11–P18 交付与 R1 修订；混杂审计四层落地）。
+> 最后同步：2026-12-17 review 后（trial_log 75 条；data/research/ 24 目录；docs/research/ 31 个 md；V4 P11–P18 交付、R1 修订与 P18 R2 修复尝试；混杂审计四层落地）。
 
 ## 阶段文档 ↔ trial_log ↔ 产物族 ↔ backlog ↔ commit
 
@@ -36,7 +36,7 @@
 | V4 P15 短视界扫描 h1/h3/h5 | V4_P15_shorthorizon.md | T_V4_P15-2026-12-R1（初版保留） | data/research/shorthorizon/ | — | 6f16e5c + R1 |
 | V4 P16 MDE 准入门禁 | V4_P16_mde_gate.md | T_V4_P16-2026-12-R1（初版保留） | data/research/mde_gate/ + workbench/research/mde_gate.py | — | 3cb4212 + R1 |
 | V4 P17 终考预登记锁定 | V4_P17_final_exam.md | T_V4_P17-2026-12（review 补记） | specs/final_exam_prereg_2028.json | N14-N21 | 8f2363e + v1.1 |
-| V4 P18 季度混杂扫描 Q4-2026 | V4_P18_confounder_sweep.md | Q-CONFOUNDER-SCAN-2026Q4-R1（初版保留并撤回结论） | data/research/confounder_sweep_q4_2026/ | N15/N21 | 4f3361c + R1 |
+| V4 P18 季度混杂扫描 Q4-2026 | V4_P18_confounder_sweep.md | Q-CONFOUNDER-SCAN-2026Q4-R1（初版保留并撤回结论）+ R2 修复尝试 | data/research/confounder_sweep_q4_2026/ | N15/N21 | 4f3361c + R1/R2 |
 | V4 执行结果独立 review | V4_REVIEW_2026-12-17.md | —（治理/复核） | — | — | review 修正 |
 
 ## 总报告与状态文档
@@ -100,7 +100,7 @@ research/ 根目录另有 ~60 个遗留探针脚本/png/csv（_tail_*.py、cn_st
 
 ## trial_log 完整性披露
 
-- 现 74 条，append-only。V3 弧 60 条基线 + V4 新增：初版 T_V4_P11/P12/P14/P15/P16-2026-12 与 Q-CONFOUNDER-SCAN-2026Q4；review R1 追加 T_V4_P11/P12/P14/P15/P16-2026-12-R1 与 Q-CONFOUNDER-SCAN-2026Q4-R1（修订版，旧版全部保留）；补记 T_V4_P13-2026-12、T_V4_P17-2026-12（初版执行遗漏）。
+- 现 75 条，append-only。V3 弧 60 条基线 + V4 新增：初版 T_V4_P11/P12/P14/P15/P16-2026-12 与 Q-CONFOUNDER-SCAN-2026Q4；review R1 追加 T_V4_P11/P12/P14/P15/P16-2026-12-R1 与 Q-CONFOUNDER-SCAN-2026Q4-R1（修订版，旧版全部保留）；补记 T_V4_P13-2026-12、T_V4_P17-2026-12（初版执行遗漏）；R2 修复尝试 Q-CONFOUNDER-SCAN-2026Q4-R2（源侧仍缺，N15/N21 维持 data_confounded）。
 - **已知缺陷（预存在，未修）**：R-20261216-155413 ×2 同秒碰撞——三个 runner（odds/ic/event）同秒追加无 id 去重。
   append-only 历史不动；后续给 runner 追加逻辑加 id 去重时一并处理。
 - **V4 修订披露**：初版 V4 契约测试带"删除同 id 条目再 force 重跑"的逻辑，违反 append-only；review 已移除，后续重跑不再改写历史。

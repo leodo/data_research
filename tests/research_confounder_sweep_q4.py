@@ -10,6 +10,7 @@
 6. summary n_present=2 n_absent=0 n_repaired=0，verdict 含 data_confounded 且声明撤回；
 7. trial_log Q-CONFOUNDER-SCAN-2026Q4-R1 failure_mode=data_confounded；历史初版条目仍在（append-only）；
 8. 幂等：无 force 重跑不重写、不重复追加；测试不删改历史条目。
+9. R2 修复尝试产物存在且 any_repaired=False（源侧仍缺）；trial_log R2 failure_mode=data_confounded。
 零网络；用真实 DATA。
 """
 from __future__ import annotations
@@ -88,6 +89,29 @@ def main() -> int:
     check("幂等重跑 written=False", out2["written"] is False, str(out2))
     entries2 = json.loads(trial_p.read_text(encoding="utf-8"))["entries"]
     check("幂等 trial 不重复", [e.get("id") for e in entries2].count(entry_id) == 1)
+
+    # R2 修复尝试（联网只读探针的落盘产物；测试本身零网络，只读断言）
+    ra = Path(DATA) / "research" / "confounder_sweep_q4_2026" / "repair_attempt_2026-12-17.json"
+    check("R2 repair_attempt 产物存在", ra.exists(), str(ra))
+    if ra.exists():
+        rp = json.loads(ra.read_text(encoding="utf-8"))["repair"]
+        check("R2 any_repaired=False", rp["any_repaired"] is False, str(rp.get("any_repaired")))
+        pe_probe = rp["pe_801950_gap"]["probe"]
+        check("R2 PE 探针 801950 count=0", pe_probe[0].get("count") == 0, str(pe_probe[0]))
+        check("R2 all PE probes 无数据", all(not r.get("source_has_gap_data") for r in pe_probe),
+              str([(r.get("code"), r.get("count")) for r in pe_probe]))
+        sws = rp["sw_industries_missing"]["summary"]
+        check("R2 31 行业重取成功", sws["fresh_ok_n"] == sws["codes_n"] == 31,
+              str((sws.get("fresh_ok_n"), sws.get("codes_n"))))
+        check("R2 历史缺失 cell 缓存=新源 4911", sws["historical_missing_cells_cache"] ==
+              sws["historical_missing_cells_fresh"] == 4911,
+              str((sws.get("historical_missing_cells_cache"), sws.get("historical_missing_cells_fresh"))))
+        check("R2 历史缺失日期集合一致", sws["historical_missing_dates_identical_before_2026_11_30"] is True)
+    te2 = [e for e in entries2 if e.get("id") == "Q-CONFOUNDER-SCAN-2026Q4-R2"]
+    check("trial_log R2 条目恰一条", len(te2) == 1, str(len(te2)))
+    if te2:
+        check("R2 failure_mode=data_confounded", te2[0].get("failure_mode") == "data_confounded",
+              str(te2[0].get("failure_mode")))
 
     print(f"[summary] confounders={[(c['name'], c['verdict']) for c in confs]} "
           f"n_present={s['n_present']} attribution_missing={am['point_in_time_missing_ratio']} fails={len(FAILS)}")
