@@ -1,0 +1,58 @@
+{
+  "_schema": 1,
+  "spec_id": "final_exam_prereg_2028_v1",
+  "locked_at": "2026-12-17",
+  "exam_date": "2028-12-31",
+  "purpose": "终考 2028-12-31 为干净确证检验而非新一轮探索；所有复活条件现预登记完毕，failure_mode 特异化绑定",
+  "families": {
+    "extreme": {
+      "status": "唯一有证实结构的家族",
+      "confirmed_structures": [
+        {"name": "cn_stress_bottoms", "evidence": "P12 lead-lag botD lift=2.206 命中率71.8% train/holdout同号2.225/2.151；botC lift=2.132 同号2.113/2.166", "verdict": "底部择时触发器确认", "exam_action": "终考复评 stress 子格口径 IC + MDE 门禁，过则升一级触发器卡族"},
+        {"name": "cn_stress_tops", "evidence": "P12 topD lift=0.158 命中率5.1% 无结构；顶底不对称吻合审计 topC AUC=0.73 vs botC 0.28", "verdict": "顶部无择时结构", "exam_action": "终考不重复顶部检验，资源集中底部"}
+      ],
+      "pending_structures": [
+        {"name": "divergence_h20", "p11_residual_lift": 1.677, "p12_leadlag": "botD lift=1.077 命中率22.9% 弱线索；botC lift=1.561 命中率33.1% 弱线索", "revival_condition": "终考 state-conditional IC 过 BH q<0.05 + holdout 同号 + MDE-pass → 独立触发器卡"},
+        {"name": "lefttail_hv_margin", "p11_residual_lift": 1.471, "p12_leadlag": "botD lift=1.939 命中率30.4% 弱线索；botC lift=1.827 命中率28.7% 弱线索", "revival_condition": "同 divergence；lefttail 族终考见 left_tail family"},
+        {"name": "dist_high250", "p11_residual_lift": 1.443, "p12_leadlag": "botD lift=1.349 命中率55.6% 弱候选 holdout=0.971不同号；topC lift=1.284 同号弱线索", "revival_condition": "修复 rolling250 点时归属 22% 缺口后原 spec 重跑（P18 data_confounded），同号过 BH"},
+        {"name": "iv_inversion", "p11_residual_lift": 0.639, "p12_leadlag": "topD lift=1.017/topC lift=1.154 弱线索", "revival_condition": "P11 降级复合触发器候选；终考作为 cn_stress 复合组件评估增量，独立过 BH 才升卡"}
+      ]
+    },
+    "continuous": {
+      "status": "MDE 门禁全灭冻结永久化（P16 D1 队列 0/5 pass）",
+      "frozen_candidates": [
+        {"name": "crowding_share|h60", "failure_mode": "method_artifact", "revival_condition": "换 rolling250 或 stress 子格口径重测原假设（P14 窗口符号翻转 −0.0535→+0.0195），同号过 BH"},
+        {"name": "crowding_share|h1", "failure_mode": "power_insufficient", "revival_condition": "样本延长至 n_state≥500 或换更高功率检验（deflated Sharpe）重测；P15 BH q=0.03 统计真实但 MDE 实用灭"},
+        {"name": "div20|h5", "failure_mode": "true_null_candidate", "revival_condition": "仅监管 regime 切换/市场微观结构突变结构性锚点出现时复活；P14 continuity 87.3% pass lag decay 38.3%<50% pass 无混杂可归因"}
+      ],
+      "exam_action": "终考仅复评 crowding_share|h1 stress 子格（P14 regime split stress IC=+0.0263 vs calm −0.0157 符号翻转披露）；其余冻结不消耗 BH 名额"
+    },
+    "left_tail": {
+      "status": "功率不足 pending（P13 n_state=91<<500 met=false）",
+      "prereg_spec": "specs/lefttail_promotion_prereg.json v1",
+      "exam_action": "2028-12-31 终考执行 state-conditional 不对称比 + per-factor 4-state BH + strict split 同号 + MDE 门禁 0.5×；n_state≥500 时过 q<0.05 升触发器卡，全灭锁死 true_null",
+      "current_corroboration": "P15 Track B dgz/qschsl 市场时序全灭 p>0.45；P14 div20 true_null_candidate 双重佐证左尾短视界无效"
+    }
+  },
+  "backlog_revival_conditions": {
+    "N14": "power_insufficient → 样本延长或更高功率检验重测",
+    "N15": "data_confounded+power_insufficient 分轨 → 修复 801950 缺口后原 spec 重跑；OOS 同号过 BH",
+    "N16": "power_insufficient → 样本延长重测",
+    "N17": "power_insufficient+method_artifact 分轨 → 换 slope 方向锚重测（状态日≥300 触发）；功率足仍无效则 true_null",
+    "N18": "power_insufficient → 样本延长重测；asym=4.90 q=0.2189 未显著",
+    "N19": "method_artifact 已修复轨 → stop_rule_revision_v1 子格评估+剔除 regime 切换年；终考按修订规则子格口径执行",
+    "N20": "not_applicable → m1m2_gap 收盘口径高估 85.6% 衰减已卡片边界注记无需复活",
+    "N21": "method_artifact 已确认+data_confounded 次因 → 换跨行业 z-score 口径终考复评触发；801950 缺口修复后原 spec 重跑"
+  },
+  "exam_protocol": {
+    "strict_split": {"train_end": "2023-12-31", "holdout_start": "2024-01-02", "same_sign_required": true},
+    "bh_correction": "per-family per-factor 独立 BH q<0.05；跨 family 不合并族系",
+    "mde_gate": {"ratio": 0.5, "note": "终考格 |effect| > 0.5×MDE(n_eff) 才升触发器卡；连续族已 P16 冻结仅复评 stress 子格"},
+    "bootstrap": {"block": 20, "n_boot": 1200, "seed_scheme": "random_seed(V4_FINAL, family, factor, horizon)"},
+    "verdict_rule": "任一格 BH q<0.05 + holdout 同号 + MDE-pass → 升一级触发器卡族；全灭 → 对应 family true_null 锁死仅结构性锚点复活"
+  },
+  "append_only_chain": [
+    {"date": "2026-12-17", "action": "v1 锁定", "consolidates": ["P11 registry", "P12 leadlag", "P13 lefttail prereg", "P14 audit", "P15 shorthorizon", "P16 mde_gate", "backlog N14-N21"], "spec_sha1_pending": true}
+  ],
+  "notes": "终考 2028-12-31 执行。当前唯一确认结构=cn_stress 底部择时触发器（P12 lift=2.206 同号）。连续族 MDE 全灭冻结。左尾功率不足 pending n_state≥500。divergence/lefttail/dist/iv 终考 state-conditional 复评。dist_high250 需 P18 修复 rolling250 点时归属后重跑。iv_inversion 作 cn_stress 复合组件评估。所有条件现锁定使终考为干净确证检验。"
+}

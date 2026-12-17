@@ -15,7 +15,7 @@
 | P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | ☑ 完成：crowding_share\|h60→method_artifact（expanding250 vs rolling250 符号翻转 −0.0535→+0.0195 + stress regime IC=−0.1084 强于 calm −0.0429）；h1→power_insufficient（MDE灭）；div20\|h5→true_null_candidate（continuity 87.3%/lag decay 38.3% 均 pass 无混杂可归因） | tests.research_confounder_audit_p14=0 |
 | P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | ☑ 部分存活：crowding_share h=1 BH q=0.03 同号（IC=-0.0158 反转），但 MDE 门禁全灭 0/3（效应 0.016 < 0.5×MDE 0.029）；Track B dgz/qschsl 市场时序全灭（p>0.45 无同号） | tests.research_shorthorizon=0 |
 | P16 MDE 门禁与扫描池冻结 | B 连续 | 无 MDE 预检的新因子入池浪费 BH 功效 | ☑ 完成：D1 队列 5 候选 0/5 过 MDE 门禁（预期效应 1.58-5.35pp 全低于阈值 2.72-20.52pp），连续族扫描池冻结永久化，全路由极值族/延迟池 | tests.research_mde_gate=0 |
-| P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | 待锁定 | tests.research_final_exam_prereg |
+| P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | ☑ v1 锁定：整合 P11-P16 + backlog N14-N21 全 8 条；extreme 族 cn_stress 底部确认/顶部无结构，continuous 族 MDE 全灭冻结（h60 method_artifact/h1 power_insufficient/div20 true_null_candidate），left_tail 功率不足 pending n_state≥500；exam_protocol strict_split+BH+MDE 0.5×+block20 锁定 | tests.research_final_exam_prereg=0 |
 | P18 季度混杂扫描执行 | C 治理 | 修混杂源重跑能 surfacing 可恢复信号 | Q4-2026 首轮 | tests.research_confounder_sweep_q4 |
 
 ## 1. Track A：极值族深化
@@ -139,7 +139,7 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 | P14 | T_V4_P14-2026-12 | data/research/confounder_audit_p14/audit.{json,md} | 0 | 2026-12-17 |
 | P15 | T_V4_P15-2026-12 | data/research/shorthorizon/panel_v4_h1h3h5.{json,md} | 0 | 2026-12-17 |
 | P16 | T_V4_P16-2026-12 | data/research/mde_gate/admission_log.{json,md} + workbench/research/mde_gate.py | 0 | 2026-12-17 |
-| P17 | T_V4_P17 | specs/final_exam_prereg_2028.json | — | — |
+| P17 | T_V4_P17-2026-12 | specs/final_exam_prereg_2028.json | 0 | 2026-12-17 |
 | P18 | Q-CONFOUNDER-SCAN-2026Q4 | data/research/confounder_scan_2026Q4/ | — | — |
 
 *研究层计划，append-only；不构成投资建议。执行顺序与证伪判据显式预登记，终考 2028-12-31 干净确证。*
