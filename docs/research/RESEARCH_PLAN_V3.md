@@ -36,6 +36,9 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 | P7 | IV 期限结构/偏度 → 次日/5日 | 时序 | own_iv/hs300.csv (2019-12起, 1692天) + option_chain/cache/eod/ (2347天) | data/research/iv_term/ | P2（深度门槛） |
 | P8 | 发布滞后敏感性（IC 衰减表） | 时序 | registry lag/publish_lag + pit_audit.json | data/research/lag_sensitivity/ | P1（最便宜） |
 | P9 | 轨迹自动化（B2 滚动挂周频刷新） | 工程 | workbench/research/refresh.py | data/research/trajectory/ | P3 |
+| P2b | 行业因子扩展（breadth_divergence 主族+状态内） | 横截面 | sw_industries/ + factor_matrix pct_exp | data/research/cross_section/ | P2 扩展 |
+| P2c | 行业估值（申万一级行业 PE×31，T+1 发布对齐 lag=1） | 横截面 | mood_industry_pe_sw_<code>.csv ×31 + market_pe_sw_a | data/research/cross_section/ | P2 扩展 |
+| P10 | bond10 扩展回 2002 + rp/erp 生产链重建 | 工程 | mood_bond10.csv 4236→6240 行 | data/research/bond10_ext/ | P3 |
 
 执行波次：**Wave 1** = P0 + {P1, P2, P3, P8} 并行；**Wave 2** = {P4, P5, P6, P7} 并行；**Wave 3** = P9 + 集成（trial_log 合并、总文档状态更新、全量研究测试套件复跑）。
 
@@ -177,6 +180,7 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 | STOPRULE 修订 | ☑ 闭环 | registry 锁链 PREREG(53e1a707)→REV1(5c2ed783, stop_rule_revision_v1)→REV2(fdd22042, basis_note)；契约测试全链对账绿 | 终考按子格规则执行；翻转判定剔除 regime 切换年 | N19 状态行已更新 |
 | P2b 行业因子扩展 | ☑ 负面（假设级收获） | 14 格 BH 0/14（q_min=0.7117）；breadth_divergence 符号 2/2 符合反转预期、p≥0.44 不显著；旧 12 格 120 项逐格不变；状态内宽度发散反转 p=0.0117 | 主族结论维持 P2；状态内反转结构进假设池 | — |
 | P10 bond10 扩展回 2002 | ☑ 入库一致 | 缓存 4236→6240 行（2002-01-04 起）；审计 8 插值日登记 bond10_audit.json；rp/erp 重叠段 max|diff|=0.000000；矩阵行数不变（FACTOR_START=2016）、终考单行 n 不变；增益=pct_exp expanding 基 8→24 年；golden 二次重冻结（sha 9926c871…） | 终考 rp/erp 样本实质增益有限（矩阵窗固定）；吃满 24 年需另动 FACTOR_START 或终考专用口径（阶段文档 §4 候选） | — |
+| P2c 行业估值六步准入 | ☑ 负面+假设对账失败 | 主族 16 格 BH 0/16（q_min=0.8133）；industry_pe_pct_exp h20 mean IC=+0.0039（p=0.8483）、h60 +0.0020（p=0.8167），方向假设（反转预期负）0/2 不符；旧 14 格守卫十字段零漂移；与 crowding_share IC 相关 r=0.555/0.542 中高共线；源侧 801950 整段缺失（2017-2021，1188 日）登记豁免 | 行业估值维度无候选；与 breadth_divergence 同留复活轨道；终考复评与 crowding_share 二选一 | — |
 
 **弧级结论**：九个阶段合起来把「指数择时线」的边际收益问题钉死了——剪枝救不了功效（P1）、横截面暂无过 FDR alpha（P2）、执行层无损耗（P3）、信号 regime 依赖且近年 emergence（P4/P5）、左尾比右尾弱（P6）、IV 结构噪音（P7）、发布滞后风险集中月频组（P8）。**唯一值得带进未来 OOS 的活信号清单**（按证据强度）：① 低波动下跌态 margin_participation h60（holdout p=0.01 确证级）；② 底部共振态 rp/erp_attrib h60（FDR q=0.0，市场-wide 复现过）；③ crowding_share|h60 行业拥挤反转（train→holdout 同号，raw 边缘）；④ 低波动态 margin h60（directional_oos_v1 PRIMARY，待 2028-12-31 终考）。其余全部进 backlog 带复活条件，不反复调参。
 
@@ -215,12 +219,29 @@ P9: tests.research_trajectory=0（12 断言）；refresh.plan(force=True) items 
 P9 扩展轨（终考专用口径低风险版，2026-12-16）：trajectory.py 增 rp/erp_attrib 2002-base
     扩展轨（mood_data 卡 history.pct 同生产 expanding 定义、窗口 2002-01-04 起、滚动起点 2005、
     无条件轨不进入 stop_rule 监控）；tests.research_trajectory 扩至 16 断言全绿；
-    W51 产物含扩展节+rp/erp 卡 history 现值同源披露；V3_P10 §4 候选的低风险实现已落地。
+     W51 产物含扩展节+rp/erp 卡 history 现值同源披露；V3_P10 §4 候选的低风险实现已落地。
+P2b: tests.research_cross_section=0（56 项=原 33+P2b 23）；产物 data/research/cross_section/panel_v2.json+holdout；
+    trial_log T_V3_P2B（n_tests=14）；commit 60e1c13
+P2c: tests.research_industry_val=0（9 节全绿含源侧硬缺口豁免对账）；tests.research_cross_section=0（+P2c 断言）；
+    tests.research_golden=0（二次重冻结后 maxΔ=0）；tests.governance_gate=0；tests.docs_contract=0；
+    产物 data/research/cross_section/{panel_v3.json,ic_daily_v3.csv,trial_entry_p2c.json}+
+    data/mood_industry_pe_sw_<code>.csv×31+industry_pe_sw_audit.json+market_pe_sw_a_audit.json；
+    trial_log T_V3_P2C（n_tests=16）；commit de4f0b3（13 文件）；
+    manifest collector 出处修正 workbench.pipeline.build_industry_pe._make_industry_fetcher._fetch
+演练: data/research/stoprule_rehearsal/2026-12.{json,md}；tests.research_stoprule_rehearsal=0（10 断言）；
+    trial_log V3-REHEARSAL-2026-12；结果：margin_participation 修订规则触发（上涨子格 2016→2017 翻转 n≥100）
+    vs 旧规则不触发；qschsl 新旧都触发（2016-17、2024-25）；rp/erp 新旧都不触发；commit dfed91f
+全量套件闭环: AGENTS 预提交清单 103 项首跑 6 红→闭环：error_budget 75→85（V3 批合法新增披露）、
+    composite_contract 基线重冻结（P2_BASE_FINAL canonical mood_data 随 bond10 扩展位移）+daily_report 快照刷新、
+    hygiene us_dark 48→64MB+剪除过期快照 2 个；预存在源侧类披露不修（option_governance SZSE ConnectionError、
+    products_check 覆盖窗日漂移、verify option_src_sse 近 8 日源缺口、industry 801950 豁免）；修复后复跑全绿；
+    commit dfed91f/968ec9e
 后续批次: tests.research_oos_spec=0（全链对账 24+ 项）；tests.research_cross_section=0（56 项=原 33+P2b 23）；
     tests.docs_contract=0；tests.governance_gate=0；tests.research_golden=0（二次重冻结后 maxΔ=0）；
     tests.research_registry=0；tests.point_in_time=0；tests.turnover_gate=0；workbench.verify --no-network=0（59 序列 FAIL 0）
     commit 510c55f（V3 弧 42 文件）/ 60e1c13（后续批次 9 文件）/ bond10 扩展提交（见 git log）
-    trial_log：54 条（T_V3_P1–P8 + V3-P9-2026-W51 + T_V3_STOPRULE + T_V3_P2B + T_V3_P10）
+    trial_log：59 条（T_V3_P1–P10 + V3-P9-2026-W51 + T_V3_STOPRULE + T_V3_P2B + T_V3_P2C +
+    V3-REHEARSAL-2026-12 + R-20261216-155413×2 runner 同秒碰撞披露）
 集成: 全量套件 python -m tests.research_*（53 模块）+ governance_gate + docs_contract + frontend_contract
     → 全 0（集成期修复 research_cards 两处：trajectory 五项断言、总览计数重冻结 30/37）
     trial_log：51 条（新增 T_V3_P1–P8 八条 + V3-P9-2026-W51 自动条目；append-only，历史条目未触碰）
