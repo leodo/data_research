@@ -3,7 +3,7 @@
 > 本索引把 docs/research/ 阶段文档、data/trial_log.json 条目、data/research/ 产物族、
 > docs/research/negative_results_backlog.md 复活条件与 git 提交链一一对齐。
 > 维护规则：每完成一个阶段/批次，同步更新本表 + RESEARCH_PLAN_V3.md §5/§7 + trial_log 追加条目。
-> 最后同步：2026-12-17T10:35+08:00（trial_log 59 条；data/research/ 18 目录全覆盖对账）。
+> 最后同步：2026-12-17T10:50+08:00（trial_log 60 条；data/research/ 18 目录全覆盖对账；混杂审计四层落地）。
 
 ## 阶段文档 ↔ trial_log ↔ 产物族 ↔ backlog ↔ commit
 
@@ -27,6 +27,8 @@
 | stop_rule 修订演练 | data/research/stoprule_rehearsal/2026-12.md | V3-REHEARSAL-2026-12 | data/research/stoprule_rehearsal/ | — | dfed91f |
 | 全量套件 6 红闭环 | RESEARCH_PLAN_V3.md §7 全量套件闭环块 | —（治理动作） | tests/error_budget.py / tests/hygiene_check.py / data/_snapshots/P2_BASE_FINAL/ | — | dfed91f + 968ec9e |
 | docs_contract 新鲜度断言 | tests/docs_contract.py 5/6 节 | —（门禁动作） | — | — | 7f01e4f |
+| P2c 跨截面标准化对照实验 | V3_P2_cross_section.md §P2c 对照实验节 | T_V3_P2C_XSECT_Z-2026-12 | data/research/cross_section/panel_v3_xsect_zscore.{json,md} | N21① 已触发确认 | 待提交 |
+| 混杂审计四层（failure_mode schema+门禁断言+backlog 模式化复活条件+对照清单） | docs/research/CONFOUNDER_AUDIT_CHECKLIST.md + tests/docs_contract.py 5/6 节 + negative_results_backlog.md N14-N21 | T_V3_* 全量回填 failure_mode | docs/research/CONFOUNDER_AUDIT_CHECKLIST.md | N14-N21 复活条件模式特异化 | 待提交 |
 
 ## 总报告与状态文档
 
@@ -80,7 +82,7 @@ research/ 根目录另有 ~60 个遗留探针脚本/png/csv（_tail_*.py、cn_st
 
 ## trial_log 完整性披露
 
-- 现 59 条，append-only，历史条目未触碰。
+- 现 60 条，append-only，历史条目未触碰（T_V3_P2C_XSECT_Z-2026-12 新增）。
 - **已知缺陷（预存在，未修）**：R-20261216-155413 ×2 同秒碰撞——三个 runner（odds/ic/event）同秒追加无 id 去重。
   append-only 历史不动；后续给 runner 追加逻辑加 id 去重时一并处理。
 - docs_contract 门禁新鲜度断言**已上线**（commit 7f01e4f）：trial_log T_V3_* ↔ PLAN §5/§2 ↔ INDEX 四方对账 +
@@ -94,6 +96,6 @@ research/ 根目录另有 ~60 个遗留探针脚本/png/csv（_tail_*.py、cn_st
 2. 底部共振态 rp/erp_attrib h60（FDR q=0.0，市场-wide 复现过）
 3. crowding_share|h60 行业拥挤反转（train→holdout 同号，raw 边缘 p=0.033）
 4. breadth_divergence 状态内宽度发散反转（p=0.0117，假设级）
-5. industry_pe_pct_exp（P2c 方向假设 0/2 不符，留复活轨道与 crowding_share 二选一）
+5. industry_pe_pct_exp（P2c 方向假设 0/2 不符 → 跨截面标准化对照实验确认 method_artifact：h60 raw PE 跨行业 z-score 符号翻负 −0.0178 与预登记反转一致；换跨行业口径带进终考复评，与 crowding_share 二选一）
 6. div20|h5 IV 期限结构 weak 候选（raw p=0.017/q=0.068，需新 OOS ≥120 日同号过 BH）
 7. event_h20 分歧度 near-miss（raw p=0.0283/q=0.1133，需新 OOS event_h20 同号过 BH）

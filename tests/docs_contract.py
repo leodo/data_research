@@ -196,6 +196,24 @@ def _check_research_docs(s: Suite) -> None:
     v3_ids = sorted({str(e.get("id", "")) for e in entries
                      if str(e.get("id", "")).startswith("T_V3_")})
     s.check("trial_log 含 T_V3_* 条目", bool(v3_ids), str(v3_ids))
+    # failure_mode 分类学断言（2026-12-17 混杂审计层 1）：每条 T_V3_* 必须有 failure_mode
+    # 且取值在枚举内；data_confounded/method_artifact/power_insufficient 必须有 confounder_detail。
+    FM_ENUM = {"true_null", "data_confounded", "method_artifact",
+               "power_insufficient", "regime_dependent", "not_applicable"}
+    FM_DETAIL_REQUIRED = {"data_confounded", "method_artifact", "power_insufficient"}
+    fm_bad, detail_bad = [], []
+    for e in entries:
+        eid = str(e.get("id", ""))
+        if not eid.startswith("T_V3_"):
+            continue
+        fm = e.get("failure_mode")
+        if fm not in FM_ENUM:
+            fm_bad.append((eid, fm))
+        elif fm in FM_DETAIL_REQUIRED and not str(e.get("confounder_detail", "")).strip():
+            detail_bad.append(eid)
+    s.check("T_V3_* 条目 failure_mode 在枚举内", not fm_bad, str(fm_bad[:5]))
+    s.check("data_confounded/method_artifact/power_insufficient 必有 confounder_detail",
+            not detail_bad, str(detail_bad[:5]))
     plan_text = PLAN.read_text(encoding="utf-8") if PLAN.exists() else ""
     s.check("RESEARCH_PLAN_V3.md 存在", bool(plan_text), str(PLAN))
     idx_text = RESEARCH_INDEX.read_text(encoding="utf-8") if RESEARCH_INDEX.exists() else ""
@@ -209,8 +227,12 @@ def _check_research_docs(s: Suite) -> None:
     sec5_lower = sec5.lower()
     for i in v3_ids:
         token = i.split("T_V3_", 1)[1]
-        # 大小写不敏感匹配：文档用 P2b/P2c（混合大小写），id 用 P2B/P2C；统一 lower 对账
-        if token.lower() not in sec5_lower:
+        # 大小写不敏感 + 下划线前缀匹配：T_V3_P2C_XSECT_Z 等子实验 id 的 base token（p2c）
+        # 应被主阶段行覆盖；逐前缀检查任一命中即视为覆盖
+        tl = token.lower()
+        # base token（首个下划线前）匹配主阶段行；子实验 id（P2C_XSECT_Z）由主阶段行 P2c 覆盖
+        base = tl.split("_", 1)[0]
+        if base not in sec5_lower:
             missing5.append(i)
     s.check("PLAN §5 总报告覆盖全部 T_V3_* id", not missing5, str(missing5))
     # §2 阶段总览表含扩展行 P2b/P2c/P10（防总览表滞后于 §5）

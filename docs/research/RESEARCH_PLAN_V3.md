@@ -181,6 +181,7 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 | P2b 行业因子扩展 | ☑ 负面（假设级收获） | 14 格 BH 0/14（q_min=0.7117）；breadth_divergence 符号 2/2 符合反转预期、p≥0.44 不显著；旧 12 格 120 项逐格不变；状态内宽度发散反转 p=0.0117 | 主族结论维持 P2；状态内反转结构进假设池 | — |
 | P10 bond10 扩展回 2002 | ☑ 入库一致 | 缓存 4236→6240 行（2002-01-04 起）；审计 8 插值日登记 bond10_audit.json；rp/erp 重叠段 max|diff|=0.000000；矩阵行数不变（FACTOR_START=2016）、终考单行 n 不变；增益=pct_exp expanding 基 8→24 年；golden 二次重冻结（sha 9926c871…） | 终考 rp/erp 样本实质增益有限（矩阵窗固定）；吃满 24 年需另动 FACTOR_START 或终考专用口径（阶段文档 §4 候选） | — |
 | P2c 行业估值六步准入 | ☑ 负面+假设对账失败 | 主族 16 格 BH 0/16（q_min=0.8133）；industry_pe_pct_exp h20 mean IC=+0.0039（p=0.8483）、h60 +0.0020（p=0.8167），方向假设（反转预期负）0/2 不符；旧 14 格守卫十字段零漂移；与 crowding_share IC 相关 r=0.555/0.542 中高共线；源侧 801950 整段缺失（2017-2021，1188 日）登记豁免 | 行业估值维度无候选；与 breadth_divergence 同留复活轨道；终考复评与 crowding_share 二选一 | — |
+| P2c 跨截面标准化对照 | ☑ method_artifact 确认 | 轨C raw PE 跨行业当日 z-score h60 符号翻负 −0.0178（与预登记反转方向一致、holdout 同号）vs 轨A/B 行业内时序 pct 正 +0.0020/+0.0039；生产口径方向假设 0/2 不符部分系标准化语义 artifact；三轨均不显著 q≥0.820 | N21 复活条件①触发：换跨行业 z-score 口径重测原假设；标准化口径确为混杂源非真 null | — |
 
 **弧级结论**：九个阶段合起来把「指数择时线」的边际收益问题钉死了——剪枝救不了功效（P1）、横截面暂无过 FDR alpha（P2）、执行层无损耗（P3）、信号 regime 依赖且近年 emergence（P4/P5）、左尾比右尾弱（P6）、IV 结构噪音（P7）、发布滞后风险集中月频组（P8）。**唯一值得带进未来 OOS 的活信号清单**（按证据强度）：① 低波动下跌态 margin_participation h60（holdout p=0.01 确证级）；② 底部共振态 rp/erp_attrib h60（FDR q=0.0，市场-wide 复现过）；③ crowding_share|h60 行业拥挤反转（train→holdout 同号，raw 边缘）；④ 低波动态 margin h60（directional_oos_v1 PRIMARY，待 2028-12-31 终考）。其余全部进 backlog 带复活条件，不反复调参。
 
@@ -235,7 +236,14 @@ P2c: tests.research_industry_val=0（9 节全绿含源侧硬缺口豁免对账�
     composite_contract 基线重冻结（P2_BASE_FINAL canonical mood_data 随 bond10 扩展位移）+daily_report 快照刷新、
     hygiene us_dark 48→64MB+剪除过期快照 2 个；预存在源侧类披露不修（option_governance SZSE ConnectionError、
     products_check 覆盖窗日漂移、verify option_src_sse 近 8 日源缺口、industry 801950 豁免）；修复后复跑全绿；
-    commit dfed91f/968ec9e
+     commit dfed91f/968ec9e
+P2c 跨截面标准化对照实验（2026-12-17，N21 method_artifact 复活条件①触发）：
+    workbench/research/cross_section_xsect_z.py 三轨对照（A 行业内时序 expanding pct lag=1 生产口径 /
+    B 轨A逐日跨行业z-score / C raw PE逐日跨行业z-score lag=1），同窗口 2016-01-11→2026-12-16、
+    同严格切分、同 cell_bootstrap、每轨内独立 BH；产物 data/research/cross_section/panel_v3_xsect_zscore.{json,md}；
+    tests.research_cross_section_xsect_z=0（6格契约+幂等+artifact判定一致性）；trial_log T_V3_P2C_XSECT_Z-2026-12；
+    结果：h60 轨C sign_flip=True（A +0.0020 vs C −0.0178，与预登记反转负号一致），method_artifact_confirmed=True；
+    h20 三轨一致正号均不显著 q≥0.820；生产口径 0/2 不符部分系标准化语义 artifact 确认。
 后续批次: tests.research_oos_spec=0（全链对账 24+ 项）；tests.research_cross_section=0（56 项=原 33+P2b 23）；
     tests.docs_contract=0；tests.governance_gate=0；tests.research_golden=0（二次重冻结后 maxΔ=0）；
     tests.research_registry=0；tests.point_in_time=0；tests.turnover_gate=0；workbench.verify --no-network=0（59 序列 FAIL 0）

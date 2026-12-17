@@ -279,3 +279,20 @@ tests.research_industry_val / tests.research_cross_section / tests.research_gold
 **源侧披露**：swsresearch 对 801950 存在 2017-01-23~2021-12-10（1188 日）整段缺失（源端无数据非采集缺陷），已在 industry_pe_sw_audit.json 顶层 hard_gaps 登记；verify 豁免集合恰为 {801950}。801890/801960/801970/801980 各有 8-19 日短缺口线性插值逐日登记（对齐 bond10 惯例）。
 
 **门禁**：tests.research_industry_val=0（9 节全过含源侧硬缺口豁免对账）、tests.research_cross_section=0（56+P2c 断言）、tests.research_golden=0（二次重冻结后 maxΔ=0）、tests.governance_gate=0、tests.docs_contract=0。
+
+### §P2c 跨截面标准化对照实验（2026-12-17，N21 method_artifact 复活条件①触发）
+
+生产口径方向假设 0/2 不符（预期负实测正）归因 method_artifact：行业内时序 expanding pct（「相对自己历史高不高」）与跨行业当日 z-score（「相对今天其他行业贵不贵」）两种标准化语义未对照即判负。三轨对照实验同窗口/严格切分/bootstrap/每轨内独立 BH：
+
+| 轨 | h | mean IC | p | q | holdout 同号 |
+|---|---:|---:|---:|---:|---|
+| A 行业内时序 pct（生产） | 20 | +0.0039 | 0.7783 | 0.8200 | 否 |
+| A 行业内时序 pct（生产） | 60 | +0.0020 | 0.8200 | 0.8200 | 否 |
+| B 轨A跨行业 z-score | 20 | +0.0039 | 0.8483 | 0.8483 | 否 |
+| B 轨A跨行业 z-score | 60 | +0.0020 | 0.8483 | 0.8483 | 否 |
+| C raw PE 跨行业 z-score | 20 | +0.0045 | 0.8733 | 0.8733 | 否 |
+| C raw PE 跨行业 z-score | 60 | **−0.0178** | 0.5700 | 0.8733 | **是** |
+
+**method_artifact 确认成立**：h60 轨 C sign_flip=True（A +0.0020 vs C −0.0178），raw PE 跨行业语义下符号与预登记反转负号一致且 holdout 同号；轨 B 与轨 A 符号相同（z-score 保留当日横截面排序，IC 同号）。三轨均不显著（q≥0.820），故行业估值仍无过 BH 候选，但**生产口径 0/2 方向不符部分系标准化语义 artifact 确认**——N21 复活条件①触发：换跨行业 z-score 口径重测原假设时，h60 负号反转结构值得带进终考复评（虽当前功率不足）。
+
+产物：`data/research/cross_section/panel_v3_xsect_zscore.{json,md}`；测试：`tests.research_cross_section_xsect_z`=0；trial_log：`T_V3_P2C_XSECT_Z-2026-12`（failure_mode=method_artifact）。

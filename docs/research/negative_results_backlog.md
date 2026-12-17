@@ -340,7 +340,8 @@
 **假设**：D1 族系被共线性冗余压低 BH 功效；剪枝后真实效应相对通过率上升。
 **结果**：ρ≥0.85 带符号切割（average linkage）仅并 3 对（{rp,erp} ρ=1.0 与 D7 预期一致、{breadth_score,nhnl} 0.90、{margin_participation,qschsl} 0.886），族系 120→102（−15%，未达预登记 60% 判据）；重扫 0/102 存活 BH，q_min 0.765 vs 同窗对照轨 0.801 仅边际改善。raw 丢 2 格（nhnl h1、qschsl h60）——相关对尾档仅部分重叠，显著性不迁移到 medoid。
 **结论**：共线性不是 D1 功效瓶颈，效应量才是（与 A1 功效分析、D4 deflated≈0.5 同向）。
-**复活条件**：因子池 ρ≥0.85 对数 ≥8，或出现 edge≥25pp 格时重测剪枝收益。
+**失败归因**：power_insufficient——效应量不足（q_min 0.765 vs 对照 0.801 仅边际改善），非共线性瓶颈亦非数据混杂。
+**复活条件（power_insufficient 特异）**：样本延长至 ≥15 年或换更高功率检验（deflated Sharpe 校正后仍边缘）时重测剪枝收益；因子池 ρ≥0.85 对数 ≥8 或出现 edge≥25pp 格时为结构触发重测入口（非功效触发）。
 **文件**：[V3_P1_cluster.md](V3_P1_cluster.md)、`data/research/cluster/`、`workbench/research/cluster_prune*.py`、`tests/research_cluster.py`。
 
 ### N15 横截面行业面板（P2，负面 + 候选 + 假设三层）
@@ -350,27 +351,32 @@
 **候选（backlog 级，非卡）**：crowding_share|h60 拥挤反转——复活条件：2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持（holdout 2024+ 已被 D4/Tier2 看过，候选≠确证）。
 **假设（不升级）**：底部共振态 mom250|h60 反转。
 **覆盖率披露**：点时归属缺失逐日平均 22%；行业指数散布缺失毒化 rolling250（dist_high250 有效天 1058/2655）；min_periods 放宽列复活条件候选。
+**失败归因**：data_confounded（主因）——dist_high250 rolling250 有效天仅 1058/2655（60% 缺失毒化）、点时归属缺失逐日平均 22%；power_insufficient（次因）——crowding_share|h60 raw p=0.0533 边缘、q_min=0.61 远离门槛。
+**候选复活条件（分轨，模式特异）**：① crowding_share|h60（power_insufficient）——2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持，或样本延长至 q<0.05；② dist_high250（data_confounded）——修复行业指数散布缺失（点时归属 22% 缺口 + rolling250 毒化）后原 spec 重跑，train→holdout 同号过 BH；③ 底部共振态 mom250|h60（假设级不升级）——状态日累计 ≥600 重测。
 **文件**：[V3_P2_cross_section.md](V3_P2_cross_section.md)、`data/research/cross_section/`、`workbench/research/cross_section*.py`、`tests/research_cross_section.py`。
 
 ### N16 分歧度元信号（P5，负面）
 
 **假设**：估值簇−情绪簇分位差扩大预测波动放大（非方向）。
 **结果**：4 格 BH **0/4**（q_min=0.1133）；唯一近门槛 event_h20 edge=+0.2245（方向符假设同向）、raw p=0.0283、q=0.1133 不翻案；趋势轨全平（|ρ|≤0.005）；361 个事件日**全部 div>0 单边**由估值侧主导，符号对照轨退化；与 cn_stress 压力态重叠 lift=1.68（轻度，同属压力族语义）。
-**复活条件**：新 OOS holdout 上 event_h20 同号复现且过 BH → 升候选卡（语义=避险/仓位压缩触发器）。
+**失败归因**：power_insufficient——event_h20 raw p=0.0283/q=0.1133 边缘不翻案；趋势轨全平 |ρ|≤0.005；361 事件日全单边符号对照轨退化。
+**复活条件（power_insufficient 特异）**：新 OOS 样本延长至 event_h20 q<0.05 且 holdout 同号复现 → 升候选卡（语义=避险/仓位压缩触发器）；或换更高功率检验重测（事件研究口径天然低功率，尾事件稀疏）。
 **文件**：[V3_P5_divergence.md](V3_P5_divergence.md)、`data/research/divergence/`、`workbench/research/divergence*.py`、`tests/research_divergence.py`。
 
 ### N17 IV 期限结构（P7，负面 + weak 候选）
 
 **假设**：IV 期限结构倒挂/ΔIV → 次日/5 日收益（恐慌峰值→反弹，预登记 sign=+1）。
 **结果**：门槛通过（000300 CFFEX IO 连续 1692 天×6 档位 ≥500 门槛）但 8 格 BH **0 存活**（q_min=0.068）。唯一 weak 格 div20|无条件|h5：effect +0.70pp、raw p=0.017、q=0.068、预登记方向符 4/4 同号。slope 4/4 格为负（−0.14~−7.49pp）**与预登记相反**：期限结构倒挂呈动量/延续语义非底部语义（无显著性只记方向）。高波动态格状态日仅 13.2% 被尾部平衡门结构性拦截（N3 教训执行）。own_iv vs 链算 30D IV 一致性 Pearson 0.985。
-**复活条件**：① div20|h5——新 OOS ≥120 交易日同口径重跑，q<0.05 且严格切分 holdout 同号 → 升候选；② slope|高波动待状态日累计 ≥300 重测；③ 状态日不足时不结论。
+**失败归因**：power_insufficient（div20|h5 q=0.068 边缘）+ method_artifact（slope 4/4 为负与预登记相反=方向假设错，倒挂呈动量延续语义非底部反弹语义）。
+**复活条件（分轨，模式特异）**：① div20|h5（power_insufficient）——新 OOS ≥120 交易日同口径重跑 q<0.05 且严格切分 holdout 同号 → 升候选；② slope|高波动（method_artifact）——预登记方向锚错，换动量延续语义重测 + 状态日累计 ≥300；③ 状态日不足时不结论。
 **文件**：[V3_P7_iv_term.md](V3_P7_iv_term.md)、`data/research/iv_term/`、`workbench/research/iv_term.py`、`tests/research_iv_term.py`。
 
 ### N18 左尾不对称（P6，假设 4/4 成立但无过 BH 候选）
 
 **假设（预登记）**：情绪类因子左尾强于右尾（过热→崩盘），估值类右尾强。
 **结果**：对账 **4/4 成立**（qschsl/margin 左尾 3/4 状态更强；rp/erp 4/4 状态右尾更强、左尾全负）。FDR 存活 2 格全右尾（底部共振≥60 × rp/erp_attrib，+24.0pp，q=0.0——与 D2 家族/Tier2 holdout 重叠，属尾事件口径再确认非独立信号）；左尾最强痕迹=高波动 × margin_participation 过热尾崩盘率 27.9% vs 状态基率 12.1%（asym=4.90，raw p=0.0233，q=0.2189 未过 BH）。与 N4「顶易底难」同构：对称 P(up) 检验未系统性漏掉左尾信号。
-**复活条件**：左尾格未来 OOS 过 BH（高波动 × margin_participation 与 directional_oos_v1 PRIMARY 同因子不同状态/尾别，独立观察不合并族）。
+**失败归因**：power_insufficient——左尾最强 asym=4.90 raw p=0.0233/q=0.2189 未过 BH；尾事件口径天然低功率（稀疏事件+极端值），FDR 存活 2 格全右尾与 D2 家族重叠非独立信号。
+**复活条件（power_insufficient 特异）**：左尾格未来 OOS 过 BH（高波动 × margin_participation 与 directional_oos_v1 PRIMARY 同因子不同状态/尾别独立观察不合并族）；或换更高功率检验重测（尾事件口径需 ≥500 状态日才达 BH 功率）。
 **文件**：[V3_P6_lefttail.md](V3_P6_lefttail.md)、`data/research/lefttail/`、`workbench/research/lefttail*.py`、`tests/research_lefttail.py`。
 
 ### N19 stop_rule 语义修正建议（P4 证据，待规格修订）
@@ -379,8 +385,21 @@
 **建议（未动锁定 spec）**：stop_rule 改为按低波动×涨/跌子格分别评估、翻转判定先剔除 regime 切换年；卡片边界写明适用体制；终考复评带状态。specs/directional_oos_v1.json 为 confirmatory 锁定件，修订须新开 spec 修订条目，本条仅作证据与建议登记。
 **文件**：[V3_P4_regime_formal.md](V3_P4_regime_formal.md)、`data/research/regime_formal/`、[DIRECTIONAL_V1_RESULTS §5 补遗](DIRECTIONAL_V1_RESULTS.md)。
 **状态**：2026-12-16 用户批准修订已实现（specs/directional_oos_v1.json extra.stop_rule_revision_v1；tests.research_oos_spec 更新）。
+**失败归因**：method_artifact——整格轨迹掩盖 regime 子格结构；stop_rule_revision_v1 已修复（子格评估+剔除 regime 切换年）。
+**复活条件（method_artifact 已修复轨）**：子格口径终考 2028-12-31 正式复考；若子格口径终考仍不触发则降级为 true_null 候选（方法已修正仍无效=真 null）；若触发则升候选卡带状态边界。
 
 ### N20 发布滞后敏感性（P8，边界注记候选）
 
 **结果**：20 条 lag>0/publish_lag>0 序列三轨 IC 对比——m1m2_gap 收盘口径 h20 IC +0.186→+0.027，衰减 **85.6%**（45 交易日 lag 红利，真实发布时点趋近无效）→「收盘口径高估」卡片边界注记候选；repurchase12 h20 衰减 36.8% 但 h60 反向（−42.5%）不过度解读；日频 lag=1 组 14 条衰减普遍 ±11% 内。发布滞后风险集中在月频长 lag 组。
+**失败归因**：not_applicable——边界注记候选非信号失败；m1m2_gap 收盘口径高估衰减 85.6% 已卡片边界注记，repurchase12 h60 反向不过度解读，日频 lag=1 组衰减 ±11% 内无结构。
+**复活条件**：not_applicable——无需复活；m1m2_gap 边界注记已落卡片，若未来发布时点口径变更重测 lag 敏感性即可。
 **文件**：[V3_P8_lag_sensitivity.md](V3_P8_lag_sensitivity.md)、`data/research/lag_sensitivity/`、`workbench/research/lag_sensitivity.py`、`tests/research_lag_sensitivity.py`。
+
+### N21 行业估值横截面（P2c，负面+假设对账失败）
+
+**假设（预登记）**：行业 PE 分位高→未来相对收益反转（IC 负）；申万一级行业 PE 日频×31，T+1 发布对齐 lag=1。
+**结果**：主族 16 格 BH **0/16 存活**（q_min=0.8133）；industry_pe_pct_exp h20 mean IC=+0.0039（p=0.8483）、h60 +0.0020（p=0.8167），**方向假设 0/2 不符**（预期负实测正）；旧 14 格守卫十字段零漂移；与 crowding_share IC 相关 r=0.555/0.542 中高共线叠加无独立增量；源侧 801950 整段缺失 2017-2021（1188 日）登记豁免。
+**失败归因**：method_artifact（主因）——当前用行业内时序 expanding(250) 分位（「相对自己历史高不高」），非跨行业当日 z-score（「相对今天其他行业贵不贵」），两种语义未对照即判负；方向假设 0/2 不符可能 partly 是标准化口径 artifact。data_confounded（次因）——801950 整段缺失 1188 日 + 行业指数散布缺失毒化 rolling250。
+**对照实验结果（2026-12-17，已跑）**：三轨对照（A 行业内时序 pct 生产口径 / B 轨A跨行业 z-score / C raw PE 跨行业 z-score）确认 **method_artifact 成立**——h60 轨 C sign_flip=True（A +0.0020 vs C −0.0178，raw PE 跨行业语义下符号与预登记反转负号一致且 holdout 同号）；轨 B 与 A 同号（z-score 保留当日横截面排序）；三轨均不显著 q≥0.820。生产口径 0/2 方向不符部分系标准化语义 artifact 确认。产物 `data/research/cross_section/panel_v3_xsect_zscore.{json,md}`；trial_log `T_V3_P2C_XSECT_Z-2026-12`。
+**复活条件（分轨，模式特异）**：① method_artifact（**已确认触发**）——换跨行业当日 z-score 口径重测原假设；h60 raw PE 跨行业负号反转结构带进终考复评（当前功率不足 q=0.8733，需样本延长或换更高功率检验）；② data_confounded——修复 801950 源侧缺失（乐咕乐股行业 PE 或 SW API 补采）后重跑；③ 与 crowding_share 共线 r=0.555 披露，终考复评二选一不叠加族。
+**文件**：[V3_P2_cross_section.md](V3_P2_cross_section.md) §P2c、`data/research/cross_section/panel_v3.json`+`panel_v3_xsect_zscore.json`（待跑）、`workbench/pipeline/build_industry_pe.py`、`tests/research_industry_val.py`。
