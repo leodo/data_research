@@ -16,7 +16,7 @@
 | P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | ☑ R1 补齐预登记 15 格（Track A crowding_share 3 + Track B div20/margin_participation/qschsl/dgz 12）：仅 crowding_share h1 BH q=0.03 同号（IC=-0.0158），MDE 门禁 0/3；Track B 0/12（div20 h5 IC+0.060 p=0.13 未过 BH，margin_participation/qschsl/dgz 全灭）→ 边缘候选，连续族抢救不成立 | tests.research_shorthorizon=0 |
 | P16 MDE 门禁与扫描池冻结 | B 连续 | 无 MDE 预检的新因子入池浪费 BH 功效 | ☑ 完成：D1 队列 5 候选 0/5 过 MDE 门禁（预期效应 1.58-5.35pp 全低于阈值 2.72-20.52pp），连续族扫描池冻结永久化，全路由极值族/延迟池 | tests.research_mde_gate=0 |
 | P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | ☑ v1 锁定 + v1.1 review 修订：整合 P11-P16 + backlog N14-N21 全 8 条；extreme 族 cn_stress 底部确认/顶部无结构，continuous 族 MDE 全灭冻结（h60/h1 power_insufficient、div20 true_null_candidate；R1 修正 h60 误判 method_artifact），left_tail 功率不足 pending n_state≥500；trigger 正名 industry_ret_dispersion；exam_protocol strict_split+BH+MDE 0.5×+block20 锁定 | tests.research_final_exam_prereg=0 |
-| P18 季度混杂扫描执行 | C 治理 | 修混杂源重跑能 surfacing 可恢复信号 | ☑ Q4-2026 R1 复核（修正初版误判）：混杂源实测 present 2/2 未修复——行业 PE 801950 硬缺口 2017-01-23~2021-12-10 n=1188（CSV 区间内 0 行）；P2 dist_high250 rolling250 有效 IC 天 1058/2656=39.8%<50%（mean IC h20 +0.0264/h60 +0.0293 与 P2 文档一致）；未修复→不能执行 step2/step3，维持 N15/N21 data_confounded，撤回初版 absent/true_null。☑ R2 修复尝试：SW 官方 API 直询 801950 全缺口 count=0（801960/70/80 同）；akshare index_hist_sw 31/31 只重取，历史缺失 cell 4911 vs 4911 完全一致 → 源侧仍缺，repair performed=False，无法补采 | tests.research_confounder_sweep_q4=0 |
+| P18 季度混杂扫描执行 | C 治理 | 修混杂源重跑能 surfacing 可恢复信号 | ☑ Q4-2026 R1 复核→R2 修复尝试→R3 补充探针→**R4 修复执行**：801950 PE 硬缺口 2017-01-23~2021-12-10 n=1188 仍 present（源侧 era 洞不可填）；sw_industries 7 日系统缺口线性插值 218 日后 dist_high250 h20 有效 IC 天 1058→1439（39.8%→54.2%≥50%）→ **N15 升级 revival_candidate**；N21 维持 data_confounded（PE 缺口未修）。门禁 ALL PASS | tests.research_confounder_sweep_q4=0 |
 
 ## 1. Track A：极值族深化
 
@@ -141,5 +141,6 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 | P17 | T_V4_P17-2026-12（review 补记） | specs/final_exam_prereg_2028.json | 0 | 2026-12-17 |
 | P18 | Q-CONFOUNDER-SCAN-2026Q4-R1（初版 Q-CONFOUNDER-SCAN-2026Q4 撤回） | data/research/confounder_sweep_q4_2026/sweep.{json,md} | 0 | 2026-12-17 |
 | P18 修复尝试 | Q-CONFOUNDER-SCAN-2026Q4-R2 | data/research/confounder_sweep_q4_2026/repair_attempt_2026-12-17.{json,md} | 0 | 2026-12-17 |
+| P18 R4 修复执行 | Q-CONFOUNDER-SCAN-2026Q4-R4 | data/research/confounder_sweep_q4_2026/repair_r4_2026-12-17.{json,md} + data/sw_industries_audit.json | 0 | 2026-12-17 |
 
 *研究层计划，append-only；不构成投资建议。执行顺序与证伪判据显式预登记，终考 2028-12-31 干净确证。*
