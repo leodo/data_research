@@ -350,9 +350,9 @@
 **结果**：主族 12 格（6 因子×h{20,60}，逐日横截面 Spearman + 块 bootstrap + BH）**0/12 存活**（q_min=0.61）。最强 crowding_share|h60 meanIC=−0.0535（拥挤反转：成交额份额分位高→未来 60 日跑输 hs300），raw p=0.0533 边缘；严格切分 train→holdout **同号仅 crowding_share 双 horizon**（holdout −0.0295/−0.0227）；dist_high250 train 显著（p=0.015/0.032）→ holdout 翻转（+0.092→−0.045）教科书样本内假阳性。状态轨唯一 raw p<0.05：底部共振态内 mom250|h60 反转（状态日 IC −0.126 vs 其余日 +0.020，p=0.005，n_state=396）。探索层 372 格 raw p<0.05 共 77 格（BH 期望 ~19，高 4 倍）→ 行业层有弱信号但被稀释。
 **候选（backlog 级，非卡）**：crowding_share|h60 拥挤反转——复活条件：2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持（holdout 2024+ 已被 D4/Tier2 看过，候选≠确证）。
 **假设（不升级）**：底部共振态 mom250|h60 反转。
-**覆盖率披露**：点时归属缺失逐日平均 22%；行业指数散布缺失毒化 rolling250（dist_high250 有效天 1058/2655）；min_periods 放宽列复活条件候选。
-**失败归因**：data_confounded（主因）——dist_high250 rolling250 有效天仅 1058/2655（60% 缺失毒化）、点时归属缺失逐日平均 22%；power_insufficient（次因）——crowding_share|h60 raw p=0.0533 边缘、q_min=0.61 远离门槛。
-**候选复活条件（分轨，模式特异）**：① crowding_share|h60（power_insufficient）——2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持，或样本延长至 q<0.05；② dist_high250（data_confounded）——修复行业指数散布缺失（点时归属 22% 缺口 + rolling250 毒化）后原 spec 重跑，train→holdout 同号过 BH；③ 底部共振态 mom250|h60（假设级不升级）——状态日累计 ≥600 重测。
+**覆盖率披露**：点时归属缺失逐日平均 22%；行业指数散布缺失毒化 rolling250（dist_high250 有效天 R1 时 1058/2655=39.8%，**R4 修复后 1439/2656=54.2%≥50%**）；min_periods 放宽列复活条件候选。
+**失败归因**：~~data_confounded（主因）~~ → **R4 部分修复**：dist_high250 rolling250 毒化已通过 7 日系统缺口线性插值修复（有效天 39.8%→54.2%）；点时归属缺失逐日平均 22% 仍未修复；power_insufficient（次因）——crowding_share|h60 raw p=0.0533 边缘、q_min=0.61 远离门槛。
+**候选复活条件（分轨，模式特异）**：① crowding_share|h60（power_insufficient）——2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持，或样本延长至 q<0.05；② dist_high250（~~data_confounded~~ → **revival_candidate**）——R4 已修复 rolling250 毒化（7日插值），终考原 spec 完整重跑 train→holdout 同号过 BH 后最终判定；③ 底部共振态 mom250|h60（假设级不升级）——状态日累计 ≥600 重测。
 **文件**：[V3_P2_cross_section.md](V3_P2_cross_section.md)、`data/research/cross_section/`、`workbench/research/cross_section*.py`、`tests/research_cross_section.py`。
 
 ### N16 分歧度元信号（P5，负面）
