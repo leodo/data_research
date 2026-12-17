@@ -56,7 +56,7 @@ P4 整格→子格的 ad-hoc 发现证明此协议有效；制度化后避免「
 
 | 混杂源 | 影响条目 | 状态 |
 |---|---|---|
-| 行业指数散布缺失毒化 rolling250（dist_high250 有效天 40%） | N15 data_confounded | 待修复（点时归属 22% 缺口补采） |
+| 行业指数散布缺失毒化 rolling250（dist_high250 有效天 40%→54.2%） | N15 data_confounded→revival_candidate | **R4 已修复**（7日系统缺口线性插值 218日+legulegu单点；有效IC天 1058→1439=54.2%≥50%）；终考原spec完整重跑确认符号/显著性后最终判定 |
 | swsresearch 801950 整段缺失 2017-2021（1188 日） | N21 data_confounded 次因 | 待修复（乐咕乐股行业 PE 或 SW API 补采） |
 | 行业内时序 pct vs 跨行业当日 z-score 语义未对照 | N21 method_artifact | **已对照确认**（h60 sign_flip）；换口径终考复评触发 |
 | 整格轨迹掩盖 regime 子格结构 | N19 method_artifact | **已修复**（stop_rule_revision_v1 子格评估+剔除 regime 切换年） |
