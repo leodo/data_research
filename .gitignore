@@ -65,3 +65,6 @@ research/_tdx_tail_*.json
 
 # 浏览器冒烟截图：tests/browser_smoke.py 每次运行再生（二进制 churn，历史 blob 堆积主源之一），派生产物不入库
 reports/_browser_smoke/
+
+# 2026-12-17 research/ 根目录派生图 untrack（可由 _cn_stress_*.py/_tail_fig.py 重建；同 reports/_browser_smoke/ 先例）
+research/*.png

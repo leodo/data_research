@@ -1,6 +1,6 @@
 # 研究计划 V3：指标有效性研究的下一弧（2026-12-16）
 
-> 上位约束：[AGENTS.md](../../AGENTS.md)。前置证据链：[DIRECTIONAL_V1_RESULTS.md](DIRECTIONAL_V1_RESULTS.md)（D0–D8）、[negative_results_backlog.md](../../research/negative_results_backlog.md)（N1–N13）、[CHECKLIST.md](CHECKLIST.md)（R0–R17 引擎）、[specs/directional_oos_v1.json](../../specs/directional_oos_v1.json)（终考预登记）。
+> 上位约束：[AGENTS.md](../../AGENTS.md)。前置证据链：[DIRECTIONAL_V1_RESULTS.md](DIRECTIONAL_V1_RESULTS.md)（D0–D8）、[negative_results_backlog.md](negative_results_backlog.md)（N1–N13）、[CHECKLIST.md](CHECKLIST.md)（R0–R17 引擎）、[specs/directional_oos_v1.json](../../specs/directional_oos_v1.json)（终考预登记）。
 > 本计划把 2026-12-16 讨论的九个思路落成可执行阶段 P0–P9，按顺序执行；每阶段预登记端点、零网络、产物落 `data/research/<family>/`、契约测试进 `tests/`、阶段文档进本目录。
 
 ## 0. 现状与核心张力（为什么是这九条）
@@ -159,7 +159,7 @@ D0–D8 已把「指数择时」线打穿：单因子 0/120 存活 FDR；条件�
 ## 4. 集成协议（lead 负责，Wave 3）
 
 1. 各阶段 `trial_entry.json` 按顺序合并进 `data/trial_log.json`（append-only，id 续 T0xx，ts 用合并时刻，round=V3）。
-2. 本文件 §2 总览表补「状态/关键数字/结论一句话」列；关键发现同步进 [negative_results_backlog.md](../../research/negative_results_backlog.md)（负面结论）与 [DIRECTIONAL_V1_RESULTS.md](DIRECTIONAL_V1_RESULTS.md) §5（终考相关）。
+2. 本文件 §2 总览表补「状态/关键数字/结论一句话」列；关键发现同步进 [negative_results_backlog.md](negative_results_backlog.md)（负面结论）与 [DIRECTIONAL_V1_RESULTS.md](DIRECTIONAL_V1_RESULTS.md) §5（终考相关）。
 3. 复跑全量研究测试套件（tests.research_* 全清单 + governance_gate + golden），记录退出码。
 4. 总报告：每阶段「假设→方法→数字→判定→产物路径」一段式收敛进本文件 §5。
 

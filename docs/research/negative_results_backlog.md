@@ -70,7 +70,7 @@
 - 次日**开盘**成交、扣 10bp 后仍有幅度；
 - 按 IF/IH/IC/IM 分别对齐，而不是四品种加总对 IF。
 
-**文件**：[FUTURES_MEMBER_BACKTEST_DESIGN.md](../docs/FUTURES_MEMBER_BACKTEST_DESIGN.md)、`reports/期指会员*.md`、`research/futures_member_backtest*.py`。
+**文件**：[FUTURES_MEMBER_BACKTEST_DESIGN.md](../FUTURES_MEMBER_BACKTEST_DESIGN.md)、`reports/期指会员*.md`、`research/futures_member_backtest*.py`。
 
 ---
 
@@ -92,7 +92,7 @@
 
 **什么条件下重跑**：只有拿到**信用账户逐笔委托/成交**或**账户资产分层**数据才值得重做；公开渠道不要重复尝试。否则只保留“交易额占比 + 参与率”两张状态卡。
 
-**文件**：[margin_retail_indicator_review.md](margin_retail_indicator_review.md)、[FEATURES.md](../docs/FEATURES.md#L171-L208)、`research/_margin_*.py`。
+**文件**：[margin_retail_indicator_review.md](margin_retail_indicator_review.md)、[FEATURES.md](../FEATURES.md#L171-L208)、`research/_margin_*.py`。
 
 ---
 
@@ -125,7 +125,7 @@
 
 **假设**：因子能预测“未来 60 日不破位且上涨/不突破且下跌”的**路径**，而不只是当前是高位/低位。
 
-**结果**（[顶底状态标签审计](../reports/顶底状态标签审计-20261129.md)，2016 起 2,643 日，27 个分数）：
+**结果**（[顶底状态标签审计](../../reports/顶底状态标签审计-20261129.md)，2016 起 2,643 日，27 个分数）：
 
 - 18 个因子对 botA/topA **没有一个通过 FDR**；botA 点估计最高“股基滚动年化”0.610（q=0.249），topA 的 McClellan 0.556（q=0.073）只是弱线索。
 - 价格位置基准：topC AUC 0.730、botC 0.281——“顶部容易识别，底部难”；顶部再加价格类指标的边际价值很低。
@@ -174,7 +174,7 @@
 
 **假设**：因子只在极值日/少数行情段有效，长期合起来是噪音；极值共振（多因子同时处于极值）是有效信号。
 
-**结果**（[`_conditional_probe.json`](../data/_conditional_probe.json)，17 因子 / 2,638 日）：
+**结果**（[`_conditional_probe.json`](../../data/_conditional_probe.json)，17 因子 / 2,638 日）：
 
 - 41 个极值事件检验：原始显著 1 个、FDR 显著 1 个；
 - 17 个因子只有 4 个在 4 段外样本中同号；块 IC 中位正收益率仅 31.0%；
@@ -193,7 +193,7 @@
 
 **假设**：两融安全垫缺口、破净率、两融增速、底部共振度可以组合成底部概率模型。
 
-**结果**（[`bottom_oos.json`](../data/bottom_oos.json)、[`bottom_final.json`](../data/bottom_final.json)）：
+**结果**（[`bottom_oos.json`](../../data/bottom_oos.json)、[`bottom_final.json`](../../data/bottom_final.json)）：
 
 - Walk-forward（训练 2016-2021、测试 2022+）testC AUC：共振底 0.815（nD=14）、两融安全垫 0.762（nD=9）、破净 0.720（nD=7）、价格基准 0.710（nD=7）；LOO 0.66~0.82。
 - 但事件数只有 7~14 个；`combo=[]`（没有组合通过）；交互分组 n=5~11；阈值/标签窗口都会改变结论。
@@ -248,7 +248,7 @@
 
 **什么条件下重跑**：「状态条件联立」已被 D7 试过且失败（见上）；未来新 OOS 样本随 `directional_v1` 预登记一并复测两条预登记痕迹——状态内趋势检验与 k=3 全共振格（预登记事件数门槛 ≥30，避免 N8 式小样本）；若再研究联立，选状态内低共线的因子组合而非估值核心（rp/erp 同向共线）。
 
-**文件**：`workbench/research/joint.py`、`workbench/research/joint_run.py`、`workbench/research/hybrid.py`、`workbench/research/hybrid_run.py`、`tests/research_joint.py`、`tests/research_hybrid.py`、`data/research/directional/joint.{json,md,csv}`、`data/research/directional/hybrid.{json,md,csv}`、[方向性研究结果](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+**文件**：`workbench/research/joint.py`、`workbench/research/joint_run.py`、`workbench/research/hybrid.py`、`workbench/research/hybrid_run.py`、`tests/research_joint.py`、`tests/research_hybrid.py`、`data/research/directional/joint.{json,md,csv}`、`data/research/directional/hybrid.{json,md,csv}`、[方向性研究结果](DIRECTIONAL_V1_RESULTS.md)。
 
 ---
 
@@ -272,7 +272,7 @@
 
 **什么条件下重跑（2026-12-11 晚细化，逐格非逐簇）**：未来新 OOS 样本随 `directional_v1` 一并复测——(a) **qschsl 格**：新 OOS × 跨指数反转/消失持续 → 降级「hs300 特异」并移出确认清单（唯一真特异候选）；(b) **margin 格**：低波动 margin 应在 hs300+zz500 复现（复现 → 保留并注记状态条件；上涨/底部共振<60 格仍不显著则单独降级）；(c) **高波动 h20 格**：用更长 OOS 窗口（n 增大）复测，功效受限证据下不降级；(d) **dgz confirm=0**：足够 n 下同号衰减持续 → 降级；(e) 估值/breadth 簇格应在新 OOS 上跨指数同样复现（若不复现则「市场-wide」判读存疑）。
 
-**文件**：`workbench/research/replicate.py`、`workbench/research/replicate_run.py`、`tests/research_replicate.py`、`data/research/directional/replicate.{json,md,csv}`、[方向性研究结果](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+**文件**：`workbench/research/replicate.py`、`workbench/research/replicate_run.py`、`tests/research_replicate.py`、`data/research/directional/replicate.{json,md,csv}`、[方向性研究结果](DIRECTIONAL_V1_RESULTS.md)。
 
 ---
 
@@ -282,10 +282,10 @@
 
 | 卡片/产物 | 已知边界 | 证据 |
 |---|---|---|
-| 每日报告多窗口条件分布 | 1/5 日通常无显著优势；20 日只有位置极端时略有参考，有效样本常 <10 | [FEATURES.md](../docs/FEATURES.md#L14) |
-| 两融交易额占比 / 账户参与率 | 同步/状态指标，不是前瞻择时；高分组未来 60 日不更差 | [FEATURES.md](../docs/FEATURES.md#L171-L208) |
-| 顶底共振 | 极值可长期钝化，价格/宽度确认滞后；只度量赔率 | [FEATURES.md](../docs/FEATURES.md#L252) |
-| 底部确认层 | 方向反了：精确底 confirm 0.24 vs 顶 2.44；botD AUC 0.166 vs topD 0.744 | [顶底状态标签审计](../reports/顶底状态标签审计-20261129.md) |
+| 每日报告多窗口条件分布 | 1/5 日通常无显著优势；20 日只有位置极端时略有参考，有效样本常 <10 | [FEATURES.md](../FEATURES.md#L14) |
+| 两融交易额占比 / 账户参与率 | 同步/状态指标，不是前瞻择时；高分组未来 60 日不更差 | [FEATURES.md](../FEATURES.md#L171-L208) |
+| 顶底共振 | 极值可长期钝化，价格/宽度确认滞后；只度量赔率 | [FEATURES.md](../FEATURES.md#L252) |
+| 底部确认层 | 方向反了：精确底 confirm 0.24 vs 顶 2.44；botD AUC 0.166 vs topD 0.744 | [顶底状态标签审计](../../reports/顶底状态标签审计-20261129.md) |
 | cn_stress fast≥7 | 稳定性不足：2015-2020 的 5% 命中率 30%（3/10），2021-2026 75%（9/12） | [cn_stress_phase0.md](cn_stress_phase0.md) |
 | composite_v2 | 不替换官方综合分；500 日独立样本仅 4~5 个，IC 差异在噪声内 | `trial_log` T010 |
 
@@ -309,7 +309,7 @@
 - 本清单是**人工维护**的索引；研究数字来自各自报告/JSON，不在这里重算。
 - 新增/复活研究时：先在本文件加一行总览，再补逐项；重跑后在“结果”里更新数字，并在 `data/trial_log.json` **追加**一条（append-only，不修改历史）。
 - 达到 §1 门槛后：按 `AGENTS.md` 六步准入接卡片；不要直接把 research 脚本塞进 DAG。
-- 相关索引：[FEATURES.md](../docs/FEATURES.md)、[OPERATIONS.md](../docs/OPERATIONS.md)、[DATA_LAYOUT.md](../docs/DATA_LAYOUT.md)。
+- 相关索引：[FEATURES.md](../FEATURES.md)、[OPERATIONS.md](../OPERATIONS.md)、[DATA_LAYOUT.md](../DATA_LAYOUT.md)。
 
 ---
 
@@ -341,7 +341,7 @@
 **结果**：ρ≥0.85 带符号切割（average linkage）仅并 3 对（{rp,erp} ρ=1.0 与 D7 预期一致、{breadth_score,nhnl} 0.90、{margin_participation,qschsl} 0.886），族系 120→102（−15%，未达预登记 60% 判据）；重扫 0/102 存活 BH，q_min 0.765 vs 同窗对照轨 0.801 仅边际改善。raw 丢 2 格（nhnl h1、qschsl h60）——相关对尾档仅部分重叠，显著性不迁移到 medoid。
 **结论**：共线性不是 D1 功效瓶颈，效应量才是（与 A1 功效分析、D4 deflated≈0.5 同向）。
 **复活条件**：因子池 ρ≥0.85 对数 ≥8，或出现 edge≥25pp 格时重测剪枝收益。
-**文件**：[V3_P1_cluster.md](../docs/research/V3_P1_cluster.md)、`data/research/cluster/`、`workbench/research/cluster_prune*.py`、`tests/research_cluster.py`。
+**文件**：[V3_P1_cluster.md](V3_P1_cluster.md)、`data/research/cluster/`、`workbench/research/cluster_prune*.py`、`tests/research_cluster.py`。
 
 ### N15 横截面行业面板（P2，负面 + 候选 + 假设三层）
 
@@ -350,37 +350,37 @@
 **候选（backlog 级，非卡）**：crowding_share|h60 拥挤反转——复活条件：2026-12-16 后新 OOS 全窗 raw p<0.05 且同号维持（holdout 2024+ 已被 D4/Tier2 看过，候选≠确证）。
 **假设（不升级）**：底部共振态 mom250|h60 反转。
 **覆盖率披露**：点时归属缺失逐日平均 22%；行业指数散布缺失毒化 rolling250（dist_high250 有效天 1058/2655）；min_periods 放宽列复活条件候选。
-**文件**：[V3_P2_cross_section.md](../docs/research/V3_P2_cross_section.md)、`data/research/cross_section/`、`workbench/research/cross_section*.py`、`tests/research_cross_section.py`。
+**文件**：[V3_P2_cross_section.md](V3_P2_cross_section.md)、`data/research/cross_section/`、`workbench/research/cross_section*.py`、`tests/research_cross_section.py`。
 
 ### N16 分歧度元信号（P5，负面）
 
 **假设**：估值簇−情绪簇分位差扩大预测波动放大（非方向）。
 **结果**：4 格 BH **0/4**（q_min=0.1133）；唯一近门槛 event_h20 edge=+0.2245（方向符假设同向）、raw p=0.0283、q=0.1133 不翻案；趋势轨全平（|ρ|≤0.005）；361 个事件日**全部 div>0 单边**由估值侧主导，符号对照轨退化；与 cn_stress 压力态重叠 lift=1.68（轻度，同属压力族语义）。
 **复活条件**：新 OOS holdout 上 event_h20 同号复现且过 BH → 升候选卡（语义=避险/仓位压缩触发器）。
-**文件**：[V3_P5_divergence.md](../docs/research/V3_P5_divergence.md)、`data/research/divergence/`、`workbench/research/divergence*.py`、`tests/research_divergence.py`。
+**文件**：[V3_P5_divergence.md](V3_P5_divergence.md)、`data/research/divergence/`、`workbench/research/divergence*.py`、`tests/research_divergence.py`。
 
 ### N17 IV 期限结构（P7，负面 + weak 候选）
 
 **假设**：IV 期限结构倒挂/ΔIV → 次日/5 日收益（恐慌峰值→反弹，预登记 sign=+1）。
 **结果**：门槛通过（000300 CFFEX IO 连续 1692 天×6 档位 ≥500 门槛）但 8 格 BH **0 存活**（q_min=0.068）。唯一 weak 格 div20|无条件|h5：effect +0.70pp、raw p=0.017、q=0.068、预登记方向符 4/4 同号。slope 4/4 格为负（−0.14~−7.49pp）**与预登记相反**：期限结构倒挂呈动量/延续语义非底部语义（无显著性只记方向）。高波动态格状态日仅 13.2% 被尾部平衡门结构性拦截（N3 教训执行）。own_iv vs 链算 30D IV 一致性 Pearson 0.985。
 **复活条件**：① div20|h5——新 OOS ≥120 交易日同口径重跑，q<0.05 且严格切分 holdout 同号 → 升候选；② slope|高波动待状态日累计 ≥300 重测；③ 状态日不足时不结论。
-**文件**：[V3_P7_iv_term.md](../docs/research/V3_P7_iv_term.md)、`data/research/iv_term/`、`workbench/research/iv_term.py`、`tests/research_iv_term.py`。
+**文件**：[V3_P7_iv_term.md](V3_P7_iv_term.md)、`data/research/iv_term/`、`workbench/research/iv_term.py`、`tests/research_iv_term.py`。
 
 ### N18 左尾不对称（P6，假设 4/4 成立但无过 BH 候选）
 
 **假设（预登记）**：情绪类因子左尾强于右尾（过热→崩盘），估值类右尾强。
 **结果**：对账 **4/4 成立**（qschsl/margin 左尾 3/4 状态更强；rp/erp 4/4 状态右尾更强、左尾全负）。FDR 存活 2 格全右尾（底部共振≥60 × rp/erp_attrib，+24.0pp，q=0.0——与 D2 家族/Tier2 holdout 重叠，属尾事件口径再确认非独立信号）；左尾最强痕迹=高波动 × margin_participation 过热尾崩盘率 27.9% vs 状态基率 12.1%（asym=4.90，raw p=0.0233，q=0.2189 未过 BH）。与 N4「顶易底难」同构：对称 P(up) 检验未系统性漏掉左尾信号。
 **复活条件**：左尾格未来 OOS 过 BH（高波动 × margin_participation 与 directional_oos_v1 PRIMARY 同因子不同状态/尾别，独立观察不合并族）。
-**文件**：[V3_P6_lefttail.md](../docs/research/V3_P6_lefttail.md)、`data/research/lefttail/`、`workbench/research/lefttail*.py`、`tests/research_lefttail.py`。
+**文件**：[V3_P6_lefttail.md](V3_P6_lefttail.md)、`data/research/lefttail/`、`workbench/research/lefttail*.py`、`tests/research_lefttail.py`。
 
 ### N19 stop_rule 语义修正建议（P4 证据，待规格修订）
 
 **发现**：directional_oos_v1 PRIMARY（低波动|margin h60）确实 regime 条件依赖——低波动**下跌**子格 holdout +22.52pp（p=0.01，n=32）确证，低波动**上涨**子格 −41.44pp 翻转；现行 stop_rule「连续 2 年轨迹翻转且 n≥100」按低波动整格评估实测不会触发，但整格轨迹掩盖 regime 结构。SECONDARY 高波动|rp/erp 体制依赖更强（极差 59.87pp、高波动上涨格翻转 −21.75）；全样本最强格实为低波动下跌 rp/erp +38.12pp（q=0.0）而非预登记高波动格。
 **建议（未动锁定 spec）**：stop_rule 改为按低波动×涨/跌子格分别评估、翻转判定先剔除 regime 切换年；卡片边界写明适用体制；终考复评带状态。specs/directional_oos_v1.json 为 confirmatory 锁定件，修订须新开 spec 修订条目，本条仅作证据与建议登记。
-**文件**：[V3_P4_regime_formal.md](../docs/research/V3_P4_regime_formal.md)、`data/research/regime_formal/`、[DIRECTIONAL_V1_RESULTS §5 补遗](../docs/research/DIRECTIONAL_V1_RESULTS.md)。
+**文件**：[V3_P4_regime_formal.md](V3_P4_regime_formal.md)、`data/research/regime_formal/`、[DIRECTIONAL_V1_RESULTS §5 补遗](DIRECTIONAL_V1_RESULTS.md)。
 **状态**：2026-12-16 用户批准修订已实现（specs/directional_oos_v1.json extra.stop_rule_revision_v1；tests.research_oos_spec 更新）。
 
 ### N20 发布滞后敏感性（P8，边界注记候选）
 
 **结果**：20 条 lag>0/publish_lag>0 序列三轨 IC 对比——m1m2_gap 收盘口径 h20 IC +0.186→+0.027，衰减 **85.6%**（45 交易日 lag 红利，真实发布时点趋近无效）→「收盘口径高估」卡片边界注记候选；repurchase12 h20 衰减 36.8% 但 h60 反向（−42.5%）不过度解读；日频 lag=1 组 14 条衰减普遍 ±11% 内。发布滞后风险集中在月频长 lag 组。
-**文件**：[V3_P8_lag_sensitivity.md](../docs/research/V3_P8_lag_sensitivity.md)、`data/research/lag_sensitivity/`、`workbench/research/lag_sensitivity.py`、`tests/research_lag_sensitivity.py`。
+**文件**：[V3_P8_lag_sensitivity.md](V3_P8_lag_sensitivity.md)、`data/research/lag_sensitivity/`、`workbench/research/lag_sensitivity.py`、`tests/research_lag_sensitivity.py`。

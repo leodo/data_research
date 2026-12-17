@@ -302,6 +302,15 @@ def append_trial_log(spec: ExperimentSpec, manifest: Manifest,
         "family_q_min": manifest.family_q_min,
         "decision": decision,
     }
+    # 2026-12-17 id 去重：utc_now() 秒级精度，同秒多 runner（odds/ic/event）完成会产生
+    # 相同 R-<ts> id（已披露存量碰撞 R-20261216-155413 ×2）。append-only 历史不动，
+    # 仅对新条目加后缀去重，保证未来追加不碰撞。
+    existing_ids = {str(e.get("id", "")) for e in obj["entries"]}
+    base_id = entry["id"]
+    suffix = 2
+    while base_id in existing_ids:
+        entry["id"] = f"{base_id}-dup{suffix}"
+        suffix += 1
     obj["entries"].append(entry)
     core.atomic_write_text(p, json.dumps(obj, ensure_ascii=False, indent=1))
     return entry

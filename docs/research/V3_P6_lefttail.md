@@ -5,7 +5,7 @@
 > 机器复用：[workbench/research/states.py](../../workbench/research/states.py)（compute_states）、
 > [workbench/research/directional.py](../../workbench/research/directional.py)（circular_shift_p 经 stats）、
 > [workbench/research/stats.py](../../workbench/research/stats.py)（wilson_ci / bh_fdr / random_seed）。
-> 动机锚：N4 审计（[negative_results_backlog.md](../../research/negative_results_backlog.md)）topC AUC 0.73 vs botC 0.28——
+> 动机锚：N4 审计（[negative_results_backlog.md](negative_results_backlog.md)）topC AUC 0.73 vs botC 0.28——
 > 顶部易识别、底部难；对称 P(up) 检验可能系统性低估崩盘预测类信号。
 
 ## §预登记（跑数前锁定，2026-12-16；跑完不改口径）

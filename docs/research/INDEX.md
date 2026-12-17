@@ -1,7 +1,7 @@
 # 研究产物索引（INDEX）
 
 > 本索引把 docs/research/ 阶段文档、data/trial_log.json 条目、data/research/ 产物族、
-> research/negative_results_backlog.md 复活条件与 git 提交链一一对齐。
+> docs/research/negative_results_backlog.md 复活条件与 git 提交链一一对齐。
 > 维护规则：每完成一个阶段/批次，同步更新本表 + RESEARCH_PLAN_V3.md §5/§7 + trial_log 追加条目。
 > 最后同步：2026-12-17T10:35+08:00（trial_log 59 条；data/research/ 18 目录全覆盖对账）。
 
@@ -34,7 +34,7 @@
 |---|---|---|
 | RESEARCH_PLAN_V3.md | 弧级计划 + §5 总报告回填 + §7 证据区 | 2026-12-17（P2c/演练/全量套件闭环回填） |
 | DIRECTIONAL_V1_RESULTS.md | 方向性假设终考规格 + P4 补遗三条 | 2026-12-16 |
-| research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 |
+| docs/research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 |
 | docs/DATA_LAYOUT.md | 数据目录布局 + 行业 PE 条目登记 | 2026-12-16 |
 | README.md | REGISTRY 计数 91 + DAG 34 步 | 2026-12-16 |
 | docs/OPERATIONS.md | DAG 步骤登记 industry_val | 2026-12-16 |
@@ -70,10 +70,10 @@
 
 | 文件 | 主题 | 日期 | 状态 |
 |---|---|---|---|
-| research/cn_stress_phase0.md | A 股压力面板 Phase 0 数据可行性与事件研究 | 2026-12-02 | 预 V3，未迁移 |
-| research/margin_retail_indicator_review.md | 两融散户/大户委托结构指标考证 | 2026-12-01 | 预 V3，未迁移 |
-| research/tail_signal_study.md | 尾盘 20 分钟期指贴水+期权隐波→次日涨跌（IC 中证500/IM 中证1000） | 2026-12-02 | 预 V3，未迁移 |
-| research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 | 已索引（见总报告表） |
+| docs/research/cn_stress_phase0.md | A 股压力面板 Phase 0 数据可行性与事件研究 | 2026-12-02 | 预 V3，未迁移 |
+| docs/research/margin_retail_indicator_review.md | 两融散户/大户委托结构指标考证 | 2026-12-01 | 预 V3，未迁移 |
+| docs/research/tail_signal_study.md | 尾盘 20 分钟期指贴水+期权隐波→次日涨跌（IC 中证500/IM 中证1000） | 2026-12-02 | 预 V3，未迁移 |
+| docs/research/negative_results_backlog.md | N14–N20 复活条件登记 | 2026-12-16 | 已索引（见总报告表） |
 
 research/ 根目录另有 ~60 个遗留探针脚本/png/csv（_tail_*.py、cn_stress_*.png 等，11 月–12 月初），
 属派生 clutter 非研究结论，清理需单独授权（涉及移动/删除他人历史文件）。
