@@ -6,13 +6,15 @@
 1. 正则提取稳定短语，不解析 Markdown AST；错误信息带原文片段，便于定位。
 2. 期望值一律来自代码实测（PAGES / STEPS / CHECKLIST 标题），不手写常量。
 3. 历史叙述（如“旧实现只有全跑 22 步”）显式豁免并注明原因，不允许静默跳过。
-4. 零网络、不需要 data/。
+4. 零网络；研究文档新鲜度节需要 data/trial_log.json（存在性缺失时降级跳过不红）。
 
 运行：python -m tests.docs_contract
 """
 from __future__ import annotations
 
+import json
 import re
+from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -27,6 +29,10 @@ README = ROOT / "README.md"
 OPERATIONS = DOCS / "OPERATIONS.md"
 INDEX = DOCS / "INDEX.md"
 CHECKLIST = DOCS / "research" / "CHECKLIST.md"
+PLAN = DOCS / "research" / "RESEARCH_PLAN_V3.md"
+RESEARCH_INDEX = DOCS / "research" / "INDEX.md"
+RESEARCH_DIR = DOCS / "research"
+TRIAL_LOG = ROOT / "data" / "trial_log.json"
 
 # 相对链接：普通链接与图片链接；只取目标，标题/锚点后处理。
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*([^)\s]+)")
@@ -61,7 +67,7 @@ def _counted(s: Suite, label: str, text: str, matches, expected: int) -> None:
 
 
 def _check_readme(s: Suite) -> None:
-    s.section("1/5 README 页面/DAG/页面表")
+    s.section("1/6 README 页面/DAG/页面表")
     text = README.read_text(encoding="utf-8")
     pages_total, steps_total = len(PAGES), len(STEPS)
 
@@ -87,7 +93,7 @@ def _check_readme(s: Suite) -> None:
 
 
 def _check_operations(s: Suite) -> None:
-    s.section("2/5 OPERATIONS 步数与页面就绪口径")
+    s.section("2/6 OPERATIONS 步数与页面就绪口径")
     text = OPERATIONS.read_text(encoding="utf-8")
     steps_total = len(STEPS)
     review_depends = len(STEPS_BY_KEY["review"].depends)
@@ -128,7 +134,7 @@ def _check_operations(s: Suite) -> None:
 
 
 def _check_index(s: Suite) -> None:
-    s.section("3/5 INDEX 研究批次区间")
+    s.section("3/6 INDEX 研究批次区间")
     text = INDEX.read_text(encoding="utf-8")
     checklist = CHECKLIST.read_text(encoding="utf-8")
     batches = [int(n) for n in re.findall(r"^##\s*R(\d+)\b", checklist, re.M)]
@@ -145,7 +151,7 @@ def _check_index(s: Suite) -> None:
 
 
 def _check_links(s: Suite) -> None:
-    s.section("4/5 docs 相对链接存在（http 除外）")
+    s.section("4/6 docs 相对链接存在（http 除外）")
     files = sorted(DOCS.rglob("*.md"))
     s.check("docs/ 下有 Markdown 文档", bool(files), str(DOCS))
     total = 0
@@ -172,16 +178,70 @@ def _check_links(s: Suite) -> None:
     s.check("docs 相对链接总数 > 0", total > 0, str(total))
 
 
+def _check_research_docs(s: Suite) -> None:
+    """研究文档新鲜度：trial_log T_V3_* 条目 ↔ PLAN §5 总报告 ↔ §2 总览 ↔ INDEX 覆盖四方对账。
+
+    2026-12-17 补：P2c 行缺失曾无门禁捕获（人工补齐），本节把该盲区固化为断言。
+    trial_log.json 缺失时降级跳过（不红），与其余节口径一致。
+    """
+    s.section("5/6 研究文档新鲜度（trial_log ↔ PLAN §5/§2 ↔ INDEX）")
+    if not TRIAL_LOG.exists():
+        s.check("trial_log.json 缺失降级跳过", True, str(TRIAL_LOG))
+        return
+    try:
+        entries = json.loads(TRIAL_LOG.read_text(encoding="utf-8"))["entries"]
+    except (OSError, ValueError, KeyError) as e:
+        s.check("trial_log.json 可解析", False, f"{type(e).__name__}: {e}")
+        return
+    v3_ids = sorted({str(e.get("id", "")) for e in entries
+                     if str(e.get("id", "")).startswith("T_V3_")})
+    s.check("trial_log 含 T_V3_* 条目", bool(v3_ids), str(v3_ids))
+    plan_text = PLAN.read_text(encoding="utf-8") if PLAN.exists() else ""
+    s.check("RESEARCH_PLAN_V3.md 存在", bool(plan_text), str(PLAN))
+    idx_text = RESEARCH_INDEX.read_text(encoding="utf-8") if RESEARCH_INDEX.exists() else ""
+    s.check("research/INDEX.md 存在", bool(idx_text), str(RESEARCH_INDEX))
+    if not plan_text:
+        return
+    # §5 总报告表覆盖每个 T_V3_* id（按 token 变体匹配：T_V3_P2B→P2b、T_V3_STOPRULE→STOPRULE）
+    sec5 = plan_text.split("## 5.")[1].split("## 6.")[0] if "## 5." in plan_text else ""
+    s.check("PLAN §5 总报告节存在", bool(sec5))
+    missing5 = []
+    sec5_lower = sec5.lower()
+    for i in v3_ids:
+        token = i.split("T_V3_", 1)[1]
+        # 大小写不敏感匹配：文档用 P2b/P2c（混合大小写），id 用 P2B/P2C；统一 lower 对账
+        if token.lower() not in sec5_lower:
+            missing5.append(i)
+    s.check("PLAN §5 总报告覆盖全部 T_V3_* id", not missing5, str(missing5))
+    # §2 阶段总览表含扩展行 P2b/P2c/P10（防总览表滞后于 §5）
+    sec2 = plan_text.split("## 2.")[1].split("## 3.")[0] if "## 2." in plan_text else ""
+    for token in ("P2b", "P2c", "P10"):
+        s.check(f"PLAN §2 总览含 {token} 行", token in sec2, token)
+    # INDEX 表覆盖全部 T_V3_* id（字面 id 列）
+    missing_idx = [i for i in v3_ids if i not in idx_text]
+    s.check("INDEX.md 覆盖全部 T_V3_* id", not missing_idx, str(missing_idx))
+    # INDEX 引用的阶段文档文件存在
+    refs = sorted(set(re.findall(r"V3_P\d+[A-Za-z_]*\.md", idx_text)))
+    missing_files = [r for r in refs if not (RESEARCH_DIR / r).exists()]
+    s.check("INDEX 引用的 V3_P*.md 文件存在", not missing_files, str(missing_files))
+    # trial_log 重复 id 必须在 INDEX 披露节显式登记（append-only 历史不动，但碰撞必须可见）
+    dup = [k for k, c in Counter(str(e.get("id", "")) for e in entries).items() if c > 1]
+    if dup:
+        disclosed = all(d in idx_text for d in dup)
+        s.check("trial_log 重复 id 已在 INDEX 披露", disclosed, str(dup))
+
+
 def main() -> int:
     s = Suite("docs contract")
     _check_readme(s)
     _check_operations(s)
     _check_index(s)
     _check_links(s)
-    s.section("5/5 汇总")
+    _check_research_docs(s)
+    s.section("6/6 汇总")
     s.check("所有被覆盖文档存在",
-            all(p.exists() for p in (README, OPERATIONS, INDEX, CHECKLIST)),
-            str([p.name for p in (README, OPERATIONS, INDEX, CHECKLIST) if not p.exists()]))
+            all(p.exists() for p in (README, OPERATIONS, INDEX, CHECKLIST, PLAN, RESEARCH_INDEX)),
+            str([p.name for p in (README, OPERATIONS, INDEX, CHECKLIST, PLAN, RESEARCH_INDEX) if not p.exists()]))
     return s.finish()
 
 
