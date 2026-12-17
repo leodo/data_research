@@ -9,7 +9,7 @@
 
 | 阶段 | 轨 | 假设 | 状态 | 门禁 |
 |---|---|---|---|---|
-| P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | 待跑 | tests.research_trigger_registry |
+| P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | ☑ 部分证伪：触发器非冗余投影，条件结构各异 | tests.research_trigger_registry=0 |
 | P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | **最高优先** | tests.research_leadlag_labels |
 | P13 左尾候选晋升预登记 | A 极值 | asym=4.90 (q=0.2189) 在 n_state≥500 时过 BH | 待登记 | tests.research_lefttail_prereg |
 | P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | 待跑 | tests.research_borderline_audit |
@@ -132,7 +132,7 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 
 | 阶段 | trial_log id | 产物路径 | 门禁退出码 | 回填日期 |
 |---|---|---|---|---|
-| P11 | T_V4_P11 | data/research/trigger_registry/ | — | — |
+| P11 | T_V4_P11-2026-12 | data/research/trigger_registry/registry.{json,md} | 0 | 2026-12-17 |
 | P12 | T_V4_P12 | data/research/leadlag_trigger_labels/ | — | — |
 | P13 | T_V4_P13 | specs/lefttail_promotion_prereg.json | — | — |
 | P14 | T_V4_P14 | data/research/borderline_audit/ | — | — |
