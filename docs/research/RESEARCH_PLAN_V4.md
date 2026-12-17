@@ -12,7 +12,7 @@
 | P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | ☑ 部分证伪：触发器非冗余投影，条件结构各异 | tests.research_trigger_registry=0 |
 | P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | ☑ 部分证实：cn_stress 领先底部（botD lift=2.206 同号/botC lift=2.132 同号），对顶部无结构（topD lift=0.158）；顶底不对称吻合审计报告 | tests.research_leadlag_labels=0 |
 | P13 左尾候选晋升预登记 | A 极值 | asym=4.90 (q=0.2189) 在 n_state≥500 时过 BH | 待登记 | tests.research_lefttail_prereg |
-| P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | 待跑 | tests.research_borderline_audit |
+| P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | ☑ 完成：crowding_share\|h60→method_artifact（expanding250 vs rolling250 符号翻转 −0.0535→+0.0195 + stress regime IC=−0.1084 强于 calm −0.0429）；h1→power_insufficient（MDE灭）；div20\|h5→true_null_candidate（continuity 87.3%/lag decay 38.3% 均 pass 无混杂可归因） | tests.research_confounder_audit_p14=0 |
 | P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | ☑ 部分存活：crowding_share h=1 BH q=0.03 同号（IC=-0.0158 反转），但 MDE 门禁全灭 0/3（效应 0.016 < 0.5×MDE 0.029）；Track B dgz/qschsl 市场时序全灭（p>0.45 无同号） | tests.research_shorthorizon=0 |
 | P16 MDE 门禁与扫描池冻结 | B 连续 | 无 MDE 预检的新因子入池浪费 BH 功效 | 待实现 | tests.research_mde_gate |
 | P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | 待锁定 | tests.research_final_exam_prereg |
@@ -136,7 +136,7 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 | P12 | T_V4_P12-2026-12 | data/research/leadlag_trigger_labels/leadlag_labels.{json,md} | 0 | 2026-12-17 |
 | P12 | T_V4_P12 | data/research/leadlag_trigger_labels/ | — | — |
 | P13 | T_V4_P13 | specs/lefttail_promotion_prereg.json | — | — |
-| P14 | T_V4_P14 | data/research/borderline_audit/ | — | — |
+| P14 | T_V4_P14-2026-12 | data/research/confounder_audit_p14/audit.{json,md} | 0 | 2026-12-17 |
 | P15 | T_V4_P15-2026-12 | data/research/shorthorizon/panel_v4_h1h3h5.{json,md} | 0 | 2026-12-17 |
 | P16 | T_V4_P16 | workbench/research/mde_gate.py | — | — |
 | P17 | T_V4_P17 | specs/final_exam_prereg_2028.json | — | — |
