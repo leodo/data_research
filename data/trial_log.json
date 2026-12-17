@@ -1,0 +1,1764 @@
+{
+ "note": "append-only；改动口径必须新增条目，不得就地修改历史条目",
+ "entries": [
+  {
+   "id": "T001",
+   "ts": "2026-11-21T13:05:25+08:00",
+   "round": "R1",
+   "desc": "全样本周期扫描（12 周期网格）",
+   "spec_sha1": "17fe3e3dabf2",
+   "spec": {
+    "horizons": [
+     5,
+     10,
+     20,
+     40,
+     60,
+     90,
+     120,
+     180,
+     250,
+     375,
+     500,
+     750
+    ],
+    "factors": 18,
+    "null": "circular_shift",
+    "n_shift": 400,
+    "fdr": "BH 族内(12)"
+   },
+   "n_tests": 216,
+   "result": "可用尺度 3（综合分/神奇指标/两融）；待验证 4；大效应不可证 6；其余 5",
+   "decision": "被 T002 取代：用户要求更细的微观尺度，网格扩到 18 周期"
+  },
+  {
+   "id": "T002",
+   "ts": "2026-11-21T13:05:25+08:00",
+   "round": "R1",
+   "desc": "全样本周期扫描（18 周期网格，加入 1/2/3/8/15/30 日）",
+   "spec_sha1": "e22b52afe1d5",
+   "spec": {
+    "horizons": [
+     1,
+     2,
+     3,
+     5,
+     8,
+     10,
+     15,
+     20,
+     30,
+     40,
+     60,
+     90,
+     120,
+     180,
+     250,
+     375,
+     500,
+     750
+    ],
+    "factors": 18,
+    "null": "circular_shift",
+    "n_shift": 400,
+    "fdr": "BH 族内(18)"
+   },
+   "n_tests": 324,
+   "result": "可用尺度 2（神奇指标 60-500、两融 500）；待验证 4；综合分 500 日 q 由 0.060 变为 0.135，跌破 0.10 门槛",
+   "decision": "网格冻结为 v1；记录「族系变大→门槛变严」的直接影响"
+  },
+  {
+   "id": "T003",
+   "ts": "2026-11-21T13:05:25+08:00",
+   "round": "R2",
+   "desc": "滚动起点：历史段定带 → 后续 4 年验证（三种带定义对照）",
+   "spec_sha1": "c11628c659e4",
+   "spec": {
+    "horizons": [
+     1,
+     2,
+     3,
+     5,
+     8,
+     10,
+     15,
+     20,
+     30,
+     40,
+     60,
+     90,
+     120,
+     180,
+     250,
+     375,
+     500,
+     750
+    ],
+    "origins": "2019-01~2023-07 半年一次",
+    "oos_window": 1000,
+    "min_ic": 0.15,
+    "min_oos": 0.1,
+    "variants": [
+     "edge_band",
+     "core_band",
+     "fixed_180_250_375"
+    ]
+   },
+   "n_tests": 540,
+   "result": "三种定义的样本外通过率 0.69 / 0.74 / 0.76（同一批 16 个能给出带的标的），核心带仍低于固定长带基线；历史数据挑出的「有效带」并不比「固定用长带」更好",
+   "decision": "放弃「每因子精确有效带」，界面改为粗粒度尺度标签（微观/中/长），保留剖面形状"
+  },
+  {
+   "id": "T004",
+   "ts": "2026-11-21T13:21:26+08:00",
+   "round": "R",
+   "desc": "噪声与前提条件体检（缩尾 / 剔极端日 / 仅更新日 / 基准）",
+   "spec_sha1": "998ecc0055e2",
+   "spec": {
+    "horizon": "有效带中点，无带取 250",
+    "variants": [
+     "base",
+     "winsor_1_99",
+     "drop_extreme_1_99",
+     "update_days_only"
+    ],
+    "factors": 18
+   },
+   "n_tests": 72,
+   "result": "缩尾：18/18 无变化（秩 IC 本身抗离群）；剔极端日：最大变化 0.032（RSI），不是驱动；仅用更新日：低估指数行业 +0.256→+0.533、正收益偏股 −0.334→−0.133，阶梯/ffill 序列受影响最大",
+   "decision": "保留秩 IC 不加缩尾；新增「有效样本按更新率折算」口径；阶梯序列单独标注更新率"
+  },
+  {
+   "id": "T005",
+   "ts": "2026-11-21T13:21:26+08:00",
+   "round": "R3",
+   "desc": "状态分层：高/低波动 × 均线上/下（PIT，expanding 中位数 + 滚动 200 日均线）",
+   "spec_sha1": "f7239af6b1f2",
+   "spec": {
+    "states": [
+     "高波动",
+     "低波动",
+     "均线上",
+     "均线下"
+    ],
+    "horizon": "有效带中点",
+    "factors": 18
+   },
+   "n_tests": 72,
+   "result": "全状态一致 10（含综合分 −0.76/−0.46/−0.59/−0.58）；状态依赖/反转 6（宽度类为主，全A站上200日 上 +0.268 / 下 −0.570，极差 0.838）；全状态同号但弱 2",
+   "decision": "慢变量与综合分可作为跨状态指标；宽度类降级为「仅状态内可用」，不得给单一方向标签"
+  },
+  {
+   "id": "T006",
+   "ts": "2026-11-21T13:43:47+08:00",
+   "round": "R4",
+   "desc": "跨市场复现：4 个价格类指标 × 6 个市场（标普/恒生/日经/DAX/FTSE/沪深300）",
+   "spec_sha1": "ee7ce2b407f9",
+   "spec": {
+    "markets": 6,
+    "indicators": [
+     "rsi14",
+     "bias200",
+     "mom60",
+     "pct250"
+    ],
+    "horizons": [
+     20,
+     60,
+     120,
+     250,
+     500
+    ],
+    "n_shift": 300,
+    "source": "Yahoo Finance adjclose 10y + 本库 hs300"
+   },
+   "n_tests": 120,
+   "result": "方向高度一致：bias200 / mom60 / pct250 在 250 与 500 日上 6/6 市场同号（全为负）；rsi14 为 5/6。但「长端更强」只有 16/24 对成立，RSI 仅 3/6，不是普适规律。价格类指标长端 |IC| 上限约 0.21（bias200@500 = −0.212），远低于本库估值类 0.4–0.6",
+   "decision": "方向可作为结构性先验写入说明；幅度不可移植，本库 0.5+ 的量级不据此加分；下一步若要再提升，只能换数据源而非换检验"
+  },
+  {
+   "id": "T007",
+   "ts": "2026-11-21T14:05:00+08:00",
+   "round": "R",
+   "desc": "有效 n 按更新率折算的敏感性分析（未改动主口径）",
+   "spec_sha1": "pending",
+   "spec": {
+    "method": "n_eff' = n_eff × 更新率",
+    "applied": false
+   },
+   "n_tests": 21,
+   "result": "【已撤回】预测 8/21 格掉分≥3、综合分 500 日 60.8→27.8。T008 实测推翻了该预测：n_eff 与采样频率基本无关。",
+   "decision": "撤回。折算 chg_rate 属重复扣减（n_eff=n/h 已含重叠折损）"
+  },
+  {
+   "id": "T008",
+   "ts": "2026-11-21T14:03:55+08:00",
+   "round": "R",
+   "desc": "原生频率重采样（替代 T007 的 chg_rate 折算近似）",
+   "spec_sha1": "ca41d27a29fc",
+   "spec": {
+    "method": "在序列发生变化的日子上取观测（每个不同取值只计一次），前瞻收益按日历年换算",
+    "horizons": [
+     250,
+     500
+    ],
+    "factors": [
+     "composite",
+     "dgz",
+     "pgjj_zsy"
+    ],
+    "control": [
+     "rsi",
+     "magic"
+    ],
+    "hypothesis": "n_eff = n/h 与采样频率无关；改变的是估计量（等权天数 → 等权观测），不是有效样本"
+   },
+   "n_tests": 6,
+   "result": "n_eff 实测：综合分 500 日 日频 4.3 / 原生 4.5（基本相等）；IC 日频 −0.604 / 原生 −0.606（几乎不变）→ T007 的折算不成立。真正敏感的是：低估指数行业 +0.256→+0.533、正收益偏股 −0.317→−0.125；对照 RSI −0.100/−0.101、神奇指标 −0.506/−0.510 完全一致，方法自检通过",
+   "decision": "保留日频为主口径；把「原生 IC」作为区间上/下界报告；综合分长端结论稳健，不改评级；低估指数行业与正收益偏股的量级标记为不确定"
+  },
+  {
+   "id": "T009",
+   "ts": "2026-11-21T15:44:16+08:00",
+   "round": "L4",
+   "desc": "大小盘 RSI 分化：全市场个股 RSI14 中位数 vs 沪深300 RSI14",
+   "spec_sha1": "86be960219d8",
+   "spec": {
+    "pool": "data/breadth_prices 全量个股（sh/sz/bj）",
+    "rsi": "与现有 hs300_rsi 同法（Wilder 平滑，n=14）",
+    "aggregate": "按日横截面中位数；分板中位数（沪主板/科创/深主板/创业/北交所）",
+    "spread": "hs300_rsi − 全市场中位数",
+    "percentile": "spread 的滚动 750 交易日分位（PIT）",
+    "anomaly_filter": "单日跌幅 >11% 视为除权异常，该股当日 RSI 置空"
+   },
+   "n_tests": 1,
+   "result": "全市场 5579 只个股，RSI 预热 30 日后自 2015-02 起，覆盖闸门≥500 只。差值分布 p5/中位/p95 = −11.1 / +1.9 / +19.8；历史极值对应 2017-11（+44.5）与 2021-01（+42.0）两次抱团行情，语义合理。今日：沪深300 31.0 / 中位数 30.1 / 差 +0.9（3 年分位 48%）；分板 沪主板31.0 深主板30.0 创业板29.6 科创板30.9 北交所26.9",
+   "decision": "作为「结构观察」独立卡片上线，不进 8 指标综合分、不改共振板；个股未复权，已剔除单日|涨跌|>21% 除权跳变及其后 14 日"
+  },
+  {
+   "id": "T010",
+   "ts": "2026-11-21T16:19:33+08:00",
+   "round": "L5",
+   "desc": "综合分去重（v2 参考口径）",
+   "spec_sha1": "0665e53f1019",
+   "spec": {
+    "keep": [
+     "rp",
+     "dgz",
+     "pgjj_zsy",
+     "qschsl",
+     "pcr",
+     "fx_fe"
+    ],
+    "drop": [
+     "magic",
+     "zzpgnh"
+    ],
+    "horizon_ic": [
+     250,
+     500
+    ],
+    "applied": false
+   },
+   "n_tests": 6,
+   "result": "rp 与 erp_attrib 逐点相同（4218 点差 0）；magic~rp −0.92、zzpgnh~rp −0.81、zzpgnh~pgjj +0.81；8 指标有效维度 2.16–2.42。2015+ 共同窗口：保留全部 IC500 −0.519（有效维 2.64）、去 magic+zzpgnh −0.564（2.84）、去 rp+zzpgnh −0.339。v2 与 v1 相关 0.941（全历史）/0.995（2023+）",
+   "decision": "采用去 magic+zzpgnh 作为 v2 参考线（hero 提示 + composite_v2.js），暂不替换官方 34.65；因 500 日独立样本仅 4–5 个、IC 差异在噪声内，替换需另行决定"
+  },
+  {
+   "id": "R-20261209-123628",
+   "ts": "2026-12-09T12:36:28Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "spec_sha1": "63b8c26078589106f2ea844716418c5afb2d16b1",
+   "data_sha1": "1f612f47e71cfa84d9598a4cd3081c205450b5b3",
+   "n_tests": 10,
+   "n_gated": 2,
+   "n_verified": 0,
+   "family_q_min": 0.0457,
+   "decision": "R4 首跑：n_tested=10，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-123836",
+   "ts": "2026-12-09T12:38:36Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "spec_sha1": "c5d34a152895e16e1b7ab27e351ff616532ecb0d",
+   "data_sha1": "1f612f47e71cfa84d9598a4cd3081c205450b5b3",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6125,
+   "decision": "R4 首跑：n_tested=5，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-130248",
+   "ts": "2026-12-09T13:02:48Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "spec_sha1": "c5d34a152895e16e1b7ab27e351ff616532ecb0d",
+   "data_sha1": "1f612f47e71cfa84d9598a4cd3081c205450b5b3",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6125,
+   "decision": "R4 首跑：n_tested=5，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-132934",
+   "ts": "2026-12-09T13:29:34Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4_alt",
+   "spec_sha1": "6e03d8e21bc15e73154b18fb259a8a037d6ecbac",
+   "data_sha1": "09fe81597cd47706d0fc4be9942a0be8d24becef",
+   "n_tests": 6,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.969,
+   "decision": "R4 首跑：n_tested=6，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-132945",
+   "ts": "2026-12-09T13:29:45Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "spec_sha1": "03a72ee92a5d1b884e9dda248a7020457e773680",
+   "data_sha1": "7250547ecc56bfcc00d02d7d84c56d0dcf33cc8f",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6112,
+   "decision": "R4 首跑：n_tested=5，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-135605",
+   "ts": "2026-12-09T13:56:05Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "spec_sha1": "03a72ee92a5d1b884e9dda248a7020457e773680",
+   "data_sha1": "7250547ecc56bfcc00d02d7d84c56d0dcf33cc8f",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6112,
+   "decision": "R4 首跑：n_tested=5，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-135611",
+   "ts": "2026-12-09T13:56:11Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4_alt",
+   "spec_sha1": "6e03d8e21bc15e73154b18fb259a8a037d6ecbac",
+   "data_sha1": "09fe81597cd47706d0fc4be9942a0be8d24becef",
+   "n_tests": 6,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.969,
+   "decision": "R4 首跑：n_tested=6，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-141441",
+   "ts": "2026-12-09T14:14:41Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：ic_2026Q4",
+   "spec_sha1": "5f8052aa8b122ff5f78c9be0552d31ba62e245b9",
+   "data_sha1": "6c1a2bc1523f56c2b1c0fc547de1bc94592cdc44",
+   "n_tests": 20,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.8667,
+   "decision": "runner_alt:ic n_tests=20"
+  },
+  {
+   "id": "R-20261209-141442",
+   "ts": "2026-12-09T14:14:42Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：event_2026Q4",
+   "spec_sha1": "6bdffbdc4196b45d2493972aa92f2a8732967a74",
+   "data_sha1": "7250547ecc56bfcc00d02d7d84c56d0dcf33cc8f",
+   "n_tests": 6,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.9525,
+   "decision": "runner_alt:event n_tests=6"
+  },
+  {
+   "id": "R-20261209-141553",
+   "ts": "2026-12-09T14:15:53Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4_zz500",
+   "spec_sha1": "d798a413e935a00cdb110cb7d6e69ce6cdba652c",
+   "data_sha1": "07def359dfbfa624ac4d2ff66257377693e70197",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.691,
+   "decision": "R4 首跑：n_tested=5，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261209-141555",
+   "ts": "2026-12-09T14:15:55Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4_zz1000",
+   "spec_sha1": "fe78e882e6a0de8b24b7bda8b7ccac40a7739eca",
+   "data_sha1": "4a07556dab47d88927db632d30b1d76d3fc2b331",
+   "n_tests": 2,
+   "n_gated": 10,
+   "n_verified": 0,
+   "family_q_min": 0.318,
+   "decision": "R4 首跑：n_tested=2，n_verified=0；OOS/placebo 未在本轮运行，不翻 catalog"
+  },
+  {
+   "id": "R-20261211-141210",
+   "ts": "2026-12-11T14:12:10Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "64e8519a7c53c2e9350b9066cc79749dad9faf97",
+   "data_sha1": "433b8037490adcab5e17900458be67f24f6ed88f",
+   "snapshot_sha256": "f630c3b24d845543a72faef8f9d422711a39c65f115ad3d94a62a55f9bf9903f",
+   "spec_registry_sha1": "39913388fc4a1e1e293895d99e797c4e78ac03ef",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6112,
+   "decision": "confirmatory 跑批：n_tested=5，n_verified=0，q_min=0.938667；OOS/placebo/全局 FDR 任一未过都不翻 catalog"
+  },
+  {
+   "id": "R-20261211-141220",
+   "ts": "2026-12-11T14:12:20Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：ic_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "5f8052aa8b122ff5f78c9be0552d31ba62e245b9",
+   "data_sha1": "a2cc1fd58ea2d95dd8ba454073ab0e46f9f80485",
+   "snapshot_sha256": "7211cfde574c0d823a4b3d597fb46a72536109821d21201c5e5a6587da788038",
+   "spec_registry_sha1": "39913388fc4a1e1e293895d99e797c4e78ac03ef",
+   "n_tests": 20,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.8667,
+   "decision": "runner_alt:ic mode=confirmatory n_tests=20 q_min=0.8667 global_q_min=0.938667；IC/event 不产生五态，n_verified=0"
+  },
+  {
+   "id": "R-20261211-141221",
+   "ts": "2026-12-11T14:12:21Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：event_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "6bdffbdc4196b45d2493972aa92f2a8732967a74",
+   "data_sha1": "433b8037490adcab5e17900458be67f24f6ed88f",
+   "snapshot_sha256": "f630c3b24d845543a72faef8f9d422711a39c65f115ad3d94a62a55f9bf9903f",
+   "spec_registry_sha1": "39913388fc4a1e1e293895d99e797c4e78ac03ef",
+   "n_tests": 6,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.9525,
+   "decision": "runner_alt:event mode=confirmatory n_tests=6 q_min=0.9525 global_q_min=0.938667；IC/event 不产生五态，n_verified=0"
+  },
+  {
+   "id": "C2-20261212",
+   "ts": "2026-12-12T12:11:29+08:00",
+   "round": "VALIDITY_P0",
+   "desc": "C2 walkforward「空转」归因：原判据被推翻 + 挖出 fold3 恶化",
+   "spec_sha1": null,
+   "spec": {
+    "artifact": "data/research/directional/walkforward.json",
+    "source": "workbench/research/cv_run.py",
+    "folds": 4,
+    "oos_frac": 0.4,
+    "embargo": 5,
+    "test_size": 250,
+    "horizons": [
+     20,
+     60
+    ]
+   },
+   "n_tests": 543,
+   "result": "原判据（n_folds/oos_hit_rate 全 None ⇒ R7 空转）**被推翻**：读错了层——统计结论在内层 payload['walkforward']，外层顶层只有元数据。真实数据一直存在：n_folds=4 n_candidates=543 oos_hit_rate=0.565 mean_oos_edge=3.81pp mean_train_edge=12.1pp decay=8.29pp anchor_match_rate=0.901。归因过程挖出真结论：逐折命中率 51.9%/54.1%/73.6%/43.1%，平均 OOS edge +4.01/+4.54/+10.52/−5.90pp，符号翻转 63/68/39/66；末折（2025-08-28→2026-09-08，n=116）56.9% 候选为负、6 个状态中 5 个均值为负（confirm>=1 −13.67、底部共振<60 −11.07、confirm=0 −10.57、上涨态 −4.94、低波动 −0.91；仅下跌态 +8.89），属**全状态普跌**而非单一状态失效。",
+   "decision": "① 修可用性缺陷：cv_run.py 的 payload 顶层补摘要（n_folds/n_candidates/oos_hit_rate/mean_*_edge_pp/decay_pp/anchor_match_rate + fold_summary），内层原样保留向后兼容，_schema 1→2；② fold3 恶化升级为 C1/C4 的核心动机——最近一年 OOS 翻负，参数稳健性与 t>3 门槛必须重估；③ 该「全状态普跌」证据直接支撑 M2 体制分层假设（与私募排排网「趋势转震荡致信号失真」外部论据一致）；④ 教训记档：产物分层结构下，读者容易在顶层找统计键而误判——后续新产物一律在顶层留摘要。"
+  },
+  {
+   "id": "C1-20261212",
+   "ts": "2026-12-12T12:22:17+08:00",
+   "round": "VALIDITY_P0",
+   "desc": "C1 参数稳健性扫描：tail_q×horizon 网格，12 个 D2 存活格的稳健性分级",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/robustness.py",
+    "tail_grid": [
+     0.05,
+     0.1,
+     0.15,
+     0.2,
+     0.25,
+     0.3
+    ],
+    "horizon_grid": [
+     10,
+     20,
+     40,
+     60,
+     120
+    ],
+    "base_tail_q": 0.2,
+    "base_horizons": [
+     20,
+     60
+    ],
+    "n_boot": 400,
+    "thresholds": {
+     "robust": 0.75,
+     "sensitive": 0.4
+    }
+   },
+   "n_tests": 800,
+   "result": "格总数 800；现行口径存活格 12 个。分级：稳健 2 / 参数敏感 10 / 噪声 788。现行存活但判噪声（应降级）4 个。12 个存活格明细：唯一稳健=全A站上200日均线占比×高波动×h60（robust=0.833）；判噪声 4 个=低估指数行业×confirm=0×h60（0.167）、ERP股债归因×高波动×h20（0.167）、A股风险溢价×高波动×h20（0.167）、全市场换手率×上涨态×h60（0.333）——这 4 个只在 tail_q=20% 这一档成立，两侧（5/10/15% 与 25/30%）全部失效，属「参数撞出来的」；其余 7 个为参数敏感（robust 0.5–0.667）。",
+   "decision": "① 新增 workbench/research/robustness.py（30 组网格、robust=存活占比、三档判据 0.75/0.40 预登记）+ data/research/directional/robustness.{json,md,csv}；② cards.py 的 d2_cells 挂 robust/robust_verdict（缺产物时不挂字段，前端自然降级）；③ mood.js 与 sections/narrative.py 渲染「参数稳健性 X.XX（分级）」，使结论直接帮助解读卡片；④ 新增 tests.research_robustness（6 节，登记进 AGENTS 清单与 ci.yml）；⑤ 4 个判噪声的存活格**标记为应降级**，但本批不自动改 SeriesSpec.odds（不自动翻 catalog 的不变量）——等 C4 门槛对照与用户确认后再动；⑥ 判据一旦预登记就不因结果不理想而调整。"
+  },
+  {
+   "id": "C3-20261212",
+   "ts": "2026-12-12T12:33:30+08:00",
+   "round": "VALIDITY_P0",
+   "desc": "C3 概率校准：等频 5 箱映射修正 D4 候选格概率的系统性高估",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/calibration.py",
+    "n_bins": 5,
+    "min_bin_n": 5,
+    "mean_tolerance": 0.02,
+    "n_pairs": 543
+   },
+   "n_tests": 543,
+   "result": "候选格 543 对。校准前 brier=0.141、预测均值 0.6689 vs 实际 0.4922（高估 17.7pp）、ECE=0.1767；校准后 brier=0.099、均值偏差 0.0000、ECE=0.0。三项预登记判据全部通过（brier 严格变好 / 均值对齐 ≤0.02 / ECE 下降）。**但 ECE≈0 是构造出来的**：映射表的 5 个箱频率就是从这 543 对里数出来的，校准后每个预测落到自己所属箱的实际频率，故 ECE 必然趋 0、brier 必然下降——这两个数字不能当作校准有效性的证据，只能说明「这批预测系统性高估约 17.7pp」被修正了。映射表：5 箱各 n≈108-109，箱内实际频率 0.4448-0.5340，而对应预测均值 0.5488-0.8391——高估幅度在**每一箱**都存在，不是个别箱拖累。",
+   "decision": "① 新增 workbench/research/calibration.py（方案 A 等频分箱映射，无新参数、PIT 更干净；不用 Platt scaling 因其需拟合两参数、易引入前视）+ 产物 calibration.{json,md}；② 修自己的 ECE 缺陷：第一版 _ece 从映射表读 b['mean_pred']（原预测的箱均值、不随传入 p 变），导致 _ece(cal)==_ece(pred) 恒等、判据「ECE 下降」形同虚设（实测误报 0.1767→0.1767「未下降」，真实应为 0.1767→0.0）。改为按传入预测自己的等频箱计算；③ 卡片 conditional 块挂 calibration 摘要（overestimate_pp=17.7，含 oof_note/disclaimer）；mood.js 与 sections/narrative.py 渲染「概率校准：高估 17.7pp（样本内校准，非泛化证据）」；④ 新增 tests.research_calibration（5 节，含 ECE 回归锁定）登记进 AGENTS 与 ci.yml；⑤ **不用校准结果改任何判定**——只改概率读数，方向判定与五态结论不动；折外校准（每折只用该折之前数据建映射）留作 S3，已写进 oof_note 避免下一个人误读样本内 ECE。"
+  },
+  {
+   "id": "C4-20261212",
+   "ts": "2026-12-12T12:38:13+08:00",
+   "round": "VALIDITY_P0",
+   "desc": "C4 显著性门槛对照：t>3.0（HLY）vs 现行 alpha=0.05，只报告不改判定",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/threshold_compare.py",
+    "alpha_current": 0.05,
+    "t_hly": 3.0,
+    "alpha_hly": 0.0027,
+    "q_fdr": 0.05,
+    "ratio_thresholds": {
+     "lo": 0.5,
+     "hi": 0.8
+    }
+   },
+   "n_tests": 361,
+   "result": "A（alpha=0.05）存活 20 格，B（t>3.0 即 p<0.0027）存活 19 格，比值 0.95。逐族：odds_audit 总行 12 可比p 5 A原始 0 B原始 0 A_FDR 0 B_FDR 0；conditional 总行 320 可比p 320 A原始 27 B原始 12 A_FDR 12 B_FDR 11；replicate 总行 36 可比p 36 A原始 8 B原始 8 A_FDR 8 B_FDR 8。B 门槛下唯一失效格：margin_participation|h60。判定：B/A=0.95 >= 0.8：门槛**不敏感**，升格与否都不影响结论 → 建议直接采纳 t>3.0（早失效比晚失效便宜）。",
+   "decision": "① 新增 workbench/research/threshold_compare.py（A/B 双门槛对照 + 自实现 erfcinv 保小 p 精度，与 scipy.norm.isf 交叉验证到 1e-12）+ 产物 threshold_compare.{json,md}；② 结论为「门槛不敏感」（B/A=0.95 >= 0.8），故按预登记判据**建议采纳 t>3.0**——升格与否都不改变现有结论，早失效比晚失效便宜；③ 但**本批不自动改** verdict.py 的 Criteria（alpha 0.05→0.0027）也不改 SeriesSpec.odds，沿用「不自动翻 catalog」不变量，把决定权留给用户（这是本批唯一需要用户拍板的点）；④ 交叉证据：B 门槛下淘汰的 margin_participation|h60 正是 C1 判「参数敏感」的格，两条独立方法互证；⑤ 披露类比边界：t>3.0 是 HLY 对因子溢价的建议门槛，本仓多数检验是条件状态下的方向命中率，套用属类比非严格对应；⑥ 修自己的两个错：erfinv 在 p 极小时 1-p 精度全丢（math domain error）→ 改走 erfc 通道；误用 directional_run.AUDIT（=efficacy_audit.json，无 results 键）当五态审计源 → 改为 data/odds_audit.json。"
+  },
+  {
+   "id": "E3-20261212",
+   "ts": "2026-12-12T13:05:00+08:00",
+   "round": "VALIDITY_P1",
+   "desc": "E3 复现异常归因：same_sign_raw=0 不是 bug，是判读错（与 C2 同类错误）",
+   "spec_sha1": null,
+   "spec": {
+    "artifact": "data/research/directional/replicate.json",
+    "criteria": "同号 = edge_pp × ref_edge_pp > 0（产物 docstring 自述）",
+    "categories": "复现=sig且同号 / 同号raw显著=p<0.05且同号 / 显著反转=p<0.05且反号 / 不显著=其余",
+    "family": "cross_index_replication_d8"
+   },
+   "n_tests": 36,
+   "result": "**原判断（计划里的「异常」）被推翻**：per_target.zz500 的 replicated=4 / same_sign_raw=0 看起来矛盾，实际不是 bug——我在计划里把 same_sign_raw 误读成「同号的显著格数」，而产物的定义是「同号且 p<0.05 但**未**过 FDR」的格数。zz500 的 4 个显著格全部同号（故 replicated=4），其余 8 格 p 均 >=0.05（故 same_sign_raw=0），两数并不矛盾。按产物判据重算三个目标，计数**全部一致**：cyb rep=3 raw=3 rev=0 ns=6；zz1000 rep=1 raw=1 rev=0 ns=10；zz500 rep=4 raw=0 rev=0 ns=8。逐格核对：all_match=True。**归因过程挖出的真结论**：三个目标的「显著反转」计数全为 0——按产物自述的解释守卫（复现成功是弱证据，显著反转才是 hs300 特异的强证据），**没有任何一格显示 hs300 特异性**，全部 8 个复现格都可能是「指数间高相关的影子」。这与 C2 的 fold3 全状态普跌、C1 的参数敏感叠加，共同指向同一件事：现有条件格结论更像是市场层面的共同现象，而非某个指标的独立规律。",
+   "decision": "① 修计划文档：E3 的「异常」描述改为「判读错已归因」，并记录三类计数的正确定义；② **E2 扩容不再被「先归因异常」阻塞**——归因结论是数据本身正确，可以继续扩容；③ 但扩容前必须先解决「显著反转=0」这件事：若三指数复现全为弱证据，扩容到更多指数只会增加弱证据的数量，不增加强度——故 E2 的判据应改为「以显著反转计数为准，不以复现计数为准」（产物 interpretation_guard 已这样写，需在计划里对齐）；④ 教训再记一条：**读产物先读它的判据定义，再读数字**——这是本次会话里第三次因「读错层/读错定义」误判（C2 读错层、C4 读错文件、E3 读错定义），三次都是我的判读错而非代码错。后续每批开工前先写一个「判读自检」：把产物的判据定义抄进脚本注释。"
+  },
+  {
+   "id": "E1-20261212",
+   "ts": "2026-12-12T12:46:13+08:00",
+   "round": "VALIDITY_P1",
+   "desc": "E1 检验台账：71 条序列的检验覆盖登记，C 类候选池为空",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/ledger.py",
+    "categories": [
+     "tested",
+     "unbalanced",
+     "low_power",
+     "not_in_odds_scope",
+     "no_direction_anchor",
+     "no_ic",
+     "not_testable"
+    ],
+    "n_keys": 71
+   },
+   "n_tests": 71,
+   "result": "71 条序列分类：已检验 14、尾部失衡 35、功效不足 3、未登记 ODDS_SCOPE 18、在 scope 内但无 IC 1、testable 却无格 None。**关键结论：C 类（可检验但漏了）为空**——覆盖率已到结构性上限，57 条未检验序列全部有明确的结构性原因（35 失衡 + 18 未登记 scope + 3 功效不足 + 1 无 IC）。**过程中修了自己一个分类错**：第一版把 19 条「scope=none 且 status=testable」误归为 no_ic，实测其中 18 条 scope=none——真正的结构性原因是 catalog.ODDS_SCOPE 未登记（六步准入第 1 步没做），与 IC 无关。判定顺序改为 unbalanced/low_power → scope → IC 后，not_in_odds_scope=18、no_ic=1。",
+   "decision": "① 新增 workbench/research/ledger.py（只登记不检验，不调用任何扫描函数，零网络几秒级）+ 产物 ledger.{json,md,csv}；② **E2 的设计据此改变**：C 类为空 ⇒ 不是「加序列」的问题，而是「换维度」——E2 从「条件格 6→全量」改为「按 E1 的 18 条 not_in_odds_scope 走六步准入登记 + M1/M2 换维度」，避免 indiscriminately 铺开堆弱证据；③ 18 条 not_in_odds_scope 是**可操作的具体清单**（adv_amt_ratio/breadth_score/divergence/downside_share/idx_chg20/m1m2_gap/mcc_osc/mnt_chg20/mom20_ratio/net_pct/pct_above_ma60/pgjj_zsy/stress_fast/stress_level/stress_slow/term_spread/trin/up_vol_share/vol_ratio20），但登记进 ODDS_SCOPE 属六步准入、需逐条判断是否真有可检验的经济含义，不在本批自动做；④ tests.research_ledger（5 节，含「分类结论与 catalog 实际一致」的反误判断言）登记进 AGENTS 与 ci.yml；⑤ 台账披露「只说明没被检验的原因，不说明该不该补」。"
+  },
+  {
+   "id": "M1-20261212",
+   "ts": "2026-12-12T13:00:54+08:00",
+   "round": "VALIDITY_P2",
+   "desc": "M1 领先滞后检验：20 指标里只有 1 个判「领先」，且 L=0 对照组显著数为 0",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/leadlag.py",
+    "n_factors": 20,
+    "lags": [
+     0,
+     1,
+     3,
+     5,
+     10,
+     20
+    ],
+    "horizons": [
+     20,
+     60
+    ],
+    "n_boot": 1200,
+    "min_effect_pp": 5.0,
+    "min_valid": 200,
+    "null_method": "block_boot 块重采样（block=60）"
+   },
+   "n_tests": 240,
+   "result": "240 个组合（20 指标 × 6 滞后 × 2 h）。分类：无关系=1；滞后显著（非领先判据）=18；领先=1。**唯一判「领先」的是 hs300_rsi（沪深300 RSI14）**：h=60 L=20 增量 5.48pp（判据 5pp）。关键对照：**L=0（同期）显著数 0，L>0 显著数 99**——同期对照组一个都不显著，说明「指标与未来收益的关系」不依赖同期对齐。但增量绝对值中位数仅 0.46pp、达到 5pp 判据的只有 1 个，p 值中位数 0.090。**结论：绝大多数指标的「领先」不成立**——18 个指标在 L>0 上显著但增量 edge 未达 5pp（最大 4.57pp），即统计显著但经济意义不足；只有 RSI14 一个过了双重判据。这是全仓第一次直接区分「领先」与「同期相关」，与 C1（参数敏感）/C3（概率高估）/E3（复现全弱）互证：现有指标多为同期共动，不是真正的领先信号。",
+   "decision": "① 新增 workbench/research/leadlag.py（条件 Granger 风格检验，控制因变量自身滞后后的增量判据）+ 产物 leadlag.{json,md,csv}；② **本批最重要的收获是零分布方法选错并修正两次**：最初用仓内 circular_shift_p，但它的语义要求事件**稀疏**，而我的统计量事件密度 19.6%（519/2653），平移后仍全覆盖→ 240 个组合全部 p=0.0（假显著，误判「1 领先 19 滞后显著」）；修索引一致性后反过来全判 p≈1（也不是真结论）；最终换 block_boot 块重采样（block=60 保自相关），得到有区分度的 1/18/1。**两次错误都已写进 run() 注释与 METHOD 文本**，避免下一个人重犯；③ 判据设计上的收获：L=0 对照组必须一起跑，否则无法区分「领先」与「同期相关」——本批 L=0 显著数为 0，这个对照组直接把结论钉死；④ 披露重采样方差：n_boot=200 与 1200 的分类略有不同（滞后显著 15/16 vs 18），已记为已知不稳定；⑤ tests.research_leadlag（4 节，含合成真信号回归锁定）登记进 AGENTS 与 ci.yml；⑥ **我的一个测试断言写错了**：断言「无关序列的增量≈0」，但纯噪声下该统计量本身有 ±20pp 小样本方差（10 个种子实测 21.97/7.74/4.42/23.83/−8.50/…）——改成「无方向一致性（正号 3–7 个）」才是正确断言。代码没错，是我又断言错了（本次会话第四次）。"
+  },
+  {
+   "id": "M2-20261212",
+   "ts": "2026-12-12T13:51:27+08:00",
+   "round": "VALIDITY_P2",
+   "desc": "M2 体制分层：D2 的 320 格里只有 22.2% 在趋势/震荡两体制下同样成立",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/regime.py",
+    "momentum_window": 60,
+    "roll_year": 252,
+    "hi_q": 0.7,
+    "lo_q": 0.3,
+    "dropped_band": [
+     0.3,
+     0.7
+    ],
+    "min_state_days": 120,
+    "diff_threshold_pp": 10.0,
+    "both_strong_pp": 10.0,
+    "regime_days": {
+     "趋势": 837,
+     "震荡": 717
+    }
+   },
+   "n_tests": 320,
+   "result": "D2 的 320 个条件格在趋势/震荡两体制下重跑（体制天数 趋势 837 / 震荡 717，门槛 120）。分类：符号相反但单侧弱=103；单侧成立（仅趋势）=80；体制稳健=71；幅度差异大但单侧弱=31；真反转（两侧同号检验都强）=24；幅度差异大=11。**只有 71 格（22.2%）在两个体制下同样成立**；24 格是真反转（两侧 |edge| 都 >=10pp 但符号相反，最大差异 66.68pp：confirm=0 状态下的 margin_participation h=60 趋势 −31.38 vs 震荡 +35.30）。**需打「适用体制」标签的因子 16 个**（margin_participation 5 格、etf300_ratio 4、pgjj_zsy 4、qschsl 4…）。**过程中修了自己两个错**：① 第一版只传 {\"regime\": mask}，把 D2 的 8 个情绪状态压成单一 \"regime\"，格数从 320 掉到 40，丢掉原状态维 → 改为（情绪状态 × 体制）双层扫描；② 第一版判据把「符号相反」直接计为体制依赖，但实测 28 个「符号相反」格里只有 1 个两侧 |edge| 都 >=10pp，26 格至少一侧很弱（差异主要来自不显著那一侧的噪声）→ 加 BOTH_STRONG_PP=10.0 门槛后，真反转从虚高的 28 格降到 24 格、并新增「符号相反但单侧弱」类。",
+   "decision": "① 新增 workbench/research/regime.py（复用 conditional_directional_scan 与 _load_mood_states，不造第二套）+ 产物 regime.{json,md,csv}；② **判据的落地点已接通**：cards.py 新增 _regime 索引，D2 存活格挂 regime_category/regime_diff_pp/regime_dependent；narrative.py 与 web/mood.js 各加「适用体制：X」后缀，缺字段时降级不显示。实测 12 个 D2 存活格挂上体制标签、其中 4 个 regime_dependent。cards_sha1 由 5e1df7c7… 变为 822202a2…；③ **中间 40% 必须丢弃**（hi_q=0.70 / lo_q=0.30）：三分类会让中间带稀释两端差异，使「体制依赖」被系统性低估；代价是本检验不覆盖中间带表现，已在 disclaimer 披露；④ M2 与 M1/C1/C3/E3 互证：L=0 同期对照组显著数 0（M1）+ 只有 22.2% 格体制稳健（本条）+ 参数一扰动就失效（C1）→ 现有条件格结论高度依赖「当时的市场体制」，不是可外推的规律。这应当写进卡片的全局边界；⑤ tests.research_regime（4 节，含 BOTH_STRONG 判据回归锁定）登记进 AGENTS 与 ci.yml；⑥ 又一个测试断言措辞错（「两侧都 >=10pp 同向」的用例写成了 (20.0, −1.0) 这个反号对）——代码对、断言标签错，本次会话第五次同类错误。"
+  },
+  {
+   "id": "M4-20261212",
+   "ts": "2026-12-12T14:28:13+08:00",
+   "round": "VALIDITY_P2",
+   "desc": "M4 发布滞后 PIT 审计：20 条声明 lag>0 但面板一律不截断，其中 3 条有实测前视风险",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/point_in_time_audit.py",
+    "n_entries": 71,
+    "n_declared_lag_gt0": 20,
+    "panel_truncates_lag": false
+   },
+   "n_tests": 71,
+   "result": "REGISTRY/BY_KEY 71 条，其中声明 lag>0 的 20 条。**实测 panel.load_series 完全不截断发布滞后**——只有一行 `s.loc[s.index <= pd.Timestamp(as_of)]`，无 shift(lag)。而 verify.py:133 的 lag 用法是**采集新鲜度**（Clock.expected(lag)），与面板前视是两件事——两处口径不同。分类：前视风险（声明 lag>0，面板不截断，且写入发生在数据日当天）=3；口径分歧但实测无前视（写入晚于数据日）=17；无滞后声明=50；隐式滞后（日频声明但源为 M/Q/E）=1。**用采集章的 written_at 做实测判据**（写入日 − 最后数据日）：17 条 gap=1（次日采集，正常）；**3 条有前视风险**——fund_position(gap=-10)、bond10(gap=0)、shibor_3m(gap=0)。fund_position 的 gap=−10 最可疑：写入日早于最后数据日 10 天，说明该周频序列末尾 10 行是回填而非当日采集。采集章匹配上 56/71 条（章按**文件**登记，一个 CSV 多列共用一章，故只能给到文件级精度）。",
+   "decision": "① 新增 workbench/research/point_in_time_audit.py（源码事实断言 + 采集章实测判据）+ 产物 pit_audit.{json,md,csv}；② **只披露不改代码**：`lag` 在仓内的既有语义是采集新鲜度而非面板截断，两处口径不同是既有设计而非笔误；把它统一成面板截断会改变所有下游结论的数值（属口径改动，须新增 trial_log 条目而非就地改），故这个决定是否留给用户——这是本批第二个需用户拍板的点（第一个是 C4 的 alpha 升格）；③ 若回测口径是「T 日收盘后才能拿到 T−1 值」，则不截断是**正确**的；只有「T 日盘中使用该值」的读法下才构成前视——两种读法都列进disclaimer，本审计无法判定用户实际想要哪种；④ 修了自己三个错：①误 import review.catalog（真源是 workbench.research.registry）；②第一版用「末日值==lag 日前值」作代理判据，20 条全 False——该代理与是否前视无关（值本身逐日变动），改用采集章 written_at；③「一个 CSV 多列」导致按 spec.key 匹配章键全空（mood_arms.csv 承载 4 个 spec），改按文件名关联并把「文件级精度」写进 docstring 披露；⑤ 我的测试断言又两处写糙：「不写数据」用子串判断被注释里的 stamp_collected 误触发 → 改用 AST 查实际调用；两处 s.check 漏闭括号（语法错）。"
+  },
+  {
+   "id": "M3-20261212",
+   "ts": "2026-12-12T14:39:47+08:00",
+   "round": "VALIDITY_P2",
+   "desc": "M3 合成权重复核：全样本口径拟合权重 6/6 胜出，但一分为二后 h=20 优势消失——N11 结论未被推翻",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/weight_compare.py",
+    "n_factors": 20,
+    "horizons": [
+     20,
+     60
+    ],
+    "regimes": [
+     "全样本",
+     "趋势",
+     "震荡"
+    ],
+    "effect_threshold_pp": 5.0,
+    "n_comparable": 6,
+    "n_equal_wins": 0,
+    "n_weighted_wins": 6,
+    "n_advantage_survives": 1
+   },
+   "n_tests": 6,
+   "result": "20 因子 × h(20,60) × 体制(全样本/趋势/震荡) 共 6 个可比格。等权 vs 拟合（样本内 IC 加权，非岭回归——N11 已证明岭在本仓 k>=2 状态内共线退化）。**全样本口径下拟合权重在 6/6 格胜出且差 >=5pp**（等权 0 格）。但一分为二检验（前半段拟合 IC 权重、后半段比较）：h=20 全样本差 15.4pp → 分半差 -0.85pp（优势消失（全样本口径为样本内自证））；h=60 全样本差 22.78pp → 分半差 5.44pp（优势保留）。**1/2 个 h 保留优势**。结论：N11 的「等权>拟合权重」**未被推翻，但也不再是全面胜出**——全样本口径下拟合权重的优势有相当部分是**样本内拟合的自证**（h=20 从 +15.40pp 塌到 −0.85pp）。拟合权重集中度：h=20 前 3 因子占 31.3%、h=60 占 38.4%（未退化到 k>=2 共线，与 N11 的岭回归情形不同）。",
+   "decision": "① 新增 workbench/research/weight_compare.py（等权 vs IC 加权，复用 M2 的 _trend_regime 不造第二套）+ 产物 weight_compare.{json,md,csv}；② **本路径最重要的方法学收获是「一分为二自证检验」**：IC 权重是全样本拟合的，故只报全样本口径会高估拟合权重。verdict 现在**同时报两个口径**，tests 断言锁死这一点（「verdict 同时报两个口径」），防止下一个人只读全样本数字；③ N11 的处理方式：不推翻、不重做岭回归，只按计划的降级判据在新维度（M1 滞后维 + M2 体制维）上确认结论未反转——确认结果是「未推翻但不再是全面胜出」，这比原 N11 记录更细致；④ 披露偏置方向：IC 权重样本内拟合 ⇒ 对拟合权重**有利**，故等权在这种有利设置下仍不输时结论更强；本批反过来是拟合权重在有利设置下赢，但一分为二后优势缩水 76%（h=60）或消失（h=20）；⑤ tests.research_weight_compare（4 节，含「关系反号时后半段应失效」的自证能力检验）登记进 AGENTS 与 ci.yml；⑥ 我的两个测试断言写错：①「IC 权重与真信号同号」——合成噪声量级远大于单因子信号（f0 实测 IC 仅 −0.010），强断言同号不稳，改为「真信号因子的平均 |IC| 高于噪声因子」；② 单因子面板下 _composite_weighted 返回 None，我在 None 上调 .notna() 报 AttributeError——先取合成轨再判空。"
+  },
+  {
+   "id": "S1-20261212",
+   "ts": "2026-12-12T14:52:07+08:00",
+   "round": "VALIDITY_P3",
+   "desc": "S1 成本层：解析式敏感性分析——320 格中 260 格成本不敏感，12 个 FDR 显著格零脆弱（breakeven 中位 644bp）",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/cost_layer.py",
+    "n_cells": 320,
+    "n_fdr_sig": 12,
+    "cost_bands_bp": [
+     5,
+     10,
+     20,
+     50,
+     100
+    ],
+    "baseline_bp": 10,
+    "counts": {
+     "成本不敏感（C10 削弱 <20% |edge|）": 260,
+     "稳健（C100 下仍 > 20% MDE）": 48,
+     "成本敏感（C10 削弱 >=20% |edge|）": 9,
+     "脆弱（基准档 C10 已翻转符号）": 3
+    },
+    "counts_fdr_sig": {
+     "稳健（C100 下仍 > 20% MDE）": 7,
+     "成本不敏感（C10 削弱 <20% |edge|）": 5
+    },
+    "breakeven_bp_percentiles": {
+     "min": 1.0,
+     "p25": 244.0,
+     "median": 644.0,
+     "p75": 1118.0,
+     "max": 3922.0
+    }
+   },
+   "n_tests": 320,
+   "result": "320 个条件格 × 5 个成本档（5/10/20/50/100bp 往返）。**成本临界值 breakeven_bp 分位：min=1.0 p25=244.0 中位=644.0 p75=1118.0 max=3922.0** ⇒ 成本要大到中位 6.44% 才吃掉 edge。分档：成本不敏感（C10 削弱 <20% |edge|）=260；成本敏感（C10 削弱 >=20% |edge|）=9；稳健（C100 下仍 > 20% MDE）=48；脆弱（基准档 C10 已翻转符号）=3。**12 个 FDR 显著格：稳健 7、成本不敏感 5、脆弱 0** ⇒ 成本层不改变任何显著格结论。3 个脆弱格全部是 |edge| < 0.11pp 的边缘格（adv_ratio h=20 毛 0.10/0.09、breadth_score h=20 毛 0.05），本就接近零 edge。",
+   "decision": "① **设计决定：解析式而非回测引擎**（预登记）。先做量级预研（runtime/s1_precheck.py）：conditional.json 320 格 |edge| 中位 6.30pp、12 显著格中位 26.25pp，而 10bp 往返 = 0.10pp ⇒ 成本占中位 edge 的 1.6%，98.8% 的格已超 10bp。故造完整回测引擎的边际信息量低，改用**成本临界值 breakeven_bp** 回答脆弱性——它回答「这个结论有多脆弱」，比「扣完成本还剩多少」信息量高；② **本批的主要产出是量级预研本身**：它证明 S1 按计划原样做（10bp 往返回测）会得出「成本不敏感」这个信息量很低的结论，而预研在动手前就给出了同一答案——这是「先算再决定」原则第二次生效（第一次是 C4 的 α 门槛敏感性，ratio=0.95）；③ 修了自己两个判据 bug：①第一版用 `base <= 0` 判「吃掉」，但 edge 可负向显著（breadth_ma200 毛 −28.53pp，C10 后 −28.63 反而更强）被误判脆弱 ⇒ 一律比 |edge|；②第二版把「C10 削弱任何幅度」判为成本敏感，201/320 格触发（C10 只削 0.10pp，任何非零 edge 都会被削）⇒ 加 20% 削弱门槛后分类才有区分度（成本不敏感 260 / 稳健 48 / 成本敏感 9 / 脆弱 3）；④ 测试断言又踩两个浮点/量级边界：毛 0.50pp 时 C10 削的恰是 20.00% 卡在 >= 边界不稳（改用 0.40pp 削 25%）；MDE=0.10pp 会让 |net|/mde=5.0 触发「稳健」掩盖成本敏感（MDE 须与 gross 同量级，改用 3.0）；⑤ tests.research_cost_layer（5 节，含两个 bug 的回归锁定 + 逐行复核 edge_net 数学）登记进 AGENTS 与 ci.yml。"
+  },
+  {
+   "id": "S2-20261212",
+   "ts": "2026-12-12T15:12:58+08:00",
+   "round": "VALIDITY_P3",
+   "desc": "S2 组合层：多信号联合 0/8 格优于最优单信号（增益 −5.26~−16.54pp）",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/portfolio_layer.py",
+    "n_cells": 8,
+    "n_comparable": 8,
+    "n_joint_wins": 0,
+    "gain_threshold_pp": 0.5,
+    "pseudo_question_pp": 1.0
+   },
+   "n_tests": 8,
+   "result": "8 个可比格（4 条合成轨 × h(20,60)）vs joint.json 的 best_single_baseline（h=20 dgz +10.60pp、h=60 dgz +24.11pp）。**联合胜出 0/8 格**：逐格增益 全为负——h=20 四格 −6.16/−6.35/−5.26/−7.68pp，h=60 四格 −13.21/−12.24/−16.54/−14.36pp。最大增益（最接近 0）仅 −5.26pp ⇒ 合成轨 |edge| 系统性低于最优单信号 5~17pp。**「扣成本后仍优于单信号」这个问题在联合本身不占优时无意义**（连未扣成本的对照都输）。与 M3 互证：M3 的等权 edge（−1.18/+7.62pp）与 S2 的合成轨量级同级，都远低于单信号最优 ⇒ 两条独立路径同向。",
+   "decision": "① 新增 workbench/research/portfolio_layer.py + 产物 portfolio_layer.{json,md,csv}；② **设计决定：不重做成本核算**——S1 已证成本对本仓 edge 量级不敏感（breakeven 中位 644bp = 6.44pp），故 S2 只回答 S1 没回答的问题：联合增益是否大于成本扰动量级。tests 断言锁死「S2 的成本标尺 == S1 实测 breakeven 中位」，防止硬写错；③ 预登记了「伪问题」判据：若联合增益本身 < 1pp，则「扣成本后仍优于」在本仓是伪问题（成本与增益同量级）。实测增益全部为负且达 −5~−17pp，**远超伪问题门槛**，故结论是硬负面：多信号联合在本仓不优于最优单信号；④ 按纪律 6 追加 backlog **N13**（多信号联合不优于最优单信号）并给复活判据；⑤ 披露样本不同源：合成轨需多因子同时有值（n=519~601），单信号 n=526~541，两者不是同一样本上的严格对照，本路径只比 edge 量级、不做配对显著性检验；⑥ tests.research_portfolio_layer（5 节，含跨路径一致性断言）登记进 AGENTS 与 ci.yml。"
+  },
+  {
+   "id": "S3-20261212",
+   "ts": "2026-12-12T15:24:09+08:00",
+   "round": "VALIDITY_P3",
+   "desc": "S3 正式复考 runner：把 oos_schedule 的散文约定编译成四条谓词，当前判为未到期（距首次复考 750 天）",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/reexam_runner.py",
+    "first_formal": "2028-12-31",
+    "lock_date": "2026-12-11",
+    "min_n_signal": 30,
+    "stop_n": 100,
+    "predicates": {
+     "P1_window_open": false,
+     "P2_data_sufficient": true,
+     "P3_trajectory_computable": false,
+     "P4_stop_rule_evaluable": false
+    },
+    "status": "未到期（只报进度，不判 pass/fail）"
+   },
+   "n_tests": 4,
+   "result": "**实测发现：`oos_schedule` 不是日期表，而是四条散文约定**（lock_date / first_formal_evaluation / annual_trajectory / stop_rule）。故本 runner 的工作是把这些约定**编译成可判定谓词**，而非解析日期表。四条谓词：P1 复考窗口已开（as_of >= 2028-12-31）、P2 OOS 数据充足（n_signal >= 30）、P3 年度轨迹可算（>= 复考次年同日）、P4 停止规则可判（>= 复考 +2 年）。**当前（as_of=2026-12-12）判为「未到期」，距首次复考 750 天（约 24.6 个月）**，只报进度不判 pass/fail。模拟未来验证：--as-of 2029-06-30 判为「已到期且可判」并指向 runner + decision_rules（两条时间路径都走通）。P2 当前为 None（既有产物的 n_signal 取不到 PRIMARY 格，不假装能判）。",
+   "decision": "① 新增 workbench/research/reexam_runner.py + 产物 reexam_schedule.{json,md}；② **设计决定：runner 不自己算 edge**——复考的本质是「按预登记判据判定既有结论」，若 runner 自带检验逻辑就会与既有口径（runner.py / runner_alt.py / conditional_run.py）分叉；③ 按 AGENTS「定时归属」纪律，**不挂外部定时器**：tests 断言锁死「不 import apscheduler/schedule、无 while True/time.sleep 轮询」，判读由程序自身链驱动或手动运行；④ 披露 2028-12-31 的推导：直接采用 spec 自述的日期；若改从 as_of 起算 24 个月则应为 2028-12-11（差 20 天）——这个不确定性写进 first_formal_derivation 供复核；⑤ P4 的停止规则需至少 2 个年度轨迹点，**最早 2029 年才可判定**，故本批只交付谓词编译与调度，停止规则本身留待未来；⑥ tests.research_reexam（5 节，含 P1/P3/P4 的日期边界与单调性、三种状态的判读分支）登记进 AGENTS 与 ci.yml；⑦ 我的两个测试断言写错：①P3 的门槛是「复考次年同日」（2029-12-31），我误用 2029-01-01 当「次年」→ 断言失败（实现是对的）；②「未到期时不判 pass/fail」用 `\"fail\" in status` 判断，但中文文案「不判 pass/fail」本身含该子串 → 改用「判为 pass」「已到期」等判定性词组。"
+  },
+  {
+   "id": "E2-20261212",
+   "ts": "2026-12-12T15:29:57+08:00",
+   "round": "VALIDITY_P1",
+   "desc": "E2 扩容价值判定：c_pool 为空 + M2 严口径分歧仅 10.9% ⇒ 换维度与加序列**两者都无价值**",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/expansion_value.py",
+    "c_pool_size": 0,
+    "m2_disagree_strict": 35,
+    "m2_disagree_strict_share": 0.1094,
+    "m2_disagree_wide_share": 0.7781,
+    "q3_q_min_base": 0.0
+   },
+   "n_tests": 320,
+   "result": "**E2 的原前提已被 E1/E3 改写**：E1 判 C 类（testable 却无格）= 0 条 ⇒ 加序列无对象；E3 判据须改为「以显著反转计数为准」。故本路径不扩容，只回答「换维度 vs 加序列哪个更有价值」。Q1：c_pool = **0**（确认为空）。Q2：M2 共 320 格，体制稳健 71；**严口径分歧（真反转+幅度差异大）= 35 格（10.9%）**，低于 15% 门槛；宽口径（非体制稳健）= 249 格（77.8%）。Q3：conditional 320 格基数，最小 p=0.0，q_min=0.0000；BH 单调性模拟显示族扩到 2/4/8 倍时 q_min **线性放大**（T002 教训的定量版）。⇒ 判定：**两者都无价值**——加序列无对象，换维度的严口径分歧仅 10.9% 也未超过门槛。",
+   "decision": "① 新增 workbench/research/expansion_value.py + 产物 expansion_value.{json,md}；② **本路径的核心修正是口径区分**：第一版把「非体制稳健」全算作分歧得 77.8%，据此判「换维度更优」；但 M2 自己实测 28 个「符号相反」格里只有 1 个两侧都强 ⇒ 「符号相反但单侧弱」103 格主要是**不显著那一侧的噪声**，不是真分歧。改用严口径（真反转+幅度差异大 = 35 格 = 10.9%）后判定**翻转为「两者都无价值」**——这是本批最重要的自我修正：**我先用了会让我想要的结论成立的口径**；③ 15% 门槛是预登记的，未按结果回调（若回调到 10% 就会判「换维度更优」，那正是自我修正的诱惑所在）；④ 18 条 not_in_odds_scope 明确划出 E2 范围：那是**登记缺口**（六步准入第 1 步没做），补齐属另一件事，不属维度扩容；⑤ 披露 Q3 是模拟而非实跑（BH 单调性上界），真扩容须跑 conditional_run 才知道 q_min；⑥ tests.research_expansion_value（4 节，含 BH 上界数学、严/宽口径区分的 6 条断言、判定逻辑与实测一致性）登记进 AGENTS 与 ci.yml；⑦ 我的一个测试断言精度太严：产物用 round(...,4) 存 share（最大误差 5e-5），我用 1e-6 判 → 改为 5e-5。"
+  },
+  {
+   "id": "M4FIX-20261212",
+   "ts": "2026-12-12T15:49:35+08:00",
+   "round": "VALIDITY_P2_FOLLOWUP",
+   "desc": "M4 后续修复：用户批准只修 3 条前视风险序列，加 publish_lag 面板截断字段，其余 68 条不动",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/{registry,panel,point_in_time_audit}.py",
+    "publish_lag_keys": {
+     "fund_position": 5,
+     "bond10": 1,
+     "shibor_3m": 1
+    },
+    "panel_truncates_lag": true,
+    "counts": {
+     "无滞后声明": 50,
+     "口径分歧但实测无前视（写入晚于数据日）": 17,
+     "一致（面板按 publish_lag 截断）": 3,
+     "隐式滞后（日频声明但源为 M/Q/E）": 1
+    }
+   },
+   "n_tests": 3,
+   "result": "**M4 审计（2026-12-12）发现 3 条前视风险**：bond10/shibor_3m（声明 lag=1、数据写入发生在数据日当天、面板不截断）、fund_position（周频 lag=5、末尾 10 行回填）。用户批准后续修复。**改动**：① registry.SeriesSpec 加 publish_lag 字段（面板截断，与 lag 采集新鲜度分成两个字段），仅对 3 条设值（_PUBLISH_LAG = {bond10:1, shibor_3m:1, fund_position:5}）；② panel.load_series 按交易日历回退 publish_lag 个交易日后再截断（_publish_cutoff，无日历退化自然日）；③ 审计改为逐序列 publish_lag 分类。**重跑审计**：3 条前视风险 → 「一致（面板按 publish_lag 截断）」，前视风险类清零，panel_truncates_lag=True。**下游零变动**：三条不在 conditional/composite/joint 族，卡片层只读产物不读面板，research_consistency 的 cards_sha1 不变即证。",
+   "decision": "① **只修 3 条、不做全局**：其余 17 条 lag>0 实测写入晚于数据日（无前视），publish_lag 保持 0，行为逐位不变——避免「统一口径会动所有下游数值」的代价；② **lag 与 publish_lag 分成两个字段**：lag 是采集新鲜度（verify.py 的 Clock.expected 用），publish_lag 是面板截断，不再混用（M4 审计原话「两处口径不同是既有设计」）；③ **截断用交易日历回退而非 shift**：截断（藏尾部）≠ 位移（改值），重叠日期逐位相同（tests 锁死）；④ 无日历缓存时退化自然日截断并披露；⑤ fund_position 的回填（gap=−10）是独立的数据治理问题（规则 1/6 的采集章），publish_lag 只解决前视、不解决回填，已披露；⑥ 新增 tests.research_publish_lag（4 节）登记进 AGENTS 与 ci.yml，tests.research_point_in_time 同步更新源码事实与产物断言；⑦ 若用户回测读法为「T 日盘中使用该值」，其余 17 条可逐条补 publish_lag——本批不替用户决定。"
+  },
+  {
+   "id": "C4DEC-20261212",
+   "ts": "2026-12-12T15:52:03+08:00",
+   "round": "VALIDITY_P0_DECISION",
+   "desc": "C4 门槛升格决议：用户批准延后到 2028-12-31 首次复考（S3），verdict.Criteria.alpha 维持 0.05 不升格",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/research/verdict.py Criteria",
+    "alpha_current": 0.05,
+    "alpha_proposed": 0.0027,
+    "weak_alpha": 0.2,
+    "decision": "defer_to_2028_reexam",
+    "c4_ratio_B_over_A": 0.95,
+    "differs_cell": "margin_participation|h60",
+    "reexam": "S3 首次复考 2028-12-31（specs/directional_oos_v1.json oos_schedule）"
+   },
+   "n_tests": null,
+   "result": "C4（2026-12-12，条目 C4-20261212）对照：A(alpha=0.05) 存活 20 格 / B(t>3.0 即 p<0.0027) 存活 19 格，比值 0.95 → 门槛不敏感，升格与否几乎不改变结论。B 下唯一淘汰格 margin_participation|h60 正是 C1 判「参数敏感」的格，两法互证它本就薄弱。",
+   "decision": "用户对「四件建议」拍板：**延后**。① verdict.Criteria.alpha 维持 0.05，不升格到 0.0027（t>3.0），留到 2028-12-31 首次复考（S3，按 oos_schedule）与更多数据一并整体重议；② 理由一（无近期收益）：比值 0.95，升格现在几乎不改变结论——只淘汰 1 格，且该格 C1 判参数敏感、本就薄；③ 理由二（结构）：Criteria 是 alpha=0.05/weak_alpha=0.20 的两级结构（显著/弱显著间隔 4×），只把 alpha 单跳到 0.0027 会把间隔拉到约 74×、显著级变得极窄而弱显著级吞掉 0.0027–0.20 的宽域，这一两级平衡值得复考时整体重设而非现在单跳；④ 理由三（类比边界）：t>3.0 是 Harvey-Liu-Zhu 对**因子溢价**的建议门槛，本仓多数检验是**条件状态下的方向命中率**，套用属类比非严格对应（C4 条目已披露此边界）；⑤ 与 C4 批次「建议采纳 t>3.0」的关系：C4 批次建议采纳但明确「留用户拍板、本批不自动改 Criteria」，本次拍板=延后，是对该建议的细化而非推翻——延后不丢失信息（A/B 对照已落盘 threshold_compare.{json,md}），2028 复考可直接复用；⑥ 不变量保持：「不自动翻 catalog/Criteria」未被破坏，verdict.py 零改动。"
+  },
+  {
+   "id": "ODDS-20261212",
+   "ts": "2026-12-12T16:03:52+08:00",
+   "round": "VALIDITY_P1_DECISION",
+   "desc": "ODDS_SCOPE 18 条 not_in_odds_scope 决议：全部维持 none（用户拍板选项 A），不写 catalog.ODDS_SCOPE",
+   "spec_sha1": null,
+   "spec": {
+    "module": "workbench/review/catalog.py ODDS_SCOPE",
+    "decision": "all_18_remain_none",
+    "n_breadth": 8,
+    "n_non_breadth": 10,
+    "registered": "无（默认即 none）",
+    "worksheet": "docs/ODDS_SCOPE_ADMISSION.md"
+   },
+   "n_tests": 18,
+   "result": "E1 台账 18 条 not_in_odds_scope（8 宽度 + 10 非宽度）。核实 ODDS_SCOPE 的具体产品后果在 review/sections/evidence.py:28-48——它决定复盘证据区每条的赔率轴标签（none→状态量·不适用 / weak→先验方向 / strong→未验证）。这 10 条当前已显示「状态量·不适用」。证据：narrative.py（方向性文本生成器）对这 10 条零提及；E1/E2 + backlog 未给出已验证方向边际；多为状态/合成量。",
+   "decision": "用户拍板**选项 A：18 条全部维持 none**。① 不写 catalog.ODDS_SCOPE（默认即 none，复盘证据区零改动）；② 依据与 8 条宽度类同一逻辑（N10：状态量不给单一方向）+ 产品层 narrative.py 沉默 + 研究层无已验证边际，登记 weak 会是产品当前并未表达的需求；③ term_spread/idx_chg20 为最像方向先验的两条，留作未来选项（登记 weak 有台账副作用：会由 not_in_odds_scope 移入 no_ic）；④ 配套纠正误导措辞：ledger.py 的 not_in_odds_scope 由「六步准入第 1 步没做」改为「状态量下属正确分级」，expansion_value.py 同口径，计划文档 §6 E1 行追加拍板注记，重生成 ledger.{json,md,csv} 与 expansion_value.{json,md}；⑤ 工作单 ODDS_SCOPE_ADMISSION.md §4 写入决议记录；⑥ 不变量：ODDS_SCOPE 仍 9 条、复盘/卡片产物零变动（cards_sha1 不变），仅 ledger/expansion 的说明文字更新。"
+  },
+  {
+   "id": "DATAGOV-20261212",
+   "ts": "2026-12-12T16:33:46+08:00",
+   "round": "DATA_GOVERNANCE",
+   "desc": "数据治理批：核实并处置 4 项遗留（C2 外层摘要 / bond10 起点 / fund_position 回填 / qschsl 历史重建）",
+   "spec_sha1": null,
+   "spec": {
+    "items": {
+     "C2_outer_summary": "已修（4c7d880）：cv_run.py 顶层摘要已加，walkforward.json 顶层实测 n_folds=4/oos_hit_rate=0.565；本次仅同步更新计划文档 §6 C2 行过时遗留注记",
+     "bond10_start_date": "源可回 2002、现数据 2010-01-04 自截；Tier2 前推体检实测干净切分 0/112 可发现、老数据 edge 多近零 → 维持 2010（已考虑，backlog 有载）；连续性审计无硬缺口",
+     "fund_position_backfill": "重采（legulegu 存活）=纯 no-op（464 行完全一致，最新为 12-04 周/94.68 即真实值非投影）；重新盖章 written_at 11-24→12-12、backfilled true→false、collector→原始采集，written_at>末数据日复正常态",
+     "qschsl_history": "深交所 stock_summary_szse 仅回 2015-01，2015-2021 深市×0.72 桥接、2022 起沪市×1.36；重建限制已在 rebuild_turnover.py docstring 记录；连续性审计无硬缺口"
+    },
+    "continuity_audit_rule6": {
+     "bond10": "2010-01-04~2026-12-11 日历 4114 日全在位 hard_gaps=[] 无插值",
+     "turnover_qschsl": "2015-01-05~2026-12-11 日历 2902 日全在位 hard_gaps=[]"
+    },
+    "data_action": "fund_position 重采（no-op）+ stamp_collected 重新盖章；其余三项为核实/记录/已修，无数据改动"
+   },
+   "n_tests": null,
+   "result": "数据治理批（2026-12-12）核实 4 项遗留并处置。① C2 外层摘要：4c7d880 已修（cv_run.py 顶层摘要，walkforward.json 顶层实测 n_folds=4/oos_hit_rate=0.565），仅计划文档 §6 C2 行遗留注记过时，已同步更新。② bond10 起点：源可回 2002 而现 2010 自截，Tier2 前推体检测得干净切分 0/112 可发现、老数据 edge 多近零 → 维持 2010，属已考虑决议（backlog 有载）。③ fund_position 回填（gap=−10）：经 build_fund_position 重采（legulegu 存活），结果纯 no-op（464 行完全一致、最新为 12-04 周/94.68 即真实值非投影）；随后 stamp_collected 重新盖章——written_at 11-24→12-12（恢复 written_at>末数据日的正常态）、backfilled true→false、collector 改原始采集、verified PASS 保留。M4「最可疑」的回填盖章副产物由此消除。④ qschsl 历史重建：深交所源仅回 2015-01、2015-2021 深市×0.72 桥接、2022 起沪市×1.36，重建限制已在 rebuild_turnover.py 记录。规则 6 连续性审计：bond10（4114 日）与 turnover（2902 日）均 hard_gaps=[] 无插值。结论：四项全部闭环；唯一数据动作是 fund_position（no-op 重采+重新盖章），其余三项为核实/记录/已修。"
+  },
+  {
+   "id": "T_V3_P1",
+   "ts": "2026-12-16T13:25:11+08:00",
+   "round": "V3",
+   "desc": "V3/P1 共线性聚类剪枝 + 代表因子重扫：D1 20 因子 pct_exp 轨带符号 Spearman 聚类（ρ≥0.85 average linkage）取簇 medoid 为代表，D1 同口径重扫对比剪枝前后 BH 族系统计（预登记见 docs/research/V3_P1_cluster.md）",
+   "spec_sha1": "c3c493bc3e4b",
+   "spec": {
+    "prereg_doc": "docs/research/V3_P1_cluster.md §预登记（2026-12-16T12:31+08:00 锁定）",
+    "distance": "1 - signed spearman rho (factor_utils.spearman; NaN rho -> 1.0)",
+    "linkage": "average",
+    "rho_cut": 0.85,
+    "dist_cut": 0.15000000000000002,
+    "representative": "cluster medoid (max mean signed rho to members; tie lexicographic; outcome-free)",
+    "rescan": "D1 same caliber: pct_exp x h{1,3,5,10,20,60} tail_q=0.20 favorable-tail edge + circular_shift p (n_boot=1200, seed=random_seed(key,horizon,'shift')) + within-family BH-FDR alpha=0.05; machinery=directional.directional_scan",
+    "window": [
+     "2016-01-11",
+     "2026-12-15"
+    ],
+    "factor_list": [
+     "adv_ratio",
+     "arms",
+     "below_net",
+     "breadth_ma200",
+     "breadth_score",
+     "dgz",
+     "erp_attrib",
+     "etf300_ratio",
+     "hs300_rsi",
+     "magic",
+     "margin_growth",
+     "margin_index",
+     "margin_participation",
+     "margin_turnover",
+     "mcclellan",
+     "nhnl",
+     "pgjj_zsy",
+     "qschsl",
+     "rp",
+     "zzpgnh"
+    ],
+    "factor_list_source": "data/research/directional/scan.json rows keys ∩ matrix __pct_exp columns ∩ direction anchor (efficacy_audit h=60 IC sign) non-zero",
+    "criterion": 0.6,
+    "baseline_source": "D:\\project\\develop\\data_research\\data\\research\\directional\\scan.json"
+   },
+   "n_tests": 102,
+   "result": "20 因子带符号 Spearman ρ 聚类（average linkage，ρ≥0.85 切割）得 17 簇；代表因子 17 个（medoid，结果变量不参与）。D1 同口径重扫：族系 120→102 格（BH 族 120→102，≤60% 判据 未达标）；raw 显著 5→3，FDR 存活 0→0，q_min 0.75→0.765。同窗对照轨（D1 全 20 因子同窗重跑）：raw=5、fdr=0、q_min=0.801（剥离窗口漂移）。rp/erp 同簇=是（ρ=1.000000）。",
+   "decision": "剪枝后 raw 显著 3 格但 BH 后 0 存活（q_min=0.765≥0.05）；族系 120→102 格（未达标≤60% 判据）——族系缩小未换来 FDR 存活，瓶颈更偏向效应量本身。",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "剪枝后 raw 过 3 格 BH 0 格 q_min=0.765 vs 对照 0.801；效应量不足非共线性瓶颈"
+  },
+  {
+   "id": "T_V3_P2",
+   "ts": "2026-12-16T13:54:36+08:00",
+   "round": "V3",
+   "desc": "P2 横截面行业面板：6 因子（mom60/mom250/dist_high250/rv20/breadth_ma200/crowding_share，expanding250 PIT 分位）× h{20,60} 对行业相对收益（−hs300）逐日横截面 Spearman，块 bootstrap+BH，严格切分 ≤2023/2024+，状态条件补充轨（底部共振>=60）。",
+   "spec_sha1": null,
+   "spec": {
+    "doc": "docs/research/V3_P2_cross_section.md §预登记",
+    "family": "6 因子 × 2 horizon = 12 格 BH q<0.05",
+    "boot": "block=20, n_boot=1200, statistic=mean daily IC, seed=random_seed",
+    "split": "train ≤2023-12-31 raw p<0.10 选格；holdout 2024-01-02+ 同号",
+    "states": "底部共振>=60（states.compute_states，D2 同口径），状态日 vs 其余均值差 bootstrap raw p",
+    "exploration": "31 行业×6 因子×2h 时序 Spearman，仅报 top10 raw p 不进主族"
+   },
+   "n_tests": 12,
+   "result": "主族 BH q<0.05 存活 0/12，严格切分同号候选 2/12；最强格 crowding_share|h=60（mean IC=-0.0535，p=0.0533，q=0.6100）。 探索层 top10 raw p 见 panel.md；覆盖率披露见 panel.json coverage。",
+   "decision": "主族 BH q<0.05 存活 0/12，严格切分同号候选 2/12；最强格 crowding_share|h=60（mean IC=-0.0535，p=0.0533，q=0.6100）。",
+   "failure_mode": "data_confounded",
+   "confounder_detail": "主族 0/12 BH；dist_high250 rolling250 有效天仅 1058/2655（60% 缺失毒化）；点时归属缺失逐日平均 22%；crowding_share|h60 raw p=0.0533 边缘"
+  },
+  {
+   "id": "T_V3_P3",
+   "ts": "2026-12-16T13:54:17+08:00",
+   "round": "V3-P3",
+   "desc": "可执行性审计：directional_oos_v1 四格 + D2 十二存活格（程序化提取，重叠 4 格显式披露）→ 名义 edge 扣 10bp 成本 + t+1 进场口径折扣；无开盘价降级 t+1 收盘进场、无成交额降级 qschsl__raw 换手率门槛（均披露）",
+   "spec_sha1": "f6f78302cdd3",
+   "spec": {
+    "caliber": "factor_matrix pct_exp（生产口径，2016-01-11→2026-12-15）+ mood_data hs300_close 长历史状态掩码",
+    "machine": "conditional_directional_scan / signal_up_rate（与 D2 同一套）",
+    "tail_q": 0.2,
+    "cost_bp": 10,
+    "cost_pp": 0.1,
+    "n_cells_listed": 16,
+    "n_unique_cells": 12,
+    "n_overlap_spec_in_conditional": 4,
+    "open_entry_mode": "close_proxy_no_open（index_data.json indices.hs300.history 仅 date+value）",
+    "liquidity_proxy": "qschsl__raw 全市场换手率 < 全样本中位 50%（mood_data 无成交额历史）",
+    "shrink_flag_threshold": 0.5
+   },
+   "n_tests": 16,
+   "result": "名义 edge 范围 -28.53~+39.22pp；扣 10bp 成本后 -28.63~+39.12pp（成本仅削 0.10pp，与 cost_layer 结论一致）；t+1 收盘进场口径缩水 0.2%~15.5%（rp/erp 底部共振>=60 反而 +39.76pp），缩水>50% 格 = 0；高风险日（|t+1 ret|>=2%）3.8%~20.6%（高波动态格最高）；指数级涨跌停代理（|ret|>=9.8%）全格 0%（hs300 罕见，如实报低）；流动性门槛比例 0~2.75%；名义 edge 复算漂移 max|Δ|=0.21pp（conditional.json as_of 2026-12-11 vs 矩阵 2026-12-15）",
+   "decision": "终考功效预期无需下调（无格开盘口径缩水>50%；成本折扣可忽略）。真正的终考风险在 D4 样本外衰减与 regime 依赖（见 DIRECTIONAL_V1_RESULTS §5），不在执行折扣层。测试 tests.research_executability exit 0",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "可执行性审计无需下调，执行层无损耗，非信号失败"
+  },
+  {
+   "id": "T_V3_P4",
+   "ts": "2026-12-16T13:02:27+08:00",
+   "round": "V3-P4",
+   "desc": "regime 正式化：rv20 分位两带×mom60 符号四格 × D1 20 因子尾部 edge（160 格 BH）+ 严格切分 holdout + 体制依赖清单 + margin 轨迹（B2）",
+   "spec_sha1": "f6f78302cdd3",
+   "spec": {
+    "grid": "rv20 expanding(250) 分位 <30/>=70 两带（中间带丢弃）× mom60 符号",
+    "factors": 20,
+    "horizons": [
+     20,
+     60
+    ],
+    "tail_q": 0.2,
+    "n_boot": 1200,
+    "family": "20x2x4=160 格 BH-FDR",
+    "split": "train<=2023-12-31 raw p<0.10 选格 → holdout>=2024-01-02 同号",
+    "regime_dep_rule": "四格 edge 极差>=15.0pp 且符号翻转"
+   },
+   "n_tests": 160,
+   "result": "160 格 BH：raw_sig=17 fdr_sig=11 q_min=0.0 样本不足=0；中间带丢弃 819 天（30.9%）；体制依赖 30 条；holdout 选格 16 同号 9",
+   "decision": "体制依赖清单与 margin 轨迹为核心产出；PRIMARY 格稳定性结论见 docs/research/V3_P4_regime_formal.md；stop_rule 语义修正建议随附",
+   "failure_mode": "method_artifact",
+   "confounder_detail": "整格轨迹掩盖子格结构；修订子格规则触发 margin 上涨子格 2016-17 翻转 vs 旧整格不触发；stop_rule_revision_v1 已修复"
+  },
+  {
+   "id": "T_V3_P5",
+   "ts": "2026-12-16T13:16:30+08:00",
+   "round": "V3",
+   "desc": "P5 分歧度元信号：估值簇(rp,erp_attrib,magic)−情绪簇(qschsl,margin_participation) → 未来 RV20 变化率；事件轨 |div| expanding 分位≥0.80 + 趋势轨 div Spearman，族系 h{5,20}×{事件,趋势}=4 格 BH q<0.05，null=circular_shift(n_boot=1200)",
+   "spec_sha1": "b7463bbd337066fef15e34ee9296762e0539b1fc",
+   "spec": {
+    "pre_reg_doc": "docs/research/V3_P5_divergence.md §预登记",
+    "clusters": {
+     "val": [
+      "rp",
+      "erp_attrib",
+      "magic"
+     ],
+     "sen": [
+      "qschsl",
+      "margin_participation"
+     ]
+    },
+    "event_threshold": 0.8,
+    "expanding_min_periods": 250,
+    "rv_definition": "states.py 口径：close.pct_change().rolling(20).std()",
+    "target": "fwd_h = rv20.shift(-h)/rv20 - 1, h in {5,20}",
+    "family": "4 格 BH q<0.05",
+    "null": "circular_shift n_boot=1200 seed=stats.random_seed(v3_p5,track,h)",
+    "sign_decomp": "事件日 div 符号分解，对照轨不进主族",
+    "cn_stress_overlap": true
+   },
+   "n_tests": 4,
+   "result": "全灭：分歧度对未来波动无领先证据，负面结论进 backlog，与 cn_stress 线合并观察。event_h5: edge/rho=0.0209, p=0.2333, q=0.4667; trend_h5: edge/rho=-0.0045, p=0.8483, q=0.9100; event_h20: edge/rho=0.2245, p=0.0283, q=0.1133; trend_h20: edge/rho=0.0001, p=0.9100, q=0.9100。near-miss: event_h20 raw p=0.0283/q=0.1133。cn_stress 重叠率=0.0637（基线0.0380，lift 1.68）。",
+   "decision": "全灭：分歧度对未来波动无领先证据，负面结论进 backlog，与 cn_stress 线合并观察",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "0/4 BH；event_h20 near-miss raw p=0.0283/q=0.1133；趋势轨全平；361 事件日全 div>0 单边"
+  },
+  {
+   "id": "T_V3_P6",
+   "ts": "2026-12-16T13:06:19+08:00",
+   "round": "V3-P6",
+   "desc": "左尾不对称：P(fwd20<=-5%) vs P(fwd20>=+5%) 状态×因子 40 格条件扫描（状态=高波动/底部共振>=60/低波动/上涨，与 directional_oos_v1 同定义；因子=rp/erp_attrib/dgz/margin_participation/qschsl pct_exp 尾档；circular_shift p n_boot=1200 + 40 格 BH）",
+   "spec_sha1": "f6f78302cdd3",
+   "spec": {
+    "states": [
+     "高波动(RV20分位>=70)",
+     "底部共振>=60",
+     "低波动(RV20分位<30)",
+     "上涨(60日动量>0)"
+    ],
+    "factors": [
+     "rp",
+     "erp_attrib",
+     "dgz",
+     "margin_participation",
+     "qschsl"
+    ],
+    "left_thr": -0.05,
+    "right_thr": 0.05,
+    "tail_q": 0.2,
+    "n_boot": 1200,
+    "family": "4状态×5因子×2尾=40格 BH q<0.05",
+    "asym_ratio": "edge_state_left/edge_state_right（edge_right=0 → n/a）",
+    "prereg_hypothesis": "情绪类(qschsl/margin)左尾强、估值类(rp/erp)右尾强；dgz 无预登记方向",
+    "contamination": "2019-2026 设计层污染（D4/Tier2/严格切分已看过）；全样本样本内扫描无 holdout"
+   },
+   "n_tests": 40,
+   "result": "raw_sig=7 fdr_sig=2 q_min=0.0；FDR 存活 2 格均为右尾（底部共振>=60 × rp/erp edge+24.0pp p=0.0000 q=0.0，与 directional_oos_v1/D2 同族再确认非独立信号）；左尾 raw 2 格（高波动×margin +15.9pp p=0.0233 asym=4.90；高波动×dgz rate=0.0% p=0.0383）均未过 BH（q=0.2189）；预登记假设对账 4/4 成立（情绪类左尾强、估值类右尾强）；全样本基础率 左11.92%/右13.36%",
+   "decision": "不存在已过 BH 的避险触发器语义候选；高波动×margin 过热尾崩盘痕迹（asym=4.90）登记未来 OOS 优先复测；左尾整体弱于右尾与 N4 botC 难识别同构",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "左尾最强 asym=4.90 raw p=0.0233/q=0.2189；FDR 存活 2 格全右尾与 D2 家族重叠"
+  },
+  {
+   "id": "T_V3_P7",
+   "ts": "2026-12-16T13:40:00+08:00",
+   "round": "V3",
+   "desc": "V3/P7 IV 期限结构→次日/5日 hs300 收益：深度门槛制覆盖审计（option_chain/cache/eod 2347 逐日 gz）→ 过门槛后 8 格主检验（slope=近月IV−近30日IV + ΔIV20=own_iv 30D IV 20日变化率 × h{1,5} × {无条件,高波动RV20分位≥70}），odds 层 70/30 尾部 + block boot + 循环平移 p，BH alpha=0.05（预登记见 docs/research/V3_P7_iv_term.md §预登记）",
+   "spec": {
+    "prereg_doc": "docs/research/V3_P7_iv_term.md §预登记（2026-12-16T13:05+08:00 锁定）",
+    "threshold": "主标的最长连续 ≥3 到期日档位天数 ≥500；主标的选择=最长连续窗优先→首见更早→官方源行数",
+    "slope_caliber": "aggregate_30d 逐档口径（T∈[5/365,1.2]、money∈[0.90,1.10]、OTM优先前5档、1/(1+(dist/0.01)²)加权）；slope_pp=IV(最近到期)−IV(|T−30/365|最小)",
+    "div20_caliber": "own_iv/hs300.csv iv 列 pct_change(20)",
+    "targets": "hs300 未来 h 日收益 close.shift(-h)/close−1，h∈{1,5}；close=mood_data.json hs300_close",
+    "state": "states.py 高波动掩码 rv20 expanding(250) rank pct ≥70",
+    "pct_transform": "expanding(250) rank pct ×100（runner 同口径）",
+    "machinery": "tests.odds.odds_test 70/30 + block boot(block=h, n_boot=4000, seed=random_seed) + shift_null 循环平移 p；odds.finalize BH alpha=0.05",
+    "direction_prereg": "slope 与 div20 均 sign=+1：恐慌峰值→反弹",
+    "window": [
+     "2020-01-21",
+     "2026-12-15"
+    ]
+   },
+   "audit": {
+    "primary_underlying": "000300",
+    "eod_files": 2347,
+    "eod_range": [
+     "2017-04-19",
+     "2026-12-15"
+    ],
+    "primary_days_ge3": 1692,
+    "primary_max_consecutive_ge3": 1692,
+    "primary_run_window": [
+     "2019-12-23",
+     "2026-12-15"
+    ],
+    "threshold_passed": true,
+    "disclosure": "510300/159919 仅 2026-06-04 起有链行（124 天/最长连续 120），远不及门槛；000300 上市起每日恰好 6 档位无断档"
+   },
+   "result": "过门槛（000300 连续 1692 天 ≥3 档位 ≥ 500）。主检验 8 格 BH：n_tested=4、n_gated=4（高波动状态日仅 13.2%×warmup→n≈150，尾部平衡门拦截）、n_sig_fdr=0、q_min=0.068。唯一 weak 格 div20|无条件|h5：effect=+0.70pp、p=0.017、p_shift=0.03、q=0.068——方向与预登记「恐慌峰值→反弹」相符但 BH 未存活。slope 4 格 effect 全负（−0.14~−7.49pp），与预登记方向相反：期限结构倒挂是动量/延续语义非底部语义，无显著性只记方向。own_iv vs 链算 30D IV 一致性：n=1672、Pearson 0.985、Spearman 0.9765、均值差 +0.055pp（现货锚 vs 远期锚差异可忽略，冲突规则未触发）。",
+   "decision": "负面结论：过门槛但 8 格 BH 0 存活。登记进 negative backlog（lead Wave 3 合并）；复活条件写死：① div20|h5 无条件 weak 格——2026-12-16 后新数据 ≥120 交易日同口径重跑，q<0.05 且 ≤2023/2024+ 严格切分 holdout 同号→升候选；② slope 倒挂动量语义——高波状态日累计 ≥300 后重测 slope|高波动；③ 状态日不足时格内数字仅登记不结论（N3 教训）。不反复调参。",
+   "gates": {
+    "tests.research_iv_term": 0,
+    "tests.research_golden": 0,
+    "tests.governance_gate": 0
+   },
+   "artifacts": [
+    "data/research/iv_term/audit.json",
+    "data/research/iv_term/termslope.json",
+    "data/research/iv_term/termslope.md",
+    "docs/research/V3_P7_iv_term.md",
+    "tests/research_iv_term.py",
+    "workbench/research/iv_term.py"
+   ],
+   "n_tests": 8,
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "0/8 BH q_min=0.068 边缘；div20|h5 raw p=0.017/q=0.068；slope 4/4 为负与预登记相反=方向假设错需复验"
+  },
+  {
+   "id": "T_V3_P8",
+   "ts": "2026-12-16T12:55:00+08:00",
+   "round": "V3",
+   "desc": "P8 lag sensitivity: 3-track Spearman IC decay for 20 registry lag/publish_lag series, h in {20,60}",
+   "spec_sha1": "a1e4669ed3bc",
+   "spec": {
+    "stage": "V3_P8",
+    "targets": "registry lag>0 or publish_lag>0 (20 series)",
+    "horizons": [
+     20,
+     60
+    ],
+    "tracks": [
+     "lag0(current panel caliber)",
+     "lag=declared",
+     "lag=declared+1"
+    ],
+    "ic": "factor_utils.spearman(signal_track[t], close[t+h]/close[t]-1), min_n=30",
+    "alignment": "panel.Panel.load(as_of=2026-12-15)+align(hs300 calendar)",
+    "decay": "(IC_lag0 - IC_lag_declared)/IC_lag0; |IC_lag0|<0.02 -> n/a",
+    "flag": "decay > 0.30 at any horizon",
+    "family": "descriptive only, no BH"
+   },
+   "n_tests": 40,
+   "result": "20/20 loaded; daily lag=1 group decay within +-11%; m1m2_gap h20 decay +85.6% (0.186->0.027), repurchase12 h20 +36.8% (h60 flips to -42.5%); 2 flagged as close-caliber overestimation candidates",
+   "decision": "descriptive layer, no BH; m1m2_gap close-caliber IC is mostly publication-lag dividend; candidates annotated in V3_P8 stage doc",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "发布滞后边界注记候选，非信号失败"
+  },
+  {
+   "id": "T_V3_STOPRULE",
+   "ts": "2026-12-16T14:47:20+08:00",
+   "round": "V3-FOLLOWUP",
+   "desc": "stop_rule 子格化修订（预登记式，原锁定文本一字不改）：V3-P4 regime 正式化证据——PRIMARY 低波动下跌子格 holdout +22.52pp（p=0.01，n=32）确证 vs 低波动上涨 −41.44pp 翻转；现行整格 stop_rule（连续 2 年轨迹翻转且 n>=100）实测不触发",
+   "spec_sha1": "5c2ed783872d",
+   "spec": {
+    "n_hypotheses": 4,
+    "revision": "v1"
+   },
+   "n_tests": 4,
+   "result": "specs/directional_oos_v1.json extra 新增 stop_rule_revision_v1（子格分别评估/翻转判定剔除 regime 切换年/卡片边界带体制状态）；原 oos_schedule.stop_rule 原文未动；tests.research_oos_spec 新增修订块四键+changes 三键断言与修订前后 sha1 双对账（registry 锁条目保持修订前值）",
+   "decision": "stop_rule 子格化修订生效，待 2028-12-31 终考按修订规则执行",
+   "failure_mode": "method_artifact",
+   "confounder_detail": "旧整格规则掩盖子格结构；修订规则+剔除 regime 切换年后 surfacing margin 上涨子格翻转"
+  },
+  {
+   "id": "T_V3_P2B",
+   "ts": "2026-12-16T15:24:59+08:00",
+   "round": "V3",
+   "desc": "P2b 因子池扩展：P2 主族 6 因子×2h=12 格 + breadth_divergence（行业 breadth_ma200 expanding250 分位 − 全 A 市场 breadth_ma200 expanding250 分位，差值再 expanding250 分位）→ 7×2=14 格 BH q<0.05；口径同 P2 §预登记，仅预登记单因子扩展；市场口径=全 A 成分等权。",
+   "spec_sha1": null,
+   "spec": {
+    "doc": "docs/research/V3_P2_cross_section.md §P2b 预登记",
+    "family": "7 因子 × 2 horizon = 14 格 BH q<0.05",
+    "boot": "block=20, n_boot=1200, statistic=mean daily IC, seed=random_seed",
+    "split": "train ≤2023-12-31 raw p<0.10 选格；holdout 2024-01-02+ 同号",
+    "direction": "行业独热（分位高）→ 相对收益反转 → 预期 IC 负（跑数前锁定，跑完不论对错对账）",
+    "collinearity": "breadth_divergence vs crowding_share 逐日 IC Pearson r 披露（|r|≥0.7 共线）",
+    "legacy_guard": "旧 12 格与 P2 panel.json 逐格相等（mean_ic/p/CI/seed/n_days/train/holdout）"
+   },
+   "n_tests": 14,
+   "result": "P2b 主族 14 格 BH q<0.05 存活 0/14，严格切分同号候选 2/14；breadth_divergence — h=20: mean IC=-0.0132, p=0.5700, q14=0.8789, train p=0.9867, holdout 同号=Y；h=60: mean IC=-0.0176, p=0.4483, q14=0.8789, train p=0.8933, holdout 同号=N；方向假设对账：预登记预期为负（行业独热→相对收益反转）：h=20 mean IC=-0.0132 ✅符合，h=60 mean IC=-0.0176 ✅符合；2/2 horizon 符合预期。跑完不论对错记录，不改口径。 与 crowding_share 共线性：h=20 r=0.4162（低）；h=60 r=0.4992（低）；最强格 crowding_share|h=60（p=0.0533, q=0.7117）。旧 12 格不扰动验证：12/12 逐格相等。 探索层 top10 与状态轨见 panel_v2.md。",
+   "decision": "P2b 主族 14 格 BH q<0.05 存活 0/14，严格切分同号候选 2/14；breadth_divergence — h=20: mean IC=-0.0132, p=0.5700, q14=0.8789, train p=0.9867, holdout 同号=Y；h=60: mean IC=-0.0176, p=0.4483, q14=0.8789, train p=0.8933, holdout 同号=N；方向假设对账：预登记预期为负（行业独热→相对收益反转）：h=20 mean IC=-0.0132 ✅符合，h=60 mean IC=-0.0176 ✅符合；2/2 horizon 符合预期。跑完不论对错记录，不改口径。 与 crowding_share 共线性：h=20 r=0.4162（低）；h=60 r=0.4992（低）；最强格 crowding_share|h=60（p=0.0533, q=0.7117）。旧 12 格不扰动验证：12/12 逐格相等。",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "14 格 BH 0/14；breadth_divergence 符号 2/2 符合反转预期但 p>=0.44 不显著；状态内宽度发散反转 raw p=0.0117 被 BH 杀"
+  },
+  {
+   "id": "T_V3_P10",
+   "ts": "2026-12-16T15:31:35+08:00",
+   "round": "V3",
+   "desc": "V3/P10 bond10 生产缓存历史扩展：fetch 起点自截点 2010->2002-01-04（东财源实测有数据，Tier2 已证重叠段 0.0000），rp/erp 生产链重算到 2002（raw 重叠段 max|diff|=0.000000，pct_exp expanding 基前移披露），factor_matrix/efficacy_audit 重建（行数不变仅 rp/erp 6 行微调），golden 重冻结，11 门禁全绿。预登记见 docs/research/V3_P10_bond10_ext.md。",
+   "spec_sha1": "9cc428e78664",
+   "spec": {
+    "prereg_doc": "docs/research/V3_P10_bond10_ext.md §1 预登记（2026-12-16T15:08+08:00 补丁落盘时定稿）",
+    "fetch_change": "workbench/pipeline/mood_core.py fetch_bond10 start_date 20100101->20020101；raw 整段覆盖 + core.get_or_fetch merge_series 只增不减 + stamp_manifest",
+    "registry_change": "workbench/registry.py bond10 start 2010-01-04->2002-01-04, audit=bond10_audit.json；start_site mood 步 audit 同步登记",
+    "audit_caliber": "core.audit_daily_continuity 对照 data/_trade_calendar.csv 官方日历, max_gap=7, expected_start=序列首日, raise_on_hard=True；短缺口线性插值逐日登记 data/bond10_audit.json 并写回缓存（保留周末行），硬缺口抛错判脏重采",
+    "interpolated_days": [
+     "2002-08-23",
+     "2003-04-30",
+     "2003-06-19",
+     "2003-08-08",
+     "2003-08-15",
+     "2003-08-18",
+     "2003-11-27",
+     "2004-04-02"
+    ],
+    "hard_gaps": 0,
+    "overlap_assertion": "rp/erp raw 重叠段 2010-01-04~2026-12-15 max|diff|=0.000000 (n=4236)；pct_exp 允许位移（expanding 基前移）；rolling/z/chg60/logmod 重叠段 max|diff|=0",
+    "chain": "build_mood(WORKBENCH_FORCE_REFRESH=1) -> build_factor_matrix -> audit_efficacy；矩阵起点 FACTOR_START=2016-01-11 固定，行数 2655 不变",
+    "golden_refreeze": "tests/fixtures/research/_make_golden.py 于 2026-12-16T15:16+08:00 从新 efficacy_audit.json 重提取；research_golden parity maxΔIC=0",
+    "gates_exit": {
+     "research_golden": 0,
+     "point_in_time": 0,
+     "governance_gate": 0,
+     "research_stats": 0,
+     "turnover_gate": 0,
+     "verify_no_network": 0,
+     "docs_contract": 0,
+     "research_registry": 0,
+     "research_panel": 0,
+     "factor_formula_golden": 0,
+     "research_consistency": 0
+    },
+    "specs_proposal": "specs/directional_oos_v1.json L62 basis_note rp/erp 2010起->2002起 修订建议登记于阶段文档 §4，锁定件不动由 lead 处理"
+   },
+   "failure_mode": "data_confounded",
+   "confounder_detail": "bond10 缓存 4236→6240 行回 2002；矩阵窗不变 FACTOR_START=2016 披露；终考 rp/erp 样本实质增益有限"
+  },
+  {
+   "id": "V3-P9-2026-W51",
+   "ts": "2026-12-16T16:27:04+08:00",
+   "round": "V3-P9",
+   "desc": "directional_oos_v1 轨迹周频自动更新（B2 方法，生产口径 pct_exp）：2026-W51",
+   "spec_sha1": "8d2a922d0087",
+   "spec": {
+    "caliber": "factor_matrix pct_exp（生产口径）",
+    "tail_q": 0.2,
+    "n_boot": 1200,
+    "windows": "rolling3y step 6MS + yearly",
+    "n_hypotheses": 4
+   },
+   "n_tests": 4,
+   "result": "margin_participation 末窗 edge=NApp(n=3); rp 末窗 edge=21.0pp(n=32); erp_attrib 末窗 edge=21.0pp(n=32); qschsl 末窗 edge=NApp(n=10)",
+   "decision": "轨迹为语境不替代正式复考；stop_rule 监控（连续 2 年翻转且 n>=100 降级）"
+  },
+  {
+   "id": "T_V3_P2C",
+   "ts": "2026-12-16T23:40:00+08:00",
+   "round": "V3-FOLLOWUP",
+   "desc": "行业估值维度六步准入+横截面主族扩展（申万一级行业 PE 日频×31，T+1 发布对齐 lag=1；主族 8 因子×h{20,60}=16 格 BH α=0.05；严格切分同 P2/P2b）",
+   "spec_sha1": "8d2a922d0087afe4652114cc2b959a8bbef91b48",
+   "spec": {
+    "family_cells": 16,
+    "new_factors": [
+     "industry_pe_pct_exp"
+    ],
+    "bh_alpha": 0.05,
+    "split": "train<=2023 raw p<0.10 选格 → 2024+ holdout 同号",
+    "source": "swsresearch index_analysis_report 一级行业 pe（market_pe_sw_a=801003 对照不进 BH）"
+   },
+   "n_tests": 16,
+   "result": "0/16 BH 存活（q_min=0.8133）；industry_pe_pct_exp h20 mean_ic=+0.0039 p=0.8483、h60 +0.0020 p=0.8167，方向假设（反转预期负符号）0/2 不符；旧 14 格守卫十字段零漂移、存活仍 0；与 crowding_share IC 相关 r=0.555/0.542 中高共线叠加无独立增量；源侧 801950 整段缺失（2017-2021，1188 日）登记豁免",
+   "decision": "行业估值维度无过 BH 候选无假设级结构；与 breadth_divergence 同留行业层弱信号复活轨道；终考复评与 crowding_share 二选一（共线披露）",
+   "failure_mode": "method_artifact",
+   "confounder_detail": "方向假设 0/2 不符（预期负实测正）可能 partly 是标准化口径 artifact：行业内时序 expanding 分位 vs 跨行业当日 z-score 两种语义未对照；801950 整段缺失 2017-2021 1188 日登记豁免=data_confounded 次因；与 crowding_share r=0.555 中高共线"
+  },
+  {
+   "id": "R-20261216-155405",
+   "ts": "2026-12-16T15:54:05Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：odds_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "64e8519a7c53c2e9350b9066cc79749dad9faf97",
+   "data_sha1": "433b8037490adcab5e17900458be67f24f6ed88f",
+   "snapshot_sha256": "f630c3b24d845543a72faef8f9d422711a39c65f115ad3d94a62a55f9bf9903f",
+   "spec_registry_sha1": "fb28ebedc38d0ba9d54ec91b3de98201d894bb8c",
+   "n_tests": 5,
+   "n_gated": 7,
+   "n_verified": 0,
+   "family_q_min": 0.6112,
+   "decision": "confirmatory 跑批：n_tested=5，n_verified=0，q_min=0.938667；OOS/placebo/全局 FDR 任一未过都不翻 catalog"
+  },
+  {
+   "id": "R-20261216-155413",
+   "ts": "2026-12-16T15:54:13Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：ic_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "5f8052aa8b122ff5f78c9be0552d31ba62e245b9",
+   "data_sha1": "a2cc1fd58ea2d95dd8ba454073ab0e46f9f80485",
+   "snapshot_sha256": "7211cfde574c0d823a4b3d597fb46a72536109821d21201c5e5a6587da788038",
+   "spec_registry_sha1": "fb28ebedc38d0ba9d54ec91b3de98201d894bb8c",
+   "n_tests": 20,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.8667,
+   "decision": "runner_alt:ic mode=confirmatory n_tests=20 q_min=0.8667 global_q_min=0.938667；IC/event 不产生五态，n_verified=0"
+  },
+  {
+   "id": "R-20261216-155413",
+   "ts": "2026-12-16T15:54:13Z",
+   "round": "research-engine",
+   "desc": "研究引擎跑批：event_2026Q4",
+   "mode": "confirmatory",
+   "family": "efficacy_v1",
+   "spec_sha1": "6bdffbdc4196b45d2493972aa92f2a8732967a74",
+   "data_sha1": "433b8037490adcab5e17900458be67f24f6ed88f",
+   "snapshot_sha256": "f630c3b24d845543a72faef8f9d422711a39c65f115ad3d94a62a55f9bf9903f",
+   "spec_registry_sha1": "fb28ebedc38d0ba9d54ec91b3de98201d894bb8c",
+   "n_tests": 6,
+   "n_gated": 0,
+   "n_verified": 0,
+   "family_q_min": 0.9525,
+   "decision": "runner_alt:event mode=confirmatory n_tests=6 q_min=0.9525 global_q_min=0.938667；IC/event 不产生五态，n_verified=0"
+  },
+  {
+   "id": "V3-REHEARSAL-2026-12",
+   "ts": "2026-12-16T23:58:53+08:00",
+   "round": "V3-FOLLOWUP",
+   "desc": "stop_rule 修订规则演练（子格+剔除 regime 切换年）诊断：2026-12，轨迹源 2026-W51",
+   "spec": {
+    "flip_min_n": 100,
+    "year_min_n": 15,
+    "excluded_years": [
+     "2018",
+     "2019"
+    ],
+    "traj_week": "2026-W51"
+   },
+   "n_tests": 4,
+   "result": "margin_participation 修订规则触发=是; rp 修订规则触发=否; erp_attrib 修订规则触发=否; qschsl 修订规则触发=是",
+   "decision": "演练仅诊断不替代终考；终考 2028-12-31 按修订规则正式复考",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "stop_rule 修订规则演练诊断产物，非信号失败"
+  },
+  {
+   "id": "T_V3_P2C_XSECT_Z-2026-12",
+   "ts": "2026-12-17T10:38:00+08:00",
+   "round": "V3-FOLLOWUP",
+   "desc": "P2c 跨截面标准化对照实验：轨A行业内时序pct vs 轨B跨行业当日z-score vs 轨C raw跨行业z-score，h{20,60}=6格；N21 method_artifact 复活条件①触发",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "n_industries": 31,
+    "horizons": [
+     20,
+     60
+    ],
+    "tracks": [
+     "A",
+     "B",
+     "C"
+    ]
+   },
+   "n_tests": 6,
+   "result": "method_artifact_confirmed=True；预登记方向生产轨匹配 0/2；h20: 三轨一致 sign=+1 均不显著 q_A=0.820 q_B=0.848 q_C=0.873; h60: sign_flip=True sig_change=False A_ic=+0.0020 B_ic=+0.0020 C_ic=-0.0178",
+   "decision": "换跨行业 z-score 口径重测原假设（N21①）",
+   "failure_mode": "method_artifact",
+   "confounder_detail": "行业内时序 expanding pct vs 跨行业当日 z-score 两种标准化语义对照"
+  },
+  {
+   "id": "T_V4_P11-2026-12",
+   "ts": "2026-12-17T17:24:20+08:00",
+   "round": "V4",
+   "desc": "P11 触发器登记册与冗余矩阵：5 类极值触发器统一日频面板（2016-01-11→2026-12-16），两两条件 lift + 残余 lift（条件于最强触发器 cn_stress）",
+   "spec": {
+    "panel_start": "2016-01-11",
+    "panel_end": "2026-12-16",
+    "n_days": 2656,
+    "thresholds": {
+     "rv20": 0.7,
+     "margin": 0.9,
+     "disp": 0.9,
+     "expanding_min": 250,
+     "iv_start": "2019-12-23"
+    },
+    "strongest": "cn_stress"
+   },
+   "n_tests": 10,
+   "result": "cn_stress: 残余 lift 不可算（重叠不足或自身为最强）; divergence_h20: 残余 lift=1.677 >=1.5 → 保留独立验收; lefttail_hv_margin: 残余 lift=1.471 中间地带，披露不结论; dist_high250: 残余 lift=1.443 中间地带，披露不结论; iv_inversion: 残余 lift=0.639 <1.2 → 降级单一复合触发器候选",
+   "decision": "最强触发器=cn_stress；残余 lift 判据详见 verdict_detail",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "触发器冗余矩阵为登记册基础设施，非信号失败检验"
+  },
+  {
+   "id": "T_V4_P12-2026-12",
+   "ts": "2026-12-17T17:25:13+08:00",
+   "round": "V4",
+   "desc": "P12 顶底标签 lead-lag 验证：5 触发器 × 4 标签（botD/topD/botC/topC 从 hs300 close 重算）= 20 组合；k∈{1,3,5,10,20} lift + 严格切分同号",
+   "spec": {
+    "panel_start": "2016-01-11",
+    "panel_end": "2026-12-16",
+    "labels": {
+     "botD": 40,
+     "topD": 41,
+     "botC": 182,
+     "topC": 190
+    },
+    "hit_rate_threshold": 0.55
+   },
+   "n_tests": 20,
+   "result": "候选=3 弱线索=9 无结构=8",
+   "decision": "极值族顶底前提部分证实",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "lead-lag 验证为极值族前提检验，非信号失败"
+  },
+  {
+   "id": "T_V4_P15-2026-12",
+   "ts": "2026-12-17T17:26:16+08:00",
+   "round": "V4",
+   "desc": "P15 短视界定向扫描 h{1,3,5}：Track A 横截面 crowding_share + Track B 市场时序 dgz/qschsl lag=1，× 3 horizon = 9 格；block=5；MDE 门禁比例 0.5",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "horizons": [
+     1,
+     3,
+     5
+    ],
+    "track_a_factor": "crowding_share",
+    "track_b_factors": [
+     "dgz",
+     "qschsl"
+    ],
+    "boot_block": 5,
+    "mde_ratio": 0.5
+   },
+   "n_tests": 9,
+   "result": "TrackA MDE-pass=0/3 sig_q05=1; TrackB sig_q05=0/6; same_sign=3; 短视界存在 MDE-passing 或 BH-significant 信号，连续族短视界未耗尽",
+   "decision": "短视界存在 MDE-passing 或 BH-significant 信号，连续族短视界未耗尽",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "短视界扫描为连续族最后未封死角检验；MDE 门禁前置防 BH 零 treadmill"
+  },
+  {
+   "id": "T_V4_P14-2026-12",
+   "ts": "2026-12-17T17:27:32+08:00",
+   "round": "V4",
+   "desc": "P14 边缘候选混杂审计：3 候选（crowding_share|h60/h1、div20|h5）过 CONFOUNDER_AUDIT_CHECKLIST 6 项程序化审计",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "candidates": [
+     "crowding_share|h60",
+     "crowding_share|h1",
+     "div20|h5"
+    ],
+    "valid_ratio_threshold": 0.5,
+    "lag_decay_threshold": 0.5
+   },
+   "n_tests": 3,
+   "result": "三候选均过程序化审计：crowding_share|h60 → method_artifact（expanding250 rank pct mean IC=−0.0535 vs rolling250 mean IC=+0.0195 符号翻转，且 stress regime IC=−0.1084 远强于 calm −0.0429，信号方向是窗口选择伪影+regime依赖）；crowding_share|h1 → power_insufficient（P15 MDE门禁灭 |IC|=0.0158<0.5×MDE=0.0288，stress regime IC=+0.0263 vs calm −0.0157 符号翻转披露为 regime_dependent_candidate）；div20|h5 → true_null_candidate（continuity 87.3% pass、lag decay 38.3%<50% pass、lag0/1/3/5 IC 全正无翻转，审计无可归因混杂；iv_term q=0.068 仅弱支撑，按 §三 true_null 规则锁死待结构性锚点复活）",
+   "decision": "failure_mode 分布：data_confounded=0 method_artifact=1 power_insufficient=1",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "审计基础设施层：三候选 failure_mode 已模式特异化赋值，div20 data_confounded 主因 events.csv 覆盖稀疏"
+  },
+  {
+   "id": "T_V4_P16-2026-12",
+   "ts": "2026-12-17T17:27:54+08:00",
+   "round": "V4",
+   "desc": "P16 MDE 准入门禁：D1 队列 5 候选过 ratio=0.5×MDE(n_eff) 门禁；0 pass 5 fail",
+   "spec": {
+    "n_days": 2656,
+    "ratio": 0.5,
+    "candidates": [
+     "crowding_share|h60",
+     "crowding_share|h1",
+     "div20|h5",
+     "margin_participation|lefttail",
+     "qschsl|market_ts"
+    ]
+   },
+   "n_tests": 5,
+   "result": "D1 队列 0/5 过 MDE 门禁入连续族扫描；5 路由极值族/延迟池",
+   "decision": "pass_rate=0.0",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "MDE 门禁为连续族准入基础设施，非信号失败；防零 BH treadmill"
+  },
+  {
+   "id": "Q-CONFOUNDER-SCAN-2026Q4",
+   "ts": "2026-12-17T17:28:10+08:00",
+   "round": "V4",
+   "desc": "P18 季度混杂扫描 Q4-2026：验证 2 声称混杂源（801950 gap/dist_high250 attribution toxicity）；重跑 N15 dist_high250 原 spec",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "confounders": [
+     "801950_2017_2021_gap",
+     "dist_high250_attribution_toxicity"
+    ],
+    "boot_block": 20
+   },
+   "n_tests": 3,
+   "result": "混杂源实测 absent，N15 dist_high250 重跑无变化 → 降级 true_null（§四 step3）",
+   "decision": "present=0 absent=2 n15_sig=False",
+   "failure_mode": "true_null",
+   "confounder_detail": "声称混杂源实测 absent（801950 窗口覆盖 99.5%、dist_high250 expanding valid 90.6%>>50%）；N15 重跑无变化降级 true_null"
+  },
+  {
+   "id": "T_V4_P14-2026-12-R1",
+   "ts": "2026-12-17T17:36:04+08:00",
+   "round": "V4",
+   "desc": "P14 边缘候选混杂审计 R1（修订版，supersedes T_V4_P14-2026-12）：3 候选过 CHECKLIST 6 项；修正初版 rolling mean vs rank pct 的假符号翻转与 div20 误用 divergence/events.csv",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "candidates": [
+     "crowding_share|h60",
+     "crowding_share|h1",
+     "div20|h5"
+    ],
+    "valid_ratio_threshold": 0.5,
+    "lag_decay_threshold": 0.5
+   },
+   "n_tests": 3,
+   "result": "三候选程序化审计（修订后）：crowding_share|h60 → power_insufficient（expanding250 rank pct -0.0535 vs rolling250 rank pct -0.0654 同号无翻转；跨行业当日 z-score -0.0111 同号量级缩小；regime 异质 stress 更强披露）；crowding_share|h1 → power_insufficient（P15 MDE 门禁灭；rolling250 rank pct -0.0189 / xsect z -0.0010 同号；stress 子格符号翻转披露）；div20|h5 → true_null_candidate（own_iv div20 覆盖 pass；lag0/1/3/5 IC 全正无衰减；无混杂可归因；iv_term q=0.068 未过 BH）",
+   "decision": "failure_mode 分布：data_confounded=0 method_artifact=0 power_insufficient=2",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "三候选 failure_mode 已模式特异化赋值：crowding_share h60/h1 power_insufficient（无窗口/标准化符号翻转），div20 true_null_candidate（own_iv 重建，无混杂可归因）"
+  },
+  {
+   "id": "Q-CONFOUNDER-SCAN-2026Q4-R1",
+   "ts": "2026-12-17T17:37:24+08:00",
+   "round": "V4",
+   "desc": "P18 季度混杂扫描 Q4-2026 修订版 R1（supersedes Q-CONFOUNDER-SCAN-2026Q4）：按原登记数据源重核 801950 行业 PE 硬缺口与 P2 dist_high250 rolling250 毒化",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "confounders": [
+     "801950_2017_2021_gap",
+     "dist_high250_rolling250_toxicity"
+    ],
+    "valid_ratio_threshold": 0.5
+   },
+   "n_tests": 2,
+   "result": "混杂源实测 present 2/2（未修复）：801950 行业 PE 硬缺口真实存在；P2 dist_high250 有效 IC 天 1058/2656=39.8% < 50% rolling250 毒化真实存在。按 CONFOUNDER_AUDIT_CHECKLIST §四：未完成 step1 修复故不能执行 step2/step3，维持 N15/N21 data_confounded；撤回初版 Q-CONFOUNDER-SCAN-2026Q4 的 absent/true_null 结论",
+   "decision": "present=2 absent=0 repaired=0 → 维持 data_confounded，撤回初版 true_null 降级",
+   "failure_mode": "data_confounded",
+   "confounder_detail": "801950 行业 PE 硬缺口 2017-01-23~2021-12-10 n=1188 真实存在（CSV 缺口区间内 0 行）；P2 dist_high250 rolling250 有效 IC 天 1058/2656=39.8%<50% 真实存在；两者均未修复"
+  },
+  {
+   "id": "T_V4_P11-2026-12-R1",
+   "ts": "2026-12-17T17:38:59+08:00",
+   "round": "V4",
+   "desc": "P11 触发器登记册与冗余矩阵 R1（修订版，supersedes T_V4_P11-2026-12）：5 类极值触发器统一日频面板（2016-01-11→2026-12-16），两两 lift 修正为 P(AB)/(P(A)P(B)) + 残余 lift（条件于最强触发器 cn_stress）",
+   "spec": {
+    "panel_start": "2016-01-11",
+    "panel_end": "2026-12-16",
+    "n_days": 2656,
+    "thresholds": {
+     "rv20": 0.7,
+     "margin": 0.9,
+     "disp": 0.9,
+     "expanding_min": 250,
+     "iv_start": "2019-12-23"
+    },
+    "strongest": "cn_stress"
+   },
+   "n_tests": 10,
+   "result": "cn_stress: 残余 lift 不可算（重叠不足或自身为最强）; divergence_h20: 残余 lift=1.677 >=1.5 → 保留独立验收; lefttail_hv_margin: 残余 lift=1.471 中间地带，披露不结论; industry_ret_dispersion: 残余 lift=1.443 中间地带，披露不结论; iv_inversion: 残余 lift=0.639 <1.2 → 降级单一复合触发器候选",
+   "decision": "最强触发器=cn_stress；残余 lift 判据详见 verdict_detail",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "触发器冗余矩阵为登记册基础设施，非信号失败检验"
+  },
+  {
+   "id": "T_V4_P12-2026-12-R1",
+   "ts": "2026-12-17T17:39:36+08:00",
+   "round": "V4",
+   "desc": "P12 顶底标签 lead-lag 验证 R1（修订版，supersedes T_V4_P12-2026-12）：5 触发器 × 4 标签（botD/topD/botC/topC 从 hs300 close 重算）= 20 组合；候选判定加入 train/holdout 同号硬条件；触发器 industry_ret_dispersion 更名",
+   "spec": {
+    "panel_start": "2016-01-11",
+    "panel_end": "2026-12-16",
+    "labels": {
+     "botD": 40,
+     "topD": 41,
+     "botC": 182,
+     "topC": 190
+    },
+    "hit_rate_threshold": 0.55
+   },
+   "n_tests": 20,
+   "result": "候选=2（cn_stress×botD/botC） 弱线索=10 无结构=8",
+   "decision": "极值族顶底前提部分证实",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "lead-lag 验证为极值族前提检验，非信号失败"
+  },
+  {
+   "id": "T_V4_P15-2026-12-R1",
+   "ts": "2026-12-17T17:41:23+08:00",
+   "round": "V4",
+   "desc": "P15 短视界定向扫描 R1（修订版，supersedes T_V4_P15-2026-12）：预登记清单补齐 div20/margin_participation；Track A 横截面 crowding_share + Track B 市场时序 ['div20', 'margin_participation', 'qschsl', 'dgz'] lag=1，× 3 horizon = 15 格；block=5；MDE 门禁比例 0.5",
+   "spec": {
+    "window": "2016-01-11 00:00:00→2026-12-16 00:00:00",
+    "horizons": [
+     1,
+     3,
+     5
+    ],
+    "track_a_factor": "crowding_share",
+    "track_b_factors": [
+     "div20",
+     "margin_participation",
+     "qschsl",
+     "dgz"
+    ],
+    "boot_block": 5,
+    "mde_ratio": 0.5
+   },
+   "n_tests": 15,
+   "result": "TrackA MDE-pass=0/3 sig_q05=1; TrackB sig_q05=0/12; same_sign=5; 短视界扫描 15 格：BH q<0.05 1 格（Track A 1/3、Track B 0/12），MDE 门禁 passing 0/3；统计显著格存在但未过实用 MDE 阈值 → 仅边缘候选轨道，连续族抢救不成立",
+   "decision": "短视界扫描 15 格：BH q<0.05 1 格（Track A 1/3、Track B 0/12），MDE 门禁 passing 0/3；统计显著格存在但未过实用 MDE 阈值 → 仅边缘候选轨道，连续族抢救不成立",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "短视界扫描为连续族最后未封死角检验；MDE 门禁前置防 BH 零 treadmill"
+  },
+  {
+   "id": "T_V4_P16-2026-12-R1",
+   "ts": "2026-12-17T17:41:58+08:00",
+   "round": "V4",
+   "desc": "P16 MDE 准入门禁 R1（修订版，supersedes T_V4_P16-2026-12）：D1 队列 5 候选过 ratio=0.5×MDE(n_eff) 门禁；0 pass 5 fail",
+   "spec": {
+    "n_days": 2656,
+    "ratio": 0.5,
+    "candidates": [
+     "crowding_share|h60",
+     "crowding_share|h1",
+     "div20|h5",
+     "margin_participation|lefttail",
+     "qschsl|market_ts"
+    ]
+   },
+   "n_tests": 5,
+   "result": "D1 队列 0/5 过 MDE 门禁入连续族扫描；5 路由极值族/延迟池",
+   "decision": "pass_rate=0.0",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "MDE 门禁为连续族准入基础设施，非信号失败；防零 BH treadmill"
+  },
+  {
+   "id": "T_V4_P13-2026-12",
+   "ts": "2026-12-17T17:42:28+08:00",
+   "round": "V4",
+   "desc": "P13 左尾候选晋升预登记 v1 锁定：specs/lefttail_promotion_prereg.json（补记 trial_log；初版执行遗漏）",
+   "spec": {
+    "file": "specs/lefttail_promotion_prereg.json",
+    "spec_id": "lefttail_promotion_prereg_v1",
+    "final_exam_date": "2028-12-31",
+    "power_target": {
+     "metric": "n_state_stress_plus_capitulation",
+     "threshold": 500,
+     "current_value": 91,
+     "met": false,
+     "note": "stress+capitulation 当前仅 91 日 << 500 目标；left-tail 终考功率不足是主要瓶颈"
+    }
+   },
+   "n_tests": 0,
+   "result": "asym=4.90 q=0.2189 未显著；power_target n_state=91/500 met=false 功率不足诚实披露；终考 2028-12-31",
+   "decision": "维持 power_insufficient，延长累积至 n_state>=500 后终考复评",
+   "failure_mode": "power_insufficient",
+   "confounder_detail": "左尾候选 n_state(stress+capitulation)=91 << 目标 500，检验功率不足；非数据混杂/方法伪影证据"
+  },
+  {
+   "id": "T_V4_P17-2026-12",
+   "ts": "2026-12-17T17:42:28+08:00",
+   "round": "V4",
+   "desc": "P17 终考预登记整合锁定 v1：specs/final_exam_prereg_2028.json（补记 trial_log；初版执行遗漏）",
+   "spec": {
+    "file": "specs/final_exam_prereg_2028.json",
+    "spec_id": "final_exam_prereg_2028_v1",
+    "exam_date": "2028-12-31",
+    "families": [
+     "continuous",
+     "extreme",
+     "left_tail"
+    ],
+    "backlog": [
+     "N14",
+     "N15",
+     "N16",
+     "N17",
+     "N18",
+     "N19",
+     "N20",
+     "N21"
+    ]
+   },
+   "n_tests": 0,
+   "result": "整合 P11-P16 + backlog N14-N21（8 条）failure_mode 特异化复活条件；三族终考判据与 exam_protocol 锁定",
+   "decision": "终考 2028-12-31 按锁定 spec 执行干净确证检验",
+   "failure_mode": "not_applicable",
+   "confounder_detail": "治理层预登记锁定，非信号失败检验"
+  },
+  {
+   "id": "Q-CONFOUNDER-SCAN-2026Q4-R2",
+   "ts": "2026-12-17T19:27:56+08:00",
+   "round": "V4",
+   "desc": "P18 Q4-2026 混杂源修复尝试 R2（append-only，不改 R1 结论）：向 SW 官方 API 直询 801950 全缺口 count=0；akshare index_hist_sw 31 行业最新源重取缺失日期并集与缓存一致 → 源侧仍缺，repair performed=False",
+   "spec": {
+    "window": "2016-01-11→2026-12-16",
+    "pe_gap": "2017-01-23→2021-12-10",
+    "throttle_seconds": 0.35
+   },
+   "n_tests": 35,
+   "result": "source_still_empty; repair performed=False; N15/N21 维持 data_confounded",
+   "decision": "源仍缺 → repair performed=False；N15/N21 维持 data_confounded，不重跑不改判",
+   "failure_mode": "data_confounded",
+   "confounder_detail": "SW 官方 API 801950 2017-01-23~2021-12-10 count=0（801960/70/80 同）；akshare index_hist_sw 重取后缺失交易日并集与缓存一致（未减少）；源侧缺口，工具链无法补"
+  },
+  {
+   "id": "Q-CONFOUNDER-SCAN-2026Q4-R4",
+   "ts": "2026-12-17T20:47:04+08:00",
+   "round": "V4",
+   "desc": "P18 Q4-2026 混杂源修复 R4：sw_industries 7日系统缺口线性插值（31行业×7日+legulegu单点）后重跑 dist_high250；h20 有效 IC 天 1439/2656=54.2% ≥ 50% 阈值",
+   "spec": {
+    "window": "2016-01-11→2026-12-16",
+    "fill_method": "linear_interpolation_7d_rule",
+    "systematic_gap_dates": [
+     "2022-03-03",
+     "2022-03-23",
+     "2022-03-31",
+     "2022-04-14",
+     "2022-05-05",
+     "2022-05-09",
+     "2023-09-08"
+    ],
+    "legulegu_fills": {
+     "801950": {
+      "2026-10-15": 3385.27
+     }
+    }
+   },
+   "n_tests": 218,
+   "result": "dist_high250 valid_ratio=54.2%; exceeds_threshold=True",
+   "decision": "修复后 dist_high250 h20 有效 IC 天 1439/2656=54.2% ≥ 50% 阈值。rolling250 毒化已修复（7日系统缺口线性插值 + legulegu单点补填）。按 §四 step3：N15 dist_high250 可从 data_confounded 升级为复活候选（需原 spec 完整重跑确认符号/显著性）。N21 industry_pe_pct_exp 801950 缺口仍为硬缺口（1188日源侧era洞，不可填），维持 data_confounded。",
+   "failure_mode": "partially_repaired",
+   "confounder_detail": "7日系统缺口已插值修复；801950 PE 1188日era洞仍硬缺口不可填；N15 revival_candidate；N21 data_confounded"
+  },
+  {
+   "id": "T_V5_FACTOR_DEEP_2026-12-R1",
+   "ts": "2026-12-17T21:37:00+08:00",
+   "spec_id": "v5_factor_deep_2026-12-17",
+   "family": "cross_section_deep",
+   "failure_mode": "power_insufficient",
+   "result": "dist_high250 R4修复后状态分层：h60 stress mean IC=+0.0144 boot p=0.0000（唯一显著格），h20 calm +0.0388 p=0.197不显著；crowding_share watch态 h20=-0.0820 p=0.005 / h60=-0.0911 p=0.043 最强；stress+capitulation vs calm crowding_share h60 diff=-0.0691 p=0.262不显著；交互组标签vs未来收益 mean=-0.0144 p=0.787无效；行业子集cyclic/defensive无分化",
+   "confounder_detail": "cn_stress状态分层样本量stress+capitulation仅96天bootstrap功率极低；crowding_share watch态显著但watch样本426天非独立压力态；dist_high250 h60 stress显著但n=54块bootstrap下限分辨率0.00083接近p_floor",
+   "artifact": "data/research/v5_factor_deep/panel_v5.json",
+   "notes": "R4修复后首跑；dist_high250 rolling250毒化已消除有效天54.2%；状态分层为描述性披露非确证"
+  },
+  {
+   "id": "T_V5_STEP3456_2026-12-R1",
+   "ts": "2026-12-17T21:37:00+08:00",
+   "spec_id": "v5_factor_deep_step3456_2026-12-17",
+   "family": "multi_factor",
+   "failure_mode": "true_null_candidate",
+   "result": "Step3冗余矩阵：crowding_share残余IC最强（h60=-0.0443控制cn_stress后），dist_high250残余IC h20=+0.0367/h60=+0.0322独立于cn_stress；行业轮动相对动量9格全灭（p_min=0.147 lookback120/h60 mean=+0.0397边缘）；反转检验3格全灭；dispersion分组high_disp_stress fwd h20=+0.0341(n=37)最强但样本极小；左尾预登记触发198天<目标500功率不足",
+   "confounder_detail": "行业层因子有效性整体负面；行业轮动全灭说明申万一级行业层无稳定动量/反转结构；dispersion high_disp_stress n=37块bootstrap无法过分辨率；左尾触发rv20>=0.70+margin>=0.90在2016-2026仅198天远低于500目标",
+   "artifact": "data/research/v5_factor_deep/panel_v5_step3456.json",
+   "notes": "行业层因子有效性整体负面；唯一独立残余信号为crowding_share拥挤反转（需状态条件化增强）和dist_high250压力态h60反转（样本不足待终考确认）"
+  }
+ ]
+}
