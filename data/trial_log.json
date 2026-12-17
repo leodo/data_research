@@ -1759,6 +1759,17 @@
    "confounder_detail": "行业层因子有效性整体负面；行业轮动全灭说明申万一级行业层无稳定动量/反转结构；dispersion high_disp_stress n=37块bootstrap无法过分辨率；左尾触发rv20>=0.70+margin>=0.90在2016-2026仅198天远低于500目标",
    "artifact": "data/research/v5_factor_deep/panel_v5_step3456.json",
    "notes": "行业层因子有效性整体负面；唯一独立残余信号为crowding_share拥挤反转（需状态条件化增强）和dist_high250压力态h60反转（样本不足待终考确认）"
+  },
+  {
+   "id": "T_V5_TRIGGERS_2026-12-R1",
+   "ts": "2026-12-17T21:49:54+08:00",
+   "spec_id": "v5_triggers_2026-12-17",
+   "family": "discrete_trigger",
+   "failure_mode": "power_insufficient",
+   "result": "触发器A(crowding_watch_reversal): 397天触发/base_rate=1.73%/触发行业fwd h20相对收益=-0.0108 vs 全行业-0.0007/diff boot p=0.0150 CI[-0.0148,-0.0021]显著→拥挤反转规则有效;触发器B(dist_stress_rebound): 67天触发/stress内base_rate=16.2%/触发行业fwd h20=+0.0195 vs 全行业-0.0007/diff p=0.0733边缘/lift_vs_cn_stress=2.323;触发器C(disp_stress_long): 36天触发/fwd h5=+0.0132 vs base+0.0006/fwd h20=+0.0335 vs base+0.0028/boot p=1.0000不显著(n太小)",
+   "confounder_detail": "触发器A p=0.015未过BH(需多检验族校正);触发器B n=67块bootstrap贴底p=0.073;触发器C n=36无法过分辨率;三触发器均非独立信号(A依赖watch态定义/B依赖stress态定义/C依赖stress态定义)",
+   "artifact": "data/research/v5_factor_deep/triggers_v5.json",
+   "notes": "crowding_watch_reversal是唯一过raw p<0.05的行业级触发规则;dist_stress_rebound方向对但功率不足;disp_stress_long待stress天数积累"
   }
  ]
 }
