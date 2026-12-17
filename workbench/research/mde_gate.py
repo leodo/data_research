@@ -37,13 +37,13 @@ DEFAULT_RATIO = 0.5
 # D1 候选队列：P14/P15 已审计的边缘候选 + 左尾因子，预期效应取各自先验证据
 D1_CANDIDATES = [
     {"factor": "crowding_share|h60", "expected_effect_pp": 5.35, "horizon": 60,
-     "prior_evidence": "P3 raw IC=-0.0535 expanding250；P14 method_artifact 窗口符号翻转",
+     "prior_evidence": "P3 raw IC=-0.0535 expanding250；P14 R1 power_insufficient（like-for-like 窗口无符号翻转）",
      "note": "效应量 5.35pp > MDE(60d) 阈值？待算"},
     {"factor": "crowding_share|h1", "expected_effect_pp": 1.58, "horizon": 1,
-     "prior_evidence": "P15 BH q=0.03 IC=-0.0158；MDE 门禁灭",
+     "prior_evidence": "P15 R1 BH q=0.03 IC=-0.0158；P14 R1 power_insufficient；MDE 门禁灭",
      "note": "效应量 1.58pp 远低于 MDE(1d)"},
     {"factor": "div20|h5", "expected_effect_pp": 3.99, "horizon": 5,
-     "prior_evidence": "iv_term lag0 IC=0.0399；P14 true_null_candidate",
+     "prior_evidence": "iv_term q=0.068；P14 R1 true_null_candidate（own_iv div20 lag 无衰减）",
      "note": "效应量 3.99pp vs MDE(5d)"},
     {"factor": "margin_participation|lefttail", "expected_effect_pp": 4.90, "horizon": 20,
      "prior_evidence": "asym_ratio=4.90 q=0.2189 未显著；P13 power_insufficient",
@@ -94,7 +94,8 @@ def _md(payload: dict) -> str:
              "| 因子 | h | 预期效应 pp | MDE pp | 阈值 pp | pass | 路由 |",
              "|---|---:|---:|---:|---:|---|---|"]
     for r in payload["batch"]["results"]:
-        lines.append(f"| {r['factor']} | {r['horizon']} | {r['expected_effect_pp']} | "
+        fac_disp = str(r["factor"]).replace("|", "\\|")
+        lines.append(f"| {fac_disp} | {r['horizon']} | {r['expected_effect_pp']} | "
                      f"{r.get('mde_pp', '—')} | {r.get('threshold_pp', '—')} | "
                      f"{'✓' if r['pass'] else '✗'} | {r['route']} |")
     lines += ["", "## 判定", "", payload["batch"]["verdict"], "",
@@ -104,7 +105,7 @@ def _md(payload: dict) -> str:
 
 def _append_trial(payload: dict, root=DATA) -> bool:
     trial_p = Path(root) / "trial_log.json"
-    entry_id = f"T_V4_P16-{payload['window_end'][:7]}"
+    entry_id = f"T_V4_P16-{payload['window_end'][:7]}-R1"
     obj = {"note": "append-only；改动口径必须新增条目，不得就地修改历史条目", "entries": []}
     if trial_p.exists():
         try:
@@ -120,7 +121,7 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V4",
-        "desc": f"P16 MDE 准入门禁：D1 队列 {b['n_candidates']} 候选过 ratio={payload['ratio']}×MDE(n_eff) 门禁；{b['n_pass']} pass {b['n_fail']} fail",
+        "desc": f"P16 MDE 准入门禁 R1（修订版，supersedes T_V4_P16-{payload['window_end'][:7]}）：D1 队列 {b['n_candidates']} 候选过 ratio={payload['ratio']}×MDE(n_eff) 门禁；{b['n_pass']} pass {b['n_fail']} fail",
         "spec": {"n_days": payload["n_days"], "ratio": payload["ratio"],
                  "candidates": [r["factor"] for r in b["results"]]},
         "n_tests": b["n_candidates"],

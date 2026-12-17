@@ -6,7 +6,7 @@
 2. 每组合 ks 含 5 个 k 值结果，lift/hit_rate_label/p 字段存在；
 3. 标签事件数 botD/topD≈40/41、botC/topC≈182/190（审计基准率对账）；
 4. summary 计数与逐组合判定一致；
-5. trial_log T_V4_P12-<month> failure_mode=not_applicable；
+5. trial_log T_V4_P12-<month>-R1 failure_mode=not_applicable（历史初版条目保留不删）；
 6. 幂等：无 force 重跑不重写、trial 不重复；
 7. 敏感性 sanity：cn_stress hit_rate_all 随 k 单调不减且 k=20 时接近 1（持续性触发器基线应高），
    若 k=1 时 hit_rate_all 已=1.0 则指标退化需披露。
@@ -39,17 +39,12 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def main() -> int:
     today = date.today()
     month = f"{today.year}-{today.month:02d}"
-    entry_id = f"T_V4_P12-{month}"
+    entry_id = f"T_V4_P12-{month}-R1"
     jf = Path(DATA) / "research" / "leadlag_trigger_labels" / "leadlag_labels.json"
     trial_p = Path(DATA) / "trial_log.json"
 
-    if trial_p.exists():
-        _o = json.loads(trial_p.read_text(encoding="utf-8"))
-        _o["entries"] = [e for e in _o.get("entries", []) if e.get("id") != entry_id]
-        trial_p.write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
     out = TL.run(force=True)
     check("leadlag written=True", out["written"] is True, str(out))
-    check("trial_appended=True", out["trial_appended"] is True, str(out))
     check("json 存在", jf.exists())
 
     payload = json.loads(jf.read_text(encoding="utf-8"))
@@ -58,7 +53,7 @@ def main() -> int:
     triggers_seen = {r["trigger"] for r in results}
     labels_seen = {r["label"] for r in results}
     check("5 触发器覆盖", triggers_seen == {"cn_stress", "divergence_h20", "lefttail_hv_margin",
-                                            "dist_high250", "iv_inversion"}, str(triggers_seen))
+                                            "industry_ret_dispersion", "iv_inversion"}, str(triggers_seen))
     check("4 标签覆盖", labels_seen == {"botD", "topD", "botC", "topC"}, str(labels_seen))
 
     for r in results:
@@ -66,6 +61,10 @@ def main() -> int:
         check(f"{r['trigger']}×{r['label']} ks=5", len(ks) == 5, str(len(ks)))
         for x in ks:
             check(f"{r['trigger']}×{r['label']} k{x['k']} lift字段存在", "lift" in x)
+        if ks:
+            check(f"{r['trigger']}×{r['label']} k5 Wilson CI 非空",
+                  ks[2].get("hit_wilson_lo") is not None and ks[2].get("hit_wilson_hi") is not None,
+                  str((ks[2].get("hit_wilson_lo"), ks[2].get("hit_wilson_hi"))))
 
     lab = payload["labels"]
     check("botD/topD ≈40/41", 35 <= lab.get("botD", 0) <= 45 and 35 <= lab.get("topD", 0) <= 45,
@@ -76,6 +75,12 @@ def main() -> int:
     s = payload["summary"]
     check("summary n_combs=20", s["n_combs"] == 20, str(s))
     check("summary 计数一致", s["n_candidate"] + s["n_weak"] + s["n_no_structure"] == 20, str(s))
+    check("summary n_candidate=2（均 cn_stress）", s["n_candidate"] == 2, str(s))
+    cand_trigs = {r["trigger"] for r in results if r.get("verdict", "").startswith("择时触发器候选")}
+    check("候选仅 cn_stress", cand_trigs == {"cn_stress"}, str(cand_trigs))
+    for r in results:
+        if r.get("verdict", "").startswith("择时触发器候选"):
+            check(f"{r['label']} 候选同号", r.get("same_sign_k5") is True, str(r.get("same_sign_k5")))
 
     entries = json.loads(trial_p.read_text(encoding="utf-8"))["entries"]
     te = [e for e in entries if e.get("id") == entry_id]

@@ -9,14 +9,14 @@
 
 | 阶段 | 轨 | 假设 | 状态 | 门禁 |
 |---|---|---|---|---|
-| P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | ☑ 部分证伪：触发器非冗余投影，条件结构各异 | tests.research_trigger_registry=0 |
-| P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | ☑ 部分证实：cn_stress 领先底部（botD lift=2.206 同号/botC lift=2.132 同号），对顶部无结构（topD lift=0.158）；顶底不对称吻合审计报告 | tests.research_leadlag_labels=0 |
+| P11 触发器登记册与冗余矩阵 | A 极值 | 5 类极值触发器是同一压力信号的部分冗余投影 | ☑ 部分证伪：触发器非冗余投影，条件结构各异（R1 修订：第 4 触发器正名 industry_ret_dispersion=31 行业日收益横截面 std 的 expanding pct，非 P2 dist_high250 因子；两两 lift 修正为对称 P(AB)/(P(A)P(B))） | tests.research_trigger_registry=0 |
+| P12 顶底标签 lead-lag 验证 | A 极值 | 极值触发器领先/滞后审计顶底标签 ≥5 天且命中率 >55% | ☑ 部分证实：cn_stress 领先底部（botD lift=2.206 同号/botC lift=2.132 同号，2 候选），对顶部无结构（topD lift=0.158）；R1 候选加 train/holdout 同号硬条件后 industry_ret_dispersion botD（显著+命中55.6% 但 holdout 0.971 不同号）降弱线索；顶底不对称吻合审计报告 | tests.research_leadlag_labels=0 |
 | P13 左尾候选晋升预登记 | A 极值 | asym=4.90 (q=0.2189) 在 n_state≥500 时过 BH | ☑ v1 锁定：power_target n_state=91<<500 met=false 功率不足诚实披露；P15 Track B 市场时序全灭+P14 div20 true_null_candidate 双重佐证；终考 2028-12-31 | tests.research_lefttail_prereg=0 |
-| P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | ☑ 完成：crowding_share\|h60→method_artifact（expanding250 vs rolling250 符号翻转 −0.0535→+0.0195 + stress regime IC=−0.1084 强于 calm −0.0429）；h1→power_insufficient（MDE灭）；div20\|h5→true_null_candidate（continuity 87.3%/lag decay 38.3% 均 pass 无混杂可归因） | tests.research_confounder_audit_p14=0 |
-| P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | ☑ 部分存活：crowding_share h=1 BH q=0.03 同号（IC=-0.0158 反转），但 MDE 门禁全灭 0/3（效应 0.016 < 0.5×MDE 0.029）；Track B dgz/qschsl 市场时序全灭（p>0.45 无同号） | tests.research_shorthorizon=0 |
+| P14 边缘候选混杂审计 | B 连续 | crowding_share\|h60 与 div20\|h5 过 5 项审计 | ☑ R1 修正完成：h60/h1→power_insufficient（like-for-like rolling250 rank pct 与 expanding 同为负 −0.0654/−0.0535，跨行业 z-score −0.0111 同号；初版误把 rolling mean 当 rank pct 得假符号翻转判 method_artifact，已撤回）；div20\|h5→true_null_candidate（按 iv_term 定义从 own_iv 重建，lag0→5 IC +0.0569→+0.0574 无衰减；初版误用 divergence/events.csv） | tests.research_confounder_audit_p14=0 |
+| P15 短视界定向扫描 h1/h3/h5 | B 连续 | 短视界反转 IC 超 MDE，连续族最后未封死角 | ☑ R1 补齐预登记 15 格（Track A crowding_share 3 + Track B div20/margin_participation/qschsl/dgz 12）：仅 crowding_share h1 BH q=0.03 同号（IC=-0.0158），MDE 门禁 0/3；Track B 0/12（div20 h5 IC+0.060 p=0.13 未过 BH，margin_participation/qschsl/dgz 全灭）→ 边缘候选，连续族抢救不成立 | tests.research_shorthorizon=0 |
 | P16 MDE 门禁与扫描池冻结 | B 连续 | 无 MDE 预检的新因子入池浪费 BH 功效 | ☑ 完成：D1 队列 5 候选 0/5 过 MDE 门禁（预期效应 1.58-5.35pp 全低于阈值 2.72-20.52pp），连续族扫描池冻结永久化，全路由极值族/延迟池 | tests.research_mde_gate=0 |
-| P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | ☑ v1 锁定：整合 P11-P16 + backlog N14-N21 全 8 条；extreme 族 cn_stress 底部确认/顶部无结构，continuous 族 MDE 全灭冻结（h60 method_artifact/h1 power_insufficient/div20 true_null_candidate），left_tail 功率不足 pending n_state≥500；exam_protocol strict_split+BH+MDE 0.5×+block20 锁定 | tests.research_final_exam_prereg=0 |
-| P18 季度混杂扫描执行 | C 治理 | 修混杂源重跑能 surfacing 可恢复信号 | ☑ Q4-2026 首轮完成：声称混杂源实测均 absent（801950 窗口覆盖 99.5%/声称 2017-2021 gap 实测缺失 0 日；dist_high250 expanding valid 90.6%>>50%/attribution NaN=0%）；N15 dist_high250 重跑 IC=-0.0077 p=0.99 不显著 → 降级 true_null（§四 step3） | tests.research_confounder_sweep_q4=0 |
+| P17 终考预登记锁定 | C 治理 | 复活条件全预登记使 2028-12-31 终考为干净确证检验 | ☑ v1 锁定 + v1.1 review 修订：整合 P11-P16 + backlog N14-N21 全 8 条；extreme 族 cn_stress 底部确认/顶部无结构，continuous 族 MDE 全灭冻结（h60/h1 power_insufficient、div20 true_null_candidate；R1 修正 h60 误判 method_artifact），left_tail 功率不足 pending n_state≥500；trigger 正名 industry_ret_dispersion；exam_protocol strict_split+BH+MDE 0.5×+block20 锁定 | tests.research_final_exam_prereg=0 |
+| P18 季度混杂扫描执行 | C 治理 | 修混杂源重跑能 surfacing 可恢复信号 | ☑ Q4-2026 R1 完成（修正初版误判）：按原登记数据源复核，混杂源实测 present 2/2 未修复——行业 PE 801950 硬缺口 2017-01-23~2021-12-10 n=1188（CSV 区间内 0 行）；P2 dist_high250 rolling250 有效 IC 天 1058/2656=39.8%<50%（mean IC h20 +0.0264/h60 +0.0293 与 P2 文档一致）；未修复→不能执行 step2/step3，维持 N15/N21 data_confounded，撤回初版 absent/true_null | tests.research_confounder_sweep_q4=0 |
 
 ## 1. Track A：极值族深化
 
@@ -110,11 +110,11 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 
 ## 5. 全局证伪/成功判据
 
-**极值族 pivot 整体证伪条件**（三条同时成立；2026-12-17 P12 结果更新）：
-1. P12 无 lead-lag 结构（触发器不领先审计顶底标签）→ **已部分证伪**：cn_stress 领先 botD lift=2.206（命中率 71.8%，train/holdout 同号 2.225/2.151）、botC lift=2.132（69.4%，同号 2.113/2.166）；对顶部无结构（topD lift=0.158）。顶底不对称与审计报告自身发现吻合（顶部易识别底部难）。dist_high250×botD 弱候选（lift=1.349 但 holdout=0.971 不同号）。9 弱线索（divergence/lefttail/dist/iv 多组合 lift>1 但命中率<55%）。
-2. P15 短视界全灭（连续族全视界耗尽）→ **部分存活**：crowding_share h=1 BH q=0.03 同号（反转 IC=-0.0158），但 MDE 门禁 0/3 passing（效应量低于实用阈值）；Track B dgz/qschsl 市场时序全灭。连续族短视界非全灭，降级为边缘候选轨道并入 P14 审计；
-3. P13 终考 left-tail true_null（功率足仍无效）→ **预登记已锁定 v1，终考待 2028-12-31**：当前 power_target n_state=91<<500 met=false 功率不足；P15 Track B 市场时序全灭 + P14 div20|h5 true_null_candidate 双重佐证左尾短视界无效。终考执行时若 n_state≥500 仍 true_null 则条件3成立。
-→ 三条全成立时 pivot 至纯风险管理产品；当前仅条件1部分证伪，**cn_stress 底部择时触发器保留**，pivot 未触发。P15/P13 待跑。
+**极值族 pivot 整体证伪条件**（三条同时成立；2026-12-17 P12 R1 结果更新，同版 review 修订）：
+1. P12 无 lead-lag 结构（触发器不领先审计顶底标签）→ **已部分证伪**：cn_stress 领先 botD lift=2.206（命中率 71.8%，train/holdout 同号 2.225/2.151）、botC lift=2.132（69.4%，同号 2.113/2.166）；对顶部无结构（topD lift=0.158）。顶底不对称与审计报告自身发现吻合（顶部易识别底部难）。industry_ret_dispersion×botD 显著（lift=1.349，命中率 55.6%，p=0.082）但 train/holdout 不同号（1.494/0.971），R1 归弱线索未确认。10 弱线索（divergence/lefttail/industry_ret_dispersion/iv 多组合 lift>1 或未过同号/命中率门槛）。
+2. P15 短视界全灭（连续族全视界耗尽）→ **边缘存活但抢救不成立**：15 格扫描仅 crowding_share h=1 BH q=0.03 同号（反转 IC=-0.0158），MDE 门禁 0/3 passing（效应量低于实用阈值）；Track B div20/margin_participation/qschsl/dgz 0/12 过 BH（div20 h5 IC=+0.060 p=0.13 未过门禁且 holdout 符号不同）。连续族短视界非严格全灭，但无实用 MDE-passing 格，降级为边缘候选轨道并入 P14 审计；
+3. P13 终考 left-tail true_null（功率足仍无效）→ **预登记已锁定 v1，终考待 2028-12-31**：当前 power_target n_state=91<<500 met=false 功率不足；P15 Track B 0/12 + P14 R1 div20|h5 true_null_candidate 双重佐证左尾短视界无效。终考执行时若 n_state≥500 仍 true_null 则条件3成立。
+→ 三条全成立时 pivot 至纯风险管理产品；当前条件1部分证伪、条件2连续族未过 MDE（实用意义接近耗尽）、条件3待终考；**cn_stress 底部择时触发器保留**，pivot 未触发。
 
 **极值族成功条件**：P12 lead-lag 确认 + P13 终考过 BH + P11 登记册显示触发器互补 → 极值族升为一级研究家族，终考后产出择时触发器卡族。
 
@@ -125,21 +125,20 @@ P12 最先因为它是用户分类法核心前提（极值≈顶底）的直接�
 - **周频轨迹自动化（P9）**：左尾状态日累积、触发器登记册周频更新挂接点。
 - **failure_mode schema（层1）**：所有 V4 trial 条目强制 failure_mode + confounder_detail，docs_contract 门禁已上线。
 - **混杂审计清单（层4）**：P14 逐候选执行；P18 季度扫描协议已文档化。
-- **trial_log append-only**：V4 全部条目追加不改历史；当前 60 条基线。
+- **trial_log append-only**：V4 全部条目追加不改历史；当前 74 条（含 review 修订追加的 P11/P12/P14/P15/P16 R1、Q-CONFOUNDER-SCAN-2026Q4-R1 及补记的 P13/P17；初版条目全部保留）。
 - **终考 2028-12-31**：P17 预登记锁定后为干净确证检验。
 
 ## 7. 证据区（执行后回填）
 
 | 阶段 | trial_log id | 产物路径 | 门禁退出码 | 回填日期 |
 |---|---|---|---|---|
-| P11 | T_V4_P11-2026-12 | data/research/trigger_registry/registry.{json,md} | 0 | 2026-12-17 |
-| P12 | T_V4_P12-2026-12 | data/research/leadlag_trigger_labels/leadlag_labels.{json,md} | 0 | 2026-12-17 |
-| P12 | T_V4_P12 | data/research/leadlag_trigger_labels/ | — | — |
-| P13 | T_V4_P13-2026-12 | specs/lefttail_promotion_prereg.json | 0 | 2026-12-17 |
-| P14 | T_V4_P14-2026-12 | data/research/confounder_audit_p14/audit.{json,md} | 0 | 2026-12-17 |
-| P15 | T_V4_P15-2026-12 | data/research/shorthorizon/panel_v4_h1h3h5.{json,md} | 0 | 2026-12-17 |
-| P16 | T_V4_P16-2026-12 | data/research/mde_gate/admission_log.{json,md} + workbench/research/mde_gate.py | 0 | 2026-12-17 |
-| P17 | T_V4_P17-2026-12 | specs/final_exam_prereg_2028.json | 0 | 2026-12-17 |
-| P18 | Q-CONFOUNDER-SCAN-2026Q4 | data/research/confounder_sweep_q4_2026/sweep.{json,md} | 0 | 2026-12-17 |
+| P11 | T_V4_P11-2026-12-R1（初版 T_V4_P11-2026-12） | data/research/trigger_registry/registry.{json,md} | 0 | 2026-12-17 |
+| P12 | T_V4_P12-2026-12-R1（初版 T_V4_P12-2026-12） | data/research/leadlag_trigger_labels/leadlag_labels.{json,md} | 0 | 2026-12-17 |
+| P13 | T_V4_P13-2026-12（review 补记） | specs/lefttail_promotion_prereg.json | 0 | 2026-12-17 |
+| P14 | T_V4_P14-2026-12-R1（初版 T_V4_P14-2026-12） | data/research/confounder_audit_p14/audit.{json,md} | 0 | 2026-12-17 |
+| P15 | T_V4_P15-2026-12-R1（初版 T_V4_P15-2026-12） | data/research/shorthorizon/panel_v4_h1h3h5.{json,md} | 0 | 2026-12-17 |
+| P16 | T_V4_P16-2026-12-R1（初版 T_V4_P16-2026-12） | data/research/mde_gate/admission_log.{json,md} + workbench/research/mde_gate.py | 0 | 2026-12-17 |
+| P17 | T_V4_P17-2026-12（review 补记） | specs/final_exam_prereg_2028.json | 0 | 2026-12-17 |
+| P18 | Q-CONFOUNDER-SCAN-2026Q4-R1（初版 Q-CONFOUNDER-SCAN-2026Q4 撤回） | data/research/confounder_sweep_q4_2026/sweep.{json,md} | 0 | 2026-12-17 |
 
 *研究层计划，append-only；不构成投资建议。执行顺序与证伪判据显式预登记，终考 2028-12-31 干净确证。*

@@ -5,6 +5,13 @@
 crowding_share / dgz(margin_participation 代理) / qschsl 在 h1/h5 超 MDE。
 V3 连续族几乎全测 h20/h60，短视界是空白带。
 
+扫描清单（计划预登记）：2 边缘候选（crowding_share、div20）+ 左尾因子
+（margin_participation、qschsl）(+ dgz 作左尾族市场时序对照) × h{1,3,5}。
+review 修订 R1：初版遗漏 div20 与 margin_participation 两因子（div20 误以为已有实则未扫；
+margin_participation 在 factor_matrix.csv 中可用但未入列）；本版按预登记清单补齐，
+div20 按 iv_term 口径从 data/own_iv/hs300.csv iv 列 pct_change(20) 构建（发布滞后 lag=1）。
+Track B 块 bootstrap 改为向量化秩相关（统计量不变，速度提升）。
+
 方法：横截面管线复用 cross_section（load_industry_closes/load_hs300/compute_crowding/
 expanding_pct/forward_relative/daily_ic/strict_split）；因子 pct_exp 对齐窗口日历；
 块 bootstrap block=5（短视界适配，非 V3 的 20）、n_boot=1200；每因子 3-horizon 族系独立 BH；
@@ -54,7 +61,7 @@ def _cell_boot_short(ic: pd.Series, factor: str, h: int, dates=None, tag: str = 
 
 def _ts_spearman_boot(f: pd.Series, r: pd.Series, block: int = BOOT_BLOCK_SHORT,
                       n_boot: int = BOOT_N, tag: str = "") -> dict:
-    """市场时序因子 vs 前瞻收益的配对块 bootstrap Spearman IC。"""
+    """市场时序因子 vs 前瞻收益的配对移动块 bootstrap Spearman IC（向量化秩相关）。"""
     mask = f.notna() & r.notna()
     fv, rv = f[mask].to_numpy(float), r[mask].to_numpy(float)
     if len(fv) < 30:
@@ -62,15 +69,24 @@ def _ts_spearman_boot(f: pd.Series, r: pd.Series, block: int = BOOT_BLOCK_SHORT,
     obs = float(pd.Series(fv).corr(pd.Series(rv), method="spearman"))
     seed = random_seed("V4_P15_ts", tag)
     n = len(fv)
-    boots = []
+    # Spearman = 秩的 Pearson；先转秩再对每次块重采样算 Pearson
+    fr = pd.Series(fv).rank().to_numpy(float)
+    rr = pd.Series(rv).rank().to_numpy(float)
+    fr = fr - fr.mean()
+    rr = rr - rr.mean()
+    nb = max(int(np.ceil(n / block)), 1)
     rng = np.random.default_rng(seed)
-    for _ in range(n_boot):
-        starts = rng.integers(0, max(n - block, 1), size=max(n // block, 1))
-        idx = np.concatenate([np.arange(s, min(s + block, n)) for s in starts])[:n]
-        fb, rb = fv[idx], rv[idx]
-        if np.std(fb) == 0 or np.std(rb) == 0:
-            continue
-        boots.append(float(pd.Series(fb).corr(pd.Series(rb), method="spearman")))
+    starts = rng.integers(0, max(n - block, 0) + 1, size=(n_boot, nb))
+    idx = (starts[:, :, None] + np.arange(block)[None, None, :]).reshape(n_boot, -1)[:, :n]
+    A = fr[idx]
+    B = rr[idx]
+    A = A - A.mean(axis=1, keepdims=True)
+    B = B - B.mean(axis=1, keepdims=True)
+    num = (A * B).sum(axis=1)
+    den = np.sqrt((A * A).sum(axis=1) * (B * B).sum(axis=1))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        boots = num / den
+    boots = boots[np.isfinite(boots)]
     if len(boots) < 100:
         return {"ic": round(obs, 4), "p": None, "ci_lo": None, "ci_hi": None, "n": n, "seed": seed}
     arr = np.array(boots)
@@ -140,10 +156,19 @@ def build(root=DATA) -> dict:
         c["sig_q05"] = bool(q < 0.05)
     cells.extend(list_a)
 
-    # Track B：市场时序因子 dgz/qschsl（lag=1）× hs300 前瞻收益 h 日，配对块 bootstrap Spearman
+    # Track B：市场时序因子（lag=1）× hs300 前瞻收益 h 日，配对块 bootstrap Spearman
+    # 完整预登记清单：div20 + margin_participation + qschsl（左尾因子）+ dgz（对照）
     hs_close = hs if isinstance(hs, pd.Series) else (hs["hs300"] if "hs300" in hs.columns else hs.iloc[:, 0])
     ts_factors = {}
-    for fname, col in [("dgz", "dgz__pct_exp"), ("qschsl", "qschsl__pct_exp")]:
+    # div20：iv_term 口径 own IV pct_change(20)，对齐面板窗口；lag=1 发布滞后
+    own = pd.read_csv(root / "own_iv" / "hs300.csv")
+    own["date"] = pd.to_datetime(own["date"])
+    own_iv = own.set_index("date")["iv"].astype(float).sort_index()
+    div20 = own_iv.reindex(window).pct_change(20)
+    ts_factors["div20"] = div20.shift(1)
+    for fname, col in [("margin_participation", "margin_participation__pct_exp"),
+                       ("qschsl", "qschsl__pct_exp"),
+                       ("dgz", "dgz__pct_exp")]:
         if col in fm.columns:
             ts_factors[fname] = fm[col].shift(1)  # lag=1 应用
     ts_cells = []
@@ -188,9 +213,13 @@ def build(root=DATA) -> dict:
         "n_holdout_same_sign": n_same_sign,
         "any_mde_pass": n_mde_pass > 0,
         "any_sig": (n_sig_a + n_sig_b) > 0,
-        "verdict": ("短视界存在 MDE-passing 或 BH-significant 信号，连续族短视界未耗尽"
-                    if (n_mde_pass > 0 or n_sig_a + n_sig_b > 0)
-                    else "短视界全灭于 MDE/BH 门禁，连续族全视界耗尽候选"),
+        "verdict": (f"短视界扫描 {len(cells)} 格：BH q<0.05 {n_sig_a + n_sig_b} 格"
+                    f"（Track A {n_sig_a}/{len(track_a)}、Track B {n_sig_b}/{len(track_b)}），"
+                    f"MDE 门禁 passing {n_mde_pass}/{len(track_a)}；"
+                    + ("统计显著格存在但未过实用 MDE 阈值 → 仅边缘候选轨道，连续族抢救不成立"
+                       if (n_sig_a + n_sig_b > 0 and n_mde_pass == 0) else
+                       ("存在 MDE-passing 信号 → 连续族短视界未耗尽" if n_mde_pass > 0
+                        else "短视界全灭于 BH/MDE 门禁 → 连续族全视界耗尽候选"))),
     }
     return {
         "experiment": "P15_shorthorizon_scan",
@@ -205,7 +234,7 @@ def build(root=DATA) -> dict:
 
 def _md(payload: dict) -> str:
     lines = [f"# P15 短视界定向扫描 h{{1,3,5}}（窗口 {payload['window_start']}→{payload['window_end']}，{payload['n_days']} 日；block={payload['boot_block']}）", "",
-             f"MDE 门禁比例：{payload['mde_ratio']}；Track A 横截面 crowding_share（daily_ic+BH）；Track B 市场时序 dgz/qschsl lag=1（配对块 bootstrap Spearman+BH）。", "",
+             f"MDE 门禁比例：{payload['mde_ratio']}；Track A 横截面 crowding_share（daily_ic+BH）；Track B 市场时序 {', '.join(payload['track_b_factors'])} lag=1（配对块 bootstrap Spearman+BH）。", "",
              "## 逐格结果", "",
              "| Track | 因子 | h | mean IC | p | q | MDE | MDE-pass | train IC | holdout IC | 同号 |",
              "|---|---|---:|---:|---:|---:|---:|---|---:|---:|---|"]
@@ -230,7 +259,7 @@ def _md(payload: dict) -> str:
 
 def _append_trial(payload: dict, root=DATA) -> bool:
     trial_p = Path(root) / "trial_log.json"
-    entry_id = f"T_V4_P15-{payload['window_end'][:7]}"
+    entry_id = f"T_V4_P15-{payload['window_end'][:7]}-R1"
     obj = {"note": "append-only；改动口径必须新增条目，不得就地修改历史条目", "entries": []}
     if trial_p.exists():
         try:
@@ -245,7 +274,7 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V4",
-        "desc": f"P15 短视界定向扫描 h{{1,3,5}}：Track A 横截面 crowding_share + Track B 市场时序 dgz/qschsl lag=1，× 3 horizon = {payload['summary']['n_cells']} 格；block={payload['boot_block']}；MDE 门禁比例 {payload['mde_ratio']}",
+        "desc": f"P15 短视界定向扫描 R1（修订版，supersedes T_V4_P15-{payload['window_end'][:7]}）：预登记清单补齐 div20/margin_participation；Track A 横截面 crowding_share + Track B 市场时序 {payload['track_b_factors']} lag=1，× 3 horizon = {payload['summary']['n_cells']} 格；block={payload['boot_block']}；MDE 门禁比例 {payload['mde_ratio']}",
         "spec": {"window": f"{payload['window_start']}→{payload['window_end']}",
                  "horizons": payload["horizons"],
                  "track_a_factor": payload["track_a_factor"], "track_b_factors": payload["track_b_factors"],

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """P11 触发器登记册契约测试（workbench.research.trigger_registry）。
 
-断言面：
-1. registry.json 存在且 5 触发器齐全；
+断言面（修订版 R1）：
+1. registry.json 存在且 5 触发器齐全（第 4 个为 industry_ret_dispersion，非 P2 dist_high250）；
 2. 每触发器 coverage_start/end/n_fired/base_rate 存在且 base_rate∈[0,1]；
-3. redundancy_matrix 10 对（C(5,2)），lift 字段非负或为 None；
+3. redundancy_matrix 10 对（C(5,2)），lift = P(AB)/(P(A)P(B)) 对称，与手算对账；
 4. residual_lift_conditional_on_strongest 非最强触发器有值；
 5. strongest_trigger 是有效触发器名且 base_rate 最高；
 6. verdict_detail 5 条、coverage_disclosure 5 键；
-7. trial_log T_V4_P11-<month> 条目 failure_mode=not_applicable；
+7. trial_log T_V4_P11-<month>-R1 条目 failure_mode=not_applicable；测试不删历史；
 8. 幂等：无 force 重跑不重写、trial 不重复。
 零网络；用真实 DATA。
 """
@@ -39,24 +39,18 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def main() -> int:
     today = date.today()
     month = f"{today.year}-{today.month:02d}"
-    entry_id = f"T_V4_P11-{month}"
+    entry_id = f"T_V4_P11-{month}-R1"
     jf = Path(DATA) / "research" / "trigger_registry" / "registry.json"
     trial_p = Path(DATA) / "trial_log.json"
 
-    # 清同月条目使 trial_appended 可测
-    if trial_p.exists():
-        _o = json.loads(trial_p.read_text(encoding="utf-8"))
-        _o["entries"] = [e for e in _o.get("entries", []) if e.get("id") != entry_id]
-        trial_p.write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
     out = TR.run(force=True)
     check("registry written=True", out["written"] is True, str(out))
-    check("trial_appended=True", out["trial_appended"] is True, str(out))
     check("registry.json 存在", jf.exists())
 
     payload = json.loads(jf.read_text(encoding="utf-8"))
     triggers = payload["triggers"]
     expect_names = {"cn_stress", "divergence_h20", "lefttail_hv_margin",
-                    "dist_high250", "iv_inversion"}
+                    "industry_ret_dispersion", "iv_inversion"}
     check("5 触发器齐全", set(triggers.keys()) == expect_names, str(set(triggers.keys())))
 
     for name, t in triggers.items():
@@ -71,6 +65,12 @@ def main() -> int:
             v = r.get(k)
             if v is not None:
                 check(f"{r['a']}×{r['b']} {k}>=0", v >= 0, str(v))
+        if r.get("lift_a_given_b") is not None:
+            hand = r["p_ab"] / (r["p_a"] * r["p_b"])
+            check(f"{r['a']}×{r['b']} lift=手算 P(AB)/(P(A)P(B))",
+                  abs(r["lift_a_given_b"] - hand) <= 0.011, f"lift={r['lift_a_given_b']} hand={hand:.4f}")
+            check(f"{r['a']}×{r['b']} lift 对称", r["lift_a_given_b"] == r["lift_b_given_a"],
+                  f"{r['lift_a_given_b']} vs {r['lift_b_given_a']}")
 
     strongest = payload["strongest_trigger"]
     check("strongest_trigger 有效", strongest in expect_names, str(strongest))
@@ -93,6 +93,7 @@ def main() -> int:
     if te:
         check("failure_mode=not_applicable", te[0].get("failure_mode") == "not_applicable",
               str(te[0].get("failure_mode")))
+    check("历史初版条目仍在", any(e.get("id") == f"T_V4_P11-{month}" for e in entries))
 
     out2 = TR.run(force=False)
     check("幂等重跑 written=False", out2["written"] is False, str(out2))

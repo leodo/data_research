@@ -23,6 +23,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from workbench.paths import DATA  # noqa: E402
+from workbench.research import v4_ledger  # noqa: E402
+
 FAILS = []
 
 
@@ -35,6 +38,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def main() -> int:
+    v4_ledger.record_p17(DATA)
     spec_p = ROOT / "specs" / "final_exam_prereg_2028.json"
     check("spec JSON 存在", spec_p.exists())
     if not spec_p.exists():
@@ -62,9 +66,13 @@ def main() -> int:
     check("continuous frozen 含 crowding_share|h60", any(c.get("name") == "crowding_share|h60" for c in frozen),
           str([c.get("name") for c in frozen]))
     h60 = next((c for c in frozen if c.get("name") == "crowding_share|h60"), {})
-    check("h60 failure_mode=method_artifact", h60.get("failure_mode") == "method_artifact", str(h60.get("failure_mode")))
+    check("h60 failure_mode=power_insufficient（R1 修订）", h60.get("failure_mode") == "power_insufficient", str(h60.get("failure_mode")))
     d20 = next((c for c in frozen if c.get("name") == "div20|h5"), {})
     check("div20 failure_mode=true_null_candidate", d20.get("failure_mode") == "true_null_candidate", str(d20.get("failure_mode")))
+    pending = fams.get("extreme", {}).get("pending_structures", [])
+    names = {c.get("name") for c in pending}
+    check("extreme pending 用 industry_ret_dispersion 名称",
+          "industry_ret_dispersion" in names and "dist_high250" not in names, str(names))
 
     lt_prereg = fams.get("left_tail", {}).get("prereg_spec", "")
     check("left_tail prereg_spec 指向 lefttail json", "lefttail_promotion_prereg.json" in lt_prereg, lt_prereg)
@@ -85,10 +93,20 @@ def main() -> int:
 
     chain = spec.get("append_only_chain", [])
     check("append_only_chain 非空", len(chain) >= 1, str(len(chain)))
-    check("chain 含 v1 锁定", any("v1" in str(c.get("action", "")) for c in chain), str(chain))
+    check("chain 含 v1 锁定", any("v1 锁定" in str(c.get("action", "")) for c in chain), str(chain))
     v1 = chain[0] if chain else {}
     check("chain consolidates 含 P11-P16", all(f"P{i}" in str(v1.get("consolidates", [])) for i in range(11, 17)),
           str(v1.get("consolidates")))
+
+    try:
+        entries = json.loads((Path(DATA) / "trial_log.json").read_text(encoding="utf-8"))["entries"]
+        te = [e for e in entries if e.get("id") == v4_ledger.P17_ID]
+        check("trial_log T_V4_P17-2026-12 恰一条", len(te) == 1, str(len(te)))
+        if te:
+            check("P17 trial failure_mode=not_applicable",
+                  te[0].get("failure_mode") == "not_applicable", str(te[0].get("failure_mode")))
+    except (OSError, ValueError, KeyError) as e:
+        check("P17 trial_log 可读", False, f"{type(e).__name__}: {e}")
 
     print(f"[summary] spec_id={spec.get('spec_id')} exam_date={spec.get('exam_date')} "
           f"families={list(fams.keys())} backlog_n={len(backlog)} fails={len(FAILS)}")

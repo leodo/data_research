@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """P15 短视界扫描契约测试（workbench.research.shorthorizon_scan）。
 
-断言面：
-1. panel_v4_h1h3h5.json 存在且 9 格（Track A 3 + Track B 6）；
+断言面（修订版 R1，预登记清单补齐）：
+1. panel_v4_h1h3h5.json 存在且 15 格（Track A 3 + Track B 12：div20/margin_participation/qschsl/dgz）；
 2. Track A crowding_share h=1 BH q<0.05 且 mean IC<0（反转方向）；
 3. Track A MDE-pass 全 0（效应量低于实用阈值）；
-4. Track B dgz/qschsl 全部 p>0.4 无显著；
+4. Track B 12 格全 BH q>=0.05（div20 h5 IC 正向但 p=0.13 未过门禁；其余 p>=0.2）；
 5. summary 计数与逐格一致；
-6. trial_log T_V4_P15-<month> failure_mode∈{not_applicable,power_insufficient}；
+6. trial_log T_V4_P15-<month>-R1 failure_mode=power_insufficient；历史初版保留不删；
 7. 幂等：无 force 重跑不重写、trial 不重复。
 零网络；用真实 DATA。
 """
@@ -38,26 +38,24 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def main() -> int:
     today = date.today()
     month = f"{today.year}-{today.month:02d}"
-    entry_id = f"T_V4_P15-{month}"
+    entry_id = f"T_V4_P15-{month}-R1"
     jf = Path(DATA) / "research" / "shorthorizon" / "panel_v4_h1h3h5.json"
     trial_p = Path(DATA) / "trial_log.json"
 
-    if trial_p.exists():
-        _o = json.loads(trial_p.read_text(encoding="utf-8"))
-        _o["entries"] = [e for e in _o.get("entries", []) if e.get("id") != entry_id]
-        trial_p.write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
     out = SH.run(force=True)
     check("written=True", out["written"] is True, str(out))
-    check("trial_appended=True", out["trial_appended"] is True, str(out))
     check("json 存在", jf.exists())
 
     payload = json.loads(jf.read_text(encoding="utf-8"))
     cells = payload["cells"]
-    check("9 格齐全", len(cells) == 9, str(len(cells)))
+    check("15 格齐全", len(cells) == 15, str(len(cells)))
     track_a = [c for c in cells if c["track"] == "A_xsect"]
     track_b = [c for c in cells if c["track"] == "B_market_ts"]
-    check("Track A=3 Track B=6", len(track_a) == 3 and len(track_b) == 6,
+    check("Track A=3 Track B=12", len(track_a) == 3 and len(track_b) == 12,
           f"A={len(track_a)} B={len(track_b)}")
+    tb_factors = {c["factor"] for c in track_b}
+    check("Track B 含预登记 4 因子", tb_factors == {"div20", "margin_participation", "qschsl", "dgz"},
+          str(tb_factors))
 
     h1 = next((c for c in track_a if c["h"] == 1), None)
     check("crowding_share h=1 存在", h1 is not None)
@@ -70,21 +68,28 @@ def main() -> int:
     mde_pass_a = sum(1 for c in track_a if c["mde_pass"])
     check("Track A MDE-pass 全 0", mde_pass_a == 0, str(mde_pass_a))
 
+    check("Track B 无 BH q<0.05 格", all(c["sig_q05"] is False for c in track_b),
+          str([(c["factor"], c["h"], c["q"]) for c in track_b if c["sig_q05"]]))
     for c in track_b:
-        check(f"Track B {c['factor']} h{c['h']} p>0.4 无显著", c["p"] > 0.4, str(c["p"]))
+        if c["factor"] == "div20" and c["h"] == 5:
+            check("div20 h5 IC>0 但不显著", c["mean_ic"] > 0 and c["p"] >= 0.05, str((c["mean_ic"], c["p"])))
+        else:
+            check(f"Track B {c['factor']} h{c['h']} p>0.05", c["p"] > 0.05, str(c["p"]))
 
     s = payload["summary"]
-    check("summary n_cells=9", s["n_cells"] == 9, str(s))
+    check("summary n_cells=15", s["n_cells"] == 15, str(s))
     check("summary n_mde_pass_a=0", s["n_mde_pass_a"] == 0, str(s))
     check("summary n_sig_q05_a=1", s["n_sig_q05_a"] == 1, str(s))
+    check("summary n_sig_q05_b=0", s["n_sig_q05_b"] == 0, str(s))
     check("summary any_sig=True", s["any_sig"] is True)
 
     entries = json.loads(trial_p.read_text(encoding="utf-8"))["entries"]
     te = [e for e in entries if e.get("id") == entry_id]
     check("trial_log 条目恰一条", len(te) == 1, str(len(te)))
     if te:
-        check("failure_mode 枚举合法", te[0].get("failure_mode") in ("not_applicable", "power_insufficient"),
+        check("failure_mode=power_insufficient", te[0].get("failure_mode") == "power_insufficient",
               str(te[0].get("failure_mode")))
+    check("历史初版条目仍在", any(e.get("id") == f"T_V4_P15-{month}" for e in entries))
 
     out2 = SH.run(force=False)
     check("幂等重跑 written=False", out2["written"] is False, str(out2))

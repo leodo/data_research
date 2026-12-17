@@ -7,7 +7,7 @@
 3. pass_rate=0.0，route 全为 extreme_family_or_deferred_pool；
 4. mde_pp/threshold_pp 非 None 且 threshold=0.5×mde；
 5. admit() 单元：expected>threshold 时 pass=True route=continuous_family_admit；
-6. trial_log T_V4_P16-<month> failure_mode=not_applicable；
+6. trial_log T_V4_P16-<month>-R1 failure_mode=not_applicable；历史初版保留；
 7. 幂等：无 force 重跑不重写、trial 不重复。
 零网络；用真实 DATA。
 """
@@ -38,17 +38,12 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def main() -> int:
     today = date.today()
     month = f"{today.year}-{today.month:02d}"
-    entry_id = f"T_V4_P16-{month}"
+    entry_id = f"T_V4_P16-{month}-R1"
     jf = Path(DATA) / "research" / "mde_gate" / "admission_log.json"
     trial_p = Path(DATA) / "trial_log.json"
 
-    if trial_p.exists():
-        _o = json.loads(trial_p.read_text(encoding="utf-8"))
-        _o["entries"] = [e for e in _o.get("entries", []) if e.get("id") != entry_id]
-        trial_p.write_text(json.dumps(_o, ensure_ascii=False, indent=1), encoding="utf-8")
     out = MG.run(force=True)
     check("written=True", out["written"] is True, str(out))
-    check("trial_appended=True", out["trial_appended"] is True, str(out))
     check("json 存在", jf.exists())
 
     payload = json.loads(jf.read_text(encoding="utf-8"))
@@ -81,7 +76,8 @@ def main() -> int:
     check("trial_log 条目恰一条", len(te) == 1, str(len(te)))
     if te:
         check("failure_mode=not_applicable", te[0].get("failure_mode") == "not_applicable",
-              str(te[0].get("failure_mode")))
+            str(te[0].get("failure_mode")))
+    check("历史初版条目仍在", any(e.get("id") == f"T_V4_P16-{month}" for e in entries))
 
     out2 = MG.run(force=False)
     check("幂等重跑 written=False", out2["written"] is False, str(out2))

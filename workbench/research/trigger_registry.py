@@ -5,11 +5,14 @@
   1. cn_stress        — mood_cn_stress.csv state != calm（压力态触发）
   2. divergence_h20   — divergence/events.csv 事件日（分歧度触发，P5 event_h20）
   3. lefttail_hv_margin — RV20 expanding pct>=70 且 margin balance_ratio expanding pct>=90（左尾过热，N18 asym=4.90 格）
-  4. dist_high250     — 行业散布 expanding(250) pct>=90（P2 dist_high250 训练显著轨）
+  4. industry_ret_dispersion — 31 个申万行业指数日收益的横截面标准差 expanding(250) pct>=90
+     （review 修订：初版误命名为 dist_high250 并称 P2 轨；P2 的 dist_high250 是
+     ind_close / rolling(250).max() − 1 的行业距离高点因子，与本触发器不是同一变量）
   5. iv_inversion     — eod 链算 slope_pp<0（近月 IV − 近30日 IV 倒挂，P7 预登记恐慌反弹语义）
 
 面板日历：mood_hs300.csv date >= 2016-01-11（审计起点）。
-冗余矩阵：两两条件 lift P(A|B)/P(A)（重叠覆盖窗内计算）；最强触发器识别 + 残余 lift。
+冗余矩阵：两两 lift P(A∩B)/(P(A)P(B))（=P(A|B)/P(A)=P(B|A)/P(B)，对称；重叠覆盖窗内计算）；
+最强触发器识别 + 残余 lift。
 基线锚：P5 已披露 cn_stress×event_h20 lift=1.68。
 
 判据（P11 预登记）：条件于最强触发器后残余 lift <1.2 → 降级单一复合触发器；
@@ -91,7 +94,7 @@ def _build_lefttail(root: Path, cal: pd.DatetimeIndex) -> pd.DataFrame:
     return pd.DataFrame({"fired": fired.fillna(False), "coverage": cov.fillna(False)})
 
 
-def _build_dist_high250(root: Path, cal: pd.DatetimeIndex) -> pd.DataFrame:
+def _build_industry_dispersion(root: Path, cal: pd.DatetimeIndex) -> pd.DataFrame:
     ind_close = cs.load_industry_closes(root)
     if ind_close.empty:
         return pd.DataFrame({"fired": pd.Series(False, index=cal),
@@ -142,7 +145,7 @@ def build(root=DATA) -> dict:
         "cn_stress": _build_cn_stress(root, cal),
         "divergence_h20": _build_divergence(root, cal),
         "lefttail_hv_margin": _build_lefttail(root, cal),
-        "dist_high250": _build_dist_high250(root, cal),
+        "industry_ret_dispersion": _build_industry_dispersion(root, cal),
         "iv_inversion": _build_iv_inversion(root, cal),
     }
     n_days = len(cal)
@@ -177,8 +180,9 @@ def build(root=DATA) -> dict:
             p_a = fa.sum() / n_ov
             p_b = fb.sum() / n_ov
             p_ab = (fa & fb).sum() / n_ov
-            lift_ab = p_ab / p_a if p_a > 0 else None
-            lift_ba = p_ab / p_b if p_b > 0 else None
+            # lift = P(A∩B)/(P(A)P(B))；对称量，P(A|B)/P(A) 与 P(B|A)/P(B) 同值
+            lift_ab = p_ab / (p_a * p_b) if (p_a > 0 and p_b > 0) else None
+            lift_ba = lift_ab
             redundancy.append({"a": a, "b": b, "n_overlap": n_ov,
                                "p_a": round(p_a, 4), "p_b": round(p_b, 4),
                                "p_ab": round(p_ab, 4),
@@ -234,7 +238,7 @@ def build(root=DATA) -> dict:
             "cn_stress": "mood_cn_stress.csv 起 2016-07-21，面板起点 2016-01-11 前无覆盖",
             "divergence_h20": "events.csv 起 2017-06-02",
             "lefttail_hv_margin": f"RV20 expanding min_periods={EXPANDING_MIN} 暖机约至 2017-01；margin balance_ratio 2012+ 无额外约束",
-            "dist_high250": f"行业散布 expanding min_periods={EXPANDING_MIN} 暖机约至 2017-01",
+            "industry_ret_dispersion": f"31 行业指数日收益横截面 std 的 expanding pct（min_periods={EXPANDING_MIN}），暖机约至 2017-01；非 P2 dist_high250 因子",
             "iv_inversion": f"eod 链算 000300 ≥3 档位自 {IV_START}；2016-2019 无覆盖",
         },
     }
@@ -248,8 +252,8 @@ def _md(payload: dict) -> str:
         lines.append(f"| {name} | {t['coverage_start']} | {t['coverage_end']} | "
                      f"{t['n_covered_days']} | {t['n_fired']} | {t['base_rate']:.4f} |")
     lines += ["", f"**最强触发器（基础率最高）**：{payload['strongest_trigger']}", "",
-              "## 冗余矩阵（条件 lift P(A|B)/P(A)，重叠窗内）", "",
-              "| A | B | 重叠天数 | P(A) | P(B) | lift(A|B) | lift(B|A) |", "|---|---|---:|---:|---:|---:|---:|"]
+              "## 冗余矩阵（lift = P(A∩B)/(P(A)P(B))，对称，=P(A|B)/P(A)=P(B|A)/P(B)；重叠窗内）", "",
+              "| A | B | 重叠天数 | P(A) | P(B) | lift(A|B)/P(A) | lift(B|A)/P(B) |", "|---|---|---:|---:|---:|---:|---:|"]
     for r in payload["redundancy_matrix"]:
         if r.get("lift") is None and r.get("lift_a_given_b") is None:
             lines.append(f"| {r['a']} | {r['b']} | {r['n_overlap']} | — | — | {r.get('note','')} | — |")
@@ -275,7 +279,7 @@ def _md(payload: dict) -> str:
 
 def _append_trial(payload: dict, root=DATA) -> bool:
     trial_p = Path(root) / "trial_log.json"
-    entry_id = f"T_V4_P11-{payload['panel_end'][:7]}"
+    entry_id = f"T_V4_P11-{payload['panel_end'][:7]}-R1"
     obj = {"note": "append-only；改动口径必须新增条目，不得就地修改历史条目", "entries": []}
     if trial_p.exists():
         try:
@@ -290,7 +294,7 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V4",
-        "desc": f"P11 触发器登记册与冗余矩阵：5 类极值触发器统一日频面板（{payload['panel_start']}→{payload['panel_end']}），两两条件 lift + 残余 lift（条件于最强触发器 {payload['strongest_trigger']}）",
+        "desc": f"P11 触发器登记册与冗余矩阵 R1（修订版，supersedes T_V4_P11-{payload['panel_end'][:7]}）：5 类极值触发器统一日频面板（{payload['panel_start']}→{payload['panel_end']}），两两 lift 修正为 P(AB)/(P(A)P(B)) + 残余 lift（条件于最强触发器 {payload['strongest_trigger']}）",
         "spec": {"panel_start": payload["panel_start"], "panel_end": payload["panel_end"],
                  "n_days": payload["n_days"], "thresholds": payload["thresholds"],
                  "strongest": payload["strongest_trigger"]},

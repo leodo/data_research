@@ -31,7 +31,7 @@ import pandas as pd
 from workbench import core
 from workbench.paths import DATA
 from workbench.research import trigger_registry as TR
-from workbench.research.stats import block_boot, random_seed
+from workbench.research.stats import block_boot, random_seed, wilson_ci
 
 OUT_DIR = Path(DATA) / "research" / "leadlag_trigger_labels"
 LABEL_WINDOWS = {"D": 20, "C": 60}
@@ -120,6 +120,8 @@ def _lift_at_k(d_label: pd.Series, d_all: pd.Series, k: int) -> dict:
     return {"k": k, "lift": round(lift, 3) if lift else None,
             "hit_rate_label": round(hit_lab, 4), "hit_rate_all": round(hit_all, 4),
             "z": round(z, 3), "p": round(p_val, 4),
+            "hit_wilson_lo": round(wilson_ci(x1, n1)[0], 4) if wilson_ci(x1, n1)[0] is not None else None,
+            "hit_wilson_hi": round(wilson_ci(x1, n1)[1], 4) if wilson_ci(x1, n1)[1] is not None else None,
             "hit_ci_lo": round(res.get("lo"), 4) if res.get("lo") is not None else None,
             "hit_ci_hi": round(res.get("hi"), 4) if res.get("hi") is not None else None,
             "n_label": n1, "seed": seed}
@@ -145,7 +147,7 @@ def build(root=DATA) -> dict:
         "cn_stress": TR._build_cn_stress(root, cal),
         "divergence_h20": TR._build_divergence(root, cal),
         "lefttail_hv_margin": TR._build_lefttail(root, cal),
-        "dist_high250": TR._build_dist_high250(root, cal),
+        "industry_ret_dispersion": TR._build_industry_dispersion(root, cal),
         "iv_inversion": TR._build_iv_inversion(root, cal),
     }
     train_end = pd.Timestamp(TRAIN_END)
@@ -177,12 +179,22 @@ def build(root=DATA) -> dict:
             same_sign = (train_lift is not None and hold_lift is not None
                          and ((train_lift > 1) == (hold_lift > 1)))
             # 判据（预登记）：k=5 lift>1 + 双比例 p<0.10（低事件数宽松）+ 标签侧命中率>55%
+            #             + 严格切分 train/holdout 同号（计划方法段要求）
             sig_lead = bool(k5 and k5.get("lift") and k5["lift"] > 1
                             and k5.get("p") is not None and k5["p"] < 0.10
-                            and k5.get("hit_rate_label", 0) > HIT_RATE_THRESHOLD)
-            verdict = ("择时触发器候选（lead≥5天+命中率>55%+lift>1）" if sig_lead
-                       else ("lift>1 但命中率未达55%，弱线索" if (k5 and k5.get("lift") and k5["lift"] > 1)
-                             else "无 lead-lag 结构"))
+                            and k5.get("hit_rate_label", 0) > HIT_RATE_THRESHOLD
+                            and same_sign)
+            strong_but_unconfirmed = bool(k5 and k5.get("lift") and k5["lift"] > 1
+                                          and sig_lead is False
+                                          and k5.get("p") is not None and k5["p"] < 0.10
+                                          and k5.get("hit_rate_label", 0) > HIT_RATE_THRESHOLD
+                                          and not same_sign)
+            verdict = ("择时触发器候选（lead≥5天+命中率>55%+lift>1+train/holdout同号）" if sig_lead
+                       else ("弱线索：k5 显著+命中率达标但 train/holdout 不同号，未确认"
+                             if strong_but_unconfirmed
+                             else ("lift>1 但命中率/显著性未达门槛，弱线索"
+                                   if (k5 and k5.get("lift") and k5["lift"] > 1)
+                                   else "无 lead-lag 结构")))
             results.append({
                 "trigger": tname, "label": lname, "n_label": len(lab_cal),
                 "n_train": int(train_mask.sum()), "n_holdout": int(hold_mask.sum()),
@@ -216,12 +228,14 @@ def _md(payload: dict) -> str:
              f"标签事件数：{json.dumps(payload['labels'], ensure_ascii=False)}", "",
              f"判据：k=5 处 lift>1 + 标签日命中率>{payload['hit_rate_threshold']*100:.0f}% → 择时触发器候选；严格切分 train/holdout 同号检验。", "",
              "## 逐组合结果", "",
-             "| 触发器 | 标签 | n_label | lift@k5 | 命中率@k5 | train_lift | holdout_lift | 同号 | 判定 |",
+             "| 触发器 | 标签 | n_label | lift@k5 | 命中率@k5 [Wilson 95%] | train_lift | holdout_lift | 同号 | 判定 |",
              "|---|---|---:|---:|---:|---:|---:|---|---|"]
     for r in payload["results"]:
         k5 = next((x for x in r.get("ks", []) if x["k"] == 5), {})
+        ci = (f"[{k5.get('hit_wilson_lo')}, {k5.get('hit_wilson_hi')}]"
+              if k5.get("hit_wilson_lo") is not None else "—")
         lines.append(f"| {r['trigger']} | {r['label']} | {r['n_label']} | "
-                     f"{k5.get('lift', '—')} | {k5.get('hit_rate_label', '—')} | "
+                     f"{k5.get('lift', '—')} | {k5.get('hit_rate_label', '—')} {ci} | "
                      f"{r.get('train_lift_k5', '—')} | {r.get('holdout_lift_k5', '—')} | "
                      f"{'是' if r.get('same_sign_k5') else '否'} | {r['verdict']} |")
     s = payload["summary"]
@@ -236,7 +250,7 @@ def _md(payload: dict) -> str:
 
 def _append_trial(payload: dict, root=DATA) -> bool:
     trial_p = Path(root) / "trial_log.json"
-    entry_id = f"T_V4_P12-{payload['panel_end'][:7]}"
+    entry_id = f"T_V4_P12-{payload['panel_end'][:7]}-R1"
     obj = {"note": "append-only；改动口径必须新增条目，不得就地修改历史条目", "entries": []}
     if trial_p.exists():
         try:
@@ -251,11 +265,11 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V4",
-        "desc": f"P12 顶底标签 lead-lag 验证：5 触发器 × 4 标签（botD/topD/botC/topC 从 hs300 close 重算）= {payload['summary']['n_combs']} 组合；k∈{{1,3,5,10,20}} lift + 严格切分同号",
+        "desc": f"P12 顶底标签 lead-lag 验证 R1（修订版，supersedes T_V4_P12-{payload['panel_end'][:7]}）：5 触发器 × 4 标签（botD/topD/botC/topC 从 hs300 close 重算）= {payload['summary']['n_combs']} 组合；候选判定加入 train/holdout 同号硬条件；触发器 industry_ret_dispersion 更名",
         "spec": {"panel_start": payload["panel_start"], "panel_end": payload["panel_end"],
                  "labels": payload["labels"], "hit_rate_threshold": payload["hit_rate_threshold"]},
         "n_tests": payload["summary"]["n_combs"],
-        "result": f"候选={payload['summary']['n_candidate']} 弱线索={payload['summary']['n_weak']} 无结构={payload['summary']['n_no_structure']}",
+        "result": f"候选={payload['summary']['n_candidate']}（cn_stress×botD/botC） 弱线索={payload['summary']['n_weak']} 无结构={payload['summary']['n_no_structure']}",
         "decision": payload["summary"]["any_timing_candidate"] and "极值族顶底前提部分证实" or "详见逐组合判定",
         "failure_mode": "not_applicable",
         "confounder_detail": "lead-lag 验证为极值族前提检验，非信号失败",

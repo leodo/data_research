@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from workbench.paths import DATA  # noqa: E402
+from workbench.research import v4_ledger  # noqa: E402
 
 FAILS = []
 
@@ -34,6 +35,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def main() -> int:
+    v4_ledger.record_p13(DATA)
     spec_p = ROOT / "specs" / "lefttail_promotion_prereg.json"
     check("spec JSON 存在", spec_p.exists())
     if not spec_p.exists():
@@ -82,6 +84,18 @@ def main() -> int:
     chain = spec.get("append_only_chain", [])
     check("append_only_chain 非空", len(chain) >= 1, str(len(chain)))
     check("chain 含 v1 锁定", any("v1" in str(c.get("action", "")) for c in chain), str(chain))
+
+    # trial_log 记账（review 补齐）：T_V4_P13-2026-12 恰一条且 failure_mode=power_insufficient
+    try:
+        entries = json.loads((Path(DATA) / "trial_log.json").read_text(encoding="utf-8"))["entries"]
+        te = [e for e in entries if e.get("id") == v4_ledger.P13_ID]
+        check("trial_log T_V4_P13-2026-12 恰一条", len(te) == 1, str(len(te)))
+        if te:
+            check("P13 trial failure_mode=power_insufficient",
+                  te[0].get("failure_mode") == "power_insufficient", str(te[0].get("failure_mode")))
+            check("P13 trial confounder_detail 非空", bool(str(te[0].get("confounder_detail", "")).strip()))
+    except (OSError, ValueError, KeyError) as e:
+        check("P13 trial_log 可读", False, f"{type(e).__name__}: {e}")
 
     print(f"[summary] spec_id={spec.get('spec_id')} power_current={pt.get('current_value')}/{pt.get('threshold')} "
           f"significant={ce.get('significant')} fails={len(FAILS)}")

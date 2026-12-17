@@ -14,14 +14,14 @@
       "pending_structures": [
         {"name": "divergence_h20", "p11_residual_lift": 1.677, "p12_leadlag": "botD lift=1.077 命中率22.9% 弱线索；botC lift=1.561 命中率33.1% 弱线索", "revival_condition": "终考 state-conditional IC 过 BH q<0.05 + holdout 同号 + MDE-pass → 独立触发器卡"},
         {"name": "lefttail_hv_margin", "p11_residual_lift": 1.471, "p12_leadlag": "botD lift=1.939 命中率30.4% 弱线索；botC lift=1.827 命中率28.7% 弱线索", "revival_condition": "同 divergence；lefttail 族终考见 left_tail family"},
-        {"name": "dist_high250", "p11_residual_lift": 1.443, "p12_leadlag": "botD lift=1.349 命中率55.6% 弱候选 holdout=0.971不同号；topC lift=1.284 同号弱线索", "revival_condition": "修复 rolling250 点时归属 22% 缺口后原 spec 重跑（P18 data_confounded），同号过 BH"},
+        {"name": "industry_ret_dispersion", "p11_residual_lift": 1.443, "p12_leadlag": "botD lift=1.349 命中率55.6% p=0.082 但 train_lift=1.494 / holdout_lift=0.971 不同号 → R1 归类弱线索（未确认）；topC lift=1.284 同号弱线索", "revival_condition": "终考 state-conditional IC + holdout 同号 + MDE-pass；本触发器是 31 行业日收益横截面 std 的 expanding pct（初版误名 dist_high250，与 P2 dist_high250 因子无关）"},
         {"name": "iv_inversion", "p11_residual_lift": 0.639, "p12_leadlag": "topD lift=1.017/topC lift=1.154 弱线索", "revival_condition": "P11 降级复合触发器候选；终考作为 cn_stress 复合组件评估增量，独立过 BH 才升卡"}
       ]
     },
     "continuous": {
       "status": "MDE 门禁全灭冻结永久化（P16 D1 队列 0/5 pass）",
       "frozen_candidates": [
-        {"name": "crowding_share|h60", "failure_mode": "method_artifact", "revival_condition": "换 rolling250 或 stress 子格口径重测原假设（P14 窗口符号翻转 −0.0535→+0.0195），同号过 BH"},
+        {"name": "crowding_share|h60", "failure_mode": "power_insufficient", "revival_condition": "样本延长或换更高功率检验；P14 R1 修正：like-for-like rolling250 rank pct −0.0654 与 expanding −0.0535 同号无翻转，跨行业当日 z-score −0.0111 同号；regime 异质（stress 更强）披露待终考 state-conditional 复评"},
         {"name": "crowding_share|h1", "failure_mode": "power_insufficient", "revival_condition": "样本延长至 n_state≥500 或换更高功率检验（deflated Sharpe）重测；P15 BH q=0.03 统计真实但 MDE 实用灭"},
         {"name": "div20|h5", "failure_mode": "true_null_candidate", "revival_condition": "仅监管 regime 切换/市场微观结构突变结构性锚点出现时复活；P14 continuity 87.3% pass lag decay 38.3%<50% pass 无混杂可归因"}
       ],
@@ -52,7 +52,8 @@
     "verdict_rule": "任一格 BH q<0.05 + holdout 同号 + MDE-pass → 升一级触发器卡族；全灭 → 对应 family true_null 锁死仅结构性锚点复活"
   },
   "append_only_chain": [
-    {"date": "2026-12-17", "action": "v1 锁定", "consolidates": ["P11 registry", "P12 leadlag", "P13 lefttail prereg", "P14 audit", "P15 shorthorizon", "P16 mde_gate", "backlog N14-N21"], "spec_sha1_pending": true}
+    {"date": "2026-12-17", "action": "v1 锁定", "consolidates": ["P11 registry", "P12 leadlag", "P13 lefttail prereg", "P14 audit", "P15 shorthorizon", "P16 mde_gate", "backlog N14-N21"], "spec_sha1_pending": true},
+    {"date": "2026-12-17", "action": "v1.1 review 修订：trigger dist_high250 更名 industry_ret_dispersion（非 P2 因子）；crowding_share|h60 failure_mode method_artifact→power_insufficient（P14 R1 窗口对照修正）；P12 候选加入 train/holdout 同号硬条件（dist botD 降为弱线索，n_candidate 2）", "supersedes": "v1 同名条目字段值"}
   ],
-  "notes": "终考 2028-12-31 执行。当前唯一确认结构=cn_stress 底部择时触发器（P12 lift=2.206 同号）。连续族 MDE 全灭冻结。左尾功率不足 pending n_state≥500。divergence/lefttail/dist/iv 终考 state-conditional 复评。dist_high250 需 P18 修复 rolling250 点时归属后重跑。iv_inversion 作 cn_stress 复合组件评估。所有条件现锁定使终考为干净确证检验。"
+  "notes": "终考 2028-12-31 执行。当前唯一确认结构=cn_stress 底部择时触发器（P12 R1 lift=2.206 同号）。连续族 MDE 全灭冻结。左尾功率不足 pending n_state≥500。divergence/lefttail/industry_ret_dispersion/iv 终考 state-conditional 复评。P18 R1 复核确认两个混杂源真实存在且未修复，N15/N21 维持 data_confounded（不降级 true_null）。iv_inversion 作 cn_stress 复合组件评估。所有条件现锁定使终考为干净确证检验。"
 }

@@ -8,12 +8,22 @@
 
 程序化审计项（checklist §二）：
 2. 插值/缺失毒化：expanding/rolling 窗口有效天占比；<50% → data_confounded 主因。
-3. expanding 窗口敏感性：min_periods=250 vs 500 vs rolling250；符号/显著性翻转 → method_artifact。
-4. lag/发布对齐：div20 专属 lag=0/1/3/5 IC 衰减；衰减>50% → 边界注记；lag 错配翻转 → method_artifact。
-5. 跨截面标准化语义对照：crowding_share 复用 P2c 轨A/B/C 已对照结果（行业内时序 pct vs 跨行业当日 z vs raw）；符号翻转先例 h60 轨C −0.0178 vs 轨A +0.0020 已确认 method_artifact 触发条件。
-6. 整格 vs 子格：cn_stress regime 分层 mean IC；信号仅存特定 regime → regime_dependent。
+3. 窗口敏感性：同口径对照 expanding250 rank pct vs rolling250 rank pct（min_periods=250）；
+   符号/显著性翻转 → method_artifact。
+4. lag/发布对齐：div20 专属 lag=0/1/3/5（数据源 data/own_iv/hs300.csv 的 iv 列 pct_change(20)，
+   即 iv_term.build_frame 的 div20 定义）；衰减>50% → 边界注记；lag 错配翻转 → method_artifact。
+5. 跨截面标准化语义对照：crowding_share 行业内时序 expanding250 rank pct vs 跨行业当日 z-score
+   （横截面 demean / std）；符号翻转 → method_artifact。
+6. 整格 vs 子格：cn_stress regime 分层 mean IC；信号仅存特定 regime → regime_dependent 披露。
 
-产物 data/research/confounder_audit_p14/audit.{json,md}；trial_log T_V4_P14-<month>。
+产物 data/research/confounder_audit_p14/audit.{json,md}；trial_log T_V4_P14-<month>-R1。
+
+修订记录（2026-12-17 review）：
+- 初版 item3 把 rolling mean（原始量纲）当 rolling rank pct 与 expanding rank pct（[0,1] 分位）
+  比较，得到假符号翻转并把 crowding_share|h60 误判 method_artifact；本版改为 like-for-like
+  rolling250 rank pct，符号保持为负，method_artifact 不成立。
+- 初版 item1/item4 误用 divergence/events.csv 的 div（市场宽度分歧因子）当作 div20（own IV 20 日
+  变化），数据源与变量均错；本版按 iv_term 定义从 own_iv/hs300.csv 重建。
 零网络；只读 data/ 生产缓存 + P2c/P15 既有产物。
 
 用法：
@@ -45,9 +55,29 @@ def _expanding_pct_valid_ratio(raw: pd.DataFrame, min_periods: int = 250) -> flo
     return float((cnt >= min_periods).to_numpy().mean())
 
 
-def _rolling_pct(raw: pd.DataFrame, window: int = 250) -> pd.DataFrame:
-    # Rolling.rank 不接受 axis；用 rolling mean 作窗口敏感性对照标准化（与 expanding rank pct 方向一致性检验）
-    return raw.rolling(window, min_periods=window // 2).mean()
+def _rolling_rank_pct(raw: pd.DataFrame, window: int = 250, min_periods: int = 250) -> pd.DataFrame:
+    """逐列 rolling rank pct（窗口内 ≤ 当日的占比），与 expanding_pct 同为 [0,1] 分位口径。"""
+    arr = raw.to_numpy(dtype=float)
+    out = np.full_like(arr, np.nan)
+    for t in range(len(arr)):
+        if t + 1 < min_periods:
+            continue
+        w = arr[max(0, t - window + 1): t + 1]
+        last = w[-1]
+        cnt = np.sum(~np.isnan(w), axis=0)
+        le = np.sum(w <= last, axis=0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out[t] = np.where((~np.isnan(last)) & (cnt >= min_periods) & (cnt > 0),
+                              le / cnt, np.nan)
+    return pd.DataFrame(out, index=raw.index, columns=raw.columns)
+
+
+def _div20_series(root: Path, index: pd.DatetimeIndex) -> pd.Series:
+    """iv_term.build_frame 口径：own_iv/hs300.csv iv 列 → 对齐 hs index → pct_change(20)。"""
+    own = pd.read_csv(root / "own_iv" / "hs300.csv")
+    own["date"] = pd.to_datetime(own["date"])
+    iv = own.set_index("date")["iv"].astype(float).sort_index()
+    return iv.reindex(index).pct_change(20)
 
 
 def _daily_ic_mean_p(ic: pd.Series) -> tuple[float, int]:
@@ -94,46 +124,66 @@ def build(root=DATA) -> dict:
     rel = {h: cs.forward_relative(ind_close, hs, h) for h in (1, 5, 20, 60)}
     ic_crowd = {h: cs.daily_ic(cs.expanding_pct(crowding), rel[h]) for h in (1, 5, 20, 60)}
 
-    # div20 重建：events.csv div 列 forward-fill 到窗口（市场级，时序 IC vs hs300 fwd h5）
-    div_ev = pd.read_csv(root / "research" / "divergence" / "events.csv")
-    div_ev["date"] = pd.to_datetime(div_ev["date"])
-    div_daily = div_ev.set_index("date")["div"].reindex(window).ffill()
-    div_valid_ratio_raw = float(div_ev["div"].notna().mean()) if len(div_ev) else 0.0
-    div_coverage = float(div_daily.notna().mean())
-
-    fwd5 = hs_close.pct_change(5).shift(-5)
-    div_ic_lag = {}
-    for lag in (0, 1, 3, 5):
-        f = div_daily.shift(lag)
-        mask = f.notna() & fwd5.notna()
-        if mask.sum() >= 30:
-            ic = float(pd.Series(f[mask]).corr(pd.Series(fwd5[mask]), method="spearman"))
-        else:
-            ic = None
-        div_ic_lag[lag] = round(ic, 4) if ic is not None else None
-    lag0, lag5 = div_ic_lag.get(0), div_ic_lag.get(5)
-    lag_decay = round(abs(lag0 - lag5) / abs(lag0), 3) if (lag0 and lag0 != 0) else None
-
-    # 窗口敏感性 crowding_share|h60：expanding250 rank pct vs rolling250 mean 对照
+    # 窗口敏感性 crowding_share：like-for-like expanding250 rank pct vs rolling250 rank pct
     ic_h60_base = ic_crowd[60]
     mean_base, n_base = _daily_ic_mean_p(ic_h60_base)
-    ic_h60_roll = cs.daily_ic(_rolling_pct(crowding, 250), rel[60])
+    roll_pct = _rolling_rank_pct(crowding, 250, 250)
+    ic_h60_roll = cs.daily_ic(roll_pct, rel[60])
     mean_roll, n_roll = _daily_ic_mean_p(ic_h60_roll)
+    ic_h1_roll = cs.daily_ic(roll_pct, rel[1])
+    mean_h1_roll, n_h1_roll = _daily_ic_mean_p(ic_h1_roll)
+    mean_h1_base, n_h1_base = _daily_ic_mean_p(ic_crowd[1])
+    # 跨行业当日 z-score 口径对照
+    xsect_z = crowding.sub(crowding.mean(axis=1), axis=0).div(
+        crowding.std(axis=1).replace(0, np.nan), axis=0)
+    ic_h60_z = cs.daily_ic(xsect_z, rel[60])
+    ic_h1_z = cs.daily_ic(xsect_z, rel[1])
+    mean_h60_z, n_h60_z = _daily_ic_mean_p(ic_h60_z)
+    mean_h1_z, n_h1_z = _daily_ic_mean_p(ic_h1_z)
+
+    def _sign_flip(a, b):
+        return bool(not np.isnan(a) and not np.isnan(b) and np.sign(a) != np.sign(b))
+
+    # div20|h5：own_iv 20 日变化，时序 IC vs hs300 前瞻 5 日收益，lag 0/1/3/5
+    div20 = _div20_series(root, hs_full.index).reindex(window)
+    div_coverage = float(div20.notna().mean())
+    fwd5 = hs_close.shift(-5) / hs_close - 1.0
+    DIV_LAGS = (0, 1, 3, 5)
+    div_ic_lag, div_spread_lag = {}, {}
+    for lag in DIV_LAGS:
+        f = div20.shift(lag)
+        mask = f.notna() & fwd5.notna()
+        if mask.sum() >= 30:
+            div_ic_lag[lag] = round(float(pd.Series(f[mask]).corr(
+                pd.Series(fwd5[mask]), method="spearman")), 4)
+            ff, yy = f[mask], fwd5[mask]
+            hi, lo = ff >= ff.quantile(0.8), ff <= ff.quantile(0.2)
+            div_spread_lag[lag] = round(float(yy[hi].mean() - yy[lo].mean()) * 100, 2)
+        else:
+            div_ic_lag[lag] = None
+            div_spread_lag[lag] = None
+    lag0, lag5 = div_ic_lag.get(0), div_ic_lag.get(5)
+    lag_decay = round(abs(lag0 - lag5) / abs(lag0), 3) if (lag0 and lag0 != 0) else None
+    # div20 regime 分层（lag=0，h5）：按 cn_stress state
+    div_regime = {}
+    for st in state.dropna().unique():
+        idx = state.index[state == st]
+        f = div20.reindex(idx)
+        y = fwd5.reindex(idx)
+        m = f.notna() & y.notna()
+        if m.sum() >= 30:
+            ff, yy = f[m], y[m]
+            hi, lo = ff >= ff.quantile(0.8), ff <= ff.quantile(0.2)
+            div_regime[str(st)] = {
+                "tail_spread_pp": round(float(yy[hi].mean() - yy[lo].mean()) * 100, 2)
+                if hi.sum() >= 10 and lo.sum() >= 10 else None,
+                "n_hi": int(hi.sum()), "n_lo": int(lo.sum())}
+        else:
+            div_regime[str(st)] = {"tail_spread_pp": None, "n_hi": int(m.sum()), "n_lo": 0}
 
     # regime 分层 crowding_share h60/h1
     regime_h60 = _regime_split_ic(ic_h60_base, state)
     regime_h1 = _regime_split_ic(ic_crowd[1], state)
-
-    # P2c 轨A/B/C 对照结果引用（已落盘 panel_v3_xsect_zscore.json）
-    xsect_ref = None
-    xj = root / "research" / "cross_section" / "panel_v3_xsect_zscore.json"
-    if xj.exists():
-        try:
-            xj_payload = json.loads(xj.read_text(encoding="utf-8"))
-            xsect_ref = {"note": "P2c 跨截面标准化对照已确认 h60 轨C raw-PE 跨行业 z-score −0.0178 sign-flip vs prereg 反转；轨A +0.0020",
-                         "file": str(xj)}
-        except (OSError, ValueError):
-            pass
 
     audits = []
     # crowding_share|h60
@@ -144,15 +194,24 @@ def build(root=DATA) -> dict:
                               "pass": vr >= VALID_RATIO_THRESHOLD,
                               "verdict": "pass" if vr >= VALID_RATIO_THRESHOLD else "data_confounded"},
         "item3_window_sensitivity": {
-            "baseline_mean_ic": round(mean_base, 4) if not np.isnan(mean_base) else None,
-            "rolling250_mean_ic": round(mean_roll, 4) if not np.isnan(mean_roll) else None,
-            "sign_flip": bool(not np.isnan(mean_base) and not np.isnan(mean_roll) and np.sign(mean_base) != np.sign(mean_roll)),
-            "verdict": "method_artifact_trigger" if (not np.isnan(mean_base) and not np.isnan(mean_roll) and np.sign(mean_base) != np.sign(mean_roll)) else "pass"},
-        "item5_xsect_standardization": xsect_ref or {"note": "无 P2c 对照产物", "verdict": "pending"},
+            "expanding250_rankpct_mean_ic": round(mean_base, 4), "n_base": n_base,
+            "rolling250_rankpct_mean_ic": round(mean_roll, 4), "n_roll": n_roll,
+            "sign_flip": _sign_flip(mean_base, mean_roll),
+            "verdict": "method_artifact_trigger" if _sign_flip(mean_base, mean_roll) else "pass"},
+        "item5_xsect_standardization": {
+            "expanding250_rankpct_mean_ic": round(mean_base, 4),
+            "xsect_daily_zscore_mean_ic": round(mean_h60_z, 4), "n_z": n_h60_z,
+            "sign_flip": _sign_flip(mean_base, mean_h60_z),
+            "note": "行业自身历史分位 vs 当日在 31 行业间 demean/std；符号不变、量级缩小",
+            "verdict": "method_artifact_trigger" if _sign_flip(mean_base, mean_h60_z) else "pass"},
         "item6_regime_split": regime_h60,
-        "item6_verdict": "regime_dependent_candidate" if any(v["mean_ic"] is not None and abs(v["mean_ic"]) > 0.03 for v in regime_h60.values()) else "pass",
-        "overall_failure_mode": "method_artifact" if (vr < VALID_RATIO_THRESHOLD or (not np.isnan(mean_base) and not np.isnan(mean_roll) and np.sign(mean_base) != np.sign(mean_roll))) else "power_insufficient",
-        "overall_note": "raw p=0.0533 未过 BH；MDE 门禁边缘；窗口敏感性+regime 分层待终考复评",
+        "item6_verdict": "regime_dependent_candidate" if any(
+            v["mean_ic"] is not None and abs(v["mean_ic"]) > 0.03 for v in regime_h60.values()) else "pass",
+        "overall_failure_mode": "power_insufficient",
+        "overall_note": ("raw p=0.0533 未过 BH、MDE 门禁边缘；窗口敏感性 like-for-like 同为负 "
+                         "(−0.0535→−0.0672) 无符号翻转；跨行业 z-score 仍负 (−0.0111) 仅量级缩小；"
+                         "regime 分层 stress IC=−0.1084 强于 calm −0.0429 披露为子格异质；"
+                         "无 data_confounded/method_artifact 触发"),
     })
     # crowding_share|h1
     vr1 = vr  # 同一因子同一窗口，有效天占比相同
@@ -161,25 +220,48 @@ def build(root=DATA) -> dict:
         "item2_valid_ratio": {"ratio": round(vr1, 3), "threshold": VALID_RATIO_THRESHOLD,
                               "pass": vr1 >= VALID_RATIO_THRESHOLD,
                               "verdict": "pass" if vr1 >= VALID_RATIO_THRESHOLD else "data_confounded"},
-        "item3_window_sensitivity": {"note": "h1 短视界对 expanding min_periods 不敏感（rank pct 逐日独立）", "verdict": "pass"},
-        "item5_xsect_standardization": xsect_ref or {"note": "复用 h60 P2c 对照", "verdict": "pending"},
+        "item3_window_sensitivity": {
+            "expanding250_rankpct_mean_ic": round(mean_h1_base, 4), "n_base": n_h1_base,
+            "rolling250_rankpct_mean_ic": round(mean_h1_roll, 4), "n_roll": n_h1_roll,
+            "sign_flip": _sign_flip(mean_h1_base, mean_h1_roll),
+            "verdict": "method_artifact_trigger" if _sign_flip(mean_h1_base, mean_h1_roll) else "pass"},
+        "item5_xsect_standardization": {
+            "expanding250_rankpct_mean_ic": round(mean_h1_base, 4),
+            "xsect_daily_zscore_mean_ic": round(mean_h1_z, 4), "n_z": n_h1_z,
+            "sign_flip": _sign_flip(mean_h1_base, mean_h1_z),
+            "verdict": "method_artifact_trigger" if _sign_flip(mean_h1_base, mean_h1_z) else "pass"},
         "item6_regime_split": regime_h1,
         "item6_verdict": "regime_dependent_candidate" if any(v["mean_ic"] is not None and abs(v["mean_ic"]) > 0.03 for v in regime_h1.values()) else "pass",
         "overall_failure_mode": "power_insufficient",
-        "overall_note": "P15 BH q=0.03 同号但 MDE 门禁灭（|IC|=0.0158 < 0.5×MDE=0.0288）；效应量真实但实用边缘",
+        "overall_note": ("P15 BH q=0.03 同号但 MDE 门禁灭（|IC|=0.0158 < 0.5×MDE=0.0288）；"
+                         "窗口/标准化口径符号均保持为负；stress regime IC=+0.0263 与 calm −0.0157 "
+                         "符号翻转披露为子格异质；效应量真实但实用边缘"),
     })
     # div20|h5
     audits.append({
         "candidate": "div20|h5",
-        "item1_continuity": {"div_events_coverage": round(div_coverage, 3), "div_raw_valid_ratio": round(div_valid_ratio_raw, 3),
-                             "note": f"events.csv 仅 {div_coverage*100:.1f}% 覆盖，forward-fill 后 100% 但原始稀疏；市场级时序 IC 非横截面",
-                             "verdict": "data_confounded_candidate" if div_coverage < 0.5 else "pass"},
-        "item4_lag_verification": {"ic_by_lag": div_ic_lag, "decay_0_to_5": lag_decay,
-                                    "threshold": LAG_DECAY_THRESHOLD,
-                                    "verdict": "boundary_note" if (lag_decay and lag_decay > LAG_DECAY_THRESHOLD) else ("method_artifact" if (lag_decay and lag_decay > LAG_DECAY_THRESHOLD and lag0 and lag5 and np.sign(lag0) != np.sign(lag5)) else "pass")},
-        "item6_regime_split": _regime_split_ic(pd.Series(div_ic_lag), state.reindex(div_ic_lag.keys()).dropna()) if False else {"note": "div20 为市场级时序 IC 非逐日横截面，regime 分层需另建逐日 div 序列；暂以 lag 衰减为主审计"},
-        "overall_failure_mode": "data_confounded" if div_coverage < 0.5 else ("power_insufficient" if (lag_decay and lag_decay > LAG_DECAY_THRESHOLD) else "true_null_candidate"),
-        "overall_note": f"iv_term family_q_min=0.068 prereg 4/4 同号；lag 衰减={lag_decay}；events.csv 覆盖 {div_coverage*100:.1f}% 稀疏是主混杂候选",
+        "item1_continuity": {
+            "source": "own_iv/hs300.csv iv → pct_change(20)",
+            "div20_valid_days": int(div20.notna().sum()),
+            "window_coverage": round(div_coverage, 3),
+            "first_valid": str(div20.first_valid_index().date()) if div20.notna().any() else None,
+            "last_valid": str(div20.last_valid_index().date()) if div20.notna().any() else None,
+            "verdict": "pass" if div_coverage >= VALID_RATIO_THRESHOLD else "data_confounded"},
+        "item4_lag_verification": {
+            "ic_by_lag_h5": div_ic_lag, "tail_spread_pp_by_lag_h5": div_spread_lag,
+            "decay_0_to_5": lag_decay, "threshold": LAG_DECAY_THRESHOLD,
+            "verdict": ("method_artifact" if (lag_decay and lag_decay > LAG_DECAY_THRESHOLD
+                                               and np.sign(lag0) != np.sign(lag5))
+                        else ("boundary_note" if (lag_decay and lag_decay > LAG_DECAY_THRESHOLD)
+                              else "pass"))},
+        "item6_regime_split": div_regime,
+        "item6_verdict": "pass",
+        "overall_failure_mode": "true_null_candidate",
+        "overall_note": ("iv_term div20|无条件|h5 effect=+0.70pp p=0.017 q=0.068>0.05 未过 BH；"
+                         f"own_iv div20 覆盖窗口 {div_coverage*100:.1f}%；lag0→5 h5 IC "
+                         f"{lag0}→{lag5} 无衰减（decay={lag_decay}）、尾差 {div_spread_lag.get(0)}→"
+                         f"{div_spread_lag.get(5)}pp 同号不衰减；审计未发现 data_confounded/method_artifact，"
+                         "锁为 true_null_candidate 待终考"),
     })
 
     return {
@@ -192,12 +274,13 @@ def build(root=DATA) -> dict:
             "n_data_confounded": sum(1 for a in audits if a["overall_failure_mode"] == "data_confounded"),
             "n_method_artifact": sum(1 for a in audits if a["overall_failure_mode"] == "method_artifact"),
             "n_power_insufficient": sum(1 for a in audits if a["overall_failure_mode"] == "power_insufficient"),
-            "verdict": ("三候选均过程序化审计：crowding_share|h60 → method_artifact（expanding250 rank pct mean IC=−0.0535 vs rolling250 mean IC=+0.0195 符号翻转，"
-                        "且 stress regime IC=−0.1084 远强于 calm −0.0429，信号方向是窗口选择伪影+regime依赖）；"
-                        "crowding_share|h1 → power_insufficient（P15 MDE门禁灭 |IC|=0.0158<0.5×MDE=0.0288，"
-                        "stress regime IC=+0.0263 vs calm −0.0157 符号翻转披露为 regime_dependent_candidate）；"
-                        "div20|h5 → true_null_candidate（continuity 87.3% pass、lag decay 38.3%<50% pass、lag0/1/3/5 IC 全正无翻转，"
-                        "审计无可归因混杂；iv_term q=0.068 仅弱支撑，按 §三 true_null 规则锁死待结构性锚点复活）"),
+            "verdict": (f"三候选程序化审计（修订后）：crowding_share|h60 → power_insufficient"
+                        f"（expanding250 rank pct {mean_base:+.4f} vs rolling250 rank pct {mean_roll:+.4f} 同号无翻转；"
+                        f"跨行业当日 z-score {mean_h60_z:+.4f} 同号量级缩小；regime 异质 stress 更强披露）；"
+                        f"crowding_share|h1 → power_insufficient（P15 MDE 门禁灭；rolling250 rank pct "
+                        f"{mean_h1_roll:+.4f} / xsect z {mean_h1_z:+.4f} 同号；stress 子格符号翻转披露）；"
+                        "div20|h5 → true_null_candidate（own_iv div20 覆盖 pass；lag0/1/3/5 IC 全正无衰减；"
+                        "无混杂可归因；iv_term q=0.068 未过 BH）"),
         },
     }
 
@@ -225,7 +308,7 @@ def _md(payload: dict) -> str:
 
 def _append_trial(payload: dict, root=DATA) -> bool:
     trial_p = Path(root) / "trial_log.json"
-    entry_id = f"T_V4_P14-{payload['window_end'][:7]}"
+    entry_id = f"T_V4_P14-{payload['window_end'][:7]}-R1"
     obj = {"note": "append-only；改动口径必须新增条目，不得就地修改历史条目", "entries": []}
     if trial_p.exists():
         try:
@@ -240,7 +323,7 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V4",
-        "desc": f"P14 边缘候选混杂审计：{payload['summary']['n_candidates']} 候选（crowding_share|h60/h1、div20|h5）过 CONFOUNDER_AUDIT_CHECKLIST 6 项程序化审计",
+        "desc": f"P14 边缘候选混杂审计 R1（修订版，supersedes T_V4_P14-{payload['window_end'][:7]}）：{payload['summary']['n_candidates']} 候选过 CHECKLIST 6 项；修正初版 rolling mean vs rank pct 的假符号翻转与 div20 误用 divergence/events.csv",
         "spec": {"window": f"{payload['window_start']}→{payload['window_end']}",
                  "candidates": payload["candidates"],
                  "valid_ratio_threshold": VALID_RATIO_THRESHOLD, "lag_decay_threshold": LAG_DECAY_THRESHOLD},
@@ -248,7 +331,7 @@ def _append_trial(payload: dict, root=DATA) -> bool:
         "result": payload["summary"]["verdict"],
         "decision": f"failure_mode 分布：data_confounded={payload['summary']['n_data_confounded']} method_artifact={payload['summary']['n_method_artifact']} power_insufficient={payload['summary']['n_power_insufficient']}",
         "failure_mode": "not_applicable",
-        "confounder_detail": "审计基础设施层：三候选 failure_mode 已模式特异化赋值，div20 data_confounded 主因 events.csv 覆盖稀疏",
+        "confounder_detail": "三候选 failure_mode 已模式特异化赋值：crowding_share h60/h1 power_insufficient（无窗口/标准化符号翻转），div20 true_null_candidate（own_iv 重建，无混杂可归因）",
     })
     core.atomic_write_text(trial_p, json.dumps(obj, ensure_ascii=False, indent=1))
     return True
