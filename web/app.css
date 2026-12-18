@@ -163,7 +163,7 @@ a.daily-view.active b{color:var(--brand-deep)}
 .topnav a.tn-item.active .tn-tag{color:var(--brand-deep);border-color:var(--brand)}
 
 
-/* 公共 layout/nav（11 页共用；页面只保留各自业务样式） */
+/* 公共 layout/nav（13 页共用；页面只保留各自业务样式） */
 .logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:17px;padding:2px 8px 20px}
 .logo .mark{width:26px;height:26px;border-radius:8px;background:var(--mark-grad);display:grid;place-items:center;color:#fff;font-size:13px}
 .logo img.mark{background:none;display:block;object-fit:cover;border-radius:6px}
@@ -175,7 +175,7 @@ a.daily-view.active b{color:var(--brand-deep)}
 .nav-item .ico{width:16px;text-align:center;font-size:14px}
 
 
-/* 公共 layout（11 页共用；.wrap 宽度由各页业务决定） */
+/* 公共 layout（13 页共用；.wrap 宽度由各页业务决定） */
 html,body{margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
 a{text-decoration:none;color:inherit}
@@ -212,3 +212,10 @@ span[data-asof].data-fresh:not(#topDate)::after{content:" · 最新";font-size:1
    中性色，既不像「最新」那样误导，也不像「落后」那样夸大整页陈旧。 */
 .wb-badge.is-partial{color:var(--neu);border-color:var(--neu);background:var(--neu-bg)}
 .wb-badge.is-stale{color:var(--cau);border-color:var(--cau);background:var(--cau-bg)}
+
+/* 2026-12-18 内联样式收敛：规范源=mood.html 逐字块，12 页去重并入（agent-6 P2）。 */
+*{box-sizing:border-box}
+.card{background:var(--bg-card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
+.sec-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.loading{padding:60px;text-align:center;color:var(--text-3)}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 26px 60px}
