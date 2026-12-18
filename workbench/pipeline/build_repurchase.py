@@ -26,13 +26,14 @@ config.REPURCHASE_START 起。
 import pandas as pd
 
 from workbench.config import REPURCHASE_ROLL, REPURCHASE_START
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 OUT = DATA / "mood_repurchase.csv"
 
 
 def fetch():
     import akshare as ak
+    throttle(0.35)
     d = ak.stock_repurchase_em()
     d = d.drop_duplicates(subset=["股票代码", "回购起始时间"], keep="last").copy()
     d["date"] = pd.to_datetime(d["回购起始时间"], errors="coerce")

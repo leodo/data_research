@@ -14,13 +14,14 @@
 """
 import pandas as pd
 
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 OUT = DATA / "mood_a_pb.csv"
 
 
 def fetch():
     import akshare as ak
+    throttle(0.35)
     d = ak.stock_a_all_pb()
     d["date"] = pd.to_datetime(d["date"])
     d = d.sort_values("date").set_index("date")

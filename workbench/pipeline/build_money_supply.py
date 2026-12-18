@@ -20,13 +20,14 @@ M1-M2 剪刀差（货币供应量，公开数据自算）
 import pandas as pd
 
 from workbench.config import M1M2_START
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 OUT = DATA / "mood_m1m2.csv"
 
 
 def fetch():
     import akshare as ak
+    throttle(0.35)
     d = ak.macro_china_money_supply_em()
     month = d["月份"].astype(str).str.extract(r"(\d{4})年(\d{1,2})月")
     d["date"] = pd.to_datetime(month[0] + "-" + month[1].str.zfill(2) + "-01", errors="coerce")

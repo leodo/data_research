@@ -15,13 +15,14 @@
 """
 import pandas as pd
 
-from workbench.core import DATA, TODAY, log
+from workbench.core import DATA, TODAY, log, throttle
 
 OUT = DATA / "mood_fund_position.csv"
 
 
 def fetch():
     import akshare as ak
+    throttle(0.35)
     d = ak.fund_stock_position_lg()
     d["date"] = pd.to_datetime(d["date"])
     d = d.sort_values("date").set_index("date")

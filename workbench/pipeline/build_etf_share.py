@@ -85,7 +85,8 @@ def fetch_sse_day(ds: str) -> dict[str, float]:
             try:
                 code = str(x.get("SEC_CODE")).zfill(6)
                 v = float(x.get("TOT_VOL")) * 10000.0
-            except (TypeError, ValueError):
+            except (TypeError, ValueError) as e:
+                print(f"[etf_share] SSE 行解析跳过: {type(e).__name__}")
                 continue
             if code in SSE_CODES and np.isfinite(v) and v > 0:
                 out[code] = v
@@ -140,7 +141,8 @@ def _fetch_worker_sh(ds: str) -> dict[str, float]:
         try:
             code = str(row.get("code")).zfill(6)
             v = float(row.get("shares_10k")) * 10000.0
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as e:
+            print(f"[etf_share] 行解析跳过: {type(e).__name__}")
             continue
         if code in SSE_CODES and np.isfinite(v) and v > 0:
             out[code] = v
@@ -178,7 +180,8 @@ def fetch_szse_xlsx(start: str, end: str) -> dict[str, dict[str, float]]:
             dd = pd.to_datetime(row[cols["日期"]]).strftime("%Y%m%d")
             code = str(int(float(row[cols["基金代码"]]))).zfill(6)
             v = float(str(row[share_col]).replace(",", ""))
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError) as e:
+            print(f"[etf_share] SZSE 行解析跳过: {type(e).__name__}")
             continue
         if code in SZSE_CODES and np.isfinite(v) and v > 0:
             out.setdefault(dd, {})[code] = v

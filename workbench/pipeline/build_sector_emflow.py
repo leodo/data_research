@@ -34,6 +34,7 @@ import time
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import requests
 
 from workbench.core import (DATA, audit_presence, log, stamp_collected, throttle,
@@ -241,6 +242,12 @@ def build() -> dict[str, Any]:
     boards_out: dict[str, dict] = {}
     unmapped: list[dict] = []
     ok = 0
+    # 增量起点：缓存末日期前 1 天（只增不减合并兜底重复日）；首跑用固定下界。
+    hist_start = "2026-06-01"
+    cache_dates = [r["date"] for b in (cache.get("boards") or {}).values()
+                   for r in b.get("rows") or []]
+    if cache_dates:
+        hist_start = (pd.Timestamp(max(cache_dates)) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     for bk, name in sorted(names.items()):
         sw = _match_sw(name)
         if sw is None:
@@ -249,7 +256,7 @@ def build() -> dict[str, Any]:
         old = (cache.get("boards") or {}).get(bk, {}).get("rows") or []
         new = None
         for attempt in range(2):
-            new = _fetch_board_range(sess, bk, "2026-06-01")
+            new = _fetch_board_range(sess, bk, hist_start)
             if new is not None:
                 break
         if new is None:

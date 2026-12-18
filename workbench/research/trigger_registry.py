@@ -131,7 +131,8 @@ def _build_iv_inversion(root: Path, cal: pd.DatetimeIndex) -> pd.DataFrame:
                 res = slope_from_rows(rows_300, stem, "000300", S)
                 if res is not None and res.get("slope_pp") is not None:
                     slope_pp.loc[d] = res["slope_pp"]
-            except (OSError, ValueError, json.JSONDecodeError):
+            except (OSError, ValueError, json.JSONDecodeError) as e:
+                print(f"[trigger_registry] {d} 斜率源读取跳过: {type(e).__name__}")
                 continue
     fired = slope_pp < 0
     cov = slope_pp.notna()

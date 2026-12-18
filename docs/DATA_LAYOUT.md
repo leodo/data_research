@@ -27,9 +27,9 @@ data/
 ├─ delisted_bad/             退市股坏文件隔离区（腾讯 hfq 源返回负价；禁删，可追溯）
 ├─ sector_crowding.json/.js  板块韭菜浓度页面产物（纯派生，零网络；可重建）
 ├─ sector_crowding_full.json/.js  板块浓度全量回退产物（?full=1 才加载；纯派生）
- ├─ em_sector_flow.json  东财板块小单资金流源缓存（datacenter RPT_INDUSTRY_FUNDFLOW；只增不减合并；可重建约 129 请求）
- ├─ em_sector_flow_audit.json  板块资金流连续性审计（对照交易日历，只审计不插值）
- ├─ sector_emflow.json/.js  板块散户资金脉冲页面产物（申万一级聚合；纯派生自源缓存）
+├─ em_sector_flow.json  东财板块小单资金流源缓存（datacenter RPT_INDUSTRY_FUNDFLOW；只增不减合并；可重建约 129 请求）
+├─ em_sector_flow_audit.json  板块资金流连续性审计（对照交易日历，只审计不插值）
+├─ sector_emflow.json/.js  板块散户资金脉冲页面产物（申万一级聚合；纯派生自源缓存）
 ├─ storage_report.json/.js   数据体检报告（只读扫描 data/ 元数据 + manifest；可重建，零网络）
 ├─ _trade_calendar.csv       官方交易日历缓存（7 天有效，供无网络校验复用）
 ├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）
@@ -77,9 +77,9 @@ data/
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
-├─ etf_share_wide.csv         16 只宽基 ETF 份额宽表（date + 16 代码，单位份；沪市交易所日频 + 深市 TDX F10 回填，只增不减）
-├─ etf_share_index.csv        按 7 个指数分组的份额（亿份，REGISTRY 序列）
-├─ etf_share_total.csv        16 只合计份额（亿份，REGISTRY 序列）
+├─ etf_share_wide.csv         35 只宽基 ETF 份额宽表（date + 35 代码，单位份；沪市交易所日频 + 深市 TDX F10 回填，只增不减）
+├─ etf_share_index.csv        按 13 个指数分组的份额（亿份，REGISTRY 序列）
+├─ etf_share_total.csv        35 只合计份额（亿份，REGISTRY 序列）
 ├─ etf_share_tdx_cnfebd.csv   通达信 F10 日频份额原表（code,date,shares,change_wan,change_pct；万份→份，需本机终端）
 ├─ etf_share_quarterly.csv    东财 F10 季末份额锚点（date,code,shares_yi；季末口径，不进日频图）
 ├─ etf_share_audit.json       份额宽表日期覆盖审计（深市起点/硬缺口，T+1 口径）

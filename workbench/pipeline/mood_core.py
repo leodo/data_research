@@ -63,6 +63,7 @@ from workbench.clock import clock as market_clock
 # 1997-12 起，数值随数据更新），由 calc_rp 按交易日 ffill 对齐国债。
 # 缓存 key 用 all_pe_lg，确保不会复用旧的坏缓存 mood_all_pe.csv。
 def fetch_all_pe():
+    throttle(0.35)
     d = ak.stock_market_pe_lg()
     d["date"] = pd.to_datetime(d["日期"])
     return sjoin(d.set_index("date")["平均市盈率"], "all_pe_lg")
@@ -91,6 +92,7 @@ def fetch_bond10():
     try:
         # 2026-12-16 V3_P10：源实测有 2002-01-04 起数据，原 start_date="20100101"
         # 是 fetch 参数自截（Tier2 实证扩展段与生产重叠段 max|diff|=0.0000）。
+        throttle(0.35)
         fresh = ak.bond_zh_us_yield_em(start_date="20020101")
     except Exception as e:  # noqa: BLE001 - 东财接口异常种类不固定
         log(f"    [bond10] 抓取失败：{type(e).__name__}，沿用本地缓存")
@@ -395,6 +397,7 @@ def fetch_pcr_index(key):
 
 # 3) 新基金发行：按成立日期聚合募集份额，近90日滚动日均
 def fetch_fund_issue():
+    throttle(0.35)
     d = ak.fund_new_found_em()
     d["成立日期"] = pd.to_datetime(d["成立日期"], errors="coerce")
     d["募集份额"] = pd.to_numeric(d["募集份额"], errors="coerce")
@@ -406,6 +409,7 @@ def fetch_fund_issue():
 
 # 基金指数（代理 pgjj_zsy / zzpgnh）
 def fetch_fund_index():
+    throttle(0.35)
     d = ak.index_zh_daily_sina(symbol="sh000011")  # 上证基金指数
     d["date"] = pd.to_datetime(d["date"])
     return sjoin(d.set_index("date")["close"], "fund_index")
@@ -413,6 +417,7 @@ def fetch_fund_index():
 
 # 神奇指标分子：沪深300全收益（用沪深300价格指数代理）
 def fetch_hs300():
+    throttle(0.35)
     d = ak.index_zh_daily_sina(symbol="sh000300")
     d["date"] = pd.to_datetime(d["date"])
     return sjoin(d.set_index("date")["close"], "hs300")
@@ -420,6 +425,7 @@ def fetch_hs300():
 
 # 神奇指标分母：中债综合财富指数
 def fetch_bond_idx():
+    throttle(0.35)
     d = ak.bond_composite_index_cbond(indicator="财富", period="总值")
     d["date"] = pd.to_datetime(d["date"])
     return sjoin(d.set_index("date")["value"], "bond_idx")
@@ -434,6 +440,7 @@ SW_CACHE = DATA / "sw_industries"
 
 def fetch_sw_industries():
     SW_CACHE.mkdir(exist_ok=True)
+    throttle(0.35)
     info = ak.index_first_info_sw()
     codes = info["行业代码"].astype(str).str.replace(".SI", "", regex=False).tolist()
     names = dict(zip(info["行业代码"].astype(str).str.replace(".SI", "", regex=False), info["行业名称"]))

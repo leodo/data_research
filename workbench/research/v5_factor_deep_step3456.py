@@ -88,7 +88,8 @@ def _load_iv_inversion(root: Path, window: pd.DatetimeIndex) -> pd.Series:
                 near_mean = np.mean(near_ivs)
                 far_mean = np.mean(far_ivs)
                 slope_pp.loc[d] = (near_mean - far_mean) / near_mean * 100.0 if near_mean > 0 else np.nan
-        except (OSError, ValueError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, json.JSONDecodeError, KeyError) as e:
+            print(f"[v5_step3456] {d} 曲面斜率跳过: {type(e).__name__}")
             continue
     return slope_pp
 

@@ -28,7 +28,8 @@ def _load_entries(root: Path) -> dict:
             old = json.loads(trial_p.read_text(encoding="utf-8"))
             if isinstance(old, dict) and isinstance(old.get("entries"), list):
                 obj["entries"] = old["entries"]
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            print(f"[v4_ledger] trial 历史读取跳过（首跑无文件属正常）: {type(e).__name__}")
             pass
     return {"path": trial_p, "obj": obj}
 

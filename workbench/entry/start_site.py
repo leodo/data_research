@@ -229,28 +229,28 @@ def _p_futures():
 
 
 def _p_index_min():
-    """恐贪指数的产物是多指数字典，取最早的日期作为「整包是否最新」的判据。"""
+    """恐贪指数的产物是多指数字典。2026-12-18 级联修复：取 max 而非 min——
+    zz2000 等个别指数结构性 T+1（发布滞后），min 会让 fg 每小时判 stale 并拖动
+    vix_panel/daily_report/review 全链小时级重跑。max=最新可得指数日期，
+    整包落后才触发重建；个别指数滞后由其自身审计兜底。"""
     try:
         with open(os.path.join(DATA, "index_data.json"), encoding="utf-8") as f:
             d = json.load(f)
         ds = [_iso(v.get("date")) for v in (d.get("indices") or {}).values() if v.get("date")]
         ds = [x for x in ds if x]
-        return min(ds) if ds else None
+        return max(ds) if ds else None
     except Exception:
         return None
 
 
 def _p_mood():
-    """情绪面板：主产物与三个 PCR 源都要到位，任一落后就带动重跑补齐。"""
-    d = _json_date(os.path.join(DATA, "mood_data.json"), "data_date")
-    days = [x for x in (
-        _csv_last(os.path.join(DATA, "mood_pcr.csv")),
-        _csv_last(os.path.join(DATA, "mood_pcr_hs300.csv")),
-        _csv_last(os.path.join(DATA, "mood_pcr_zz1000.csv")),
-    ) if x]
-    if not d or not days:
-        return None
-    return min([d] + days)
+    """情绪面板探针：2026-12-18 级联修复——只看主产物 mood_data.json 的 data_date。
+    全市场 mood_pcr.csv 结构性 T+1（末行恒落后一个交易日），旧实现 min(主产物, 三PCR源)
+    让 mood 每小时判 stale，拖动 confirm/cn_stress/factor_matrix/audit_efficacy/
+    horizon_profile/daily_confidence/daily_report/option_chain/home_summary/review
+    共 11 步小时级重跑并反复污染 composite_contract 冻结基线。PCR 滞后改由
+    mood 自身日频重建（16:10+）吸收；三 PCR 源 csv 的覆盖由各自审计兜底。"""
+    return _json_date(os.path.join(DATA, "mood_data.json"), "data_date")
 
 
 # lag = 允许落后的交易日数：0 日频当日可获取，1 为 T+1 发布，5 周频，45 月频。
@@ -368,7 +368,7 @@ STEPS_RAW = [
          depends=("crowding",)),
 
     # ---- 板块散户资金脉冲：东财板块日频资金流（小单口径），独立采集步 ----
-    dict(key="sector_emflow", group="sector", label="板块小单资金流(东财散户口径)",
+    dict(key="sector_emflow", group="mood", label="板块小单资金流(东财散户口径)",
          module="workbench.pipeline.build_sector_emflow",
          probe=_p_json("sector_emflow.json", "meta.as_of"), lag=0,
          audit="em_sector_flow_audit.json"),

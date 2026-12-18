@@ -163,6 +163,8 @@ def _cbond_series(cb: pd.DataFrame, tenor: str, curve: str) -> pd.Series:
 def fetch_shibor() -> pd.Series:
     import akshare as ak
 
+    from workbench.core import throttle
+    throttle(0.35)
     df = ak.interest_rate_interbank_em(
         market="上海银行同业拆借市场", symbol="Shibor人民币", indicator="3月")
     s = pd.to_numeric(df.set_index("报告日")["利率"], errors="coerce").dropna()

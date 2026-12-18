@@ -38,6 +38,9 @@ def main() -> int:
 
     class FakeSseResp:
         # SSE commonQuery.do 原始响应：TOT_VOL 单位万份
+        def raise_for_status(self):
+            pass  # f059bd1 给 fetch_sse_day._get 加了 raise_for_status，合成帧必须补齐
+
         def json(self):
             return {"result": [
                 {"SEC_CODE": "510300", "TOT_VOL": 5.793439e6},
@@ -198,11 +201,19 @@ def main() -> int:
                 a, b = w.loc[d, c], lg.loc[d, c]
                 if pd.notna(a) and pd.notna(b) and float(b) > 0:
                     ratios.append(float(a) / float(b))
-        # 旧缓存 mood_etf_shares_raw.csv 存的是 SSE TOT_VOL 原样（万份当份用）；
-        # 2026-12-18 单位修复后宽表为正确份值，比值应恒为 1e4。
-        s.check("三只重叠份额宽表=旧缓存×1e4（万份单位修复后恒等）",
-                bool(ratios) and max(abs(r / 1e4 - 1) for r in ratios) < 1e-3,
-                f"n={len(ratios)} max_ratio_dev={max(abs(r / 1e4 - 1) for r in ratios) if ratios else None}")
+        # 2026-12-18 单位收敛后：旧缓存 mood_etf_shares_raw.csv（ak.fund_etf_scale_sse
+        # 基金份额原样，份）与宽表（TOT_VOL×1e4 修复后，份）同为份单位，比值恒为 1。
+        # 单位修复的实质校验改为对公开数值的绝对锚点（CHANGELOG 2026-12-18：
+        # 510300 自 2018-01-02 49.5 亿份起、至 2026-12-17 607.2 亿份）。
+        s.check("三只重叠份额宽表=旧缓存恒等（同单位份）",
+                bool(ratios) and max(abs(r - 1.0) for r in ratios) < 1e-6,
+                f"n={len(ratios)} max_dev={max(abs(r - 1.0) for r in ratios) if ratios else None}")
+        a1 = w.loc["20180102", "510300"] if "20180102" in w.index else None
+        a2 = w.loc["20261217", "510300"] if "20261217" in w.index else None
+        s.check("510300 绝对锚点（49.5亿份/607.2亿份，±1%）",
+                a1 is not None and a2 is not None
+                and abs(a1 / 4.95e9 - 1) < 0.01 and abs(a2 / 6.072e10 - 1) < 0.01,
+                f"a1={a1} a2={a2}")
     else:
         print("  SKIP  生产宽表/旧缓存不存在（CI 空数据）")
     q_file = ROOT / "data" / "etf_share_quarterly.csv"

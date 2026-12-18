@@ -28,7 +28,7 @@ import akshare as ak
 import pandas as pd
 
 from workbench.core import (DATA, TODAY, audit_daily_continuity, atomic_write_text,
-                            log, stamp_manifest, trade_dates)
+                            log, stamp_manifest, throttle, trade_dates)
 
 OUT = DATA / "mood_below_net.csv"
 AUDIT = DATA / "mood_below_net_audit.json"
@@ -37,6 +37,7 @@ MAX_GAP = 7
 
 def fetch():
     """纯抓取（主流程与校验器 L3 共用）：一次返回全历史，含去重/排序/截尾。"""
+    throttle(0.35)
     d = ak.stock_a_below_net_asset_statistics()
     d["date"] = pd.to_datetime(d["date"])
     d["below_net_ratio"] = pd.to_numeric(d["below_net_asset_ratio"], errors="coerce") * 100

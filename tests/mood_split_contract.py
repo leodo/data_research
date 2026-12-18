@@ -37,17 +37,20 @@ def main() -> int:
     s.check("PCR 使用日期门控", 'get_or_fetch("pcr", fetch_pcr, max_age_hours=12' in src
             and "retry_hours=0.5" in src and "def pcr_max_age_hours" not in src)
 
-    # 情绪步探针必须同时看 PCR，不能只认主产物日期
+    # 情绪步探针：2026-12-18 级联修复后只看主产物 mood_data.json 的 data_date。
+    # 全市场 mood_pcr.csv 结构性 T+1（末行恒落后一个交易日），旧 min(主产物,三PCR)
+    # 让 mood 每小时判 stale 并拖动 11 个派生步小时级重跑、反复污染 composite 冻结基线。
     from workbench.entry import start_site as ss
     with tempfile.TemporaryDirectory() as td:
         Path(td, "mood_pcr.csv").write_text("date,pcr\n2026-12-01,1.2\n", encoding="utf-8")
         Path(td, "mood_data.json").write_text('{"data_date":"2026-12-02"}', encoding="utf-8")
         with mock.patch.object(ss, "DATA", td):
-            s.check("情绪探针取主产物与 PCR 的较早日期", ss._p_mood() == "2026-12-01", str(ss._p_mood()))
+            s.check("情绪探针取主产物日期（PCR 结构性滞后不再拖动）",
+                    ss._p_mood() == "2026-12-02", str(ss._p_mood()))
         step = next(x for x in ss.STEPS if x["key"] == "mood")
         s.check("情绪步使用新探针", step["probe"] is ss._p_mood)
 
-    # 风格 PCR（IO/MO）也必须进入情绪探针：任一落后都不能判最新
+    # 风格 PCR（IO/MO）不进探针：主产物自判，PCR 滞后由 mood 日频重建吸收
     with tempfile.TemporaryDirectory() as td:
         for name in ("mood_pcr.csv", "mood_pcr_hs300.csv", "mood_pcr_zz1000.csv"):
             Path(td, name).write_text("date,v\n2026-12-02,0.7\n", encoding="utf-8")
@@ -56,7 +59,8 @@ def main() -> int:
             s.check("三条 PCR 都到位时探针为当日", ss._p_mood() == "2026-12-02", str(ss._p_mood()))
         Path(td, "mood_pcr_zz1000.csv").write_text("date,v\n2026-12-01,0.7\n", encoding="utf-8")
         with mock.patch.object(ss, "DATA", td):
-            s.check("风格 PCR 落后时探针回退", ss._p_mood() == "2026-12-01", str(ss._p_mood()))
+            s.check("风格 PCR 落后时探针不回退（主产物自判）",
+                    ss._p_mood() == "2026-12-02", str(ss._p_mood()))
 
     from workbench.registry import REGISTRY
     reg = {e["key"]: e for e in REGISTRY}

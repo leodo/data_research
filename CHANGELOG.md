@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-18 — 板块韭菜浓度 P0+P1：增维 + 东财板块小单资金流独立采集步（5a90552）
+
+- **P0 增维（纯派生零网络）**：`build_sector_crowding` 扩 15 列——成交额占比 `amt_share` 与自身 484 日滚动分位 `amt_pct`（样本<250 记 NaN）、浓度分自身分位 `self_pct`、Δ5 日 `d5`、涨停家数 `limit_up`/最高连板 `max_streak`（阈值按代码段分置：科创创业 20%/北交所 30%/主板 10%，ST 无法从代码识别按 10% 近似会漏部分 ST 涨停）、三因子板块内均值 `f_chase/f_spike/f_amt`、上涨占比/离散度、`ret`/`streak`（groupby cumsum）。`sector.html` 排行扩列+历史曲线叠加自身分位虚线；首屏 summary 7 列控载荷 690KB（预算 1.2MB 内），完整 15 列走 `?full=1`。口径边界上页面：横截面分位每日必有高低，判断异常拥挤须结合自身两年分位与成交额占比量级。
+- **P1 散户资金脉冲（独立联网步 sector_emflow）**：新模块 `build_sector_emflow` 走东财数据中心 `RPT_INDUSTRY_FUNDFLOW`（datacenter-web 双主机——当日 push2 集群 IP 级 TLS 封禁时的存活通道），最新交易日单页发现 128 板块代码+名称，关键词规则表全量映射申万一级 31 行业（实测 unmapped=0 / missing_sw=[]；「炼化及贸易」先于「贸易」防词序碰撞）。缓存 `em_sector_flow.json` 按板块按日期只增不减合并 + `stamp_collected` 盖章 + `audit_presence` 日历审计（只审计不插值）。产物 `sector_emflow.json/.js` 申万聚合（今日小单净占比/净额、5 日累计、占比自身分位≥40 样本），页面新增「散户资金脉冲」卡片含浓度分对照列（两口径独立并列，背离时优先信资金流）。口径警示：东财小单=散户+游资拆单混合非纯散户；历史深度约 138 交易日仅短期脉冲参照。**交叉验证**：银行Ⅱ 12-18 小单净额 +3.64 亿/净占比 +1.26% 与 push2his daykline 独立样例完全一致。
+- **六步准入齐全**：MANIFEST_EXEMPT 豁免登记（字典型缓存先例）/DAG 步 probe+audit/pages 资产与前置步/products+storage 分级登记/catalog 体积表重生成/`tests.em_sector_flow_contract`（18 断言零网络）/FEATURES+DATA_LAYOUT+README+OPERATIONS 计数同步（35 步/39 脚本/21 产物）。
+- **顺手修复**：`composite_v2` 陈旧 17 天（step=None 不在 DAG 靠手动构建）用项目自带 `research/build_composite_v2.py` 刷新至 12-18，products_check 转绿。
+- **既有红（stash 基线证实与本批无关）**：error_budget 90>85、composite_contract 基线漂移 103/1263、research_golden 日频面板漂移（fixture 永不刷新型）、warn_budget hard=2、etf_share 2/8 崩溃、option_governance SSE 源索引 FAIL。
+
 ## 2026-12-18 — 宽基份额当日更新链路 + SSE 万份单位修复（全历史重抓）
 
 - **当日时效**：待抓窗口从 `expected(LAG=1)` 扩到 `expected(0)`（最近收盘交易日当日），小时档 16:10-23:10 在交易所发布后首槽自动补当日；深交所官方 xlsx（`CATALOGID=scsj_fund_jjgm`，当日发布、单位已是份）近 12 日窗口逐次覆盖直连；对方同源 Worker 代理上交所设为可选主通道（`A_ETF_WORKER_KEY` 无 key 时跳过，杜绝逐日 401 噪声）。时效不晚于对方页面（对方 cron 工作日 23:00 一次）。
