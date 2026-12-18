@@ -65,6 +65,9 @@ MANIFEST_EXEMPT = {
     # 东财板块小单资金流源缓存：字典型元数据（板块代码→逐日资金流行），
     # 同 option_oi_stats 类内部缓存；由 build_sector_emflow 盖章，不进 REGISTRY。
     "em_sector_flow",
+    # L0 因子宽表：纯派生宽表（24 卡片 history + hs300 对齐变换层），无单一 value 列语义，
+    # 不进 REGISTRY；值级校验由 tests.research_golden 承担。2026-12-18 agent-1 P2 补登记。
+    "factor_matrix",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。

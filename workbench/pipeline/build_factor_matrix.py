@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from workbench import config as C
+from workbench.core import stamp_manifest
 from workbench.factor_utils import (DATA, TRANSFORM_DEFS, TRANSFORM_KEYS, bh_fdr, detect_freq,
                           log, make_transforms, spearman, write_json_js, year_ks,
                           year_medians)
@@ -229,6 +230,10 @@ cols["hs300"] = hs.loc[START:]
 MAT = pd.DataFrame(cols, index=hs.loc[START:].index)
 MAT.index.name = "date"
 MAT.to_csv(DATA / "factor_matrix.csv", float_format="%.6f", encoding="utf-8")
+# 2026-12-18 agent-1 P2：派生宽表补盖章（原零出处登记）。宽表无单一 value 列语义，
+# 不进 REGISTRY；值级校验由 research_golden 承担（见 verify.py MANIFEST_EXEMPT 注释）。
+stamp_manifest("factor_matrix", source="workbench 研究因子宽表纯派生（对齐后变换层）",
+               collector="workbench.pipeline.build_factor_matrix")
 log(f"[L0] 宽表 {MAT.shape[0]} 行 × {MAT.shape[1]} 列 -> data/factor_matrix.csv")
 
 

@@ -223,6 +223,11 @@
     document.getElementById("histTitle").textContent = obj.name + " · 浓度分历史";
     var dates = obj.date, vals = obj.score, pcts = obj.pct;
     var amtP = obj.amt_pct || [], selfP = obj.self_pct || [];
+    // 2026-12-18 agent-6 P2：dates 空时 d[0] 为 undefined 的守卫。
+    if (!dates.length) {
+      document.getElementById("histNote").textContent = "该板块无浓度分历史";
+      return;
+    }
     var n = currentWin || dates.length;
     var s = Math.max(0, dates.length-n);
     var d = dates.slice(s), v = vals.slice(s), p = pcts.slice(s),
