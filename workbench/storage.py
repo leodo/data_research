@@ -191,6 +191,52 @@ STORAGE_POLICY: list[dict[str, Any]] = [
     dict(key="_research", level="A", group="研究", label="中间研究产物",
          rebuild="python -m workbench.research.<对应模块>",
          reason="DATA_LAYOUT：研究产物可重建，供报告复现。"),
+    # ---- 2026-12-18 agent-6 P1/P2：研究/期权审计产物分级补登记（原落 U 级致 storage 页红警告）----
+    dict(key="odds_audit", level="A", group="研究审计", label="赔率审计产物（无页面消费）",
+         rebuild="python -m workbench.research.odds_audit（或 start_site --only=research）",
+         reason="纯派生零网络秒级重建；页面不消费，供研究核验与报告引用。"),
+    dict(key="odds_audit_alt", level="A", group="研究审计", label="赔率审计 alt 口径产物（无页面消费）",
+         rebuild="随 odds_audit 步重建", reason="纯派生零网络秒级重建。"),
+    dict(key="odds_audit_zz500", level="A", group="研究审计", label="赔率审计中证500口径产物（无页面消费）",
+         rebuild="随 odds_audit 步重建", reason="纯派生零网络秒级重建。"),
+    dict(key="odds_audit_zz1000", level="A", group="研究审计", label="赔率审计中证1000口径产物（无页面消费）",
+         rebuild="随 odds_audit 步重建", reason="纯派生零网络秒级重建。"),
+    dict(key="own_iv.js", level="A", group="期权", label="自建 IV 页面派生（秒级）",
+         rebuild="随 own_iv 步重建", reason="由 data/own_iv/ 源缓存秒级派生；源缓存本体仍 B 级。"),
+    dict(key="target_audit", level="A", group="研究审计", label="目标审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="verifiability", level="A", group="研究审计", label="可验证性审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="verifiability.md", level="A", group="研究审计", label="可验证性审计报告 markdown",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="bottom_final", level="A", group="研究审计", label="底部分位终检产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="ic_audit", level="A", group="研究审计", label="IC 审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="confirm_probe", level="A", group="研究审计", label="确认探针产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="event_audit", level="A", group="研究审计", label="事件审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="long_history_audit", level="A", group="研究审计", label="长历史审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="bottom_oos", level="A", group="研究审计", label="底部 OOS 产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="pooling", level="A", group="研究审计", label="池化审计产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="pooling.md", level="A", group="研究审计", label="池化审计报告 markdown",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="_ec_test.js", level="A", group="研究审计", label="EC 测试产物（无页面消费）",
+         rebuild="随 research 链重建", reason="纯派生零网络秒级重建。"),
+    dict(key="pages_sig", level="A", group="运行时件", label="页面签名缓存",
+         rebuild="随启动链自动重建", reason="启动时页面签名快照，删掉只丢历史签名。"),
+    dict(key="index_px", level="B", group="源缓存", label="指数价格缓存",
+         rebuild="随恐贪链 fetch_index 重抓", reason="东财指数日线源缓存，重建需逐指数抓取。"),
+    dict(key="research", level="D", group="研究", label="研究产物目录",
+         rebuild="随 research 链重建", reason="daily/mood 页面消费的研究产物目录，多页面共享。"),
+    dict(key="sw_industry_cons.json", level="B", group="行业", label="申万行业成分映射元数据",
+         rebuild="随 sector cons 步重抓申万接口", reason="字典型元数据（代码→行业），重建需逐行业抓申万接口。"),
+    dict(key="sw_industry_hist.json", level="B", group="行业", label="申万点时行业历史元数据",
+         rebuild="随 sector hist 步重抓申万接口", reason="字典型元数据（股票→逐日行业归属），重建需重抓申万接口。"),
     dict(key="mood_all_pe.csv", level="A", group="坏缓存", label="坏缓存（无消费者）",
          rebuild="不需要重建", reason="DATA_LAYOUT：已知历史遗留，无消费者，可删。"),
     dict(key="mood_total_mv.csv", level="A", group="坏缓存", label="坏缓存（无消费者）",
@@ -223,6 +269,25 @@ PAGE_ARTIFACT_PREFIXES = (
     "mood_data", "mood_summary", "index_data", "option_summary", "option_chain.json",
     "option_chain.js", "vix_panel", "cb_data", "futures_data", "home_summary",
     "daily_report", "review_data", "odds_audit", "cn_stress.json", "cn_stress.js",
+    # 2026-12-18 agent-6 P2 batch 2：web/ 实测消费产物补登（消费扫描证据见提交说明）。
+    "composite_v2", "confidence_data", "confirm_data", "efficacy_audit", "factor_matrix",
+    "horizon_profile", "research_cards", "rsi_breadth", "sector_emflow", "storage_report",
+    "alerts", "last_update",
+)
+
+# 源端原始缓存精确集：重建需重新抓取（B 级），与 etf_share 豁免理由同源。
+_RAW_CACHE_EXACT = frozenset((
+    "mood_turnover_raw.csv", "mood_turnover_raw2.csv", "mood_turnover_sse.csv",
+    "mood_turnover_amt.csv", "mood_turnover_done.csv", "zz2000_index_cache.csv",
+    "mood_erp_attrib.csv", "etf_share_wide.csv", "etf_share_tdx_cnfebd.csv",
+    "etf_share_quarterly.csv", "mood_etf_shares_raw.csv", "mood_bond10_raw.csv",
+))
+
+# 派生状态/日志前缀：秒级重建（A 级）。
+_DERIVED_STATE_PREFIXES = (
+    "native_freq", "noise_check", "rolling_origin", "state_strat", "cross_market",
+    "hs300_fear_greed", "trial_log", "horizon_profile_runs", "mood_holder_change_progress",
+    "mood_turning_meta", "ops_status",
 )
 
 # 需要单独列出的嵌套资产（相对 data/ 的 posix 路径）：回测底座索引是状态机输入，
@@ -257,6 +322,16 @@ def _policy_for(name: str, registry: list[dict] | None = None) -> dict[str, Any]
             continue
         if _match(rel, p["key"]):
             return p
+    # 2026-12-18 agent-6 P2 batch 2：审计后缀 / 原始缓存精确集 / 派生态前缀规则。
+    if name.endswith("_audit.json"):
+        return dict(key=name, level="A", group="研究审计", label=name,
+                    rebuild="随对应审计链零网络重建", reason="审计产物，秒级重建，无页面消费。")
+    if name in _RAW_CACHE_EXACT:
+        return dict(key=name, level="B", group="源缓存", label=name,
+                    rebuild="随对应抓取步重抓", reason="源端原始缓存，重建需重新抓取。")
+    if name.startswith(_DERIVED_STATE_PREFIXES):
+        return dict(key=name, level="A", group="派生态", label=name,
+                    rebuild="随对应链重建", reason="派生状态/日志产物，秒级重建。")
     # 修复前备份：_mood_before_*.json / _futures_before_*.json 等，保守禁删
     if name.startswith(("_mood_before_", "_futures_before_", "_turnover_rate_before_")):
         return dict(key=name, level="C", group="修复备份", label=name,
@@ -270,11 +345,30 @@ def _policy_for(name: str, registry: list[dict] | None = None) -> dict[str, Any]
                     reason="DATA_LAYOUT：源端缓存（便宜）mood_*.csv 日频汇总，可删，重抓几分钟。",
                     note=f"REGISTRY 登记；采集者 {rec.get('collector', '')}")
     # 页面产物兜底：.json/.js 且不是元数据/状态文件
-    if name.endswith((".json", ".js")) and not name.startswith(("_", "module_", "bootstrap")):
+    if name.endswith((".json", ".js", ".jsonl")) and not name.startswith(("_", "module_", "bootstrap")):
         if any(name.startswith(pre) for pre in PAGE_ARTIFACT_PREFIXES):
             return dict(key=name, level="A", group="页面产物", label=name,
                         rebuild="python -m workbench.entry.start_site（对应步骤）",
                         reason="纯展示产物，可由构建链秒级重建。")
+    # 2026-12-18 agent-6 P2：下划线运行时/探针件分级（原 80 项落 U 级致 storage 页红警告）。
+    if name.startswith("_"):
+        if name.startswith("_quarantine"):
+            return dict(key=name, level="C", group="修复隔离区", label=name,
+                        rebuild="修复链隔离产物", reason="规则 3：隔离不删除；验收后可清。")
+        if name in ("_manifest.json", "_verify_report.json"):
+            return dict(key=name, level="D", group="状态输入", label=name,
+                        rebuild="随校验链重生成", reason="verify/governance 门禁共享状态输入，多消费者。")
+        if name.endswith(("_probe.json", "_probe.js")):
+            return dict(key=name, level="A", group="探针产物", label=name,
+                        rebuild="随对应探针链零网络重建", reason="探针中间产物，秒级重建。")
+        if name.endswith(".png"):
+            return dict(key=name, level="A", group="截图产物", label=name,
+                        rebuild="随 review/复盘链重生成", reason="评审截图，可重生成。")
+        if name.endswith(".log"):
+            return dict(key=name, level="A", group="运行日志", label=name,
+                        rebuild="运行期自动追加", reason="运行日志，删掉只丢历史。")
+        return dict(key=name, level="A", group="运行时件", label=name,
+                    rebuild="运行期自动重建", reason="下划线运行时中间件，秒级重建。")
     return dict(key=name, level="U", group="未分类", label=name,
                 rebuild="—", reason="未在分级表登记，保守按禁删处理；如需清理请先登记等级。")
 
