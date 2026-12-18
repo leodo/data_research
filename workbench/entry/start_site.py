@@ -667,6 +667,20 @@ def scheduled_refresh(only=()):
         if not ok:
             _SCHED_FAIL_N = _SCHED_FAIL_N + 1
         _write_stamp(ok, f"定时增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
+        # 2026-12-18 周六到期归档挂链（agent-7 P2）：snapshot_cleanup 原仅手动运行，
+        # 按 AGENTS 调度归属挂进程序自身周六轮；只移动不删除、可恢复、零网络。
+        if datetime.datetime.now().weekday() == 5:
+            try:
+                import subprocess
+                r = subprocess.run(
+                    [sys.executable, str(ROOT / "tools" / "snapshot_cleanup.py"),
+                     "--apply", "--yes"],
+                    capture_output=True, text=True, timeout=300)
+                tail = (r.stdout or "").strip().splitlines()
+                print(f"[定时] 周六快照到期归档 rc={r.returncode} "
+                      f"{tail[-1] if tail else ''}", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"[定时] 快照归档异常：{type(e).__name__}: {e}", flush=True)
         print(f"[定时] {'完成' if ok else '部分失败'}；下一小时只补仍未到位的步骤。", flush=True)
     except Exception as e:  # noqa: BLE001
         print(f"[定时] 检查/更新异常：{type(e).__name__}: {e}", flush=True)

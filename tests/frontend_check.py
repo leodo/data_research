@@ -208,6 +208,14 @@ def main() -> int:
         s.check(f"{page} 懒加载器接入且无 eager vendor 标签",
                 "lib/lazy_echarts.js" in h
                 and '<script src="../vendor/echarts.min.js"></script>' not in h)
+    # 守卫重入函数存在性：懒加载守卫的 then(重入) 目标函数必须真实存在，防改名静默断链。
+    _GUARD_FNS = {"cb": ("cbMk",), "daily": ("renderChart",), "futures": ("futuresInit",),
+                  "indicators": ("drawMain", "drawFactors"), "option": ("draw",),
+                  "us": ("initCharts",), "vix": ("cnStressRenderChart", "vixRenderCharts")}
+    for page, fns in _GUARD_FNS.items():
+        blob = read(f"web/{page}.html") + read(f"web/{page}.js")
+        s.check(f"{page} 守卫重入函数存在", all(f in blob for f in fns),
+                str([f for f in fns if f not in blob]))
     s.check("review 无 echarts 消费（eager tag 已删）",
             "echarts" not in read("web/review.html"))
 
