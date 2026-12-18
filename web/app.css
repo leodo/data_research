@@ -1,4 +1,4 @@
-/* 公共主题/布局/导航变量：11 页共用（index/refresh/indicators/mood/daily/review/vix/option/futures/us/cb）。
+/* 公共主题/布局/导航变量：13 页共用（index/refresh/indicators/mood/daily/review/vix/option/futures/us/cb/sector/storage）。
  * 以 mood.html 的全量变量表为准，其余页面是其子集；页面只保留业务卡片样式。
  * 改配色只需改本文件；主题由 <html data-theme="dark"> 切换。
  * 必须在各页面内联 <style> 之前加载。 */

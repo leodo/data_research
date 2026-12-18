@@ -49,7 +49,8 @@ def _probe_pe_gap() -> list[dict]:
         rec = {"code": code, "start": GAP_START, "end": GAP_END}
         try:
             core.throttle()
-            r = requests.get(SW_API, params=params, headers=SW_HEADERS, timeout=60, verify=False)
+            r = requests.get(SW_API, params=params, headers=SW_HEADERS, timeout=60, verify=True)
+        # 2026-12-18 agent-5 P2：恢复证书校验（原 verify=False 关 TLS 校验直连源）。
             rec["http_status"] = int(r.status_code)
             d = (r.json() or {}).get("data") or {}
             rows = d.get("results") or []

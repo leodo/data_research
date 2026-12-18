@@ -42,7 +42,7 @@ import akshare as ak
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
 from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, log, pct_score,
-                            retry, throttle, write_json_js)
+                            retry, stamp_manifest, throttle, write_json_js)
 
 END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
@@ -123,6 +123,7 @@ FACTOR_UNIT = {k: "%" for k in FACTOR_NAME}
 
 # ---------------------------------------------------------------- 数据获取
 def fetch_index(code: str) -> pd.DataFrame:
+    throttle(0.35)  # 2026-12-18 节流补全：fetch_turnover 连发与主流程循环均经此函数
     df = ak.index_zh_daily_sina(symbol=code)
     df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
     return df.set_index("date").sort_index()
@@ -205,6 +206,7 @@ def fetch_zz2000_index() -> pd.Series:
         except Exception:
             old = None
     try:
+        throttle(0.35)
         d = ak.index_zh_hist_em(symbol="932000", period="daily",
                                 start_date="20220101", end_date=END)
         d["日期"] = pd.to_datetime(d["日期"]).dt.strftime("%Y-%m-%d")
@@ -215,7 +217,10 @@ def fetch_zz2000_index() -> pd.Series:
             s = s[~s.index.duplicated(keep="last")].sort_index()
             s.name = "close"
         try:
-            s.to_csv(cache)
+            # 2026-12-18 agent-1 P2：原子写 + 出处盖章（原裸 to_csv 绕过盖章链）。
+            atomic_write_text(cache, s.to_csv())
+            stamp_manifest("zz2000_index_cache", source="东财 index_zh_hist_em 932000",
+                            collector="workbench.pipeline.build_fear_greed.fetch_zz2000_index")
         except Exception:
             pass
         return s
@@ -228,6 +233,7 @@ def fetch_zz2000_index() -> pd.Series:
 
 
 def fetch_futures(symbol: str) -> pd.Series:
+    throttle(0.35)
     df = ak.futures_main_sina(symbol=symbol, start_date=START, end_date=END)
     df["日期"] = pd.to_datetime(df["日期"]).dt.strftime("%Y-%m-%d")
     s = df.set_index("日期")["收盘价"]
@@ -236,6 +242,7 @@ def fetch_futures(symbol: str) -> pd.Series:
 
 
 def fetch_bond() -> pd.Series:
+    throttle(0.35)
     df = ak.bond_treasury_index_cbond()
     df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
     s = df.set_index("date")["value"]
@@ -500,12 +507,14 @@ def fetch_qvix(kind: str) -> pd.Series:
 
 def fetch_constituents(index_code: str) -> list[str]:
     if index_code == "399006":  # 创业板指用深证接口
+        throttle(0.35)
         df = ak.index_stock_cons(symbol=index_code)
         codes = []
         for c in df["品种代码"].astype(str).str.zfill(6).tolist():
             prefix = "sh" if c.startswith(("5", "6", "9")) else "sz"
             codes.append(prefix + c)
         return sorted(set(codes))
+    throttle(0.35)
     df = ak.index_stock_cons_csindex(symbol=index_code)
     codes = []
     for c in df["成分券代码"].astype(str).tolist():
@@ -563,7 +572,10 @@ def _fetch_strength_full(index_code: str, cache_path: str):
             return pd.read_csv(fallback)
         raise RuntimeError("成分股历史抓取全部失败")
     df = pd.concat(frames, ignore_index=True)
-    df.to_csv(cache_path, index=False)
+    # 2026-12-18 agent-1 P2：原子写 + 出处盖章（原裸 to_csv 绕过盖章链）。
+    atomic_write_text(cache_path, df.to_csv(index=False))
+    stamp_manifest(f"strength_{index_code}_cache", source="东财/新浪成分股逐股日线",
+                    collector="workbench.pipeline.build_fear_greed")
     print(f"  成分股缓存完成：{len(df)} 行，成功 {df['code'].nunique()} 只 ({time.time()-t0:.0f}s)", flush=True)
     return df
 

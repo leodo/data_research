@@ -5,12 +5,15 @@
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from tests._harness import Suite
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ("index", "indicators", "mood", "daily", "review", "vix", "option", "futures", "us", "cb")
+# 2026-12-18 agent-6 审查：原只覆盖 10 页，sector/storage/refresh 空过；补全 13 页。
+PAGES = ("index", "indicators", "mood", "daily", "review", "vix", "option",
+         "futures", "us", "cb", "sector", "refresh", "storage")
 
 
 def main() -> int:
@@ -19,6 +22,16 @@ def main() -> int:
         txt = (ROOT / "web" / f"{name}.html").read_text(encoding="utf-8")
         s.check(f"{name} skip link", 'class="skip-link"' in txt and 'href="#main"' in txt, name)
         s.check(f"{name} main role", 'role="main"' in txt and 'tabindex="-1"' in txt, name)
+        s.check(f"{name} main 地标唯一（无嵌套双 main）", txt.count("<main") <= 1
+                and txt.count('id="main"') + txt.count('role="main"') >= 1, name)
+        # thead 列数与空态 colspan 对账（agent-6：sector 曾 colspan=6 对 10 列表头）
+        for tm in re.finditer(r"<thead><tr>(.*?)</tr></thead>", txt, re.S):
+            n_th = tm.group(1).count("<th")
+            after = txt[tm.end():tm.end() + 400]
+            cm = re.search(r'<td colspan="(\d+)" class="empty"', after)
+            if cm:
+                s.check(f"{name} 空态 colspan={cm.group(1)} 与表头 {n_th} 列一致",
+                        int(cm.group(1)) == n_th, f"thead th={n_th}")
     css = (ROOT / "web/app.css").read_text(encoding="utf-8")
     s.check("浅色三级文字对比度变量", "--text-3:#5f6672" in css
             and "--chart-axis-label:#5f6672" in css)

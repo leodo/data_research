@@ -32,9 +32,24 @@ MANIFEST = DATA / "_manifest.json"
 # _trade_calendar / option_trade_cal 都是交易日历缓存的出处章（非 REGISTRY 数据序列），
 # 前者由 core.trade_dates 盖、后者由 option_core._trading_days 盖；dag_contract 单独断言前者。
 MANIFEST_EXEMPT = {
-    "futures_rank_src", "option_cffex_zip", "option_czce_first_seen",
-    "option_live", "option_contract_registry", "own_iv", "_trade_calendar",
-    "option_trade_cal", "etf_share", "etf_share_tdx",
+    # 2026-12-18 agent-1 审查补逐键理由（对齐 option_oi_stats 格式）：
+    # 期指会员排名源缓存：东财 futures_rank 原始快照，build_futures 消费后派生
+    # futures_rank_cov 进 REGISTRY；源缓存本身无 value 列语义。
+    "futures_rank_src",
+    # CFFEX 官方 zip 包源缓存：中金所每日汇总文件原样落盘，解压后派生持仓序列进 REGISTRY。
+    "option_cffex_zip",
+    # 郑商所合约首次见到登记表：合约生命周期元数据（首见日），非数值序列。
+    "option_czce_first_seen",
+    # 期权盘中实时快照缓存：盘中抓取原样落盘，收盘官方链由 option_eod 派生进 REGISTRY。
+    "option_live",
+    # 期权合约登记表：合约代码→到期日/行权价元数据，非日频数值序列。
+    "option_contract_registry",
+    # 自建 IV 源缓存：交易所期权收盘隐含波动率原始行，build_own_iv 派生 own_iv_* 进 REGISTRY。
+    "own_iv",
+    "_trade_calendar", "option_trade_cal",
+    # ETF 份额宽表源缓存：上交所/深交所/通达信三源原始份额落盘，派生 etf_share_total/index
+    # 进 REGISTRY；宽表本身为盖章源缓存（同 mood_etf_shares_raw 先例）。
+    "etf_share", "etf_share_tdx",
     # 官方每日聚合持仓量缓存（option_core.official_oi_stats，SSE+SZSE option_daily_stats）：
     # 按日 json 缓存 + stamp_once，作期权链核验的信任锚；无 probe/无 REGISTRY value 列，
     # 与 own_iv 同类内部缓存，不进 REGISTRY。2026-12-11 补登记（manifest 键 ⊆ 豁免 门禁）。
@@ -163,6 +178,10 @@ def check_l2(entry, s, cal, no_network, now=None):
             verdict = "WARN" if verdict == "PASS" else verdict
         elif entry.get("sparse") and g["n"] <= int(entry.get("sparse_max", 3)):
             reasons.append(f"稀疏源缺口 {g['start']}~{g['end']}({g['n']}日)")
+            verdict = "WARN" if verdict == "PASS" else verdict
+        elif any(g["start"] >= s0 and g["end"] <= s1
+                 for s0, s1, _ in entry.get("registered_gaps", [])):
+            reasons.append(f"已登记源侧洞 {g['start']}~{g['end']}({g['n']}日)")
             verdict = "WARN" if verdict == "PASS" else verdict
         else:
             reasons.append(f"硬缺口 {g['start']}~{g['end']}({g['n']}日)")

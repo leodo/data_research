@@ -446,10 +446,17 @@ def global_throttle(min_interval: float = 0.35, path=None) -> None:
             last = float(ts.read_text(encoding="utf-8").strip())
         except Exception:
             last = 0.0
-        wait = last + min_interval - time.time()
+        # 2026-12-18 agent-1 P2：跨进程时间戳必须用墙上时钟（monotonic 进程本地不可共享），
+        # 但加时钟回拨守卫：now 远落后于 last 视为异常跳变，重置时间戳不等待；
+        # 写入取 max(now, last) 防回拨后窗口漏算。
+        now = time.time()
+        wait = last + min_interval - now
         if wait > 0:
-            time.sleep(wait)
-        atomic_write_text(ts, str(time.time()))
+            if now < last - min_interval * 2:
+                wait = 0.0
+            else:
+                time.sleep(wait)
+        atomic_write_text(ts, str(max(time.time(), last)))
 
 
 @contextmanager

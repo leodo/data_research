@@ -55,6 +55,15 @@ def main():
         if OUT.exists():
             return
         raise
+    # 2026-12-18 agent-1 P1：整表覆盖加覆盖度守卫（源降级部分历史时保留旧缓存）。
+    if OUT.exists():
+        try:
+            _old = pd.read_csv(OUT, index_col=0, parse_dates=True)
+            if len(_old) and df.index.max() < _old.index.max():
+                log(f"[m1m2] 源覆盖倒退（新末 {df.index.max().date()} < 旧缓存末 {_old.index.max().date()}），保留旧缓存")
+                return
+        except Exception as e:
+            log(f"[{tag}] 覆盖度守卫读取旧缓存失败，按新数据覆盖：{type(e).__name__}")
     df.to_csv(OUT, date_format="%Y-%m-%d")
     log(f"输出 {OUT.name}：{len(df)} 个月点，{df.index.min().date()} ~ {df.index.max().date()}")
     r = df.iloc[-1]

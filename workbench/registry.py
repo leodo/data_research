@@ -228,14 +228,21 @@ from workbench.pipeline.build_industry_pe import INDUSTRY_CODES as _SW_PE_CODES
 _SW_PE_RANGE = (0.0, 500.0)   # 实测回填占位；min/max 越界时由测量脚本调整
 
 for _c in _SW_PE_CODES:
-    REGISTRY.append(dict(
+    _reg = dict(
         key=f"industry_pe_sw_{_c}", file=f"mood_industry_pe_sw_{_c}.csv",
         value="pe", freq="D", start=None, step="industry_val", lag=1,
         refetch=("workbench.pipeline.build_industry_pe",
                   f"fetch_industry_pe_sw_{_c}", "full"),
         range=_SW_PE_RANGE,
         source=f"swsresearch index_analysis_report 一级行业 {_c} pe"
-               f"（T+1 早晨发布收盘口径 lag=1）"))
+               f"（T+1 早晨发布收盘口径 lag=1）")
+    if _c == "801950":
+        # 源侧 era 洞登记：SW 官方 API 直询 count=0（p18_repair_attempt R2 证实）、
+        # akshare 重取缺失并集与缓存一致（p18_repair_r4）；工具链无法补，维持 data_confounded。
+        _reg["registered_gaps"] = [(
+            "2017-01-23", "2021-12-10",
+            "源侧公式确认 0 行（SW 官方 API 直询）；工具链无法补；维持 data_confounded")]
+    REGISTRY.append(_reg)
 
 REGISTRY.append(dict(
     key="market_pe_sw_a", file="mood_market_pe_sw_a.csv", value="pe",

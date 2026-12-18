@@ -104,7 +104,10 @@ def fetch_bond10():
         if old is None or fresh["日期"].max() >= old["日期"].max():
             old = fresh
             try:
-                old.to_csv(raw, index=False)
+                # 2026-12-18 agent-1 P2：原子写 + 出处盖章（原裸 to_csv 绕过盖章链）。
+                atomic_write_text(raw, old.to_csv(index=False))
+                stamp_manifest("mood_bond10_raw", source="东财 bond_zh_us_yield_em",
+                                collector="workbench.pipeline.mood_core.fetch_bond10")
             except Exception as e:  # noqa: BLE001
                 log(f"    [bond10] 缓存写入失败：{type(e).__name__}")
 

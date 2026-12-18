@@ -95,6 +95,8 @@ data/
 ├─ mood_market_pe_sw_a.csv    市场 PE 对照列（申万市场表征 801300 沪深300 PE，同源同口径）
 ├─ industry_pe_sw_audit.json  行业 PE 连续性审计（逐行业对照官方日历；短缺口≤7 日插值逐日登记；顶层 hard_gaps 收最近 120 日窗口）
 ├─ market_pe_sw_a_audit.json  市场 PE 连续性审计（平面结构含 hard_gaps）
+├─ index_px/                指数价格缓存（sz399006/sh000852/sh000905 日线收盘；恐贪链 fetch_index 抓取盖章）
+├─ _research/               研究层派生目录（cn_stress/global_stress/margin_detail_daily.csv 等；零网络纯派生，agent-7 2026-12-18 登记）
 └─ _yahoo/                   跨市场对照用的少量外部数据
 ```
 

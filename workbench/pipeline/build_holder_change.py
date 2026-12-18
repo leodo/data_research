@@ -231,6 +231,16 @@ def main():
             return
         raise
 
+    # 2026-12-18 agent-1 P1：整表覆盖加覆盖度守卫（源降级部分历史时保留旧缓存）。
+    if OUT.exists():
+        try:
+            _old = pd.read_csv(OUT, index_col=0, parse_dates=True)
+            if len(_old) and g.index.max() < _old.index.max():
+                log(f"[holder_change] 源覆盖倒退（新末 {g.index.max().date()} < 旧缓存末 {_old.index.max().date()}），保留旧缓存")
+                return
+        except Exception as e:
+            log(f"[{tag}] 覆盖度守卫读取旧缓存失败，按新数据覆盖：{type(e).__name__}")
+
     g.to_csv(OUT, date_format="%Y-%m-%d")
     col = f"net_amt_roll{HOLDER_CHANGE_ROLL}"
     r = g.iloc[-1]

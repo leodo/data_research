@@ -108,9 +108,11 @@ def _check_scope_reality(s: Suite) -> None:
     s.check("not_in_odds_scope 的行确实 scope=none", not mismatch,
             str(mismatch[:5]))
     n_none = sum(1 for r in obj["rows"] if r["scope"] == "none")
-    s.check("scope=none 计数与 ODDS_SCOPE 登记数互补",
-            n_none + len(CAT.ODDS_SCOPE) <= obj["n_keys"],
-            f"none={n_none} registered={len(CAT.ODDS_SCOPE)}")
+    # 2026-12-18 agent-5 P2：弱不等式改精确相等——ledger 全错只要总和凑数即过的漏洞关闭；
+    # 实测 62(none)+9(ODDS_SCOPE)=71(n_keys) 恰好互补，双向集合对账见 :103-107。
+    s.check("scope=none 计数与 ODDS_SCOPE 登记数精确互补",
+            n_none + len(CAT.ODDS_SCOPE) == obj["n_keys"],
+            f"none={n_none} registered={len(CAT.ODDS_SCOPE)} n_keys={obj['n_keys']}")
 
 
 def _check_csv_and_zero_network(s: Suite) -> None:

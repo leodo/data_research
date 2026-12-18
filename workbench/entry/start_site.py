@@ -282,7 +282,9 @@ STEPS_RAW = [
     dict(key="margin", group="mood", label="两融余额增速",
          module="workbench.pipeline.build_margin", probe=_p_csv("mood_margin.csv", "date"), lag=1),
     dict(key="pb", group="mood", label="全A PB(月频)",
-         module="workbench.pipeline.build_pb", probe=_p_csv("mood_a_pb.csv", "date"), lag=0),
+         module="workbench.pipeline.build_pb", probe=_p_csv("mood_a_pb.csv", "date"), lag=1),
+         # 2026-12-18 lag 0→1（agent-2 P2#7）：月频源行为月末行+偶发当日行，源不写当日行时
+         # own=上月末<expected(当日) 每小时无限重抓；lag=1 容忍 T+1。
     dict(key="breadth", group="mood", label="全A市场宽度",
          module="workbench.pipeline.build_breadth", probe=_p_csv("mood_breadth.csv", "date"), lag=0,
          audit="mood_breadth_audit.json"),
@@ -352,8 +354,10 @@ STEPS_RAW = [
     # ---- 期权专栏：独立链 ----
     dict(key="option_chain", group="option", label="期权合约链(微笑/持仓)",
          module="workbench.pipeline.build_option_chain",
-         probe=_p_json("option_chain.json", "meta.data_date"), lag=0,
+         probe=_p_json("option_chain.json", "meta.data_date"), lag=1,
          audit="option_eod_audit.json", depends=("mood", "own_iv")),
+    # 2026-12-18 lag 0→1（agent-2 P2#8）：源晚发布时探针停 T-1 判失败每小时白烧全链抓取；
+    # lag=1 容忍发布滞后，源当日发布后探针前进自然触发一次抓取。
 
     # ---- 期指持仓：独立链（收盘后披露，T日傍晚可用）----
     dict(key="futures", group="futures", label="期指持仓(前20会员净多空+回看)",
@@ -364,8 +368,10 @@ STEPS_RAW = [
     # ---- 板块韭菜浓度：纯派生步，只读 stockcache 共享层 + 行业映射，零网络 ----
     dict(key="sector", group="mood", label="板块韭菜浓度(交易拥挤代理)",
          module="workbench.pipeline.build_sector_crowding",
-         probe=_p_json("sector_crowding.json", "meta.as_of"), lag=0,
-         depends=("crowding",)),
+         probe=_p_json("sector_crowding.json", "meta.as_of"), lag=0),
+    # 2026-12-18 depends=("crowding",) 删除（agent-2 P2#9）：build_sector_crowding 只读
+    # stockcache stock_daily + sw_industry_hist.json，不读 mood_crowding.csv（grep 0 命中）；
+    # crowding 每次更新无谓拖 sector 重算。module_contract 独立重算 requires 保持自洽。
 
     # ---- 板块散户资金脉冲：东财板块日频资金流（小单口径），独立采集步 ----
     dict(key="sector_emflow", group="mood", label="板块小单资金流(东财散户口径)",
@@ -581,6 +587,9 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
 # 长驻进程里若上一轮补数还没结束，下一时点直接跳过，避免重叠抓取同一批源。
 
 _REFRESH_BUSY = False
+# 定时轮当日连续失败计数（2026-12-18 退避机制，agent-2 P2#4）；次日重置。
+_SCHED_FAIL_DAY = ""
+_SCHED_FAIL_N = 0
 _BASE_DUE_THREAD = None
 _BASE_DUE_LOCK = threading.Lock()
 
@@ -638,12 +647,25 @@ def scheduled_refresh(only=()):
         if not plan:
             print(f"[定时] 全部最新（{len(rows)} 步均已到位），本次不抓。", flush=True)
             return
+        # 2026-12-18 当日连续失败退避（agent-2 P2#4）：定时轮 ignore_attempts=True 绕过
+        # MAX_ATTEMPTS 节流，持久失败步骤每小时重试 8 次（东财封禁期 emflow 每轮 ~259 请求
+        # 砸封禁源）。同日连续 3 轮整体失败后跳过余下轮次，次日重置。
+        global _SCHED_FAIL_DAY, _SCHED_FAIL_N
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        if _SCHED_FAIL_DAY != today:
+            _SCHED_FAIL_DAY, _SCHED_FAIL_N = today, 0
+        if _SCHED_FAIL_N >= 3:
+            print(f"[定时] 当日已连续 {_SCHED_FAIL_N} 轮整体失败，跳过余下轮次（次日重置）。",
+                  flush=True)
+            return
         print_plan(rows, base, plan, terse=True)
         deps_ok, deps_msg = check_deps()
         if not deps_ok:
             print(f"[定时] 依赖不满足，跳过：{deps_msg}", flush=True)
             return
         ok = run_steps(plan)
+        if not ok:
+            _SCHED_FAIL_N = _SCHED_FAIL_N + 1
         _write_stamp(ok, f"定时增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
         print(f"[定时] {'完成' if ok else '部分失败'}；下一小时只补仍未到位的步骤。", flush=True)
     except Exception as e:  # noqa: BLE001
@@ -673,7 +695,7 @@ def start_scheduler(only=()):
                 time.sleep(1)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
-    print("[定时] 已启用：每日 16:10–23:10 每小时检查一次（只补落后步骤），周六 10:10 加查周频；"
+    print("[定时] 已启用：每日 16:10–23:10 每小时检查一次（只补落后步骤），周六 10:10 同样跑全量计划；"
           "--no-schedule 可关闭", flush=True)
 
 

@@ -29,8 +29,14 @@ BUDGET = {
     "tail": 8,
     "dead": 4,
     "sparse": 2,
-    "registered": 6,
+    # 2026-12-18 披露上调 6→7：industry_pe_sw_801950 源侧 era 洞（2017-01-23~2021-12-10，
+    # SW 官方 API 直询 count=0，p18_repair_attempt R2 证实 / p18_repair_r4 重取一致）经
+    # registry.py registered_gaps 登记进 verify 链，从 hard 移入 registered。
+    "registered": 7,
     "known": 2,
+    # 2026-12-18 新增桶=1：option_src_sse 缓存窗口层 133 日超保留期 120（滚动清理失效的
+    # 真实运维信号，预先存在；清理工具手动链未挂调度，见审查报告未做清单）。
+    "window": 1,
     "hard": 0,
 }
 
@@ -48,6 +54,8 @@ def classify(reason: str) -> str:
         return "registered"
     if "主列内部空值" in reason or "样本过短" in reason:
         return "known"
+    if "窗口层" in reason:
+        return "window"
     if "硬缺口" in reason:
         return "hard"
     return "other"
