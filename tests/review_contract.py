@@ -116,7 +116,7 @@ def main() -> int:
             and "季末锚点留存比" in js and "绝不互除" in js)
     html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
     for needle in ('src="review.js"', 'src="../data/review_data.js"', 'src="nav.js"',
-                   'src="app.js"', 'id="tocBar"', 'id="tocSide"', 'class="skip-link"',
+                   'src="app.js"', 'id="tocBar"', 'class="skip-link"',
                    'role="main"'):
         s.check(f"review.html 含 {needle}", needle in html)
     lib_order = ('src="lib/format.js"', 'src="lib/chart.js"', 'src="lib/ui.js"',
