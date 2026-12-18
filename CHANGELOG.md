@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-18 — 全项目 review 修复批次：六红归零 + P1/P2 补全 + 文档审计（76c83a2→79d8a61）
+
+- **六红全部转绿（基线对照证实均为既有红）**：error_budget 清 12 处单语句 handler 改带类型日志体；composite_contract 归因 fx_fe 源端第 3 次历史重述（仅该组件 378/826 点移动、余 7 组件零漂移）→ 基线重冻结 sha8=fdb4b7f4 + 探针级联修复止血；research_golden Δn=+2 归因轴增长（12-17/12-18 纳入重叠轴）非数据丢失 → fixture 重生成 sha256=33e5d7f66c3b；etf_share 2/8 崩溃=f059bd1 raise_for_status 与测试帧缺方法、7/8 恒等失败=单位收敛后两侧同为份单位（实测恒等比恒 1.0）→ 恒等校验+公开数值绝对锚点（510300 2018-01-02=49.5 亿份/2026-12-17=607.2 亿份 ±1%）；option_governance+warn_budget hard=0：SSE 12-07~16 八日覆盖缺口证实为采集侧漏采（源有数据）→ sse_raw(force=True) 补抓 561-580 行/日 + build_option_chain 重建 + option_chain probe lag 0→1；801950 源侧 era 洞经官方 API 直询 count=0 证据链登记 registry registered_gaps + verify.py registered_gaps 分支。
+- **探针级联修复（头牌发现）**：`_p_mood` 旧实现 min(主产物, 三 PCR 源) 使全市场 mood_pcr.csv 结构性 T+1 让 mood 每小时判 stale，拖动 11 步小时级重跑+反复污染冻结基线 → 改只看 mood_data.json 主产物 data_date；`_p_index_min` min→max（zz2000 结构性滞后不再阻塞整包）。**观察点验证**：17:10–20:10 轮 probe 恒 12-17→12-17 advanced=False（陈旧循环症状），21:10 轮修复后 advanced=True（12-17→12-18）。
+- **节流补全**：mood_core 7 处 + 单次 akshare 构建器 6 个 + build_fear_greed 主路径 6 处补 throttle(0.35)（调度器每日 16:10–23:10 触发链旧实现零间隔连打）。
+- **载荷批次**：sector_crowding_full.js 尾部裁剪 1000 交易日（raw 5.68→2.10MB、gzip 1.44→0.56MB，−61%；图表默认窗口 ≤500 日纯冗余）+ 三大回退产物纳入 JS_BUDGETS；lazy_echarts 扩展 8 图表页（eager 1.03MB 阻塞加载改懒加载守卫，review 无消费删 tag；frontend_check 锁定断言防回归）。
+- **存储分级批次**：U 级 80→0（storage 页红警告清零）——审计产物显式登记（odds_audit 四口径/own_iv.js 秒级派生/10 研究审计）、web/ 消费扫描 23 项补登页面产物前缀、_audit.json 后缀/原始缓存精确集/派生态前缀规则层、下划线运行时件分层（quarantine C/状态输入 D/探针截图日志 A）。
+- **文档审计批次**：docs/INDEX.md 补登 35 篇缺失；research/INDEX 计数刷新 92/35 步；ci.yml 补 frontend_unit 缺口；AGENTS 必跑清单补 smoke+CI 条件说明+周六名实对齐；README 期权口径改可核验（SSE 5 标的单日约 566 合约+商品期权官方缓存）。
+- **契约补全**：research_integrity §14 directional_promote audit↔conditional.json 逐格九字段恒等契约；research_ledger scope 计数弱不等式改精确互补（62+9=71）；factor_matrix 补盖章+MANIFEST_EXEMPT 登记；core.global_throttle 时钟回拨守卫；6 整表覆盖构建器覆盖度守卫；verify MANIFEST_EXEMPT 前 10 键逐键理由。
+- **快赢**：sector.html dates 空态守卫；emflow 电子化学品Ⅱ→801080 与申万归属错位披露；start_site 定时轮当日连续 3 轮整体失败退避+pb lag=1+sector depends 删除名实对齐。
+- **验证**：32 套件批次全绿 + 每批次门禁复跑全绿。残余披露：无浏览器运行时验证图表渲染顺序；option_src_sse 窗口层 133>120 超保留期清理工具未挂调度；内联样式收敛仅一半（.wrap/.card/.sec-head 等 4-12 页逐字重复）。
+
 ## 2026-12-18 — 板块韭菜浓度 P0+P1：增维 + 东财板块小单资金流独立采集步（5a90552）
 
 - **P0 增维（纯派生零网络）**：`build_sector_crowding` 扩 15 列——成交额占比 `amt_share` 与自身 484 日滚动分位 `amt_pct`（样本<250 记 NaN）、浓度分自身分位 `self_pct`、Δ5 日 `d5`、涨停家数 `limit_up`/最高连板 `max_streak`（阈值按代码段分置：科创创业 20%/北交所 30%/主板 10%，ST 无法从代码识别按 10% 近似会漏部分 ST 涨停）、三因子板块内均值 `f_chase/f_spike/f_amt`、上涨占比/离散度、`ret`/`streak`（groupby cumsum）。`sector.html` 排行扩列+历史曲线叠加自身分位虚线；首屏 summary 7 列控载荷 690KB（预算 1.2MB 内），完整 15 列走 `?full=1`。口径边界上页面：横截面分位每日必有高低，判断异常拥挤须结合自身两年分位与成交额占比量级。
