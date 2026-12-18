@@ -434,7 +434,8 @@
     };
   }
   function futuresInit(id) {
-    var el = $(id);
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(function(){futuresInit(id);});return;}
+        var el = $(id);
     if (!el) return null;
     var old = echarts.getInstanceByDom(el);
     if (old) old.dispose();

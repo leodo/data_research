@@ -197,7 +197,9 @@
   }
   function cnStressRenderChart(){
     var el=document.getElementById("cnStressChart");
-    if(!el||!window.echarts||!CS) return;
+    if(!el||!CS) return;
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(cnStressRenderChart);return;}
+    
     var h=CS.history||[]; if(!h.length) return;
     var th=(CS.meta&&CS.meta.thresholds)||{};
     var ch=echarts.init(el); charts.push(ch);
@@ -302,7 +304,8 @@
   }
 
   function vixRenderCharts(){
-    charts.forEach(function(c){try{c.dispose();}catch(e){}});charts.clear();
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(vixRenderCharts);return;}
+        charts.forEach(function(c){try{c.dispose();}catch(e){}});charts.clear();
     var cut=cutoff();
     (D.cards||[]).forEach(function(c){
       var el=document.getElementById("chart-"+c.key); if(!el||!window.echarts) return;

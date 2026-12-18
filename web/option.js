@@ -371,8 +371,8 @@
         if(!ch){ ch=echarts.init(el); chartByCode[code]=ch; charts.push(ch); }
         ch.setOption(opt, true);
       };
-      if(lazyObs){el.setAttribute("data-code",code);pending[code]=draw;lazyObs.observe(el);}
-      else draw();
+      if(lazyObs){el.setAttribute("data-code",code);pending[code]=function(){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(draw);else draw();};lazyObs.observe(el);}
+      else if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(draw);else draw();
       } catch(e){ if(window.console) console.warn("option card failed:", code, e); }
     });
     updateMode();

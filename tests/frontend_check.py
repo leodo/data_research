@@ -201,6 +201,15 @@ def main() -> int:
     s.check("sector 默认 summary + ?full=1 全量回退",
             "sector_crowding.js" in sector and "sector_crowding_full.js" in sector
             and "full=1" in sector)
+    # 2026-12-18 lazy_echarts 扩展锁定：8 图表页 eager 1.03MB 阻塞加载改懒加载守卫，
+    # review.html 无 echarts 消费直接删 tag。防回归：页面不得再引 eager vendor 标签。
+    for page in ("cb", "daily", "futures", "indicators", "option", "us", "vix"):
+        h = read(f"web/{page}.html")
+        s.check(f"{page} 懒加载器接入且无 eager vendor 标签",
+                "lib/lazy_echarts.js" in h
+                and '<script src="../vendor/echarts.min.js"></script>' not in h)
+    s.check("review 无 echarts 消费（eager tag 已删）",
+            "echarts" not in read("web/review.html"))
 
     return s.finish()
 

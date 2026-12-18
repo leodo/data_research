@@ -303,7 +303,8 @@
   }
 
   function renderChart(){
-    var el=document.getElementById("distChart"); if(!el||!window.echarts) return;
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(renderChart);return;}
+        var el=document.getElementById("distChart"); if(!el||!window.echarts) return;
     var h20=(D.horizons||[]).filter(function(x){return x.h===20;})[0]; if(!h20) return;
     var a=h20.dist20||[], b=h20.base20||[];
     if(!a.length||!b.length) return;

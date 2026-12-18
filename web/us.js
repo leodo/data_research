@@ -855,7 +855,7 @@
   var theme = "light";
 
   function initCharts(){
-    if(!window.echarts) return;
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(initCharts);return;}
     var c1 = $("candleChart"), c2 = $("seriesChart");
     if(c1 && !S.charts.candle) S.charts.candle = echarts.init(c1);
     if(c2 && !S.charts.series) S.charts.series = echarts.init(c2);

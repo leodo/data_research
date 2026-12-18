@@ -511,7 +511,8 @@
     charts.clear(); refs = {};
   }
   function cbMk(id){
-    var el = $(id);
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(function(){cbMk(id);});return;}
+        var el = $(id);
     if(!el) return null;
     var c = echarts.init(el);
     charts.push(c);
