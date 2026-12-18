@@ -366,7 +366,13 @@
     }
   }
 
-  confirmcardsDraw();
+  // 2026-12-18 lazy_echarts 扩展回归修复：mood.html 改懒加载后本脚本执行时
+  // window.echarts 未就绪，confirmcardsMk 静默跳过三张图（空占位）。loader 就绪后重绘。
+  if (window.echarts) {
+    confirmcardsDraw();
+  } else if (window.WB && window.WB.lazyECharts) {
+    window.WB.lazyECharts.ensure().then(function () { confirmcardsDraw(); });
+  }
   // 主题切换时重绘（项目 applyTheme 直接改属性，不派发事件）
   try {
     new MutationObserver(function (ms) {

@@ -195,6 +195,12 @@ def main() -> int:
     s.check("mood 图表初始化等待懒加载器",
             "lazyECharts" in moodjs and "renderChartsWithECharts" in moodjs
             and "moodChartsUnavailable" in moodjs)
+    # 2026-12-18 拐点确认层空占位回归锁：mood.html 懒加载后卡片脚本执行时
+    # window.echarts 未就绪，同步 init 静默跳过/抛错→空占位。三卡必须门控重绘。
+    for card in ("confirm_cards", "factor_audit_cards", "rsi_breadth_card"):
+        s.check(f"{card} 图表门控懒加载器就绪后重绘",
+                "lazyECharts" in read(f"web/{card}.js")
+                and "ensure().then" in read(f"web/{card}.js"))
     sector = read("web/sector.html")
     s.check("sector 图表初始化等待懒加载器",
             "lazyECharts" in sector and "sectorWithCharts" in sector)

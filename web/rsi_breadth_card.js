@@ -60,11 +60,13 @@
   html += '</div>';
   root.innerHTML = html;
 
+  var c1 = null, c2 = null;
+  function rbDrawCharts() {
   var zoom = { type: "inside", filterMode: "none", start: 80, end: 100 };
   var slider = { type: "slider", bottom: 6, height: 14, filterMode: "none", start: 80, end: 100,
                  borderColor: axisLine, textStyle: { color: textC, fontSize: 10 } };
 
-  var c1 = ChartRegistry.add(echarts.init(document.getElementById("rbChart1")));
+  c1 = ChartRegistry.add(echarts.init(document.getElementById("rbChart1")));
   c1.setOption({
     title: { text: "大盘 vs 小盘 RSI14", left: "center", textStyle: { fontSize: 12, color: textC, fontWeight: 600 } },
     tooltip: { trigger: "axis" },
@@ -85,7 +87,7 @@
     ]
   });
 
-  var c2 = ChartRegistry.add(echarts.init(document.getElementById("rbChart2")));
+  c2 = ChartRegistry.add(echarts.init(document.getElementById("rbChart2")));
   c2.setOption({
     title: { text: "差值（大盘 − 小盘）", left: "center", textStyle: { fontSize: 12, color: textC, fontWeight: 600 } },
     tooltip: { trigger: "axis" },
@@ -97,6 +99,11 @@
     series: [{ name: "差值", type: "bar", data: sp, barMaxWidth: 2,
                itemStyle: { color: function (p) { return p.value >= 0 ? "#e23b2e" : "#12864f"; } } }]
   });
+  }
+  // 2026-12-18 lazy_echarts 扩展回归修复：原同步 echarts.init 在执行时抛
+  // TypeError 整卡脚本死掉（空占位且连带 resize/目录挂载失效）。loader 就绪后重绘。
+  if (window.echarts) rbDrawCharts();
+  else if (window.WB && window.WB.lazyECharts) window.WB.lazyECharts.ensure().then(rbDrawCharts);
 
   window.addEventListener("resize", function () {
     try { ChartRegistry.resize(); } catch (e) {}

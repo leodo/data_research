@@ -398,7 +398,12 @@
     }
   }
 
-  factorauditcardsDraw();
+  // 2026-12-18 lazy_echarts 扩展回归修复：同 confirm_cards，loader 就绪后重绘。
+  if (window.echarts) {
+    factorauditcardsDraw();
+  } else if (window.WB && window.WB.lazyECharts) {
+    window.WB.lazyECharts.ensure().then(function () { factorauditcardsDraw(); });
+  }
   try {
     new MutationObserver(function (ms) {
       ms.forEach(function (m) { if (m.attributeName === "data-theme") factorauditcardsDraw(); });
