@@ -34,13 +34,21 @@ def main() -> int:
             == {"hs300", "zz500", "zz1000", "cyb", "a500", "cyb50", "sz100"})
 
     s.section("2/8 单位换算与源解析（合成帧，零网络）")
-    raw = pd.DataFrame({"基金代码": ["510300", "510310", "159919"],
-                        "基金份额": [5.793439e10, 3.3678644e10, 2.1330216676e10]})
-    import akshare as ak
+    import requests as rq
+
+    class FakeSseResp:
+        # SSE commonQuery.do 原始响应：TOT_VOL 单位万份
+        def json(self):
+            return {"result": [
+                {"SEC_CODE": "510300", "TOT_VOL": 5.793439e6},
+                {"SEC_CODE": "510310", "TOT_VOL": 3.3678644e6},
+                {"SEC_CODE": "159919", "TOT_VOL": 2.1330216676e6},
+            ]}
+
     with patched(core, throttle=lambda: None, retry=lambda fn, **kw: fn()):
-        with patched(ak, fund_etf_scale_sse=lambda date: raw):
+        with patched(rq, get=lambda url, params=None, headers=None, timeout=None: FakeSseResp()):
             got = M.fetch_sse_day("20261204")
-    s.check("SSE 份额按份读取（不再乘 1e4）",
+    s.check("SSE 万份→份换算（TOT_VOL×1e4）",
             abs(got["510300"] - 5.793439e10) < 1 and "159919" not in got,
             str({k: v / 1e8 for k, v in got.items()}))
     s.check("亿份换算量级", abs(got["510300"] / 1e8 - 579.3439) < 0.001)
@@ -184,14 +192,17 @@ def main() -> int:
         lg = pd.read_csv(legacy, dtype={"date": str}).set_index("date")
         common = sorted(set(w.index) & set(lg.index))
         overlap = ["510300", "510310", "510330"]
-        diffs = []
+        ratios = []
         for d in common:
             for c in overlap:
                 a, b = w.loc[d, c], lg.loc[d, c]
-                if pd.notna(a) and pd.notna(b):
-                    diffs.append(abs(float(a) - float(b)) / max(abs(float(b)), 1))
-        s.check("三只重叠份额与旧缓存逐日一致", bool(diffs) and max(diffs) < 1e-8,
-                f"n={len(diffs)} max={max(diffs) if diffs else None}")
+                if pd.notna(a) and pd.notna(b) and float(b) > 0:
+                    ratios.append(float(a) / float(b))
+        # 旧缓存 mood_etf_shares_raw.csv 存的是 SSE TOT_VOL 原样（万份当份用）；
+        # 2026-12-18 单位修复后宽表为正确份值，比值应恒为 1e4。
+        s.check("三只重叠份额宽表=旧缓存×1e4（万份单位修复后恒等）",
+                bool(ratios) and max(abs(r / 1e4 - 1) for r in ratios) < 1e-3,
+                f"n={len(ratios)} max_ratio_dev={max(abs(r / 1e4 - 1) for r in ratios) if ratios else None}")
     else:
         print("  SKIP  生产宽表/旧缓存不存在（CI 空数据）")
     q_file = ROOT / "data" / "etf_share_quarterly.csv"

@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
 from datetime import datetime
-from io import StringIO
+from io import StringIO, BytesIO
 
 import numpy as np
 import pandas as pd
@@ -47,6 +48,14 @@ F10_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://fundf10.eastmone
 TDX_ENTRY = "CWServ.skef10_jj_fxsy"             # F10「规模份额 → 份额变动」页
 TDX_SUB = "cnfebd"                              # JYRQ / JZRFE(万份) / FEBD / FEBHL
 
+WORKER_BASE = "https://a-stock-api.wj4020410.workers.dev"   # 对方同源 Worker 代理上交所官方表（Cloudflare 出口规避限流）
+SZSE_XLSX_URL = "https://www.szse.cn/api/report/ShowReport"  # 深交所官方基金规模 xlsx，当日发布
+SZSE_HEADERS = {
+    "Host": "www.szse.cn",
+    "Referer": "https://www.szse.cn/market/fund/volume/etf/index.html",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132",
+}
+
 
 # ---------------------------------------------------------------- 采集
 def _target_end() -> str:
@@ -55,27 +64,34 @@ def _target_end() -> str:
 
 
 def fetch_sse_day(ds: str) -> dict[str, float]:
-    """上交所某交易日全市场 ETF 份额，返回目标代码 → 份。"""
-    import akshare as ak
+    """上交所官方表直连 query.sse.com.cn（akshare 内部同端点，补 timeout 与重试）。
 
+    TOT_VOL 单位是**万份**，×10000 换算为份；与对方 Worker shares_10k×10000 同口径。"""
     core.throttle()
-    df = core.retry(lambda: ak.fund_etf_scale_sse(date=ds), attempts=2, base=0.5, factor=1.0)
-    if df is None or df.empty:
-        return {}
-    cols = {str(c): c for c in df.columns}
-    code_col = cols.get("基金代码") or cols.get("SEC_CODE")
-    share_col = cols.get("基金份额") or cols.get("TOT_VOL")
-    if not code_col or not share_col:
-        raise ValueError(f"SSE 份额表字段异常: {list(df.columns)[:8]}")
-    out = {}
-    for code in SSE_CODES:
-        row = df[df[code_col].astype(str).str.zfill(6) == code]
-        if row.empty:
-            continue
-        v = float(row[share_col].iloc[0])
-        if np.isfinite(v) and v > 0:
-            out[code] = v
-    return out
+    params = {"isPagination": "true", "pageHelp.pageSize": "10000", "pageHelp.pageNo": "1",
+              "pageHelp.beginPage": "1", "pageHelp.cacheSize": "1", "pageHelp.endPage": "1",
+              "sqlId": "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L",
+              "STAT_DATE": f"{ds[:4]}-{ds[4:6]}-{ds[6:]}"}
+    headers = {"Referer": "https://www.sse.com.cn/",
+               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132"}
+
+    def _get():
+        r = requests.get("https://query.sse.com.cn/commonQuery.do", params=params,
+                         headers=headers, timeout=60)
+        r.raise_for_status()
+        rows = (r.json() or {}).get("result") or []
+        out: dict[str, float] = {}
+        for x in rows:
+            try:
+                code = str(x.get("SEC_CODE")).zfill(6)
+                v = float(x.get("TOT_VOL")) * 10000.0
+            except (TypeError, ValueError):
+                continue
+            if code in SSE_CODES and np.isfinite(v) and v > 0:
+                out[code] = v
+        return out
+
+    return core.retry(_get, attempts=2, base=0.5, factor=1.0)
 
 
 def fetch_szse_snapshot() -> tuple[str, dict[str, float]]:
@@ -98,6 +114,75 @@ def fetch_szse_snapshot() -> tuple[str, dict[str, float]]:
         if np.isfinite(v) and v > 0:
             out[code] = v
     return snap, out
+
+
+def _fetch_worker_sh(ds: str) -> dict[str, float]:
+    """Worker 代理的上交所官方表：shares_10k 万份 ×10000 → 份；与直连同口径。
+
+    需 A_ETF_WORKER_KEY 环境变量鉴权（对方 Worker 无 key 返回 401）；未配置时直接跳过，
+    避免逐日 401 噪声日志。"""
+    import os
+
+    if not os.environ.get("A_ETF_WORKER_KEY"):
+        return {}
+    core.throttle()
+
+    def _get():
+        r = requests.get(f"{WORKER_BASE}/api/etf-shares",
+                         params={"exchange": "SH", "date": f"{ds[:4]}-{ds[4:6]}-{ds[6:]}"},
+                         timeout=60)
+        r.raise_for_status()
+        return r.json()
+
+    j = core.retry(_get, attempts=2, base=0.5, factor=1.0)
+    out: dict[str, float] = {}
+    for row in (j or {}).get("data") or []:
+        try:
+            code = str(row.get("code")).zfill(6)
+            v = float(row.get("shares_10k")) * 10000.0
+        except (TypeError, ValueError):
+            continue
+        if code in SSE_CODES and np.isfinite(v) and v > 0:
+            out[code] = v
+    return out
+
+
+def fetch_szse_xlsx(start: str, end: str) -> dict[str, dict[str, float]]:
+    """深交所官网基金规模 xlsx 直连（当日发布，等价对方 _szse_scale）；start/end YYYYMMDD，区间 ≤6 个月。
+
+    「基金规模(份)」单位已是份，不得再乘 10000。"""
+    core.throttle()
+    params = {"SHOWTYPE": "xlsx", "CATALOGID": "scsj_fund_jjgm", "TABKEY": "tab1",
+              "txtStart": f"{start[:4]}-{start[4:6]}-{start[6:]}",
+              "txtEnd": f"{end[:4]}-{end[4:6]}-{end[6:]}",
+              "jjlb": "ETF", "random": str(random.random())}
+
+    def _get():
+        r = requests.get(SZSE_XLSX_URL, params=params, headers=SZSE_HEADERS, timeout=60)
+        r.raise_for_status()
+        df = pd.read_excel(BytesIO(r.content), engine="openpyxl").dropna(how="all")
+        if df.empty:
+            raise ValueError("SZSE xlsx 空表")
+        return df
+
+    df = core.retry(_get, attempts=2, base=0.5, factor=1.0)
+    cols = {str(c): c for c in df.columns}
+    if "日期" not in cols or "基金代码" not in cols:
+        raise ValueError(f"SZSE xlsx 字段异常: {list(df.columns)[:8]}")
+    share_col = cols.get("基金规模(份)") or cols.get("基金份额")
+    if not share_col:
+        raise ValueError(f"SZSE xlsx 无规模列: {list(df.columns)[:8]}")
+    out: dict[str, dict[str, float]] = {}
+    for _, row in df.iterrows():
+        try:
+            dd = pd.to_datetime(row[cols["日期"]]).strftime("%Y%m%d")
+            code = str(int(float(row[cols["基金代码"]]))).zfill(6)
+            v = float(str(row[share_col]).replace(",", ""))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if code in SZSE_CODES and np.isfinite(v) and v > 0:
+            out.setdefault(dd, {})[code] = v
+    return out
 
 
 def fetch_f10_quarters(code: str) -> list[dict]:
@@ -418,7 +503,7 @@ def _write_frame(path, df: pd.DataFrame, value_name: str | None = None) -> None:
 
 
 def _stamp(start: str, audit_note: str) -> None:
-    common = dict(source="sse ETFGM 日频 + tdx F10 cnfebd 日频回填 + szse 当日快照(降级) + em F10 季末锚点",
+    common = dict(source="sse ETFGM 日频(worker 代理主取/akshare 备取) + szse 官方 xlsx 当日直连 + tdx F10 cnfebd 日频回填 + em F10 季末锚点",
                   collector="workbench.pipeline.build_etf_share.main",
                   start=start, audit="etf_share_audit.json", note=audit_note)
     # stamp_manifest 是 stamp_collected 的兼容别名；治理门禁按此字面量识别采集盖章路径。
@@ -431,7 +516,10 @@ def _stamp(start: str, audit_note: str) -> None:
 def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
                  include_snapshot: bool = True, include_tdx: bool = True
                  ) -> tuple[pd.DataFrame, int, dict]:
-    cal = core.trade_dates(START, _target_end())
+    # 待抓窗口扩到「最近收盘交易日」当日（expected(0)）：上交所官方表当晚 ~19:30-22:30 发布、
+    # 深交所 xlsx 当晚发布，小时档 16:10-23:10 自动在发布后首槽补齐当日；早槽空表不写行、下槽重试。
+    fetch_end = Clock(tuple(core.trade_dates(START))).expected(0).strftime("%Y%m%d")
+    cal = core.trade_dates(START, fetch_end)
     # 交易日历用 YYYYMMDD，宽表索引用 YYYY-MM-DD；统一后再判断断点，避免重跑全量。
     known = {pd.Timestamp(d).strftime("%Y%m%d") for d in wide.index}
     pending = [d for d in cal if d not in known]
@@ -447,23 +535,38 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
     fail = 0
     for i, ds in enumerate(pending):
         ymd = ds.replace("-", "")
+        r: dict[str, float] = {}
         try:
-            r = fetch_sse_day(ymd)
-            if r:
-                fresh_rows[ds] = r
-            fail = 0
+            r = _fetch_worker_sh(ymd)      # 主通道：同源 Worker 代理上交所官方表，当日发布可靠
         except Exception as e:
-            fail += 1
-            core.log(f"[etf_share] {ymd} 抓取失败({fail}): {type(e).__name__}: {e}")
-            if fail >= 20:
-                core.log("[etf_share] 连续失败 20 日，提前停止；重跑续抓")
-                break
+            core.log(f"[etf_share] {ymd} Worker 失败: {type(e).__name__}: {e}")
+        if not r:
+            try:
+                r = fetch_sse_day(ymd)     # 备通道：akshare 直连 SSE
+            except Exception as e:
+                fail += 1
+                core.log(f"[etf_share] {ymd} 抓取失败({fail}): {type(e).__name__}: {e}")
+                if fail >= 20:
+                    core.log("[etf_share] 连续失败 20 日，提前停止；重跑续抓")
+                    break
+        if r:
+            fresh_rows[ds] = r
+            fail = 0
         if i and i % 200 == 0:
             wide = _merge_wide(wide, fresh_rows)
             _write_wide(wide)
             fresh_rows = {}
             core.log(f"[etf_share] 沪市进度 {i}/{len(pending)}")
     wide = _merge_wide(wide, fresh_rows)
+    # 深交所官方 xlsx 当日直连：近 12 个交易日窗口覆盖合并（官方值优先于 TDX/快照），当日发布当槽即得。
+    try:
+        win = core.trade_dates(START, fetch_end)[-12:]
+        sx = fetch_szse_xlsx(win[0], win[-1])
+        if sx:
+            wide = _merge_wide(wide, {f"{d[:4]}-{d[4:6]}-{d[6:]}": v for d, v in sx.items()})
+            core.log(f"[etf_share] SZSE 官方 xlsx 直连覆盖 {len(sx)} 日（{win[0]}~{win[-1]}）")
+    except Exception as e:
+        core.log(f"[etf_share] SZSE xlsx 不可用，深市维持 TDX/快照: {type(e).__name__}: {e}")
     tdx_info: dict = {}
     tdx_ok = False
     if include_tdx:

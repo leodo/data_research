@@ -32,10 +32,18 @@
 | 交易所 | 接口 | 历史回填 | 当前覆盖 | 结论 |
 |---|---|---|---|---|
 | 上交所（10 只） | `query.sse.com.cn/commonQuery.do` `sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L` | **可**，带 `STAT_DATE=YYYYMMDD` 逐日取；一次返回 763 只，字段 `SEC_CODE` / `TOT_VOL`（单位**万份**） | 10/10 命中 | 全历史可回填，与现有 `build_etf_ratio.py` 同源（它用 `ak.fund_etf_scale_sse(date)`，内部就是此接口） |
-| 深交所（6 只） | `ak.fund_etf_scale_szse()` → `fund.szse.cn/api/report/ShowReport` `CATALOGID=1000_lf` | **官方接口不可**：无日期参数，只返回当日快照；但**通达信 F10 `cnfebd` 可取约一年日频份额**（见下行） | 6/6 命中 | 官网接口仅作 TDX 不可用时的降级快照；历史由 TDX 回填，不再只有接入日起数据 |
+| 上交所直连修复（2026-12-18） | 同上端点自调 `requests`（补 timeout/重试，弃 akshare 无超时裸调） | `TOT_VOL` 万份 ×10000 → 份；**此前 akshare 路径把万份原样写进宽表当份用（1e4 倍错）**，2026-12-18 全历史重抓覆盖沪市列修复；对方 Worker `shares_10k`×10000 同口径佐证 | 21/21 命中 | 单位门禁进契约测试；近 21 日 flow 与对方页面 54.1/54.2 亿对齐不受影响（近段本由 TDX 正确单位填充） |
+| 深交所官方 xlsx 当日直连（2026-12-18） | `www.szse.cn/api/report/ShowReport` `CATALOGID=scsj_fund_jjgm` `TABKEY=tab1` `jjlb=ETF` `SHOWTYPE=xlsx`（xlsx 可用、JSON 返回 500） | **可（日频、当日发布）**：`基金规模(份)` 单位已是份不得再乘；近 12 交易日窗口逐次覆盖合并，当日发布当槽即得 | 14/14 命中 | 与对方 refresh.py `_szse_scale` 同参数同单位；TDX 仍作历史回填与降级 |
+| 深交所快照降级 | `ak.fund_etf_scale_szse()` → `fund.szse.cn/api/report/ShowReport` `CATALOGID=1000_lf` | **官方接口不可**：无日期参数，只返回当日快照；历史由 TDX 回填 | 6/6 命中 | 仅在 TDX 与 xlsx 均不可用时降级使用 |
 | 通达信 F10（深市日频回填） | `CWServ.skef10_jj_fxsy` 子表 `cnfebd`（本机 7615 F10 通道） | **可（日频）**：`JYRQ` 截止日、`JZRFE` 截止日份额（万份）、`FEBD` 份额变动（万）、`FEBHL` 变化率；242 个交易日（约一年） | 16/16 命中 | 2026-12-10 三轮找源新发现。沪市 240/240 日与官方表**逐份完全一致**；深市按真实截止日回填，解决官网快照晚标一天的问题。依赖本机通达信终端，失败自动降级 |
 | 东财 F10（季末交叉锚点） | `fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code=<6位代码>` | **可（季频）**：返回「日期 / 期间申购 / 期间赎回 / 期末总份额（亿份）」，最早到 2011 年；**不是日频** | 6/6 命中 | 只作季末历史峰值交叉锚点，不冒充日频序列；与日频表分列、绝不互除 |
 | 季报锚点 | 基金定期报告前十大持有人（汇金投资 / 汇金资产） | 季度，滞后 1–3 个月 | — | 人工录入一小张锚点表，不自动抓 |
+
+**当日更新链路（2026-12-18 对齐对方页面时效）**：上交所官方表当晚 ~19:30-22:30 发布、深交所 xlsx 当晚发布；
+调度小时档 16:10-23:10 的待抓窗口从 `expected(LAG=1)` 扩到 `expected(0)`（最近收盘交易日当日），
+发布后首槽即补当日，早槽空表不写行、下槽自动重试；对方同源 Worker 代理上交所作为可选主通道
+（需 `A_ETF_WORKER_KEY` 环境变量鉴权，无 key 时 401 自动落 akshare/直连备通道）。
+对方页面 cron 为工作日 23:00 一次；本链路小时档时效不晚于对方。
 
 **二轮找源已排除的免费渠道**（2026-12-08 实测，均不可用或不含份额）：东财 `push2*` 全域名（含 HTTP、备用节点）连接被断开，其 `f84` 份额字段虽被第三方工具采用但本环境拿不到；集思录 `etf_list` 固定返回 20 条且不含这 6 只；同花顺 `fund_etf_spot_ths` 只有净值、无份额；新浪基金份额接口返回 `Service not valid`；问财 403；4 家基金公司官网页面 404 或无份额数据；Hugging Face 的 ETF 数据集只有 OHLCV。付费源（Tushare `etf_share_size` 8000 积分、FTShare 需授权）按用户决定不引入。易方达「指数直通车」AI 技能包免费但需小程序扫码领 Key，官方 CDN 安装包链接实测 404，且文档未承诺历史份额，暂不采用。
 
