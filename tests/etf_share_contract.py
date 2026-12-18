@@ -23,15 +23,15 @@ def main() -> int:
     from workbench.pipeline import build_etf_share as M
 
     s.section("1/8 清单与分组")
-    s.check("16 只齐全且代码唯一", len(M.FUNDS) == 16 and len(set(M.CODES)) == 16, str(len(M.CODES)))
-    s.check("沪市 10 / 深市 6", len(M.SSE_CODES) == 10 and len(M.SZSE_CODES) == 6,
+    s.check("35 只齐全且代码唯一", len(M.FUNDS) == 35 and len(set(M.CODES)) == 35, str(len(M.CODES)))
+    s.check("沪市 21 / 深市 14", len(M.SSE_CODES) == 21 and len(M.SZSE_CODES) == 14,
             f"{len(M.SSE_CODES)}/{len(M.SZSE_CODES)}")
     grouped = [f[0] for f in M.FUNDS for _ in (0,)]
     s.check("分组无重复覆盖", sorted(grouped) == sorted(M.CODES))
     s.check("七组齐全", set(M.GROUPS) == {f[2] for f in M.FUNDS}, str(M.GROUPS))
-    s.check("深市组内有沪深300/500/1000/创业板/A500",
+    s.check("深市组内有沪深300/500/1000/创业板/A500/创业板50/深证100",
             {f[2] for f in M.FUNDS if f[3] == "SZSE"}
-            == {"hs300", "zz500", "zz1000", "cyb", "a500"})
+            == {"hs300", "zz500", "zz1000", "cyb", "a500", "cyb50", "sz100"})
 
     s.section("2/8 单位换算与源解析（合成帧，零网络）")
     raw = pd.DataFrame({"基金代码": ["510300", "510310", "159919"],
@@ -141,7 +141,7 @@ def main() -> int:
             with patched(M, Clock=FakeClock):
                 snap, vals = M.fetch_szse_snapshot()
     s.check("快照标记最近收盘交易日", snap == "20261207", snap)
-    s.check("深市 6 只快照齐全", len(vals) == 6 and set(vals) == set(M.SZSE_CODES))
+    s.check("深市快照齐全", len(vals) == len(M.SZSE_CODES) and set(vals) == set(M.SZSE_CODES))
 
     s.section("5/8 只增不减合并与派生口径")
     old = pd.DataFrame({c: [1e10 + i * 1e8] for i, c in enumerate(M.CODES)},
@@ -152,7 +152,9 @@ def main() -> int:
     s.check("同日新值覆盖", merged.loc["2026-12-04", "510300"] == 1.5e10)
     s.check("新行未提供的列留空而非造数", np.isnan(merged.loc["2026-12-07", "510310"]))
     idx, tot = M._derive(merged)
-    s.check("指数聚合单位亿份", abs(idx.loc["2026-12-04", "hs300"] - 456.0) < 1e-6
+    hs_codes = [f[0] for f in M.FUNDS if f[2] == "hs300"]
+    exp_hs = float(merged.loc["2026-12-04", hs_codes].sum()) / 1e8
+    s.check("指数聚合单位亿份", abs(idx.loc["2026-12-04", "hs300"] - exp_hs) < 1e-6
             and abs(tot.loc["2026-12-04"] - idx.loc["2026-12-04"].sum()) < 1e-6,
             str(idx.loc["2026-12-04"].to_dict()))
     pre = merged.copy()

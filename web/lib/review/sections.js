@@ -521,7 +521,18 @@
     h += '<div class="note"><b>读图</b>：纵轴为<b>亿份</b>（各 ETF 净值不同，份额相加不是资金额）；'
       + '周频抽样只做展示，<b>深市成分自 2025-12 起由 TDX 回填</b>，起点前后成分变化不等于申购潮。'
       + '</div>';
-    var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500"];
+    var fl = sec.flow || {}, fdays = fl.days || [];
+    if (fdays.length) {
+      h += '<div class="sec-head" style="margin-top:14px"><span class="sec-title">全部品种 · 每日净买卖合计（近 '
+        + fdays.length + ' 个交易日，亿元）</span><span class="sec-sub">红=净申购 / 绿=净赎回（A股口径）</span></div>';
+      h += '<div id="chart-rv-etf-flow" style="height:220px;width:100%"></div>';
+      h += '<div class="note"><b>口径</b>：Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘），16 只合计；'
+        + '份额口径不齐的基金当日跳过；近 ' + fdays.length + ' 日合计约 '
+        + rvN(fl.total_yi, 0) + ' 亿元（净申购 ' + rvN(fl.n_pos, 0) + ' 天 / 净赎回 '
+        + (fdays.length - rvN(fl.n_pos, 0)) + ' 天）。净买卖额≠国家队仓位，公开数据不揭示申赎主体。</div>';
+    }
+    var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500",
+                 "cyb50", "sz100", "zz800", "msci_a50", "sh180", "sh180fin"];
     var gname = {hs300: "沪深300", sz50: "上证50", zz500: "中证500", zz1000: "中证1000",
       kcb: "科创50", cyb: "创业板", a500: "A500"};
     var irows = gkeys.map(function (g) {
@@ -811,7 +822,11 @@
       h += '<div style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);' +
         'border-radius:var(--radius);background:var(--bg-soft)">' +
         ((dg.changes || []).length
-          ? '<div style="font-size:12px;font-weight:700;margin-bottom:4px">今天变了什么</div>' +
+          ? '<div style="font-size:12px;font-weight:700;margin-bottom:2px">今天变了什么</div>' +
+            (dg.criteria
+              ? '<div style="font-size:11px;line-height:1.6;opacity:.72;margin-bottom:4px">' +
+                esc(dg.criteria) + '</div>'
+              : '') +
             dg.changes.map(function (t) {
               return '<div style="font-size:13px;line-height:1.7">· ' + esc(t) + '</div>';
             }).join("")

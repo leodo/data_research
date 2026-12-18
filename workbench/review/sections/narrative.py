@@ -117,7 +117,7 @@ def build(ctx) -> dict:
     except Exception as exc:  # noqa: BLE001 - 失败要显式降级，由编排层记录
         ctx.note_error("narrative", exc)
         return {"market": "", "lead": [], "summary": "", "cards": [],
-                "n_cards": 0, "research_note": "",
+                "n_cards": 0, "research_note": "", "digest": {"changes": [], "caveats": []},
                 "degraded": f"{type(exc).__name__}: {exc}"}
 
     cards = [N.card_to_dict(c) for c in rep["cards"]]
@@ -132,4 +132,5 @@ def build(ctx) -> dict:
         "n_cards": len(cards),
         "as_of": rep["as_of"],
         "research_note": research_note,
+        "digest": rep.get("digest") or {"changes": [], "caveats": []},
     }

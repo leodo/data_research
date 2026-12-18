@@ -90,11 +90,12 @@ def main() -> int:
     fx["last"].update({
         "adv_share": 90.0, "pct_above_ma200": 20.0, "trin_vol": 2.5,
         "below_net_ratio": 6.0, "top5_ratio": 30.0, "effective_n": 800.0,
-        "margin_bal": 15000.0,
+        "margin_bal": 15000.0, "margin_g60": -12.0,
+        "adv_minus_vol": 6.5, "up_vol_share": 83.5,
     })
     fx["pct"].update({
         "pct_above_ma200": 10.0, "below_net_ratio": 95.0,
-        "top5_ratio": 80.0, "margin_bal": 95.0,
+        "top5_ratio": 80.0, "margin_bal": 95.0, "adv_minus_vol": 80.0,
     })
     fx.update({"vr": 0.8, "amt_yi": 8000.0, "amt_pct_year": 10.0,
                "top5_chg": -1.0, "effn_chg": 1.0, "hs_below_ma60": True})
@@ -102,11 +103,30 @@ def main() -> int:
 
     s.check("有日期", bool(re.match(r"# \d{4}-\d{2}-\d{2}", text)), text[:20])
     s.check("卡片 ≥10 条", len(rep["cards"]) >= 10, str(len(rep["cards"])))
-    s.check("命中 ≥3 条关系模式（确定性 fixture）", len(rep_fx["patterns"]) >= 3,
-            str(len(rep_fx["patterns"])))
+    s.check("命中 ≥8 条关系模式（确定性 fixture，模式库 9 条）", len(rep_fx["patterns"]) >= 8,
+            str([p["key"] for p in rep_fx["patterns"]]))
     s.check("有合成结论（确定性 fixture）", bool(rep_fx["summary"]), rep_fx["summary"])
     s.check("live 无模式时 summary 为空", bool(rep["patterns"]) or not rep["summary"],
             f'{len(rep["patterns"])}/{rep["summary"]!r}')
+    # 2026-12-13 丰富化：每日导读（安静日也有内容）与卡片走势/分位变化字段
+    dg = rep["digest"]
+    s.check("导读 changes/caveats 非空", bool(dg["changes"]) and bool(dg["caveats"]), str(dg))
+    s.check("导读含真实变动/档位/安静日措辞",
+            any(("分位" in t) or ("档位" in t) or ("安静日" in t) for t in dg["changes"]),
+            str(dg["changes"]))
+    # 2026-12-18 语义表全覆盖门禁：进变动榜的卡必须有语义条目，漏表=治理缺口
+    eligible = [c.key for c in rep["cards"] if c.verdict != "水平含趋势"]
+    missing_sem = [k for k in eligible if k not in N.DIGEST_SEMANTICS]
+    s.check("语义表覆盖全部变动榜卡", not missing_sem, str(missing_sem))
+    dg2 = N.build_digest(rep["cards"], as_of="2026-12-18")
+    s.check("句式轮换随日期变化", dg2["changes"][:1] and dg2["changes"][0] != dg["changes"][0],
+            f'{dg["changes"][:1]} vs {dg2["changes"][:1]}')
+    d_live = [N.card_to_dict(c) for c in rep["cards"]]
+    s.check("卡片含走势数据（spark≥2 点）",
+            all(len(d.get("spark") or []) >= 2 for d in d_live),
+            str([len(d.get("spark") or []) for d in d_live]))
+    s.check("非趋势卡含分位日度变化", any(d.get("pct_chg") is not None for d in d_live),
+            str([d.get("pct_chg") for d in d_live]))
     d0 = N.card_to_dict(rep["cards"][0])
     s.check("卡片含「怎么看」", len(d0["how"]) >= 1, str(len(d0["how"])))
     s.check("卡片含历史区间", set(d0["scale"]) == {"p10", "p50", "p90", "raw"}, str(d0["scale"]))

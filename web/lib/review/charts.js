@@ -144,6 +144,27 @@
       rvInitChart("chart-rv-etf-share", o5);
     }
 
+    // 3c) 宽基 ETF 每日净买卖合计柱状图（亿元）：红=净申购 / 绿=净赎回，A股口径
+    var fdays = (es.flow || {}).days || [];
+    if (fdays.length) {
+      var o6 = Object.assign({}, base, {
+        grid: { left: 52, right: 16, top: 30, bottom: 40 },
+        tooltip: Object.assign({}, base.tooltip, { trigger: "axis",
+          axisPointer: { type: "shadow" },
+          valueFormatter: function (v) { return rvN(v, 1) + " 亿元"; } }),
+        xAxis: Object.assign({ type: "category",
+          data: fdays.map(function (x) { return String(x.date || "").slice(5); }),
+          axisLabel: ax.axisLabel, axisLine: ax.axisLine }, {}),
+        yAxis: Object.assign({ type: "value", name: "亿元" }, ax),
+        series: [{ name: "每日净买卖合计", type: "bar",
+          data: fdays.map(function (x) {
+            return { value: x.net_yi,
+              itemStyle: { color: x.net_yi >= 0 ? cssVar("--cau") : cssVar("--pos") } };
+          }) }]
+      });
+      rvInitChart("chart-rv-etf-flow", o6);
+    }
+
     // 3) 升贴水期限结构：x = 剩余自然日，y = 年化 bp（同口径不混用）
     var bs = sec.basis || {}, prows = bs.rows || [];
     if (prows.length) {

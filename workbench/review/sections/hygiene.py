@@ -64,7 +64,8 @@ def build(ctx) -> dict:
     first = eod_days[0] if eod_days else "尚无归档"
     rows.append({
         "name": "期权逐合约曲面历史不足", "level": "warn", "hit": True, "always": True,
-        "detail": f"cache/eod 仅 {len(eod_days)} 个交易日（{first} 起）",
+        "detail": f"cache/eod 仅 {len(eod_days)} 个交易日（{first} 起）；"
+                  "常驻边界，计入 n_always、不计入今日命中数",
         "action": "IV 期限结构 / 25Δ skew / moneyness 分档只能逐日累积，不可回填；"
                   "注意「CFFEX PCR 可回填 2019-12 起」说的是 PCR 序列而非曲面",
     })

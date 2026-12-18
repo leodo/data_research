@@ -102,7 +102,9 @@ SPECS: tuple[SeriesSpec, ...] = (
 
     # ---- 杠杆与资金（注意各自截止日；lag_days 单位是交易观测点）----
     SeriesSpec("margin_bal", "mood_margin.csv", "margin_bal", "两融余额", "杠杆",
-               stance=1, lag_days=1, unit="亿", note="T+1 发布；同步/状态指标非择时"),
+               stance=1, lag_days=1, unit="亿",
+               note="T+1 发布；同步/状态指标非择时；水平长期上行（秩相关>0.85），"
+                    "分位仅示高于过去——冷热参照 60 日增速（叙事卡口径）"),
     SeriesSpec("trade_amt_ratio", "mood_margin.csv", "trade_amt_ratio", "两融交易额占比", "杠杆",
                stance=1, lag_days=1, unit="%", note="T+1"),
     SeriesSpec("part_rate", "mood_margin.csv", "part_rate", "两融账户参与率", "杠杆",
@@ -152,11 +154,17 @@ SPECS: tuple[SeriesSpec, ...] = (
                stance=-1, lag_days=1, unit="%", note="资金价格上行=流动性压力"),
     SeriesSpec("erp", "mood_erp_attrib.csv", "erp", "股权风险溢价", "宏观",
                stance=0, odds=1, unit="%",
-               note="高分位=股相对债便宜；须用 bond_pct 排除低利率造成的便宜错觉",
+               note="高分位=股相对债便宜；须用 bond_share（ERP 变动中债券端占比）"
+                    "排除低利率造成的便宜错觉",
                evidence="web/mood.js ERP 股债归因卡 + research/顶底状态标签审计-20261129.md："
                         "风险溢价可识别「区域」不擅「那一天」（0.49~0.57）"),
-    SeriesSpec("bond_pct", "mood_erp_attrib.csv", "bond_pct", "ERP 变动中债券端占比", "宏观",
-               stance=0, unit="%", note="归因用，不单独给方向"),
+    # 2026-12-13 更正：原 bond_pct 规格名为「ERP 变动中债券端占比」，实际指向的列是
+    # pct_rank(bond10)（收益率自身分位），名不副实；改读真正的 bond_share 列
+    # （近 250 日 ΔERP 中利率下行的贡献占比，mood_core.py 产出）。
+    SeriesSpec("bond_share", "mood_erp_attrib.csv", "bond_share", "ERP 变动中债券端占比", "宏观",
+               stance=0, unit="%",
+               note="近250日 ΔERP 中利率下行贡献占比；≥60% 且股端未变便宜=低利率便宜错觉"
+                    "（mood_core ERP_ILLUSION_SHARE 口径）；归因用，不单独给方向"),
     SeriesSpec("below_net_ratio", "mood_below_net.csv", "below_net_ratio", "破净率", "宏观",
                stance=-1, odds=1, lag_days=1, unit="%",
                note="高=系统性悲观（状态偏冷）；同时是历史大底特征（赔率偏有利），"

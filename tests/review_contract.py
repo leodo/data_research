@@ -411,12 +411,13 @@ def main() -> int:
                 and "stance" in out["meta"]["axes"] and "odds" in out["meta"]["axes"])
         s.check("结构解读章节存在", isinstance(out["sections"]["structure"].get("lines"), list)
                 and isinstance(out["sections"]["structure"].get("consensus"), list))
+        from workbench.etf_universe import FUNDS as _ETF_FUNDS
         es = out["sections"].get("etf_share") or {}
         s.check("ETF 份额章节空数据降级不崩",
                 es.get("title") == "宽基ETF份额" and es.get("stack") == []
-                and len(es.get("fund_retention") or []) == 16
+                and len(es.get("fund_retention") or []) == len(_ETF_FUNDS)
                 and all(x.get("cur_daily_yi") is None for x in es["fund_retention"])
-                and es["lineage"]["n_funds"] == 16
+                and es["lineage"]["n_funds"] == len(_ETF_FUNDS)
                 and any("不伪造" in x for x in es.get("lines") or []), str(es)[:200])
         traj = out["sections"].get("trajectory") or {}
         s.check("条件格轨迹空数据降级不崩",

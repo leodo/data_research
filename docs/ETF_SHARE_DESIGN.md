@@ -157,3 +157,16 @@ etf_share_index.csv: date,hs300,sz50,zz500,zz1000,kcb,cyb,a500   # 单位：亿�
 **边界**：TDX 依赖本机终端常驻，CI/无终端环境必须走降级路径；TDX 只覆盖约一年，更早深市仍无免费日频源，留 NaN 不伪造。
 
 **review 补修**：各标的 TDX 末日可能相差一天，且**同一只的末日会在连续两次请求间前后移动**（实测 159915 首轮到 12-09、次轮只到 12-08）。原先只清空 TDX 段内的深市值，段后残留的官网快照仍是错位值（12-09 行的值实为 12-08）；而直接覆盖原始表会让已入库日消失。现改为：① TDX 可用时深市整列只用 TDX 值重填；② 原始表按 `(code,date)` 与旧表合并、只增不减，同键以新值为准；③ 残缺源守卫（单只行数不足同批中位数一半时跳过，不用一行数据抹掉整列历史）。契约测试覆盖段外错位快照清除、残缺源跳过、原表合并三项。
+
+## 11. 增补（2026-12-17）：每日净买卖合计柱状图（对齐 wj624.github.io/national-team-etf-flow 口径）
+
+- **换算口径**：净买卖额(亿元) = Σ_i (当日份额_i − 最近可得份额_i) × 当日收盘价_i，近 21 个交易日逐日合计。份额来自本仓库日频宽表（沪市官方 + 深市 TDX），收盘价来自新浪 `fund_etf_hist_sina` 日收盘全历史（东财 push2 限流时的平行源，仓库已有 sina 基建），落 `data/etf_price_daily.csv`（date,code,close，只增不减、同日覆盖），登记 `workbench.registry.REGISTRY`（key=etf_price_daily，step=etf_share，panel=True），由 `build_etf_share.update_price_cache` 采集并盖章 manifest。
+- **份额不齐日处理**：某基金当日无份额或前值间隔 >5 交易日或当日无收盘时跳过该基金并计入 `n_funds`，不插值、不伪造；净买卖额≠国家队仓位（公开数据不揭示申赎主体），前端文案显式声明。
+- **派生位置**：纯复盘派生层（`workbench/review/sections/etf_share.py` 计算 `flow` payload），零网络、零新 DAG 步；前端 `web/lib/review/charts.js` 加柱状图（红=净申购 / 绿=净赎回，A 股口径），`sections.js` rvEtfShare 加标题与口径说明。图表日期止于份额宽表末日（T+1），收盘价当日已有——图表整体滞后份额一天，次晨调度档补齐份额后自动前进。
+- **验收**：`tests.review_contract` / `tests.narrative_contract` / `tests.frontend_unit` / `tests.frontend_check` / `tests.frontend_budget` / `tests.a11y_check` / `tests.css_contract` / `tests.manifest_check` / `tests.page_publish_gate` 全过；`workbench.verify --no-network` 92 序列仅 2 个既有 FAIL（SSE 期权风险指标源 8 日硬缺口、申万行业 PE 2017-2021 历史缺口），与本次无关；playwright 实测 review.html 章节内 canvas 正常渲染、无 pageerror。
+
+## 12. 增补（2026-12-18）：样本扩至 35 只对齐对方页面口径
+
+- **起因**：用户核对发现对方页面 12-16 净买入 +141.19 亿 vs 我方 +102.4 亿。逐只对账（对方 `_etf_data.json`/`latest.json`）证明差额 38.9 亿**全部来自样本范围**：对方 35 只 / 13 类别，我方当时仅 16 只 / 6 组；我方 16 只在对方口径下合计 102.4 亿与自算逐只吻合（单只差 ≤0.1 亿，系对方用当日净值、我方用当日收盘价的舍入级差异）。最大单项为 560010 广发中证1000ETF +39.5 亿（中证1000 类别对方 5 只、我方仅 2 只）。
+- **扩样本**：`workbench/etf_universe.py` FUNDS 扩至 35 只 / 13 组（与对方 scope 逐只对齐）；`build_etf_share.py` 新增 `backfill_sse_columns`——宽表新增沪市代码无历史时逐日重抓全市场官方表只补该列（约 2173 请求一次性后台跑）；深市新增代码走 TDX cnfebd（约一年历史，与现有深市同边界）；季末锚点与新浪收盘缓存自动循环新代码。前端 `sections.js` gkeys 扩至 13 组；`tests/etf_share_contract.py` 计数同步（35/21/14）。
+- **校验**：扩样后 12-16 净买卖额应 ≈ 对方 141.2 亿（收盘价 vs 净值舍入级差异允许 ±1 亿）；若偏离超此说明采集链有新错位，按 §11 对账脚本复查。

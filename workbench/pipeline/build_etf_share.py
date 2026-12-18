@@ -35,6 +35,7 @@ from workbench.paths import DATA, ROOT
 START = "20180102"                       # 沪市历史回填起点（A500 上市前自然为空）
 LAG = 1                                  # 份额清算后披露，与 etf_ratio 同口径
 WIDE = DATA / "etf_share_wide.csv"       # date + 16 只代码，单位：份
+PRICE_FILE = DATA / "etf_price_daily.csv"  # date,code,close：16 只 ETF 日收盘（新浪），复盘净买卖额换算用
 INDEX_FILE = DATA / "etf_share_index.csv"  # date + 7 个指数分组，单位：亿份
 TOTAL_FILE = DATA / "etf_share_total.csv"  # date + total_yi，单位：亿份
 QUARTER_FILE = DATA / "etf_share_quarterly.csv"  # 东财季末口径：date,code,shares_yi
@@ -253,6 +254,111 @@ def apply_tdx(wide: pd.DataFrame, tdx: pd.DataFrame) -> tuple[pd.DataFrame, dict
         wide.loc[mask, code] = s.reindex(wide.index[mask]).to_numpy()
         info[code] = (lo, hi, int(len(s)))
     return wide[list(CODES)].dropna(how="all"), info
+
+
+def backfill_sse_columns(wide: pd.DataFrame) -> pd.DataFrame:
+    """宽表新增沪市代码无历史时，逐日重抓全市场官方表、只补这些列。
+
+    SSE 官方表是「某交易日全市场 ETF 份额」，旧缓存只抽了当时登记的代码；
+    universe 扩容后新代码历史为空，须全日历重抓一次（约 2173 请求，后台跑）。
+    已有任何历史的代码跳过，避免无谓重抓。
+    """
+    # 判据是「历史截止落后于目标日」而非「完全无历史」：回补中断后重启要能续补到最新。
+    end_iso = pd.Timestamp(_target_end()).strftime("%Y-%m-%d")
+    cutoff = pd.Timestamp(end_iso) - pd.Timedelta(days=7)
+    missing = []
+    for c in SSE_CODES:
+        s = wide[c].dropna()
+        if s.empty or pd.Timestamp(s.index.max()) < cutoff:
+            missing.append(c)
+    if not missing:
+        return wide
+    cal = core.trade_dates(START, _target_end())
+    core.log(f"[etf_share] 历史滞后的沪市代码 {len(missing)} 只回补至 {end_iso}：{len(cal)} 天 × 全市场表")
+    for i, ds in enumerate(cal):
+        ymd = ds.replace("-", "")
+        ds_iso = pd.Timestamp(ds).strftime("%Y-%m-%d")   # 宽表索引统一 YYYY-MM-DD
+        try:
+            r = fetch_sse_day(ymd)
+        except Exception as e:
+            core.log(f"[etf_share] 回补 {ymd} 失败: {type(e).__name__}: {e}")
+            continue
+        for c in missing:
+            if c in r:
+                wide.loc[ds_iso, c] = r[c]
+        if i and i % 200 == 0:
+            _write_wide(wide)
+            core.log(f"[etf_share] 沪市回补进度 {i}/{len(cal)}")
+    _write_wide(wide)
+    core.log(f"[etf_share] 沪市回补完成：{len(missing)} 只新代码入宽表")
+    return wide
+
+
+# ---------------------------------------------------------------- ETF 日收盘（净买卖额换算用）
+def fetch_sina_close(code: str, exch: str) -> pd.DataFrame:
+    """新浪 ETF 日收盘全历史（fund_etf_hist_sina，东财 push2 限流时的平行源）。
+
+    只取 date/close 两列；失败由调用方逐只降级，不影响份额主链。
+    """
+    import akshare as ak
+
+    sym = ("sh" if exch == "SSE" else "sz") + code
+    core.throttle()
+    df = core.retry(lambda: ak.fund_etf_hist_sina(symbol=sym),
+                     attempts=2, base=0.5, factor=1.0)
+    if df is None or df.empty or "close" not in df.columns:
+        return pd.DataFrame(columns=["date", "code", "close"])
+    out = pd.DataFrame({
+        "date": pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d"),
+        "code": code,
+        "close": pd.to_numeric(df["close"], errors="coerce")})
+    return out.dropna(subset=["date", "close"])
+
+
+def update_price_cache() -> int:
+    """etf_price_daily.csv 只增不减：同日新值覆盖、旧日期旧代码保留。
+
+    复盘章节用它把 Δ份额换算成净买卖额（亿元）；取价失败只记日志不阻塞份额主链。
+    """
+    frames, failed = [], []
+    for code, _name, _group, exch, _label in FUNDS:
+        try:
+            d = fetch_sina_close(code, exch)
+            if d.empty:
+                failed.append(code)
+            else:
+                frames.append(d)
+        except Exception as e:
+            core.log(f"[etf_share] sina {code} 收盘失败: {type(e).__name__}: {e}")
+            failed.append(code)
+    if not frames:
+        core.log("[etf_share] 新浪收盘全部失败，etf_price_daily 本轮不更新")
+        return 0
+    fresh = pd.concat(frames, ignore_index=True)
+    cols = ["date", "code", "close"]
+    if PRICE_FILE.exists():
+        try:
+            old = pd.read_csv(PRICE_FILE, dtype={"code": str})
+            for c in cols:
+                if c not in old.columns:
+                    old[c] = None
+            old = old[cols]
+        except (OSError, ValueError) as e:
+            core.log(f"[etf_share] etf_price_daily 不可读，拒绝覆盖：{e}")
+            old = pd.DataFrame(columns=cols)
+    else:
+        old = pd.DataFrame(columns=cols)
+    both = pd.concat([fresh[cols], old], ignore_index=True)
+    both = both.drop_duplicates(["date", "code"], keep="first")
+    both = both.sort_values(["date", "code"]).reset_index(drop=True)
+    core.atomic_write_text(PRICE_FILE, both.to_csv(index=False))
+    core.stamp_manifest("etf_price_daily",
+                        source="sina fund_etf_hist_sina 日收盘（16 只宽基 ETF）",
+                        collector="workbench.pipeline.build_etf_share.update_price_cache",
+                        freq="D")
+    core.log(f"[etf_share] etf_price_daily 更新：新增/覆盖 {len(fresh)} 行，"
+             f"累计 {len(both)} 行，失败 {','.join(failed) if failed else '无'}")
+    return len(fresh)
 
 
 # ---------------------------------------------------------------- 落盘工具
@@ -499,12 +605,17 @@ def main(argv=None) -> None:
         return
 
     wide = _read_wide()
+    wide = backfill_sse_columns(wide)
     wide, _, meta = run_backfill(wide, max_days=args.max_days,
                                  include_snapshot=not args.skip_snapshot,
                                  include_tdx=not args.skip_tdx)
     if not args.skip_quarter:
         run_quarters()
     write_derived(wide, meta)
+    try:
+        update_price_cache()
+    except Exception as e:  # 收盘缓存是复盘净买卖额的换算原料，失败不阻塞份额主链
+        core.log(f"[etf_share] 收盘缓存更新失败（不阻塞份额链）：{type(e).__name__}: {e}")
     _stamp(START, "深市日频由 TDX cnfebd 回填；季末口径见 etf_share_quarterly.csv")
     core.log(f"[etf_share] 完成：宽表 {len(wide)} 日 "
              f"{wide.index.min() if len(wide) else '—'}~{wide.index.max() if len(wide) else '—'}")

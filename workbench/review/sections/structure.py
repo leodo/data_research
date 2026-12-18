@@ -105,13 +105,14 @@ def _consensus(ctx) -> list[dict]:
 # ---------------------------------------------------------------- 3. 便宜度归因
 def _valuation(ctx) -> dict:
     erp, bn, bot = _pct(ctx, "erp"), _pct(ctx, "below_net_ratio"), _pct(ctx, "bottom_score")
-    bond = _pct(ctx, "bond_pct")
+    bond = _pct(ctx, "bond_share")
     if not erp or not bn or not bot:
         return {"available": False, "text": "估值三序列不齐，本卡降级"}
     high = [x["name"] for x in (erp, bn, bot) if x["pct"] >= 70]
     low = [x["name"] for x in (erp, bn, bot) if x["pct"] <= 30]
     if len(high) == 3:
-        sync = "ERP、破净率、底部共振度同处高分位：估值层面的三条独立证据同向"
+        sync = ("ERP、破净率、底部共振度同处高分位：估值层面三条证据同向"
+                "（底部共振度为综合分、含前两条，独立性有重叠）")
     elif len(low) == 3:
         sync = "三条估值证据同处低分位：估值层面并不便宜"
     elif high and low:
@@ -120,19 +121,24 @@ def _valuation(ctx) -> dict:
     else:
         sync = "估值证据未形成一致读数，不写「便宜/贵」结论"
 
-    bond_pct = bond["pct"] if bond else None
-    if bond is None:
-        illusion = "缺 bond_pct，无法判断 ERP 是否由债券端造成"
-    elif erp["pct"] >= 70 and bond_pct >= 70:
-        illusion = "ERP 高分位且债券端贡献也高：低利率造成的「便宜错觉」风险，须先看股债归因"
-    elif erp["pct"] >= 70 and bond_pct <= 30:
-        illusion = "ERP 高分位但债券端贡献低：便宜主要来自股端，不是低利率的错觉"
+    # bond_share = 近 250 日 ΔERP 中债券端占比（%），阈值与 mood_core ERP_ILLUSION_SHARE=60 对齐。
+    share = bond["value"] if bond else None
+    if share is None:
+        illusion = "缺 bond_share，无法判断 ERP 是否由债券端造成"
+    elif erp["pct"] >= 70 and share >= 60:
+        illusion = (f"ERP 高分位且债券端占近 250 日变动 {share:.1f}%（≥60% 错觉阈值）："
+                    "警惕低利率造成的「便宜错觉」，须再看股端 EP 是否变便宜")
+    elif erp["pct"] >= 70 and share <= 30:
+        illusion = (f"ERP 高分位但债券端只占近 250 日变动 {share:.1f}%（<30%）："
+                    "便宜主要来自股端，不是低利率造成的错觉")
     else:
-        illusion = f"ERP {erp['pct']} 分位、债券端贡献 {bond_pct} 分位：不满足极端归因条件"
+        illusion = (f"ERP {erp['pct']} 分位、债券端占变动 {share:.1f}%（30%~60% 之间）："
+                    "不满足极端归因条件")
     return {
         "available": True,
         "erp_pct": erp["pct"], "below_net_pct": bn["pct"], "bottom_pct": bot["pct"],
-        "bond_pct_pct": bond_pct,
+        "bond_share": A.fnum(share, 1),
+        "bond_share_pct": bond["pct"] if bond else None,
         "sync": sync, "illusion": illusion,
         "rows": [{"name": x["name"], "pct": x["pct"], "band": x["band"], "date": x["date"]}
                  for x in (erp, bn, bot)] + (
@@ -167,7 +173,15 @@ def _lines(consensus, valuation, quadrants) -> list[str]:
     splits = [c for c in consensus if "分岔" in c["verdict"]]
     agrees = [c for c in consensus if c["verdict"] in ("组内一致偏热", "组内一致偏冷")]
     if agrees:
-        out.append("跨市场共识：" + "；".join(f"{c['group']} {c['verdict']}" for c in agrees) + "。")
+        parts = []
+        for c in agrees:
+            # stance=0 的序列（如 ERP）不参与冷热归一：「一致」只基于参与项，写明条数防误读。
+            n_usable = sum(1 for x in c["items"] if x["hot_pct"] is not None)
+            n_excl = c["n"] - n_usable
+            tail = (f"（{n_usable} 条参与判定"
+                    + (f"，另 {n_excl} 条无方向未计）" if n_excl else "）"))
+            parts.append(f"{c['group']} {c['verdict']}{tail}")
+        out.append("跨市场共识：" + "；".join(parts) + "。")
     if splits:
         out.append("跨市场分歧：" + "；".join(
             f"{c['group']} 冷热分位差 {c['spread']}" for c in splits) + "；分歧本身是信息，不做加权。")
@@ -179,7 +193,9 @@ def _lines(consensus, valuation, quadrants) -> list[str]:
         head = "、".join(f"{x['name']} {x['pct']} 分位" for x in items[:3])
         more = f" 等 {len(items)} 条" if len(items) > 3 else ""
         out.append("状态与赔率反向的历史依据条目：" + head + more +
-                   "；当下悲观与历史同位置赔率是两件事同时成立，不是方向搞反。")
+                   "；赔率方向依据为项目内先验审计（顶底状态标签审计-20261129），"
+                   "最新确认性审计未对其给出显著结论；"
+                   "当下悲观与历史同位置赔率是两件事同时成立，不是方向搞反。")
     return out
 
 

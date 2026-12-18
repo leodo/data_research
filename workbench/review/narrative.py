@@ -208,9 +208,29 @@ class Card:
     chg: str = ""
     range_note: str = ""
     fwd_note: str = ""
+    pct_chg: float | None = None
+    band_prev: str = ""
+    spark: list = field(default_factory=list)
+    streak_ext: int = 0
 
 
 HORIZONS = (5, 20, 60)
+
+
+def _extreme_streak(pct_s: pd.Series, pct: float) -> int:
+    """尾部连续停留在同一极端档（>=90 或 <=10）的交易日数；非极端档返回 0。"""
+    if pct >= 90:
+        mask = pct_s >= 90
+    elif pct <= 10:
+        mask = pct_s <= 10
+    else:
+        return 0
+    n = 0
+    for val in reversed(mask.tolist()):
+        if not val:
+            break
+        n += 1
+    return n
 
 
 def _band_stats(pct: pd.Series, fwds: dict, band: str) -> dict:
@@ -350,6 +370,11 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
     med = float(s.median())
     chg_txt = _fmt_delta(key, v - float(s.iloc[-2])) if len(s) > 1 else ""
     hist = pct_s.map(band_of)
+    # 2026-12-13 丰富化：分位的日度变化、昨日档位、近 120 日走势（前端小图用）。
+    pct_prev = float(pct_s.iloc[-2]) if len(pct_s) > 1 else None
+    band_prev = band_of(pct_prev) if pct_prev is not None else ""
+    pct_chg = (pct - pct_prev) if pct_prev is not None else None
+    spark = [round(float(x), 4) for x in s.tail(120)]
 
     # 长期单向上行的序列（两融余额这类），分位只反映「时间过了多久」，不能当冷热读
     tr = _trend_rho(s)
@@ -365,7 +390,8 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
                     lag="" if s.index[-1] >= as_of else f"数据截至 {s.index[-1]:%m-%d}",
                     key_id=key, how=HOW.get(key, []),
                     scale={"p10": float(s.quantile(.10)), "p50": med,
-                           "p90": float(s.quantile(.90)), "raw": v}, chg=chg_txt)
+                            "p90": float(s.quantile(.90)), "raw": v}, chg=chg_txt,
+                    pct_chg=pct_chg, band_prev=band_prev, spark=spark)
 
     same_days = hist[hist == band]
     prior = same_days[same_days.index < s.index[-1]]
@@ -386,6 +412,9 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
     same = st[20]["same"]
 
     body = [f"{_ratio_text(key, v, med)}；{last_same}。"]
+    streak_ext = _extreme_streak(pct_s, pct)
+    if streak_ext >= 3:
+        body.append(f"该极端档已连续停留 {streak_ext} 个交易日——位置是持续状态，不是单日噪声。")
     if n < 20:
         fwd_note = f"这一档历史上只出现过 {n} 个交易日，样本太少，不给前瞻结论。"
     elif verdict == "时期依赖":
@@ -395,6 +424,11 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
                     "下面三档是含 2015-2016 的全样本值。")
     else:
         fwd_note = f"这一档历史上出现过 {n} 个交易日，之后中位涨跌与下跌概率："
+        # 时期拆分透明化：2017 年后同档的 n 与中位一并给出，防把早期规律当常态。
+        era = same[same.index >= pd.Timestamp("2017-01-01")]
+        if len(era) >= 10:
+            fwd_note += (f"2017 年后同档 n={len(era)}、中位 "
+                         f"{_pct_txt(float(era.median()) * 100)}。")
     eps = _episodes(same.index) if n >= 20 else []
     if len(eps) >= 3:
         body.append(f"去掉连续日重叠后，这些是 {len(eps)} 段独立行情；下面的类比日按段取。")
@@ -436,7 +470,8 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
                 key_id=key, how=HOW.get(key, []),
                 scale={"p10": float(s.quantile(.10)), "p50": med, "p90": float(s.quantile(.90)),
                        "raw": v},
-                analogs=analogs, chg=chg_txt, range_note=range_note)
+                analogs=analogs, chg=chg_txt, range_note=range_note,
+                pct_chg=pct_chg, band_prev=band_prev, spark=spark, streak_ext=streak_ext)
 
 
 def build_ctx(series: dict[str, pd.Series]) -> dict:
@@ -464,6 +499,128 @@ def build_ctx(series: dict[str, pd.Series]) -> dict:
     return ctx
 
 
+# 导读语义表：key → {高分位: (好坏标签, 大白话含义), 低分位: (标签, 含义)}。
+# 只讲位置的历史含义与好坏倾向，不做方向预测；表外键不附标签、不编造。
+DIGEST_SEMANTICS: dict[str, dict[str, tuple[str, str]]] = {
+    "adv_share": {"high": ("中性", "上涨家数偏多"), "low": ("中性", "下跌家数偏多")},
+    "adv_minus_vol": {
+        "high": ("偏坏", "涨的股票多但钱没跟上，上涨缺量承接、结构分歧预警"),
+        "low": ("偏好", "钱集中在上涨股，上涨有量承接")},
+    "trin_vol": {
+        "high": ("偏坏", "下跌股相对上涨股更放量，短期抛压偏重"),
+        "low": ("偏好", "上涨股更放量，买盘占优")},
+    "pct_above_ma200": {
+        "high": ("偏好", "中期趋势结构在修复"),
+        "low": ("偏坏", "多数股票仍在下跌通道，趋势弱")},
+    "nh_nl": {
+        "high": ("偏好", "新高扩散、上涨在扩散"),
+        "low": ("偏坏", "新低扩散、下跌在扩散")},
+    "below_net_ratio": {
+        "high": ("偏好", "估值极冷、历史上与大底高度重合（赔率锚，不给时点）"),
+        "low": ("偏坏", "悲观已出清，底部赔率变薄")},
+    "top5_ratio": {
+        "high": ("偏坏", "成交集中在头部股、上涨面窄"),
+        "low": ("偏好", "成交分散、广度健康")},
+    "margin_g60": {
+        "high": ("偏好", "杠杆仍在扩张"),
+        "low": ("偏坏", "去杠杆进行中；历史极低档多对应磨底区")},
+    "dec_volx": {
+        "high": ("偏坏", "下跌股放量、恐慌卖压"),
+        "low": ("偏好", "下跌股缩量、卖压衰减")},
+}
+
+# 判定降级注记：进变化行内联，避免与「这些数怎么读」块自相矛盾（2026-12-17 用户反馈）。
+_VERDICT_NOTE = {
+    "时期依赖": "注：规律时期依赖（2015-2016），仅作位置参照、前瞻分布不适用",
+    "样本不足": "注：同档样本 n={n}，前瞻只当分布记录",
+    "与常态无异": "注：只说明位置，不说明接下来",
+}
+
+
+def build_digest(cards: list[Card], series: dict | None = None,
+                 as_of: str = "") -> dict:
+    """每日导读：「今天变了什么」+「这些数怎么读」。
+
+    lead/summary 依赖关系模式命中，安静日会空；导读不依赖模式，每天必有内容：
+    变动都在阈值内就明说「安静日」，没有降级事项就给口径总提醒。
+    水平含趋势的卡（两融余额）分位作废，不参与「今天变了什么」，只进读法提醒。
+
+    2026-12-17 可读性增强：变化行附好坏标签+大白话含义+单日跳幅背景+判定降级
+    内联注记（头条项自带可信度说明，不再与读法块矛盾）；读法块的新鲜度警告
+    合并成一行，降级警告只对未进头条的卡保留并给可操作表述。
+    """
+    usable = [c for c in cards if c.verdict != "水平含趋势"]
+    changes: list[str] = []
+    movers = [c for c in usable if c.pct_chg is not None and abs(c.pct_chg) >= 0.5]
+    movers.sort(key=lambda c: abs(c.pct_chg), reverse=True)
+    top = movers[:3]
+    seen = {c.key for c in top}
+    import zlib
+    day_seed = pd.Timestamp(as_of).dayofyear if as_of else 0
+    phrases = (
+        lambda c: f"{c.name} 历史分位 {c.pct:.1f}（较昨日 {c.pct_chg:+.1f}，{c.band}）",
+        lambda c: f"{c.name} 分位 {c.pct:.1f}，较昨日 {c.pct_chg:+.1f}（{c.band}）",
+        lambda c: f"{c.name} 今日分位 {c.pct:.1f}（{c.band}，较昨日 {c.pct_chg:+.1f}）",
+    )
+    for c in top:
+        line = phrases[(day_seed + zlib.crc32(c.key.encode()) % 97) % 3](c)
+        sem = DIGEST_SEMANTICS.get(c.key)
+        if sem:
+            tag, txt = sem["high" if c.pct >= 50 else "low"]
+            line += f"——{tag}：{txt}"
+        if abs(c.pct_chg) >= 20:
+            line += f"；单日分位跳 {abs(c.pct_chg):.0f} 点，属历史罕见变动"
+        if c.streak_ext >= 5:
+            line += f"；极端档已连续 {c.streak_ext} 日"
+        if c.key == "adv_minus_vol" and series:
+            adv, vol = series.get("adv_share"), series.get("up_vol_share")
+            if adv is not None and vol is not None and len(adv) >= 20 and len(vol) >= 20:
+                a_t, o_t = float(adv.iloc[-1]), float(vol.iloc[-1])
+                a_m, o_m = float(adv.tail(20).mean()), float(vol.tail(20).mean())
+                da, do = a_t - a_m, o_t - o_m
+                side = "上涨家数端" if abs(da) >= abs(do) else "量能端"
+                line += (f"；分解：上涨家数端 {a_t:.1f}%（20 日均 {a_m:.1f}%，{da:+.1f}pp）、"
+                         f"量能端 {o_t:.1f}%（均 {o_m:.1f}%，{do:+.1f}pp）——分歧主要由{side}驱动")
+        note = _VERDICT_NOTE.get(c.verdict)
+        if note:
+            line += "；" + (note.format(n=c.fwd_n) if "{n}" in note else note)
+        changes.append(line)
+    n_trans = 0
+    for c in usable:
+        if n_trans >= 3:
+            break
+        if c.band_prev and c.band_prev != c.band and c.key not in seen:
+            changes.append(f"{c.name} 档位迁移：{c.band_prev} → {c.band}"
+                           f"（今日 {c.pct:.1f} 分位）")
+            seen.add(c.key)
+            n_trans += 1
+    if not changes:
+        changes.append("各卡分位较昨日变动均在 0.5 以内、无档位迁移——今天是安静日。")
+    caveats: list[str] = []
+    lag_cards = [c for c in cards if c.lag]
+    if lag_cards:
+        # c.lag 自带「数据截至 MM-DD」前缀，合并时只取日期部分，避免重复。
+        lag_dates = sorted({c.lag.replace("数据截至", "").strip() for c in lag_cards})
+        caveats.append("新鲜度：" + "、".join(c.name for c in lag_cards)
+                       + " 数据截至 " + "、".join(lag_dates) + "，不做当日归因。")
+    for c in cards:
+        if c.key in seen:
+            continue  # 头条项的降级注记已内联进变化行，此处不重复
+        if c.verdict == "样本不足":
+            caveats.append(f"{c.name} 同档样本 n={c.fwd_n}，前瞻只当分布记录")
+        elif c.verdict == "水平含趋势":
+            caveats.append(f"{c.name} 水平含趋势，分位作废、只看变化方向")
+        elif c.verdict == "时期依赖":
+            caveats.append(f"{c.name} 规律时期依赖，2017 年后不延续——"
+                           "位置参照可用、前瞻分布不适用")
+    if not caveats:
+        caveats.append(f"{len(cards)} 张卡数据齐备、判定无降级；所有分位为 expanding 历史口径，"
+                       "前瞻分布是历史统计、不是预测。")
+    criteria = ("入选口径：分位较昨日变动最大的前 3 张卡（阈值 0.5 分位点）——讲「今天动得最多」，"
+                "不讲「位置异常」；极端分位的水平异常由导读结论卡与总结句承载，不在此重复。")
+    return {"changes": changes, "caveats": caveats, "criteria": criteria}
+
+
 def _compose_summary(hits: list[dict]) -> str:
     """把命中的模式合成为一句“所以呢”。只有确定能连起来的组合才给，其余留空。"""
     keys = {h["key"] for h in hits}
@@ -473,6 +630,17 @@ def _compose_summary(hits: list[dict]) -> str:
         return "合起来：涨的是跌得深的股票，不是走得强的股票。"
     if "price_up_volume_down" in keys:
         return "合起来：价格在扩散，资金没有跟上。"
+    if {"cheap_vs_weak_trend", "leverage_sticky"} <= keys:
+        return ("合起来：便宜、杠杆没退、趋势没修复同时成立——结构上更像磨底，"
+                "不是加速下跌；磨底给不出时点。")
+    if {"leverage_sticky", "deleveraging_vs_cheap"} <= keys:
+        return "合起来：杠杆水平仍高、增速在退——去杠杆进行中但未走完。"
+    if "cheap_vs_weak_trend" in keys:
+        return "合起来：便宜与趋势修复是两件事，同时成立只说明市场处在磨底区间。"
+    if "deleveraging_vs_cheap" in keys:
+        return "合起来：杠杆在退但估值已冷——去杠杆更像结果而不是原因。"
+    if "breadth_money_divergence" in keys:
+        return "合起来：扩散靠存量资金，钱没有跟着票走。"
     return ""
 
 
@@ -489,12 +657,18 @@ def build_report(as_of: pd.Timestamp | None = None, extra: dict | None = None) -
     cards = [c for c in (build_card(k, series[k], fwds, as_of_ts, series) for k in SERIES) if c]
     cards.sort(key=lambda c: abs(c.pct - 50), reverse=True)
     ctx = build_ctx(series)
+    # leverage_sticky 模式需要「指数在 60 日线下方」：引擎自己算，不靠 fixture 喂。
+    if len(hs) >= 60:
+        ma60 = float(hs.rolling(60, min_periods=60).mean().iloc[-1])
+        ctx["hs_below_ma60"] = bool(float(hs.iloc[-1]) < ma60)
     if extra:
         ctx.update(extra)
     hits = P.detect(ctx)
     return {"as_of": as_of_ts.strftime("%Y-%m-%d"),
             "market": _market_line(hs, series), "cards": cards,
             "patterns": hits, "summary": _compose_summary(hits), "ctx": ctx,
+            "digest": build_digest(cards, series=series,
+                                   as_of=as_of_ts.strftime("%Y-%m-%d")),
             "pattern_errors": ctx.get("_pattern_errors", [])}
 
 
@@ -504,12 +678,15 @@ def card_to_dict(c: "Card") -> dict:
         "key": c.key_id, "name": c.name, "now": c.now,
         "pct": None if trend else round(c.pct, 1),
         "band": "不可比" if trend else c.band, "plain": PLAIN.get(c.key_id, ""), "how": c.how,
+        "streak_ext": c.streak_ext,
         "headline": c.headline, "body": c.body, "closing": c.closing,
         "verdict": c.verdict, "short": _short_verdict(c),
         "fwd": c.fwd, "fwd_note": c.fwd_note, "range_note": c.range_note, "lag": c.lag,
         "scale": {k: round(v, 4) for k, v in c.scale.items()},
         "scale_txt": {k: _fmt(c.key_id, v) for k, v in c.scale.items()},
         "analogs": c.analogs, "chg": c.chg,
+        "pct_chg": None if trend or c.pct_chg is None else round(c.pct_chg, 1),
+        "spark": c.spark,
     }
 
 
@@ -579,6 +756,20 @@ def render_md(rep: dict) -> str:
     out.append("")
     out.append("> 数字来自已落盘序列，判定规则固定；只描述历史分布，不预测点位。")
     out.append("")
+
+    dg = rep.get("digest") or {}
+    if dg.get("changes"):
+        out.append("## 今天变了什么")
+        out.append("")
+        for t in dg["changes"]:
+            out.append(f"- {t}")
+        out.append("")
+    if dg.get("caveats"):
+        out.append("## 这些数怎么读")
+        out.append("")
+        for t in dg["caveats"]:
+            out.append(f"- {t}")
+        out.append("")
 
     out.append("## 今天这三件事")
     out.append("")

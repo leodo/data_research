@@ -101,7 +101,16 @@ def _load_research_json(root: Path, subdir: str, filename: str) -> dict:
 
 
 def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
-    """规则生成，不调 LLM；每个数字都能在 payload 里找到出处。"""
+    """规则生成，不调 LLM；每个数字都能在 payload 里找到出处。
+
+    2026-12-17 可读性增强（纯文本层，不新增序列）：
+    1. 数据行后新增「今日定调」：综合分/状态/顶底概率/较上一归档日 Δ，
+       来源 daily_report.snapshot 与 daily_reports 归档，缺失时优雅降级。
+    2. 异常行逐项附历史含义（ANOMALY_SEMANTICS 静态表）+ 状态轴/赔率轴；
+       分位与 z 方向严重不一致时显式标注「z 不做读数」（分布长尾/位移）。
+    3. 两轴证据的偏热/偏冷各点名异常分 top3，不再只给计数。
+    4. 判断结算给出维持触发项 + 校准对照基线（恒0.5 / 事件率），讲清好坏。
+    """
     out = []
     lineage = sections.get("lineage", {})
     out.append(
@@ -109,12 +118,15 @@ def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
         f"{lineage.get('n_fresh', 0)} 条按各自滞后口径视为到位，"
         f"{lineage.get('n_stale', 0)} 条截止日落后、"
         f"{lineage.get('n_missing', 0)} 条本次缺失（详见数据血缘）。")
+    sc = sections.get("scorecard", {}) or {}
+    tone = _tone_line(ctx, sc)
+    if tone:
+        out.append(tone)
     rows = (sections.get("anomalies", {}) or {}).get("rows") or []
     if rows:
-        top = "、".join(
-            f"{r['name']} {r['pct']:.0f} 分位/z {r['z'] if r.get('z') is not None else '—'}"
-            for r in rows[:3] if r.get("pct") is not None)
-        out.append("今日最反常：" + (top or "无有效分位") + "。异常只表示历史上少见，不是方向信号。")
+        tops = [r for r in rows[:3] if r.get("pct") is not None]
+        out.append("今日最反常：" + ("；".join(_anomaly_text(r) for r in tops) or "无有效分位")
+                   + "。异常只表示历史上少见，不是方向信号；全表见证据章。")
     ev = sections.get("evidence", {}) or {}
     st_c, od_c = ev.get("stance_counts") or {}, ev.get("odds_counts") or {}
     os_c = ev.get("odds_state_counts") or {}
@@ -129,25 +141,123 @@ def _narrative(ctx: SectionContext, sections: dict) -> list[str]:
     else:
         odds_text = (f"赔率轴有项目内依据 {len(ev.get('verified') or [])} 项、"
                      f"未验证 {od_c.get('未验证', 0)} 项；")
+    def _top_stance(stance: str) -> str:
+        sub = sorted((r for r in rows if r.get("stance") == stance
+                      and r.get("pct") is not None),
+                     key=lambda r: r.get("score") or 0, reverse=True)[:3]
+        return "、".join(f"{r['name']} {r['pct']:.0f} 分位" for r in sub)
+
+    hot_top, cold_top = _top_stance("状态偏热"), _top_stance("状态偏冷")
     out.append(
-        f"两轴证据：状态偏热 {st_c.get('状态偏热', 0)} 项、偏冷 {st_c.get('状态偏冷', 0)} 项、"
-        f"中性/无方向 {st_c.get('状态中性', 0) + st_c.get('无方向', 0)} 项；"
+        f"两轴证据：状态偏热 {st_c.get('状态偏热', 0)} 项"
+        + (f"（异常分 top3：{hot_top}）" if hot_top else "")
+        + f"、偏冷 {st_c.get('状态偏冷', 0)} 项"
+        + (f"（top3：{cold_top}）" if cold_top else "")
+        + f"、中性/无方向 {st_c.get('状态中性', 0) + st_c.get('无方向', 0)} 项；"
         + odds_text +
         f"状态与赔率反向 {len(ev.get('conflicts') or [])} 项。刻意不给综合分。")
     for line in ((sections.get("structure", {}) or {}).get("lines") or [])[:4]:
         out.append(line)
-    sc = sections.get("scorecard", {}) or {}
     st = sc.get("settlement") or {}
-    out.append(
-        f"判断结算：上一归档日 {st.get('prev_date') or '—'} 的 {st.get('n', 0)} 条观察项，"
-        f"今日 {sc.get('n_changed', 0)} 条状态变化；概率校准已完结样本 "
-        f"{(sc.get('calibration') or {}).get('n', 0)} 条，"
-        f"{((sc.get('calibration') or {}).get('grade')) or '样本不足'}。")
+    cal = sc.get("calibration") or {}
+    triggered = [r.get("label") for r in (st.get("rows") or [])
+                 if r.get("cur_class") == "triggered"]
+    settle = (f"判断结算：上一归档日 {st.get('prev_date') or '—'} 的 {st.get('n', 0)} 条观察项，"
+              f"今日 {sc.get('n_changed', 0)} 条状态变化"
+              + (f"；维持触发：{'、'.join(triggered)}" if triggered else "") + "。")
+    if cal.get("n"):
+        cal_bits = [f"概率校准 Brier {_fmt_num(cal.get('score'))}（样本 {cal['n']} 条）"]
+        for base_key, edge_key, label in (("baseline_always50", "edge_vs_50", "恒0.5基线"),
+                                          ("baseline_rate", "edge_vs_rate", "事件率基线")):
+            if cal.get(base_key) is not None and cal.get(edge_key) is not None:
+                cal_bits.append(f"{label} {cal[base_key]:.3f}（{_edge_txt(cal[edge_key])}）")
+        settle += "；".join(cal_bits) + f"；等级：{cal.get('grade') or '样本不足'}。"
+    out.append(settle)
     hy = sections.get("hygiene", {}) or {}
     out.append(f"读法约束今日动态命中 {hy.get('n_hit', 0)} 条，长期边界 "
                f"{hy.get('n_always', 0)} 条；数据不删、不插值，只改解读方式。")
     out.append(DISCLAIMER)
     return out
+
+
+# 异常项静态语义表：(低分位含义, 高分位含义)，键为 anomalies 行 key。
+# 只解释位置的历史含义，不做方向预测；未知键降级为无注释，不编造。
+ANOMALY_SEMANTICS: dict[str, tuple[str, str]] = {
+    "bond10": ("10 年国债收益率处历史极低分位：无风险利率极低，对股票估值是支撑",
+               "10 年国债收益率处历史极高分位：对股票的折价压力大"),
+    "erp": ("股权风险溢价处历史极低分位：股票相对债券偏贵",
+            "股权风险溢价处历史极高分位：股票相对债券便宜，赔率偏有利"),
+    "below_net_ratio": ("破净率处历史极低分位：系统性悲观已出清",
+                        "破净率处历史极高分位：系统性悲观，历史上与大底高度重合"),
+    "etf_share_total": ("宽基ETF份额处历史极低分位：净申购已退潮",
+                        "宽基ETF份额处历史极高分位：被动/国家队资金持续净申购（份额≠金额≠持有人归因）"),
+    "aaa_spread": ("AAA5Y 信用利差处低分位：信用风险偏好宽松",
+                   "AAA5Y 信用利差处历史极高分位：信用风险规避"),
+    "ad_line": ("腾落线处历史极低位：市场内部广度弱",
+                "腾落线处历史极高位：市场内部广度强"),
+    "pcr": ("ETF期权PCR处低分位：历史对应底部区域且其后60日收益更好",
+            "ETF期权PCR处历史极高分位：历史对应偏弱区域"),
+}
+
+
+def _fmt_num(x) -> str:
+    return "—" if x is None else f"{x:.3f}"
+
+
+def _edge_txt(x) -> str:
+    """校准相对基线的好坏一句话；|edge|<0.005 视为持平，不说成优势。"""
+    if x is None:
+        return "无对照"
+    if x > 0.005:
+        return f"比它好 {x:.3f}"
+    if x < -0.005:
+        return f"比它差 {abs(x):.3f}"
+    return "与它持平"
+
+
+def _pct_z_conflict(pct, z) -> bool:
+    """分位与 z 方向严重不一致：分布长尾/位移时 z 不能当读数。"""
+    if pct is None or z is None:
+        return False
+    return (pct <= 25 and z >= 2) or (pct >= 75 and z <= -2)
+
+
+def _anomaly_text(r: dict) -> str:
+    pct, z = r.get("pct"), r.get("z")
+    bits = [f"{r.get('name')} {pct:.0f} 分位"]
+    sem = ANOMALY_SEMANTICS.get(r.get("key") or "")
+    if sem:
+        bits.append(sem[0] if pct <= 50 else sem[1])
+    if z is not None:
+        bits.append(f"z {z:+.2f}"
+                    + ("（与分位方向不一致：分布长尾/位移，z 不做读数）"
+                       if _pct_z_conflict(pct, z) else "，与分位一致"))
+    stance = r.get("stance")
+    if stance and stance != "无方向":
+        bits.append(f"状态轴：{stance}")
+    odds = r.get("odds")
+    if odds and odds != "未验证":
+        bits.append(f"赔率轴：{odds}")
+    return "；".join(bits)
+
+
+def _tone_line(ctx: SectionContext, sc: dict) -> str | None:
+    """今日定调一句：综合分/状态/顶底概率/较上一归档日 Δ；源缺失返回 None。"""
+    snap = (ctx.payload("daily_report") or {}).get("snapshot") or {}
+    comp, state = snap.get("composite"), snap.get("state")
+    if comp is None or not state:
+        return None
+    bits = [f"今日定调：综合情绪分 {comp:.2f}（{state}）"]
+    bot, top = snap.get("bottom"), snap.get("top")
+    if bot is not None and top is not None:
+        bits.append(f"底部概率 {bot:.1f}% / 顶部概率 {top:.1f}%")
+    prev_date = (sc.get("settlement") or {}).get("prev_date")
+    if prev_date:
+        prev_comp = ((ctx.reports.get(prev_date) or {}).get("snapshot") or {}).get("composite")
+        if prev_comp is not None:
+            bits.append(f"较上一归档日（{prev_date}）综合分 {comp - prev_comp:+.2f}")
+    bits.append("定调是位置判断，不是择时信号")
+    return "；".join(bits) + "。"
 
 
 def _archive_snapshot(root: Path, date: str, payload: dict) -> None:

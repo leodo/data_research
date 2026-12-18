@@ -87,6 +87,21 @@ PATTERNS: tuple[Pattern, ...] = (
         why="集中度下降 + 有效只数上升 = 资金从少数票往外溢，但不是撤退",
     ),
     Pattern(
+        key="breadth_money_divergence",
+        title="票的广度和钱的广度差得多了",
+        priority=45,
+        when=lambda c: _ok(c, "adv_minus_vol", "adv_share", "up_vol_share")
+        and abs(c["last"]["adv_minus_vol"]) >= 5,
+        say=lambda c: (
+            f"上涨家数占比 {c['last']['adv_share']:.1f}%，上涨股成交额占比 "
+            f"{c['last']['up_vol_share']:.1f}%，差 {c['last']['adv_minus_vol']:+.1f} 个百分点"
+            f"（该差值历史 {c['pct']['adv_minus_vol']:.0f}% 分位）。"
+            + ("票比钱广：涨的股票多、钱没跟上，扩散靠存量。"
+               if c["last"]["adv_minus_vol"] > 0
+               else "钱比票广：少数大票吸走成交额，指数与个股不同步。")),
+        why="|差|≥5pp 是结构失衡阈值（narrative.HOW 口径）；正值=普涨无量，负值=权重扛指数",
+    ),
+    Pattern(
         key="cheap_vs_euphoria",
         title="便宜和亢奋在同一张盘面上",
         priority=50,
@@ -101,6 +116,21 @@ PATTERNS: tuple[Pattern, ...] = (
         why="破净率是慢变量、广度是快变量，两者同时极端说明这是一次「估值修复」而非「估值重估」",
     ),
     Pattern(
+        key="cheap_vs_weak_trend",
+        title="便宜和趋势修复是两件事",
+        priority=55,
+        when=lambda c: _ok(c, "below_net_ratio", "pct_above_ma200")
+        and c["pct"]["below_net_ratio"] >= 80 and c["pct"]["pct_above_ma200"] <= 30,
+        say=lambda c: (
+            f"破净率 {c['last']['below_net_ratio']:.2f}%（历史 {c['pct']['below_net_ratio']:.0f}% 分位）"
+            f"说明估值在极冷一端；但只有 {c['last']['pct_above_ma200']:.1f}% 的股票还在年线上"
+            f"（历史 {c['pct']['pct_above_ma200']:.0f}% 分位）。"
+            "便宜是慢变量的赔率锚，趋势是快变量的结构锚——两者同向偏冷说明磨底区间，"
+            "不说明反转。"
+        ),
+        why="破净率（赔率锚）与年线宽度（趋势锚）同读：估值极冷+趋势未修复=磨底结构，区别于反转确认",
+    ),
+    Pattern(
         key="leverage_sticky",
         title="杠杆没走",
         priority=60,
@@ -112,6 +142,22 @@ PATTERNS: tuple[Pattern, ...] = (
             "杠杆没退，说明这轮调整还没走到「被迫去杠杆」那一步。"
         ),
         why="两融高位 + 指数走弱 = 调整偏温和；两融快速下降才是风险释放",
+    ),
+    Pattern(
+        key="deleveraging_vs_cheap",
+        title="杠杆在退，估值已很冷",
+        priority=65,
+        when=lambda c: _ok(c, "margin_g60", "below_net_ratio")
+        and c["last"]["margin_g60"] <= -10 and c["pct"]["below_net_ratio"] >= 70,
+        say=lambda c: (
+            f"两融余额 60 日增速 {c['last']['margin_g60']:+.1f}%，处于快速下行区间；"
+            f"同期破净率 {c['last']['below_net_ratio']:.2f}%、历史 "
+            f"{c['pct']['below_net_ratio']:.0f}% 分位。"
+            "杠杆在退、估值在极冷一端：历史上快速去杠杆多出现在下跌中后段，"
+            "但破净率高位说明悲观已定价了不少。"
+        ),
+        why="两融 60 日增速 ≤-10% 是被动去杠杆特征（mood.js 事实卡口径）；"
+            "与破净率同读区分「下跌加速」与「磨底」",
     ),
 )
 

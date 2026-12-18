@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 2026-12-18 — 叙事复盘纯派生升级（A 包）：持续天数语境 + 异常分解 + 语义表门禁 + 句式轮换
+
+- **持续天数语境**：`narrative.py` 新增 `_extreme_streak`（尾部连续停留同一极端档 >=90 / <=10 的交易日数）；streak >=3 的卡片正文追加「该极端档已连续停留 N 个交易日——位置是持续状态，不是单日噪声」；digest 变动行对 streak >=5 追加连续天数。当日实测：两融60日增速极冷档连续 40 日、破净率极热档连续 29 日。
+- **异常分解点名**：`adv_minus_vol` 进变动榜时追加分解句——上涨家数端与量能端各自对自身 20 日均值的偏离，点名主导端（当日：量能端 -6.4pp 主导分歧）。
+- **语义表全覆盖门禁**：narrative_contract 新增检查——进变动榜的卡（verdict≠水平含趋势）必须存在于 `DIGEST_SEMANTICS`，漏表即红；同时新增句式轮换随日期变化的断言（3 种句式按 dayofyear+crc32(key) 种子轮换，避免连续七天读同一句话）。
+- **验证**：narrative_contract / review_contract ALL PASS；复盘零网络重建 18 章节降级 0；playwright 截图确认导读块含口径行、轮换句式、分解句、合并新鲜度行，无 pageerror。
+- **未做（用户未选）**：B LLM 分析师叙事块、C 命中率校准闭环、D 人工反馈沉淀。
+
+## 2026-12-18 — 宽基 ETF 样本扩至 35 只 / 13 组，12-16 净买卖额与对方页面逐日对齐
+
+- **起因**：用户核对对方页面 12-16 净买入 +141.19 亿 vs 我方 +102.4 亿。下载对方仓库 `_etf_data.json` / `latest.json` 逐只对账：差额 38.9 亿全部来自样本范围（对方 35 只 / 13 类别 vs 我方 16 只 / 6 组）；我方 16 只在对方口径下合计 102.4 亿与自算逐只吻合（单只差 ≤0.1 亿，系对方用当日净值、我方用当日收盘价的舍入级差异）。最大单项 560010 广发中证1000ETF +39.5 亿。
+- **扩样本**：`workbench/etf_universe.py` FUNDS 扩至 35 只 / 13 组（与对方 scope 逐只对齐）；`build_etf_share.py` 新增 `backfill_sse_columns`——沪市代码历史截止落后目标日 7 天以上即全日历重抓全市场官方表补该列（首轮 2173 请求后台跑完，11 只新代码入宽表；中断重启按「历史滞后」判据续补到最新）；深市 8 只新代码走 TDX cnfebd（8555 行 / 35 只零失败，约一年历史与现有深市同边界）；季末锚点 +263 行、新浪收盘缓存扩至 74603 行零失败。连续审计硬缺口 0。
+- **复盘口径**：`sections/etf_share.py` flow 窗口过滤残缺日（n_funds 不足半数不进窗口，凌晨 SSE 当日表只回一只代码的污染日自动剔除），窗口截最后 21 个完整日；前端 `sections.js` gkeys 扩至 13 组。**验证：12-16 我方 141.2 亿 = 对方 141.2 亿精确对齐**；窗口 11-18~12-16 全 35 只。
+- **测试**：review_contract / narrative_contract / etf_share_contract（计数改动态期望值）/ frontend_unit / frontend_check / frontend_budget / a11y_check / css_contract / manifest_check / page_publish_gate 全过；`verify --no-network` 92 序列仅 2 个既有 FAIL（SSE 期权源、申万行业 PE 历史缺口），与本次无关；playwright 截图验证柱状图与对方页面形状一致、无 pageerror。
+- **修复记录**：首轮回补误用 YYYYMMDD 键写宽表索引致混格式+同日重复行（契约测试暴露），已修 `backfill_sse_columns` 归一 YYYY-MM-DD 并用 runtime 修复脚本合并重复行（2774→2173 行）后重跑。
+
+## 2026-12-17 — 宽基 ETF 每日净买卖合计柱状图（对齐 national-team-etf-flow 口径）
+
+- **新增**：复盘「宽基ETF份额」章节加「全部品种 · 每日净买卖合计（近 21 个交易日，亿元）」柱状图，红=净申购 / 绿=净赎回（A 股口径）。换算口径 Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘）；份额不齐/间隔 >5 交易日的基金当日跳过并计入 n_funds，不插值；净买卖额≠国家队仓位显式声明。当日实测：近 21 日合计 +3157.6 亿元、18 天净申购 / 3 天净赎回，峰值 11-20 约 +900 亿。
+- **代码**：`workbench/pipeline/build_etf_share.py` 新增 `fetch_sina_close` / `update_price_cache`（etf_price_daily.csv 只增不减、盖章 manifest，失败不阻塞份额主链）；`workbench/registry.py` 登记 etf_price_daily（step=etf_share，panel=True）；`workbench/review/sections/etf_share.py` 纯派生计算 flow payload；`web/lib/review/charts.js` 柱状图 + `sections.js` 标题口径说明 + `review.js` 章节副标。docs/ETF_SHARE_DESIGN.md §11 同步。
+- **测试**：review_contract / narrative_contract / frontend_unit / frontend_check / frontend_budget / a11y_check / css_contract / manifest_check / page_publish_gate 全过；`workbench.verify --no-network` 92 序列仅 2 个既有 FAIL（SSE 期权风险指标源 12-07~12-16 硬缺口、申万行业 PE 2017-2021 历史缺口），与本次无关；playwright 实测章节内 canvas 正常渲染、无 pageerror（截图 runtime/_etf_flow_chart.png）。
+- **滞后说明**：份额 T+1（当前至 12-16）、收盘价当日已有（新浪 12-17 已落缓存），图表整体滞后份额一天；次晨调度档补份额后自动前进。图表与对方页面同源同口径，对方页止于 12-16 与我们一致。
+
+## 2026-12-17 — 复盘顶层叙事可读性增强（定调行 / 异常语义 / 点名 top3 / 校准好坏）
+
+- **问题**：review_data 顶层叙事（review.html 首页 bullets）只给计数与裸分位/z 数字，无历史含义翻译、无综合定调、结算只报「0 条变化」。用户反馈「信息量不足、好坏讲不清」。证据：2026-12-17 旧叙事第 3 行「AAA5Y 信用利差 23 分位/z 3.985」分位与 z 方向严重矛盾却无标注；第 4 行两轴只有计数无项目名。
+- **修复**（`workbench/review/build.py` `_narrative`，纯文本层、零新序列、零网络）：① 数据行后新增「今日定调」行——综合情绪分/状态/顶底概率/较上一归档日 Δ（源 `daily_report.snapshot` + `daily_reports/` 归档，缺失优雅降级）；② 异常行逐项附 `ANOMALY_SEMANTICS` 静态语义表（7 键：bond10/erp/below_net_ratio/etf_share_total/aaa_spread/ad_line/pcr）+ 状态轴/赔率轴，分位与 z 方向不一致（pct≤25 且 z≥2，或 pct≥75 且 z≤-2）显式标「z 不做读数」；③ 两轴证据偏热/偏冷各点名异常分 top3；④ 判断结算列维持触发项 + 校准对照双基线（恒0.5 / 事件率，|edge|<0.005 判持平不说成优势）。
+- **测试**：`tests.review_contract` / `tests.narrative_contract` ALL PASS；当日复盘零网络重建（18 章节、降级 0、5.0s），`data/review_data.js` 已发布并含新叙事，归档 `data/review/2026-12-17.json` 同日覆盖（只增不减策略下唯一合法写点）。
+- **导读块同日二修（用户截图反馈）**：「今天变了什么」原为裸分位行、与「这些数怎么读」的降级警告自相矛盾（头条项「票的广度 vs 钱的广度」既是头条又被标「规律已过期」）。`workbench/review/narrative.py` `build_digest` 增强：① 变化行附好坏标签+大白话含义（`DIGEST_SEMANTICS` 静态表，9 键）+ 单日跳幅背景（|Δ分位|≥20 标「历史罕见变动」）+ 判定降级内联注记（时期依赖/样本不足/与常态无异进头条行自身）；② 读法块新鲜度警告合并为一行（修「数据截至 数据截至」重复），降级警告只对未进头条的卡保留并给可操作表述。narrative_contract / review_contract / frontend_unit 全过；playwright 元素级截图验证（runtime/_digest_block.png）。
+- **未做**：structure 章估值行仍是术语密度高的旧文案（「极端归因条件」等）；卡片层「之后偏强/偏弱」为前瞻分布口径，与定调行的位置口径不同源，未加交叉说明——留待后续。
+
 ## 2026-12-16 — base_assets 索引自愈修复（adj stale 告警不再不自愈）
 
 - **问题**：`data/stock_daily_adj/_index.json` 设计上仅缺失/校验失败才重建，而 `build_adj_close` 推进文件后从不写索引（设计 §4.1「结束写 _index.json」未实现）。文件推进到 12-14 后索引停在 12-09（生成于 12-10 12:45），`base_assets_status` 持续报 `stale_days=4` 且随交易日只增不减——告警不自愈、回测守卫默认拒绝。证据：`data/base_assets_status.json`（2026-12-15 18:14，note=索引复用）；抽样 40/40 只 CSV last_date=12-14（T+1 正常）；`workbench.verify` 59 序列 FAIL 0（数据本身无漏采）。

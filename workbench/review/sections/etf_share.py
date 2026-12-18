@@ -13,8 +13,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from workbench.etf_universe import (FUNDS, GROUPS, GROUP_LABELS, SSE_CODES,
+from workbench.etf_universe import (CODES, FUNDS, GROUPS, GROUP_LABELS, SSE_CODES,
                                     SZSE_CODES)
+from workbench.paths import DATA
 from workbench.review import analytics as A
 
 TITLE = "宽基ETF份额"
@@ -99,6 +100,64 @@ def build(ctx) -> dict:
         index_total[g] = r
 
     stack = A.index_stack(index_df)
+
+    # 净买卖额（亿元）：Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘），近 21 个交易日。
+    # 份额口径不齐的基金当日跳过并计入 n_funds；净买卖额≠国家队仓位（公开数据不揭示主体）。
+    flow_days: list[dict] = []
+    price = pd.DataFrame()
+    try:
+        pf = DATA / "etf_price_daily.csv"
+        if pf.exists():
+            pdf = pd.read_csv(pf, dtype={"code": str})
+            pdf["date"] = pd.to_datetime(pdf["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+            pdf["close"] = pd.to_numeric(pdf["close"], errors="coerce")
+            price = pdf.dropna(subset=["date", "close"]).pivot_table(
+                index="date", columns="code", values="close", aggfunc="last")
+    except (OSError, ValueError, KeyError) as e:
+        ctx.note_error("etf_share", e)
+    flow_total, flow_npos = 0.0, 0
+    if not wide.empty and not price.empty:
+        wide_idx = list(wide.index)
+        pos_of = {d: i for i, d in enumerate(wide_idx)}
+        # 份额披露不全的日子不进窗口：SSE 当日表可能只回一只代码（凌晨时点），
+        # n_funds 不足半数视为残缺日，多取 6 天候选再截最后 21 个完整日。
+        cand = wide_idx[-27:]
+        full_days = []
+        for d in cand:
+            nf = sum(1 for code in CODES
+                      if code in wide.columns and d in wide[code].dropna().index
+                      and code in price.columns
+                      and pd.notna(price[code].get(pd.Timestamp(d).strftime("%Y-%m-%d"))))
+            if nf >= max(10, len(CODES) // 2):
+                full_days.append(d)
+        for d in full_days[-21:]:
+            di = pos_of.get(d)
+            if di is None:
+                continue
+            ds = pd.Timestamp(d).strftime("%Y-%m-%d")   # price 索引统一为 YYYY-MM-DD 字符串
+            net, nf = 0.0, 0
+            for code in CODES:
+                if code not in wide.columns or code not in price.columns:
+                    continue
+                s = wide[code].dropna()
+                if s.empty or d not in s.index:
+                    continue
+                lo = s.index[s.index < d]      # 严格取 d 之前最近可得份额，Δ 才非恒零
+                if lo.empty:
+                    continue
+                prev_d = lo[-1]
+                if di - pos_of.get(prev_d, di) > 5:
+                    continue
+                close = price[code].get(ds)
+                if close is None or not np.isfinite(float(close)):
+                    continue
+                net += (float(s.loc[d]) - float(s.loc[prev_d])) / 1e8 * float(close)
+                nf += 1
+            flow_days.append({"date": d, "net_yi": round(net, 1), "n_funds": nf})
+    if flow_days:
+        flow_total = round(sum(x["net_yi"] for x in flow_days), 1)
+        flow_npos = sum(1 for x in flow_days if x["net_yi"] > 0)
+
     tdx_ok = bool(audit.get("tdx_ok"))
     lineage = {
         "n_funds": len(FUNDS), "n_history_full": len(SSE_CODES),
@@ -113,6 +172,11 @@ def build(ctx) -> dict:
     }
 
     lines = []
+    if flow_days:
+        lines.insert(0, f"近 {len(flow_days)} 个交易日 16 只合计净买卖约 {flow_total:+.1f} 亿元"
+                     f"（净申购 {flow_npos} 天 / 净赎回 {len(flow_days) - flow_npos} 天）；"
+                     "口径：Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘），"
+                     "份额不齐的基金当日跳过；净买卖额≠国家队仓位。")
     for g in GROUPS:
         r = index_total[g]
         if r.get("retention_pct") is None:
@@ -146,6 +210,7 @@ def build(ctx) -> dict:
     return {
         "title": TITLE, "as_of": ctx.date, "lineage": lineage,
         "index_total": index_total, "fund_retention": fund_rows, "stack": stack,
+        "flow": {"days": flow_days, "total_yi": flow_total, "n_pos": flow_npos},
         "unit": "亿份（非资金额）", "lines": lines,
         "method": "当前份额 ÷ 同一序列历史峰值；沪市=交易所日频，深市=TDX F10 cnfebd 日频；"
                   "东财季末份额只作交叉锚点、不互除；堆积图按指数分组、周频抽样。",

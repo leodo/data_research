@@ -69,7 +69,7 @@
     breadth: { group: "③ 派生", label: "宽广度结构", sub: "票的广度 vs 钱的广度" },
     volatility: { group: "③ 派生", label: "波动率结构", sub: "VRP / spot-vol / IV 分位差" },
     capital: { group: "③ 派生", label: "资金与杠杆", sub: "价—量—杠杆归因" },
-    etf_share: { group: "③ 派生", label: "宽基ETF份额", sub: "累计堆积 / 同口径留存比（非仓位）" },
+    etf_share: { group: "③ 派生", label: "宽基ETF份额", sub: "累计堆积 / 每日净买卖柱状图 / 同口径留存比（非仓位）" },
     basis: { group: "③ 派生", label: "升贴水期限结构", sub: "现货 / 跨期降级口径" },
     options: { group: "③ 派生", label: "期权 PCR", sub: "只比 PIT 分位" },
     regimes: { group: "③ 派生", label: "状态转移", sub: "体制变化是过程，不是事件" },
