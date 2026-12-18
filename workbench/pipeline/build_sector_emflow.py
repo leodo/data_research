@@ -242,21 +242,26 @@ def build() -> dict[str, Any]:
     boards_out: dict[str, dict] = {}
     unmapped: list[dict] = []
     ok = 0
-    # 增量起点：缓存末日期前 1 天（只增不减合并兜底重复日）；首跑用固定下界。
-    hist_start = "2026-06-01"
+    # 增量起点：全局缓存末日期前 1 天兜底；单板块各自缓存末日期前 1 天优先
+    # （板块间发布节奏不同，全局起点会在落后板块留中间洞；agent-3 审查披露）。
+    global_start = "2026-06-01"
     cache_dates = [r["date"] for b in (cache.get("boards") or {}).values()
                    for r in b.get("rows") or []]
     if cache_dates:
-        hist_start = (pd.Timestamp(max(cache_dates)) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        global_start = (pd.Timestamp(max(cache_dates)) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     for bk, name in sorted(names.items()):
         sw = _match_sw(name)
         if sw is None:
             unmapped.append({"code": bk, "name": name})
             continue
         old = (cache.get("boards") or {}).get(bk, {}).get("rows") or []
+        board_start = global_start
+        if old:
+            bd = max(r["date"] for r in old)
+            board_start = (pd.Timestamp(bd) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
         new = None
         for attempt in range(2):
-            new = _fetch_board_range(sess, bk, hist_start)
+            new = _fetch_board_range(sess, bk, board_start)
             if new is not None:
                 break
         if new is None:

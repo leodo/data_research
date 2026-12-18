@@ -58,7 +58,7 @@ from workbench.core import DATA, log, write_json_js
 from workbench import stockcache
 from workbench.pipeline import build_sector_cons, build_sector_hist
 
-MIN_OBS = 60          # 个股至少 60 个交易日才纳入
+MIN_OBS = 60  # 实际生效门槛≈120日：:173 panel.dropna("p_spike") 长窗滚动剔除 60-119 日历史个股（agent-3 审查披露）          # 个股至少 60 个交易日才纳入
 WIN_SHORT = 20
 WIN_LONG = 120
 OWN_WIN = 484         # 自身滚动分位窗口（约两年交易日，参照大波浪口径）
@@ -118,9 +118,10 @@ def _own_pct(a: np.ndarray) -> np.ndarray:
     for t in range(n):
         v = a[t]
         w = a[starts[t]:t + 1]
-        if np.isnan(v) or len(w) < OWN_MIN:
+        w_ok = w[~np.isnan(w)]
+        if np.isnan(v) or len(w_ok) < OWN_MIN:
             continue
-        out[t] = float((w <= v).mean()) * 100.0
+        out[t] = float((w_ok <= v).mean()) * 100.0
     return out
 
 
@@ -190,6 +191,8 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
     # 成交额占比：行业成交额 / 当日行业合计（绝对量级维度）。
     daily["amt_share"] = (daily["amt"] /
                           daily.groupby("date")["amt"].transform("sum")) * 100
+    # 分母口径：过滤后成分池（约全市场 98.4%，5512/5584 只），非真全市场成交额；
+    # 与页面注「行业当日成交额/31行业合计」内部自洽，相对全市场口径高估约 1.7%。
     # 自身滚动分位与 5 日变化用全历史宽表算，序列循环内按日期对齐。
     score_w = daily.pivot(index="date", columns="industry", values="score")
     share_w = daily.pivot(index="date", columns="industry", values="amt_share")

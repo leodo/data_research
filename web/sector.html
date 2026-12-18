@@ -142,7 +142,7 @@
   var app = document.getElementById("app");
   var body = document.getElementById("rankBody");
   if (!D) {
-    body.innerHTML = '<tr><td colspan="6" class="empty">模块尚未建立数据。如已确认建立请稍候刷新。</td></tr>';
+    body.innerHTML = '<tr><td colspan="10" class="empty">模块尚未建立数据。如已确认建立请稍候刷新。</td></tr>';
     return;
   }
   var meta = D.meta || {}, latest = D.latest || [], series = D.series || {};
@@ -273,10 +273,11 @@
     bodyEl.innerHTML = EM.rows.map(function(r,i){
       var ratio = r.sm_ratio_today, y5 = r.sm_5d_yi, yt = r.sm_net_today_yi;
       var own = r.ratio_pct_own, cp = crowdPct[r.code];
+      var fmt = function(v,d){ return v==null?"—":(v>0?"+":"")+v.toFixed(d); };
       return '<tr><td class="num">'+(i+1)+'</td><td>'+esc(r.name)+'</td>' +
-        '<td class="num '+cls(y5)+'">'+(y5>0?"+":"")+y5.toFixed(1)+'</td>' +
+        '<td class="num '+cls(y5)+'">'+fmt(y5,1)+'</td>' +
         '<td class="num '+cls(ratio)+'">'+(ratio==null?"—":(ratio>0?"+":"")+ratio.toFixed(2)+"%")+'</td>' +
-        '<td class="num '+cls(yt)+'">'+(yt>0?"+":"")+yt.toFixed(1)+'</td>' +
+        '<td class="num '+cls(yt)+'">'+fmt(yt,1)+'</td>' +
         '<td class="num">'+(own==null?"—":own.toFixed(0))+'</td>' +
         '<td class="num">'+(cp==null?"—":cp.toFixed(0))+'</td></tr>';
     }).join("");

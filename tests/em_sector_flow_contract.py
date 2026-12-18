@@ -50,13 +50,26 @@ def main() -> int:
              and PRODUCTS_BY_KEY["sector_emflow"].step == "sector_emflow")
     mod = next(m for m in MODULES if m.id == "sector")
     s.check("sector 模块资产含 em_sector_flow", "em_sector_flow" in mod.assets)
-    s.check("sector 模块前置步含 sector_emflow", "sector_emflow" in mod.prereq_steps)
+    s.check("emflow 为并列降级产物非硬前置（执行顺序：crowding 先、emflow best-effort）",
+             "sector_emflow" not in mod.prereq_steps)
     s.check("清单步骤末位 == build_step", mod.steps[-1] == mod.build_step)
     s.check("em_sector_flow 进 ASSET_META 体积表", "em_sector_flow" in ASSET_META)
     s.check("em_sector_flow 进 manifest 豁免（字典型缓存先例）", "em_sector_flow" in MANIFEST_EXEMPT)
     keys = {e["key"] for e in STORAGE_POLICY}
     s.check("存储分级登记 em_sector_flow + 审计产物",
              {"em_sector_flow", "em_sector_flow_audit"} <= keys)
+
+    # 冷启动默认清单 vs 运行时清单：steps/desc 必须一致（运行态字段允许差异）
+    default_cat = json.loads((ROOT / "web/module_catalog.default.json").read_text(encoding="utf-8"))
+    runtime_path = ROOT / "data/module_catalog.json"
+    if runtime_path.exists():
+        runtime_cat = json.loads(runtime_path.read_text(encoding="utf-8"))
+        d_mod = {m["id"]: m for m in default_cat.get("modules", [])}
+        r_mod = {m["id"]: m for m in runtime_cat.get("modules", [])}
+        s.check("默认清单与运行时清单模块集一致", set(d_mod) == set(r_mod))
+        for mid in set(d_mod) & set(r_mod):
+            s.check(f"{mid} steps 两侧一致", d_mod[mid].get("steps") == r_mod[mid].get("steps"))
+            s.check(f"{mid} desc 两侧一致", d_mod[mid].get("desc") == r_mod[mid].get("desc"))
 
     # DAG 步注册（start_site STEPS_RAW）
     site = (ROOT / "workbench/entry/start_site.py").read_text(encoding="utf-8")

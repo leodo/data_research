@@ -181,7 +181,7 @@
       .then(function (cat) {
         var m = pickModule(cat);
         if (m) return m;
-        return fetch("module_catalog.default.json?t=" + Date.now(),
+        return fetch("web/module_catalog.default.json?t=" + Date.now(),
                      { cache: "no-store" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(pickModule);
