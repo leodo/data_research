@@ -277,8 +277,11 @@ STEPS_RAW = [
          module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
          audit="mood_etf_ratio_audit.json"),
     dict(key="etf_share", group="etf", label="宽基ETF份额(16只)",
-         module="workbench.pipeline.build_etf_share", probe=_p_csv("etf_share_wide.csv"), lag=1,
+         module="workbench.pipeline.build_etf_share", probe=_p_csv("etf_share_wide.csv"), lag=0,
          audit="etf_share_audit.json"),
+    # 2026-12-18 lag 1→0：原 lag=1 期望日=T-1 与宽表尾恒相等→探针恒判新鲜→小时轮永不补当日
+    # （用户见「每日净买卖合计」停在 T-1）。lag=0 期望日=当日：源未发布时每小时重抓一次
+    # （SSE 当日 xlsx 1 请求+TDX 35 请求/轮，与 breadth lag=0 惯例同量级），发布后探针前进自动停。
     dict(key="margin", group="mood", label="两融余额增速",
          module="workbench.pipeline.build_margin", probe=_p_csv("mood_margin.csv", "date"), lag=1),
     dict(key="pb", group="mood", label="全A PB(月频)",
