@@ -46,15 +46,16 @@
     rvBar = UI.rvBar, rvTable = UI.rvTable, rvBullets = UI.rvBullets, rvFoot = UI.rvFoot;
   var rvAxisStyle = CH.rvAxisStyle, rvBaseOption = CH.rvBaseOption,
   rvInitChart = CH.rvInitChart, rvCharts = CH.rvCharts,
+    rvScale = CH.rvScale, rvHorizonBars = CH.rvHorizonBars;
   // 2026-12-18 lazy_echarts 扩展回归修复：review.html 无 eager echarts 标签，
   // rvCharts 执行时 window.echarts 未就绪会整体静默跳过（五张图全空占位）。
+  // 定义必须落在 var 声明列表之外（上一版插在逗号续行中间直接语法错杀整文件）。
   function rvChartsLazy(D) {
     if (window.echarts) { rvCharts(D); return; }
     if (window.WB && window.WB.lazyECharts) {
       window.WB.lazyECharts.ensure().then(function () { rvCharts(D); });
     }
   }
-    rvScale = CH.rvScale, rvHorizonBars = CH.rvHorizonBars;
   var rvAnomalies = S.rvAnomalies, rvScorecard = S.rvScorecard, rvEvidence = S.rvEvidence,
     rvVerifiability = S.rvVerifiability, rvAudit = S.rvAudit, rvStructure = S.rvStructure,
     rvHygiene = S.rvHygiene, rvBreadth = S.rvBreadth, rvVolatility = S.rvVolatility,

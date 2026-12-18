@@ -51,6 +51,9 @@ jobs:
         run: python -m tests.products_check --fixtures
       - name: Frontend static checks
         run: python -m tests.frontend_check
+      - name: JS syntax check (node --check)
+        # 2026-12-18 复盘页语法错杀事故补门禁：python 侧文本门禁不解析 JS。
+        run: python -m tests.js_syntax_check
       - name: Cache/composite contracts
         # 46 个门禁打包成一步：任一失败整步红，用 ::error:: 标注具体模块，
         # Annotations 里直接可见是哪个 gate 挂的（无需翻整段日志）。
