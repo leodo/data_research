@@ -213,7 +213,10 @@ def main() -> int:
                   "indicators": ("drawMain", "drawFactors"), "option": ("draw",),
                   "us": ("initCharts",), "vix": ("cnStressRenderChart", "vixRenderCharts")}
     for page, fns in _GUARD_FNS.items():
-        blob = read(f"web/{page}.html") + read(f"web/{page}.js")
+        blob = read(f"web/{page}.html")
+        js_p = ROOT / f"web/{page}.js"
+        if js_p.exists():          # indicators 无独立 js（内联在 html）
+            blob += js_p.read_text(encoding="utf-8")
         s.check(f"{page} 守卫重入函数存在", all(f in blob for f in fns),
                 str([f for f in fns if f not in blob]))
     s.check("review 无 echarts 消费（eager tag 已删）",
