@@ -201,6 +201,14 @@ def main() -> int:
         s.check(f"{card} 图表门控懒加载器就绪后重绘",
                 "lazyECharts" in read(f"web/{card}.js")
                 and "ensure().then" in read(f"web/{card}.js"))
+    # 2026-12-18 复盘页回归锁：review.html 无 eager echarts，rvCharts 必须经懒加载门控；
+    # rsi_breadth_card 不得再有 typeof echarts 早退（早退会挡住门控重绘）。
+    s.check("review 页懒加载器接入且 rvCharts 门控重绘",
+            "lib/lazy_echarts.js" in read("web/review.html")
+            and "rvChartsLazy" in read("web/review.js")
+            and "ensure().then" in read("web/review.js"))
+    s.check("rsi_breadth_card 无 echarts 早退挡门控",
+            'typeof echarts === "undefined") return' not in read("web/rsi_breadth_card.js"))
     sector = read("web/sector.html")
     s.check("sector 图表初始化等待懒加载器",
             "lazyECharts" in sector and "sectorWithCharts" in sector)
@@ -225,8 +233,8 @@ def main() -> int:
             blob += js_p.read_text(encoding="utf-8")
         s.check(f"{page} 守卫重入函数存在", all(f in blob for f in fns),
                 str([f for f in fns if f not in blob]))
-    s.check("review 无 echarts 消费（eager tag 已删）",
-            "echarts" not in read("web/review.html"))
+    s.check("review 无 eager vendor 标签（改懒加载器）",
+            '<script src="../vendor/echarts.min.js"></script>' not in read("web/review.html"))
 
     return s.finish()
 

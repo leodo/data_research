@@ -11,8 +11,6 @@
     root.innerHTML = '<div class="card"><b>大小盘 RSI 分化</b> · 数据未就绪，请运行 <code>python build_rsi_breadth.py</code>。</div>';
     return;
   }
-  if (typeof echarts === "undefined") return;
-
   var css = [
     '.rb-card{padding:18px 20px}',
     '.rb-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}',

@@ -45,7 +45,15 @@
   var rvKpi = UI.rvKpi, rvMini = UI.rvMini, rvWarn = UI.rvWarn, rvNote = UI.rvNote,
     rvBar = UI.rvBar, rvTable = UI.rvTable, rvBullets = UI.rvBullets, rvFoot = UI.rvFoot;
   var rvAxisStyle = CH.rvAxisStyle, rvBaseOption = CH.rvBaseOption,
-    rvInitChart = CH.rvInitChart, rvCharts = CH.rvCharts,
+  rvInitChart = CH.rvInitChart, rvCharts = CH.rvCharts,
+  // 2026-12-18 lazy_echarts 扩展回归修复：review.html 无 eager echarts 标签，
+  // rvCharts 执行时 window.echarts 未就绪会整体静默跳过（五张图全空占位）。
+  function rvChartsLazy(D) {
+    if (window.echarts) { rvCharts(D); return; }
+    if (window.WB && window.WB.lazyECharts) {
+      window.WB.lazyECharts.ensure().then(function () { rvCharts(D); });
+    }
+  }
     rvScale = CH.rvScale, rvHorizonBars = CH.rvHorizonBars;
   var rvAnomalies = S.rvAnomalies, rvScorecard = S.rvScorecard, rvEvidence = S.rvEvidence,
     rvVerifiability = S.rvVerifiability, rvAudit = S.rvAudit, rvStructure = S.rvStructure,
@@ -199,7 +207,7 @@
         if (el && el.tagName === "DETAILS") el.open = true;
       }
     } catch (e) { /* 忽略非法 hash */ }
-    rvCharts(D);
+    rvChartsLazy(D);
   }
 
   function rvApplyTheme(t) {
@@ -322,7 +330,7 @@
     // toggle 不冒泡，用捕获阶段；展开图表所在折叠卡后重算尺寸
     app.addEventListener("toggle", function (e) {
       if (e.target && e.target.tagName === "DETAILS" && e.target.open) {
-        setTimeout(function () { rvCharts(D); }, 0);
+        setTimeout(function () { rvChartsLazy(D); }, 0);
       }
     }, true);
     // 目录点击前展开对应 details（捕获阶段先于 mountToc 的 bar/side 处理器）
