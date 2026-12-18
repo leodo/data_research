@@ -80,6 +80,7 @@ jobs:
           gate tests.option_state_check
           gate tests.frontend_budget
           gate tests.frontend_contract
+          gate tests.frontend_unit
           gate tests.nav_contract
           gate tests.doc_stats_check
           gate tests.pages_contract

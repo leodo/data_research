@@ -50,7 +50,7 @@
 | docs/research/negative_results_backlog.md | N14–N21 复活条件登记（failure_mode 模式特异化） | 2026-12-17 |
 | docs/research/CONFOUNDER_AUDIT_CHECKLIST.md | 混杂审计四层：failure_mode 分类学+前置审计清单+季度扫描协议 | 2026-12-17 |
 | docs/DATA_LAYOUT.md | 数据目录布局 + 行业 PE 条目登记 | 2026-12-16 |
-| README.md | REGISTRY 计数 91 + DAG 34 步 | 2026-12-16 |
+| README.md | REGISTRY 计数 92 + DAG 35 步 | 2026-12-18 |
 | docs/OPERATIONS.md | DAG 步骤登记 industry_val | 2026-12-16 |
 | docs/research/CHECKLIST.md | R0–R17 研究批次清单（docs_contract 校验区间） | 2026-12-10 |
 | docs/research/COVERAGE_RESULTS.md | 覆盖率审计结果 | 2026-12-10 |

@@ -142,8 +142,11 @@ python -m tests.runner_check
 python -m tests.scheduler_check
 python -m tests.plan_shadow
 python -m tests.warn_budget
+python -m tests.smoke
 python -m workbench.verify --no-network
 ```
+
+注：CI 无生产数据时 `warn_budget` 用 `--optional` 跳过、`smoke`/`verify --no-network` 仅当 `data/mood_data.json` 存在才跑（见 ci.yml 条件步骤）；本地有数据时全跑。`fixtures_check`/`futures_history_gate` 用测试夹具运行（无生产数据）。
 
 GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑上述零网络套件（Linux + Windows 双 OS）；
 值级 L3 抽样（`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。
@@ -155,7 +158,8 @@ GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑上述零网�
 - 修复批次结束给逐条结论（代码锚点+证据）与未做清单。
 - **定时归属**：数据采集的定时由本程序自己做（`start_site.py` 启动时的
   `start_scheduler` 守护线程，每日 16:10–23:10 每小时补落后步骤、周六 10:10
-  加查周频；`--no-schedule` 关闭），**不要**由外部助手（DSH 等）另建调度器
+  同样跑全量计划（2026-12-18 名实对齐：旧打印称「加查周频」实为全量计划）；
+  `--no-schedule` 关闭），**不要**由外部助手（DSH 等）另建调度器
   去驱动本仓库。2026-12-12 用户明确：「数据采集由程序执行的时候程序自己做，
   不要由 dsh 来定时做」。分析类工具（`tools/a2_annual_check.py`、
   `tools/snapshot_cleanup.py`）默认**手动运行**，需要周期性时优先考虑挂进

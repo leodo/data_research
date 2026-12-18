@@ -36,3 +36,26 @@
 | [research/negative_results_backlog](research/negative_results_backlog.md) | 研究待办：效果不显著、暂未成卡的研究与复活条件 |
 | [RESEARCH_VALIDITY_PLAN_V1](RESEARCH_VALIDITY_PLAN_V1.md) | **有效性研究长期计划 V1**：P0 可信度（参数稳健性/walkforward 空转归因/概率校准/t>3 门槛）→ P1 覆盖率（71 序列台账/条件格扩容/复现异常归因）→ P2 方法维度（Granger 领先滞后/体制分层）→ P3 策略化（成本层）；含与 backlog N1–N12 的重叠对照，避免重复劳动 |
 | [ODDS_SCOPE_ADMISSION](ODDS_SCOPE_ADMISSION.md) | ODDS_SCOPE 准入决策工作单：18 条 not_in_odds_scope 逐条证据与建议（8 宽度类维持 none/N10；10 条非宽度类待用户逐条拍板）；状态=待拍板 |
+
+## 补充索引（2026-12-18 agent-7 审查：以下 35 篇此前未登记）
+
+| 文档 | 内容 |
+|---|---|
+| [ETF_SHARE_DESIGN](ETF_SHARE_DESIGN.md) | 宽基 ETF 份额监测设计：35 只/13 组口径、沪市交易所日频+深市 TDX F10 回填、单位换算与季末锚点边界 |
+| [FUTURES_MEMBER_BACKTEST_DESIGN](FUTURES_MEMBER_BACKTEST_DESIGN.md) | 期指前20会员净多空回测设计（净持仓/净变化分离、PIT 历史回看） |
+| [FUTURES_SECTION_DESIGN](FUTURES_SECTION_DESIGN.md) | 期指持仓栏目设计：席位明细、价仓四象限、中信/国君单列 |
+| [MODULE_GATE_DESIGN](MODULE_GATE_DESIGN.md) | 模块冷启动引导设计：catalog default 兜底、consent、降级产物并列语义 |
+| [NARRATIVE](NARRATIVE.md) | 叙事层规范：结论前置、口径边界、与事实层的分工 |
+| [OPTION_GOVERNANCE_RECTIFICATION](OPTION_GOVERNANCE_RECTIFICATION.md) | 期权治理整改记录：源索引 L1/L2 门禁、SSE 覆盖缺口处置 |
+| [OPTION_SECTION_DESIGN](OPTION_SECTION_DESIGN.md) | 期权栏目设计：微笑/持仓/历史回看/盘中快照口径 |
+| [REFACTOR_PLAN](REFACTOR_PLAN.md) | 历史重构计划 |
+| [remediation/BRANCH_AUDIT](remediation/BRANCH_AUDIT.md) | 分支审计记录 |
+| [remediation/PERF_R7-05](remediation/PERF_R7-05.md) | R7-05 性能整改 |
+| [research/CONFOUNDER_AUDIT_CHECKLIST](research/CONFOUNDER_AUDIT_CHECKLIST.md) | 混杂审计清单：failure_mode 分类学+前门清单+季度扫描协议 |
+| [research/RESEARCH_PLAN_V3](research/RESEARCH_PLAN_V3.md) / [V4](research/RESEARCH_PLAN_V4.md) | V3/V4 研究计划总纲 |
+| [research/V3_P1_cluster](research/V3_P1_cluster.md) ~ [V3_P10_bond10_ext](research/V3_P10_bond10_ext.md) | V3 各相位研究报告（聚类/横截面/可执行性/体制正式化/背离/左尾/期限结构/lag 敏感性/轨迹/债券10y 扩展） |
+| [research/V4_P11_trigger_registry](research/V4_P11_trigger_registry.md) ~ [V4_P18_confounder_sweep](research/V4_P18_confounder_sweep.md) | V4 各相位研究报告（触发登记/领先滞后/左尾预登记/边缘带/短视界/MDE 门禁/终考/混杂扫描） |
+| [research/V4_REVIEW_2026-12-17](research/V4_REVIEW_2026-12-17.md) | V4 总复核（2026-12-17） |
+| [research/cn_stress_phase0](research/cn_stress_phase0.md) | cn_stress 相位 0 |
+| [research/margin_retail_indicator_review](research/margin_retail_indicator_review.md) | 两融散户指标审查 |
+| [research/tail_signal_study](research/tail_signal_study.md) | 尾部信号研究（N18 底共振左尾/右尾对账来源） |
