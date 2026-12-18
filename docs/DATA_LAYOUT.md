@@ -27,6 +27,9 @@ data/
 ├─ delisted_bad/             退市股坏文件隔离区（腾讯 hfq 源返回负价；禁删，可追溯）
 ├─ sector_crowding.json/.js  板块韭菜浓度页面产物（纯派生，零网络；可重建）
 ├─ sector_crowding_full.json/.js  板块浓度全量回退产物（?full=1 才加载；纯派生）
+ ├─ em_sector_flow.json  东财板块小单资金流源缓存（datacenter RPT_INDUSTRY_FUNDFLOW；只增不减合并；可重建约 129 请求）
+ ├─ em_sector_flow_audit.json  板块资金流连续性审计（对照交易日历，只审计不插值）
+ ├─ sector_emflow.json/.js  板块散户资金脉冲页面产物（申万一级聚合；纯派生自源缓存）
 ├─ storage_report.json/.js   数据体检报告（只读扫描 data/ 元数据 + manifest；可重建，零网络）
 ├─ _trade_calendar.csv       官方交易日历缓存（7 天有效，供无网络校验复用）
 ├─ _manifest.json            数据出处清单（源/采集函数/git commit/校验章）

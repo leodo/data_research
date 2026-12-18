@@ -16,7 +16,22 @@
   1. chase20  = 20 交易日收益（追涨）
   2. amt_spike= 20 日均成交额 / 120 日均成交额（资金突然涌入）
   3. amt_rank = 个股当日成交额在**所属行业内**的百分位（板块内资金扎堆）
-  个股分 = 三者百分位等权平均；行业分 = 行业内个股分的均值（再映射 0–100）。
+ 个股分 = 三者百分位等权平均；行业分 = 行业内个股分的均值（再映射 0–100）。
+
+2026-12-18 P0 增维（纯派生，零网络，口径主体不变）：
+  - amt_share  = 行业当日成交额 / 31 行业合计（绝对量级维度；横截面分位
+    每天必有高分行业，占比回答"钱到底堆在哪"）；
+  - amt_pct / self_pct = 成交额占比、浓度分各自的**自身两年滚动分位**
+    （纵向比：相对自己近 OWN_WIN=484 个交易日的位置，参照大波浪板块拥挤度
+    预警的口径惯例；样本不足 OWN_MIN=250 日记 NaN）；
+  - d5         = 浓度分 5 日变化（加速过热还是高位回落）；
+  - 涨停/连板  = 按板块阈值判涨停（科创/创业 20%、北交所 30%、主板 10%；
+    ST 5% 无法从代码识别，按 10% 近似会漏部分 ST 涨停，保守处理），
+    板块涨停家数 limit_up + 当日最高连板 max_streak（散户追涨最经典信号）；
+  - up_share   = 板块上涨股占比（华泰"缩圈"信号：板块涨但上涨占比回落）；
+  - disp       = 板块内个股浓度分标准差（龙头带动还是全面扎堆）；
+  - f_chase/f_spike/f_amt = 三因子的板块均值（0–100），回答"谁在驱动浓度"。
+  涨停/连板基于不复权 close，除权跳空污染与 chase20 同源（约 0.47% 观测）。
 
 局限：不复权价（除权跳空会污染 chase20，抽样 0.47% 观测，看板可接受、
       回测需复权）；无资金流/龙虎榜（拿不到历史）。行业归属已升级为点时
@@ -46,6 +61,8 @@ from workbench.pipeline import build_sector_cons, build_sector_hist
 MIN_OBS = 60          # 个股至少 60 个交易日才纳入
 WIN_SHORT = 20
 WIN_LONG = 120
+OWN_WIN = 484         # 自身滚动分位窗口（约两年交易日，参照大波浪口径）
+OWN_MIN = 250         # 自身分位最少样本数，不足记 NaN
 
 OUT_NAME = "sector_crowding"
 FULL_NAME = "sector_crowding_full"   # 完整逐日产物（?full=1 回退）
@@ -71,7 +88,40 @@ def _stock_factors(code: str) -> pd.DataFrame | None:
     out["amt_spike"] = (a.rolling(WIN_SHORT).mean() /
                         a.rolling(WIN_LONG).mean().replace(0, np.nan))
     out["amt"] = a
+    out["ret"] = c / c.shift(1) - 1
+    thr = _limit_thr(code[-6:])
+    out["limit_up"] = (out["ret"] >= thr - 0.005).astype(float)
     return out.dropna(subset=["date"]).set_index("date")
+
+
+def _limit_thr(code6: str) -> float:
+    """板块涨停阈值：科创/创业 20%、北交所 30%、主板 10%。
+
+    ST 的 5% 无法从代码识别，按主板 10% 近似（漏报部分 ST 涨停，保守）。
+    """
+    p3 = code6[:3]
+    if p3 in ("688", "689", "300", "301"):
+        return 0.20
+    if code6[:2] in ("43", "83", "87", "88") or p3 == "920":
+        return 0.30
+    return 0.10
+
+
+def _own_pct(a: np.ndarray) -> np.ndarray:
+    """自身滚动分位：t 日值在自身近 OWN_WIN 日窗口中的位置（0–100）。
+
+    纵向比（相对自己），与横截面分位互补；样本不足 OWN_MIN 记 NaN。
+    """
+    n = len(a)
+    out = np.full(n, np.nan)
+    starts = np.maximum(np.arange(n) - OWN_WIN + 1, 0)
+    for t in range(n):
+        v = a[t]
+        w = a[starts[t]:t + 1]
+        if np.isnan(v) or len(w) < OWN_MIN:
+            continue
+        out[t] = float((w <= v).mean()) * 100.0
+    return out
 
 
 def _pct(s: pd.Series) -> pd.Series:
@@ -123,12 +173,26 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
     panel = panel.dropna(subset=["p_chase", "p_spike", "p_amt", "industry"])
     panel["score"] = (panel[["p_chase", "p_spike", "p_amt"]]
                       .mean(axis=1) * 100)
+    # 连板天数：每只股票内部连续涨停计数（涨停流复位）。
+    panel["streak"] = panel.groupby("code")["limit_up"].transform(
+        lambda s: s.cumsum() - s.cumsum().where(~s.astype(bool)).ffill().fillna(0))
 
-    # 行业日频聚合：行业内个股分均值 + 覆盖只数。
-    daily = (panel.groupby(["date", "industry"])["score"]
-                  .agg(score="mean", n="size").reset_index())
+    # 行业日频聚合：行业内个股分均值 + 覆盖只数 + P0 增维（占比/连板/宽度/离散度/因子分解）。
+    daily = panel.groupby(["date", "industry"]).agg(
+        score=("score", "mean"), n=("score", "size"),
+        amt=("amt", "sum"), up=("ret", lambda s: float((s > 0).mean())),
+        disp=("score", "std"), limit_up=("limit_up", "sum"),
+        max_streak=("streak", "max"),
+        f_chase=("p_chase", "mean"), f_spike=("p_spike", "mean"),
+        f_amt=("p_amt", "mean")).reset_index()
     # 行业分再映射为全行业横截面百分位（0–100），便于跨行业比较。
     daily["pct"] = daily.groupby("date")["score"].rank(pct=True) * 100
+    # 成交额占比：行业成交额 / 当日行业合计（绝对量级维度）。
+    daily["amt_share"] = (daily["amt"] /
+                          daily.groupby("date")["amt"].transform("sum")) * 100
+    # 自身滚动分位与 5 日变化用全历史宽表算，序列循环内按日期对齐。
+    score_w = daily.pivot(index="date", columns="industry", values="score")
+    share_w = daily.pivot(index="date", columns="industry", values="amt_share")
 
     # 输出结构：按行业组织的时间序列 + 最新横截面。
     dates = sorted(daily["date"].unique())
@@ -138,12 +202,32 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
     for ind, sub in daily[daily["date"].isin(dates)].groupby("industry"):
         sub = sub.sort_values("date")
         name = ind_names.get(ind, ind)
+        # 自身滚动分位与 5 日变化在全历史上算，再按截断后的日期对齐。
+        sp_full = _own_pct(score_w[ind].to_numpy(dtype=float))
+        ap_full = _own_pct(share_w[ind].to_numpy(dtype=float))
+        d5_full = (score_w[ind] - score_w[ind].shift(5)).to_numpy()
+        pos = {d: i for i, d in enumerate(score_w.index)}
+        idx = [pos[d] for d in sub["date"]]
         series[ind] = {
             "name": name,
             "date": [str(d.date()) for d in sub["date"]],
             "score": [round(float(v), 2) for v in sub["score"]],
             "pct": [round(float(v), 2) for v in sub["pct"]],
             "n": [int(v) for v in sub["n"]],
+            "amt_share": [round(float(v), 2) for v in sub["amt_share"]],
+            "amt_pct": [None if np.isnan(ap_full[i]) else round(float(ap_full[i]), 1)
+                        for i in idx],
+            "self_pct": [None if np.isnan(sp_full[i]) else round(float(sp_full[i]), 1)
+                         for i in idx],
+            "d5": [round(float(v), 1) if not np.isnan(v) else None for v in d5_full[idx]],
+            "limit_up": [int(v) for v in sub["limit_up"]],
+            "max_streak": [int(v) for v in sub["max_streak"]],
+            "up_share": [round(float(v) * 100, 1) for v in sub["up"]],
+            "disp": [round(float(v) if not np.isnan(v) else 0.0, 1)
+                     for v in sub["disp"]],
+            "f_chase": [round(float(v) * 100) for v in sub["f_chase"]],
+            "f_spike": [round(float(v) * 100) for v in sub["f_spike"]],
+            "f_amt": [round(float(v) * 100) for v in sub["f_amt"]],
         }
     latest_date = str(dates[-1].date()) if dates else ""
     latest = []
@@ -151,7 +235,18 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
         if obj["date"] and obj["date"][-1] == latest_date:
             latest.append({"code": ind, "name": obj["name"],
                            "score": obj["score"][-1], "pct": obj["pct"][-1],
-                           "n": obj["n"][-1]})
+                           "n": obj["n"][-1],
+                           "amt_share": obj["amt_share"][-1],
+                           "amt_pct": obj["amt_pct"][-1],
+                           "self_pct": obj["self_pct"][-1],
+                           "d5": obj["d5"][-1],
+                           "limit_up": obj["limit_up"][-1],
+                           "max_streak": obj["max_streak"][-1],
+                           "up_share": obj["up_share"][-1],
+                           "disp": obj["disp"][-1],
+                           "f_chase": obj["f_chase"][-1],
+                           "f_spike": obj["f_spike"][-1],
+                           "f_amt": obj["f_amt"][-1]})
     latest.sort(key=lambda x: x["score"], reverse=True)
 
     return {
@@ -164,7 +259,14 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
             "start": str(dates[0].date()) if dates else "",
             "source": "workbench.stockcache + sw_industry_hist（点时行业，纯派生零网络）",
             "point_in_time": True,
-            "disclaimer": "散户行为代理，非真实散户持股比例；行业归属按当日申万分类（点时）；仅供描述盘面，不作预测信号",
+            "own_pct_window": OWN_WIN,
+            "own_pct_min_obs": OWN_MIN,
+            "limit_rule": ("涨停阈值：科创/创业 20%、北交所 30%、主板 10%；"
+                           "ST 5% 无法从代码识别按 10% 近似（漏报部分 ST 涨停）；"
+                           "基于不复权收盘价，除权跳空会小幅污染"),
+            "disclaimer": ("散户行为代理，非真实散户持股比例；行业归属按当日申万分类（点时）；"
+                           "成交额占比与浓度分的自身两年分位为纵向参照，横截面分位每日必有高低；"
+                           "仅供描述盘面，不作预测信号"),
         },
         "latest": latest,
         "series": series,
@@ -193,7 +295,8 @@ def build_summary(obj: dict[str, Any]) -> dict[str, Any]:
         dates = series.get("date") or []
         idx = _sample_indices(len(dates))
         row: dict[str, Any] = {"name": series.get("name", code)}
-        for field in ("date", "score", "pct", "n"):
+        # summary 只带图表与排行所需的关键列，控制首屏载荷；完整列在 full 产物。
+        for field in ("date", "score", "pct", "n", "amt_pct", "self_pct", "limit_up"):
             vals = series.get(field) or []
             row[field] = [vals[i] for i in idx] if len(vals) == len(dates) else vals
         summary["series"][code] = row

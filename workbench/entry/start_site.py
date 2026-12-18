@@ -367,6 +367,12 @@ STEPS_RAW = [
          probe=_p_json("sector_crowding.json", "meta.as_of"), lag=0,
          depends=("crowding",)),
 
+    # ---- 板块散户资金脉冲：东财板块日频资金流（小单口径），独立采集步 ----
+    dict(key="sector_emflow", group="sector", label="板块小单资金流(东财散户口径)",
+         module="workbench.pipeline.build_sector_emflow",
+         probe=_p_json("sector_emflow.json", "meta.as_of"), lag=0,
+         audit="em_sector_flow_audit.json"),
+
     # ---- 存储体检：纯派生步，只读扫 data/ 元数据 + manifest，零网络、只读、不删文件 ----
     dict(key="storage", group="mood", label="数据体检(存储占用/可清理性分级)",
          module="workbench.pipeline.build_storage_report",

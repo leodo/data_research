@@ -92,6 +92,11 @@ ASSET_META: dict[str, dict] = {
         "label": "申万一级行业成分映射",
         "note": "31 行业 / 约 4900 只股票",
     },
+    "em_sector_flow": {
+        "kind": "file", "path": "em_sector_flow.json", "avg_kb": 900, "req_fixed": 129,
+        "label": "东财板块小单资金流",
+        "note": "东财行业板块日频资金流（小单口径），深度约 138 交易日；日增量约 129 请求（1 发现页 + 128 板块）",
+    },
     "mood_sources": {
         "kind": "glob", "path": "mood_*.csv", "expect_files": 43, "avg_kb": 614,
         "req_fixed": 100, "label": "情绪源缓存（mood_*.csv）",

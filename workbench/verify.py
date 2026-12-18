@@ -47,6 +47,9 @@ MANIFEST_EXEMPT = {
     "sw_industry_hist",
     # 后复权收盘缓存 + 退市股名单：独立回测底座资产，非 REGISTRY 日频报告。
     "stock_daily_adj", "delisted_list",
+    # 东财板块小单资金流源缓存：字典型元数据（板块代码→逐日资金流行），
+    # 同 option_oi_stats 类内部缓存；由 build_sector_emflow 盖章，不进 REGISTRY。
+    "em_sector_flow",
 }
 
 # refetch = (模块, 函数, 类型)：L3 必须走与采集完全相同的函数。

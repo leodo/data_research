@@ -14,7 +14,7 @@ import time
 from workbench.config import STOCK_FULL_CODES
 from workbench.core import log
 from workbench import stockcache
-from workbench.pipeline import build_crowding, build_sector_crowding
+from workbench.pipeline import build_crowding, build_sector_crowding, build_sector_emflow
 
 
 def main() -> None:
@@ -37,6 +37,13 @@ def main() -> None:
 
     # 2) 行业映射（缓存优先）+ 3) 板块浓度派生 + 产物落盘。
     build_sector_crowding.main()
+
+    # 4) 东财板块小单资金流（独立采集步产物）。东财 IP 级封禁时失败不阻断
+    #    模块构建——浓度产物才是主体，页面侧对缺产物有降级展示。
+    try:
+        build_sector_emflow.main()
+    except Exception as e:  # noqa: BLE001 - 单源失败降级
+        log(f"[sector_module] emflow 抓取失败（降级跳过）: {type(e).__name__}: {e}")
     log(f"[sector_module] 模块构建完成，总耗时 {time.time()-t0:.0f}s")
 
 
