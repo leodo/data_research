@@ -116,9 +116,14 @@ def main() -> int:
             and "季末锚点留存比" in js and "绝不互除" in js)
     html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
     for needle in ('src="review.js"', 'src="../data/review_data.js"', 'src="nav.js"',
-                   'src="app.js"', 'id="tocBar"', 'class="skip-link"',
+                   'src="app.js"', 'class="skip-link"',
                    'role="main"'):
         s.check(f"review.html 含 {needle}", needle in html)
+    # 2026-12-18 用户反馈：站点导航条已覆盖页间跳转，页内目录条（19 项+分组 chips）
+    # 与之重复且占首屏高度 → 复盘页移除页内目录；mountToc 对 bar 缺失 null 安全
+    # （app.js:48 if(!app||!bar) return），调用点保留零改动。
+    s.check("review.html 无页内目录条与侧列（导航条覆盖）",
+            'id="tocBar"' not in html and 'id="tocSide"' not in html)
     lib_order = ('src="lib/format.js"', 'src="lib/chart.js"', 'src="lib/ui.js"',
                  'src="lib/review/ui.js"', 'src="lib/review/charts.js"',
                  'src="lib/review/sections.js"', 'src="review.js"')
