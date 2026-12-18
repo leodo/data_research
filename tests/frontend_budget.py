@@ -34,6 +34,12 @@ JS_BUDGETS = (
     ("sector_crowding.js", "sector 首屏 summary", int(1.2 * 1024 * 1024), 200 * 1024),
     ("review_data.js", "review 首屏", 300 * 1024, None),
     ("daily_report.js", "daily 首屏", 300 * 1024, None),
+    # 2026-12-18 agent-6 P2：三大全量回退产物纳入预算（原仅默认载荷有约束）。
+    # 实测基线 2026-12-18：mood_data 6.40/1.20、option_chain 6.53/0.51、
+    # sector_crowding_full 2.10/0.56（full 已尾部裁剪 1000 交易日，−61%）。
+    ("mood_data.js", "mood 全量回退 legacy=1", int(7.0 * 1024 * 1024), int(1.3 * 1024 * 1024)),
+    ("option_chain.js", "option 全量回退 legacy=1", int(7.0 * 1024 * 1024), int(0.7 * 1024 * 1024)),
+    ("sector_crowding_full.js", "sector 全量回退 ?full=1", int(2.6 * 1024 * 1024), int(0.75 * 1024 * 1024)),
 )
 
 

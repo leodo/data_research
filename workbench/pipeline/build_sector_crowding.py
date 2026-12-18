@@ -314,9 +314,37 @@ def build_summary(obj: dict[str, Any]) -> dict[str, Any]:
 
 def write_outputs(obj: dict[str, Any]) -> tuple[int, int]:
     """写完整回退产物 + 首屏 summary；返回 (summary 字符数, 完整 字符数)。"""
+    # 2026-12-18 agent-6 P2：?full=1 回退产物历史尾部裁剪到最近 FULL_TRIM_DAYS 个交易日。
+    # 实测 31 板块×16 数组×2788 日全量 raw 5.68MB/gzip 1.44MB；页面图表默认窗口 ≤500 日、
+    # own_pct 窗口仅 484 日，2788 日纯冗余。裁剪不改数值/口径，meta 诚实披露原起点。
+    obj = _trim_full(obj)
     n_full, _ = write_json_js(FULL_NAME, obj, VAR)
     n, _ = write_json_js(OUT_NAME, build_summary(obj), VAR)
     return n, n_full
+
+
+FULL_TRIM_DAYS = 1000
+
+
+def _trim_full(obj: dict[str, Any]) -> dict[str, Any]:
+    series_out: dict[str, Any] = {}
+    for code, series in (obj.get("series") or {}).items():
+        dates = series.get("date") or []
+        if len(dates) > FULL_TRIM_DAYS:
+            series = {
+                k: (v[-FULL_TRIM_DAYS:] if isinstance(v, list) and len(v) == len(dates) else v)
+                for k, v in series.items()
+            }
+        series_out[code] = series
+    trimmed = dict(obj)
+    trimmed["series"] = series_out
+    meta = dict(obj.get("meta") or {})
+    meta["trim_window_days"] = FULL_TRIM_DAYS
+    meta["trim_note"] = (f"full 产物裁剪至最近 {FULL_TRIM_DAYS} 个交易日"
+                         f"（原起点 {meta.get('start')}）；图表默认窗口 ≤500 日、"
+                         "own_pct 窗口 484 日，更早历史仅 meta 保留起点")
+    trimmed["meta"] = meta
+    return trimmed
 
 
 def rebuild_outputs() -> dict[str, int]:
