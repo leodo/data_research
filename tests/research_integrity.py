@@ -768,6 +768,46 @@ def _directional_v1(s: Suite) -> None:
             str(scored[0]["q_global"] if scored else None))
 
 
+# ---------------------------------------------------------------- 14 directional_promote 恒等契约
+def _directional_promote_identity(s: Suite) -> None:
+    """2026-12-18 agent-5 P2：audit↔conditional.json 恒等契约（原 §13 只验 family 登记）。
+
+    directional_promote.build_audit 是 conditional.json rows 的纯投影；本检查锁定
+    投影不漂移：meta 计数/as_of/mode 与逐格字段恒等。无产物时 SKIP（CI 无数据）。
+    """
+    s.section("14/14 directional_promote audit↔conditional.json 恒等契约")
+    cond_p = ROOT / "data" / "research" / "directional" / "conditional.json"
+    audit_p = ROOT / "data" / "directional_v1_audit.json"
+    if not (cond_p.exists() and audit_p.exists()):
+        print("  SKIP  无 conditional.json 或 directional_v1_audit.json（CI 正常）")
+        return
+    cond = json.loads(cond_p.read_text(encoding="utf-8"))
+    audit = json.loads(audit_p.read_text(encoding="utf-8"))
+    rows, results = cond.get("rows", []), audit.get("results", [])
+    meta = audit.get("meta", {})
+    s.check("meta.n_cells == len(rows)", meta.get("n_cells") == len(rows),
+            f"{meta.get('n_cells')} vs {len(rows)}")
+    n_tested = sum(1 for r in rows if r.get("p_shift") is not None)
+    s.check("meta.n_tested == p_shift 非空计数", meta.get("n_tested") == n_tested,
+            f"{meta.get('n_tested')} vs {n_tested}")
+    s.check("meta.as_of 与 conditional 一致", meta.get("as_of") == cond.get("as_of"),
+            f"{meta.get('as_of')} vs {cond.get('as_of')}")
+    s.check("meta.experiment/mode 锁定", meta.get("experiment") == "directional_v1"
+            and meta.get("mode") == "exploratory", str(meta.get("experiment")))
+    s.check("results 与 rows 等长", len(results) == len(rows),
+            f"{len(results)} vs {len(rows)}")
+    mismatch = []
+    for i, (r, res) in enumerate(zip(rows, results)):
+        for ak, ck in (("key", "key"), ("h", "horizon"), ("state", "state"),
+                        ("p", "p_shift"), ("q", "q_cond"), ("status", "verdict"),
+                        ("edge_pp", "edge_pp"), ("p_up", "p_up"),
+                        ("n_signal", "n_signal")):
+            if res.get(ak) != r.get(ck):
+                mismatch.append((i, ak, res.get(ak), r.get(ck)))
+    s.check("逐格字段恒等（key/h/state/p/q/status/edge/pp_up/n_signal）",
+            not mismatch, str(mismatch[:5]))
+
+
 # ---------------------------------------------------------------- main
 def main() -> int:
     s = Suite("research integrity (W1)")
@@ -784,6 +824,7 @@ def main() -> int:
     _corrupt_registry(s)
     _archive_failure(s)
     _directional_v1(s)
+    _directional_promote_identity(s)
     return s.finish()
 
 
