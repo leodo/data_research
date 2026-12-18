@@ -28,7 +28,34 @@ def _hs_from_mood(path: Path) -> pd.Series:
 def main() -> int:
     s = Suite("research golden (L1 parity)")
     if not (DATA / "factor_matrix.csv").exists() or not (DATA / "mood_data.json").exists():
-        print("  SKIP  无生产 factor_matrix.csv / mood_data.json（CI 正常）")
+        # 2026-12-18 agent-5 P1：CI 无生产数据时原计绿位空过——改跑合成输入回归锁，
+        # l1_parity 逻辑任何改动都会破坏与冻结 ic/q 的精确相等（冻结值与合成输入同种子同源生成）。
+        s.section("CI 合成输入回归锁（无生产数据回退）")
+        import numpy as np
+        rng = np.random.default_rng(20261218)
+        n = 400
+        dates = pd.bdate_range("2024-01-02", periods=n)
+        hs = pd.Series(3000 * np.exp(np.cumsum(rng.normal(0, 0.01, n))), index=dates)
+        factors = [f"f{i:02d}" for i in range(20)]
+        cols = {}
+        for i, f in enumerate(factors):
+            beta = rng.normal(0, 0.02)
+            cols[f"{f}__pct_exp"] = (hs * beta + rng.normal(0, 1, n) * (1 + i * 0.1)
+                                      + np.linspace(0, i, n))
+        mat = pd.DataFrame(cols, index=dates)
+        rows = l1_parity(mat, hs, factors, horizons=tuple(C.AUDIT_HORIZONS),
+                         start=dates[100], seed=20261121)
+        syn_p = ROOT / "tests" / "fixtures" / "research" / "l1_golden_synthetic.json"
+        if not syn_p.exists():
+            print("  FAIL  缺合成回归锁 fixture", str(syn_p))
+            return s.finish()
+        syn = json.loads(syn_p.read_text(encoding="utf-8"))
+        s.check("合成行数 = 60", len(rows) == 60 == syn.get("n"), str(len(rows)))
+        cur = {(r.key, r.horizon): (round(r.ic or 0, 4), r.q) for r in rows}
+        froz = {(r["key"], r["h"]): (round(r["ic"] or 0, 4), r["q"]) for r in syn["rows"]}
+        s.check("合成输入 ic/q 与冻结 fixture 精确相等", cur == froz,
+                str([(k, cur.get(k), froz.get(k)) for k in list(froz)[:3]
+                      if cur.get(k) != froz.get(k)]))
         return s.finish()
 
     L0 = json.loads((DATA / "factor_matrix.json").read_text(encoding="utf-8"))
