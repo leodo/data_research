@@ -435,6 +435,11 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
     # 交易日历用 YYYYMMDD，宽表索引用 YYYY-MM-DD；统一后再判断断点，避免重跑全量。
     known = {pd.Timestamp(d).strftime("%Y%m%d") for d in wide.index}
     pending = [d for d in cal if d not in known]
+    # 行存在 ≠ 源齐全：深市 TDX 回填会先创建宽表行，若该日沪市官方代码全空
+    # （如 SSE 当晚未发布、抓取落空），该日仍须进待抓列表重抓全市场表覆盖补齐。
+    cov = wide[list(SSE_CODES)].notna().sum(axis=1)
+    zero_cov = [pd.Timestamp(d).strftime("%Y%m%d") for d in wide.index if cov.loc[d] == 0]
+    pending = sorted(set(pending) | set(zero_cov))
     if max_days is not None:
         pending = pending[-max_days:]
     core.log(f"[etf_share] 沪市待抓 {len(pending)} 日（缓存已有 {len(known)} 日）")
