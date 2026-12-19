@@ -511,7 +511,9 @@
     charts.clear(); refs = {};
   }
   function cbMk(id){
-    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(function(){cbMk(id);});return;}
+    // 2026-12-19 空图修复：cbMk 守卫重入原先只重建单图实例不 setOption → 空白卡。
+    // 改重入全量重渲染（dispose 旧实例防同 dom 双实例）。
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(function(){cbDisposeCharts();cbRenderAll();});return;}
         var el = $(id);
     if(!el) return null;
     var c = echarts.init(el);

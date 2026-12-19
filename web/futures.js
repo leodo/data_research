@@ -434,7 +434,9 @@
     };
   }
   function futuresInit(id) {
-    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(function(){futuresInit(id);});return;}
+    // 2026-12-19 空图修复：守卫重入原先只 futuresInit(id) 重建实例不 setOption →
+    // trendChart/flowChart/quadChart 空白。改重入全量重渲染三图（含 setOption）。
+    if(!window.echarts){if(window.WB&&window.WB.lazyECharts)window.WB.lazyECharts.ensure().then(futuresRenderCharts);return;}
         var el = $(id);
     if (!el) return null;
     var old = echarts.getInstanceByDom(el);
@@ -956,9 +958,7 @@
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem("fg_theme", t); } catch (e) {}
     syncThemeButton();
-    renderFlowChart();
-    renderTrendChart();
-    renderQuadChart();
+    futuresRenderCharts();
   }
 
   function futuresRenderCharts() {

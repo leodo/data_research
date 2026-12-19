@@ -235,6 +235,14 @@ def main() -> int:
                 str([f for f in fns if f not in blob]))
     s.check("review 无 eager vendor 标签（改懒加载器）",
             '<script src="../vendor/echarts.min.js"></script>' not in read("web/review.html"))
+    # 2026-12-19 空图修复锁定：守卫重入必须全量重渲染（含 setOption）；
+    # 只重建实例的重入会让卡片空白（用户实测 futures 净持仓趋势卡空白）。
+    _fj = read("web/futures.js")
+    s.check("futures 守卫重入为全量重渲染 futuresRenderCharts",
+            ".then(futuresRenderCharts)" in _fj)
+    _cb = read("web/cb.js")
+    s.check("cb 守卫重入为全量重渲染 dispose+cbRenderAll",
+            "cbDisposeCharts();cbRenderAll();" in _cb)
 
     return s.finish()
 
