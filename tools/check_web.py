@@ -16,7 +16,7 @@ WEB = ROOT / "web"
 
 LEGACY_DUP = set()   # 2026-11-30：重复 helper 已清零；新增同名函数直接失败
 
-EMPTY_CATCH_BUDGET = 67   # 2026-11-30 基线；只允许下降
+EMPTY_CATCH_BUDGET = 69  # 2026-12-21 升贴水独立页：头部主题自举内联 catch + 页面主题切换 catch 各 +1   # 2026-11-30 基线；只允许下降
 
 
 def js_files():

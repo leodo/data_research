@@ -5,11 +5,11 @@
 `data/` 是派生产物、被 `.gitignore` 排除，**新 clone 没有历史缓存**。第一次 `启动.cmd` / `python start_site.py` 会：
 
 - 先装依赖：`pip install -r requirements.txt`（主力是 akshare / pandas；不装会第一步就报 ModuleNotFound）；
-- 因为没有探针产物，**35 个步骤全部进入计划**；
+- 因为没有探针产物，**36 个步骤全部进入计划**；
 - 先跑个股缓存类步骤：`crowding` 与 `breadth` 共用同一份 `data/stock_daily` 逐股缓存（close+amount+volume 一次抓全），**第一趟约 33 分钟**（约 5580 只 × 全局节流 0.35s/请求），第二趟直接命中缓存、秒级返回；其余步骤数分钟；
 - `rebuild_turnover` 首抓约 2900 个交易日（深市约 1700 + 沪市约 1200），节流 0.35s/请求，约 20–30 分钟；中断后重跑自动续抓；
 - `build_own_iv` 首次会拉 CFFEX 月度 zip（2019-12 起）与上交所官方风险指标（2015 起约 2800 个交易日，逐日节流），约 16–20 分钟；
-- `build_futures` 首次补最近 500 个交易日（每日 4 个品种排名 + 1 个日行情，约 2500 请求、全局节流），约 15–25 分钟；之后每日只补最新 1–2 日；
+- `build_futures` 默认全窗口（2010-04-16 上市至今约 4000 交易日；每日 4 个品种排名 + 1 个日行情，约 2 万请求、全局节流 0.35s），首次全量约 2 小时；之后每日只补最新 1–2 日；
 - 之后 `build_fear_greed`、`build_vix_panel`、`build_daily_report` 依次生成；
 - **不是每个指标都从 2002 年全量历史开始**：各构建器有自己的起点（如自建IV 50 2015-02、300 2019-12、500 2022-09、1000 2022-07、科创50 2023-06；恐贪指数历史从 2022-07 起）。
 
@@ -19,7 +19,7 @@
 
 1. **任何一个上游失败，当天就没有「每日复盘」。** `review` 是 DAG 最后一步，依赖 12 个步骤（mood / confirm / cn_stress / fg / daily_report / futures / option_chain / own_iv / vix_panel / audit_efficacy / home_summary / etf_share）。`runner.py` 的规则是「上游失败即 block，不降级运行」，所以首次全量时如果 `futures` 或 `option_chain` 掉链子，复盘会被跳过——控制台会打印 `[跳过] 每日复盘：上游失败 [...]`，等下一个整点窗口重试即可（16:10–23:10 每小时一次）。
 2. **QVIX 在新环境里是永久降级的。** 波指源（optbbs）已不可达，仓库又不含 `mood_qvix.csv`，所以恐贪指数的「隐波」因子只能走四级降级链：重试 → 本地缓存 → `mood_qvix.csv` → 上一版 IV → **RV20 已实现波动率代理**。卡片 `source_note` 会写明降级来源，不会静默造数；但这意味着别人算出来的恐贪分与维护者机器上的**不是同一套数**，跨人比较前先看 source_note。
-3. **没有增量起点，第一次一定是全量。** 所有步骤的探针都读产物日期，空目录 = 全部落后。想看进度就盯控制台的 `[n/35]` 与 `data/step_state.json`（每步的日期、耗时、是否成功）；中断后重跑会从断点继续（逐股、逐日、逐券的抓取都写了续抓逻辑）。
+3. **没有增量起点，第一次一定是全量。** 所有步骤的探针都读产物日期，空目录 = 全部落后。想看进度就盯控制台的 `[n/36]` 与 `data/step_state.json`（每步的日期、耗时、是否成功）；中断后重跑会从断点继续（逐股、逐日、逐券的抓取都写了续抓逻辑）。
 
 ### 首次抓取时页面长什么样
 
@@ -30,7 +30,7 @@
 - 不想等可以点「仍要查看（数据可能为空）」，本标签页内不再拦截；
 - 没有 `bootstrap_status.json` 时（老部署、纯静态托管、别人把站点挂到 nginx）脚本**什么都不做**，行为与以前一致。
 
-判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`sector→sector_crowding.json`、`storage→storage_report.json`、`daily→daily_report.json`、`futures→futures_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
+判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`sector→sector_crowding.json`、`storage→storage_report.json`、`daily→daily_report.json`、`futures→futures_data.json`、`futures_premium→futures_premium_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
 
 ## 自动更新（定时增量）
 
@@ -38,7 +38,7 @@
 
 | 时点 | 目的 |
 |---|---|
-| 每日 16:10 / 17:10 / … / 23:10（8 次） | 每次都检查全部 35 步：16:10 通常补齐收盘后的日频行情、期权、宽度、成交额与东财板块资金流；18:10 起补 T+1 与傍晚披露源（两融、期指持仓等）；之后继续兜底晚到数据与失败重试 |
+| 每日 16:10 / 17:10 / … / 23:10（8 次） | 每次都检查全部 36 步：16:10 通常补齐收盘后的日频行情、期权、宽度、成交额与东财板块资金流；18:10 起补 T+1 与傍晚披露源（两融、期指持仓等）；之后继续兜底晚到数据与失败重试 |
 | 周六 10:10 | 周频/月频数据（当天 16:10–23:10 仍照常每小时检查） |
 
 每次只跑 `probe` 落后于「应到日期」的步骤；已到位的步骤跳过，不再重复抓。上游更新会带下游；若上一轮补数尚未结束，下一时点直接跳过，避免重叠抓取。上游更新带出的下游重算，若其自身探针已到位（无自身落后、无审计硬缺口），计划器会标记 `upstream_only`，runner 对其豁免 `require_advance` 前进判据——探针未倒退即不判失败（2026-12-11 修复：此前 `option_chain` 每晚被晚到源带动重算时永判「探针未前进」，连带阻塞 `review` 并刷 critical 告警；自身落后的步骤仍按原判据）。定时任务会忽略当日失败次数节流，每小时最多重试 8 次；失败的步骤仍会在页面保留旧数据。`--no-schedule` 可关闭；`--only=` 同样约束定时任务；页面刷新后可见新数据。站点内的 `http://localhost:8040/refresh.html` 有按数据种类整理的补数时点、lag 规则、命令与机制边界评估。

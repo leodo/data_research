@@ -44,3 +44,39 @@ test("rvHorizonBars: 超过满格加方向箭头", () => {
   assert.ok(charts.rvHorizonBars({fwd: {"5": {med: 4.5, down: 1}}}).includes("›"));
   assert.ok(charts.rvHorizonBars({fwd: {"5": {med: -4.5, down: 1}}}).includes("‹"));
 });
+
+test("rvCharts: ETF 份额各组独立折线、不堆叠（图例开关不改单组数值）", () => {
+  const seen = {};
+  const registry = { clear() {}, push() {} };
+  const fakeEcharts = {
+    init(el) { return { setOption(opt) { seen[el.id] = opt; } }; }
+  };
+  const prevWindow = global.window;
+  const prevDocument = global.document;
+  const prevEcharts = global.echarts;
+  global.window = { echarts: fakeEcharts };
+  global.document = { getElementById(id) { return { id: id, clientWidth: 900 }; } };
+  global.echarts = fakeEcharts;
+  try {
+    charts.setRegistry(registry);
+    charts.rvCharts({ sections: { etf_share: { stack: [
+      { date: "2026-12-04", cyb: 807.55, a500: 1625 },
+      { date: "2026-12-11", cyb: 856.11, a500: 1633.88 },
+      { date: "2026-12-18", cyb: 864.27, a500: 1609.94 }
+    ] } } });
+  } finally {
+    charts.setRegistry(null);
+    if (prevWindow === undefined) delete global.window; else global.window = prevWindow;
+    if (prevDocument === undefined) delete global.document; else global.document = prevDocument;
+    if (prevEcharts === undefined) delete global.echarts; else global.echarts = prevEcharts;
+  }
+  const opt = seen["chart-rv-etf-share"];
+  assert.ok(opt, "should capture ETF share chart option");
+  assert.ok(opt.series.length >= 2, "should include 创业板 and A500");
+  assert.ok(opt.series.every(s => s.stack === undefined), "no series may be stacked");
+  const a500 = opt.series.find(s => s.name === "A500");
+  const cyb = opt.series.find(s => s.name === "创业板");
+  assert.deepEqual(a500.data, [1625, 1633.88, 1609.94]);
+  assert.deepEqual(cyb.data, [807.55, 856.11, 864.27]);
+  assert.equal(a500.areaStyle, undefined);
+});

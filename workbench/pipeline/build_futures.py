@@ -30,21 +30,31 @@ data/futures_audit.json                                  连续性审计
 
 用法
 ----
-    python -m workbench.pipeline.build_futures              # 增量补齐最近 500 个交易日
-    python -m workbench.pipeline.build_futures --days 250   # 首次只补 250 日
+    python -m workbench.pipeline.build_futures              # 增量补齐默认全窗口（2010-04-16 上市至今）
+    python -m workbench.pipeline.build_futures --days 250   # 只补最近 250 日
     python -m workbench.pipeline.build_futures --no-fetch   # 只用已有缓存重算页面
     python -m workbench.pipeline.build_futures --force      # 重抓窗口内全部日期
+
+格式
+----
+中金所排名 CSV 在 2020-03-16 前后格式不同：旧格式在排名表之前多一段 9 列
+「会员类别」汇总（期货公司/非期货公司的总量与增减）。parse_rank_csv 统一
+按排名表头行（同时含「排名」与「持买单量排名」）定位并跳过表头+子表头两行，
+新旧格式均可解析；旧格式会员名无「(代客)」后缀，_member_row 已按前缀兼容。
 """
 from __future__ import annotations
 
 import argparse
 import io
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -76,8 +86,13 @@ GTJA = "国泰君安(代客)"
 CITIC_PREFIX = "中信期货"
 GTJA_PREFIX = "国泰君安"
 
-DEFAULT_DAYS = 500
+# 全窗口：recent_trade_days 的日历起点即 IF 上市日 2010-04-16，4200 个交易日
+# 覆盖至约 2027-08；超过后窗口随日历滚动。旧值 500（2024-11 起）于 2026-12-20 扩为全历史。
+DEFAULT_DAYS = 4200
 MIN_HISTORY = 20
+# CFFEX 旧日期文件响应约 10s/请求；顺序抓全窗口需数十小时。并发仍走 core.throttle
+# 全局节流（≥0.35s/请求），stamp_manifest 自带线程锁+文件锁，缓存按日分目录原子写。
+FETCH_WORKERS = 24
 
 HOLD = DATA / "futures_holdings"
 CACHE = HOLD / "cache"
@@ -169,11 +184,19 @@ def parse_rank_csv(raw: bytes, product: str, ds: str) -> pd.DataFrame:
     """中金所持仓排名 CSV -> 长表（date/product/contract/side/rank/member/oi/oi_chg）。"""
     text = raw.decode("gbk", errors="replace")
     lines = text.splitlines()
+    # 旧格式（2020-03-16 前）排名表之前多一段 9 列「会员类别」汇总；新格式排名
+    # 表头即首行。统一按排名表头行（同时含「排名」与「持买单量排名」）定位，
+    # 跳过表头+子表头两行；找不到则退回原逻辑（首个含「交易日」的行 +2）。
     skip = 2
-    for i, line in enumerate(lines[:8]):
-        if "交易日" in line:
+    for i, line in enumerate(lines[:16]):
+        if "排名" in line and "持买单量排名" in line:
             skip = i + 2
             break
+    else:
+        for i, line in enumerate(lines[:8]):
+            if "交易日" in line:
+                skip = i + 2
+                break
     df = pd.read_csv(io.StringIO(text), header=None, skiprows=skip)
     if df.shape[1] < 12:
         raise ValueError(f"{product} {ds} 列数不足: {df.shape[1]}")
@@ -992,10 +1015,23 @@ def main() -> int:
     if not a.no_fetch:
         todo = [d for d in target if a.force or load_day(d)[0] is None]
         log(f"[futures] 需抓取 {len(todo)} 日（每日 4 个品种排名 + 1 个日行情，节流 0.35s）")
-        for i, ds in enumerate(todo, 1):
-            got = fetch_day(ds, force=a.force)
-            if i == 1 or i % 20 == 0 or i == len(todo):
-                log(f"  {i}/{len(todo)} {_iso(ds)} {'OK' if got else 'MISS'}")
+        done = [0]
+        done_lock = threading.Lock()
+
+        def _fetch_and_log(ds):
+            try:
+                got = fetch_day(ds, force=a.force)
+            except Exception as e:  # noqa: BLE001
+                log(f"[futures] {ds} 抓取异常：{type(e).__name__}: {e}")
+                got = None
+            with done_lock:
+                done[0] += 1
+                n = done[0]
+            if n == 1 or n % 50 == 0 or n == len(todo):
+                log(f"  {n}/{len(todo)} {_iso(ds)} {'OK' if got else 'MISS'}")
+
+        with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as ex:
+            list(ex.map(_fetch_and_log, todo))
 
     # 只把目标窗口内的完整日期纳入产物；更早的零散测试缓存不参与历史/审计。
     dates = [d for d in available_dates() if d >= target[0]]

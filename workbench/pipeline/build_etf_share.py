@@ -9,7 +9,7 @@
      （万份），与本仓库沪市官方表逐份对账一致。TDX 覆盖段优先于深市快照，
      更早仍无免费日频源，留 NaN 不伪造。
   3. 东财 F10「股本变动」是**季末口径**，单独落表，只作历史峰值交叉锚点，
-     绝不混入日频堆积图、绝不与日频数值相除。
+      绝不混入日频走势图、绝不与日频数值相除。
   4. 所有落盘文件只增不减；同日重抓只覆盖当天，旧日期与旧列一律保留。
 
 采集全部走 workbench.core.throttle / retry / stamp_collected，禁止自建第二套。
@@ -643,7 +643,7 @@ def run_quarters() -> int:
 def write_derived(wide: pd.DataFrame, meta: dict | None = None) -> None:
     index_df, total = _derive(wide)
     # 派生序列必须与日频口径一致：深市快照可能比沪市披露早一天，那天只有 6 只，
-    # 若混入「全组合计」会让留存比与堆积图骤降。只保留沪市已披露的交易日；
+    # 若混入「全组合计」会让留存比与走势图骤降。只保留沪市已披露的交易日；
     # 那一天的深市快照仍留在宽表里，等下一交易日沪市披露后自动合并成完整截面。
     end = pd.Timestamp(_target_end()).strftime("%Y-%m-%d")   # 与宽表索引格式一致
     index_df = index_df.loc[index_df.index <= end].dropna(how="all")

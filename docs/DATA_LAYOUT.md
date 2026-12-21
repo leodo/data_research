@@ -72,6 +72,12 @@ data/
 │                            index.csv（日期覆盖索引，verify L1/L2 用）
 ├─ futures_history/          期指持仓回看：YYYY-MM-DD.json（逐日截面/会员明细，页面按需 fetch）、
 │                            index.csv（日期覆盖索引，verify L1/L2 用）
+├─ futures_spot/             现货指数日K收盘缓存：hs300/szse50/zz500/zz1000.csv（date,close；
+│                            东财 push2his 全历史一次请求，只增不减合并 + stamp_manifest）
+├─ futures_premium/          期指升贴水：index.csv（逐日四品种合约行数覆盖索引，verify L1/L2 用）
+├─ futures_premium.csv       升贴水日频宽表（date + 四品种 basis/basis_rate/annual/价格/期次，派生自 futures_holdings 缓存 + futures_spot）
+├─ futures_premium_data.json/js  升贴水页面产物（window.FUTURES_PREMIUM_DATA：最新合约表+最划算标记+当月历史走势）
+├─ futures_premium_audit.json    升贴水连续性审计（presence 口径，与 futures_audit 同窗口）
 ├─ option_chain/             波动率曲面：option_chain.json/js（最近两日全链）+ cache/eod/（逐日链，2026-11-30 起 gzip）、
 │                            cache/sse/（SSE 原始风险指标）、cache/em/（盘中快照 jsonl，7 天清理）、live.json、
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
@@ -110,7 +116,8 @@ data/
 | VIX 面板 | `vix_panel.json/js`（约 287KB） | 由 `own_iv.json` + `index_data.json` 生成，可删可重建 |
 | A 股压力面板 | `mood_cn_stress.csv`、`cn_stress.json/js`、`cn_stress_audit.json`、`cn_stress/cbond_yield.csv`、`mood_shibor_3m.csv`、`mood_aaa_spread.csv`、`mood_term_spread.csv` | 全部可重生成；中债原始表删后重抓约 12 次请求（~10 秒），SHIBOR/AAA/期限利差由 `get_or_fetch` 重建；`mood_qvix` 等死源缓存不在此列 |
 | 波动率曲面 | `option_chain.json/js`、`option_chain/cache/` | 可重生成；eod 链删后重跑约 1.5 分钟，CFFEX/商品三所**代表品种**历史用 `--backfill`（clone 首跑无窗口前历史时自动回填）；非代表品种仅最近 120 日窗口（分层历史，随窗口滚动清理）；cache/dce 删后日增从首日起重新积累 |
-| 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次补最近 500 个交易日约 15–25 分钟（逐日节流），回看快照约 50 秒（约 27MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
+| 期指持仓 | `futures_data.json/js`、`futures_net.csv`、`futures_audit.json`、`futures_holdings/cache/`、`futures_history/` | 可重生成；缓存删后首次全量回填（2010-04-16 上市至今约 4000 交易日，每日 5 请求节流 0.35s）约 2 小时，回看快照零网络约 5–8 分钟（约 220MB），之后日增 1–2 日约 10 秒；`futures_holdings/index.csv`、`futures_history/index.csv` 可重建 |
+| 期指升贴水 | `futures_premium_data.json/js`、`futures_premium.csv`、`futures_premium_audit.json`、`futures_premium/index.csv`、`futures_spot/*.csv` | 可重生成且几乎零成本：期货行情复用 `futures_holdings/cache/`（不重复抓中金所），现货仅东财 4 次全历史请求（缓存删后重抓约 10 秒）；`futures_spot/*.csv` 只增不减合并，删后从东财全历史重建无损失 |
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 宽基 ETF 份额 | `etf_share_wide.csv`、`etf_share_index.csv`、`etf_share_total.csv`、`etf_share_tdx_cnfebd.csv`、`etf_share_quarterly.csv`、`etf_share_audit.json` | 可重生成但**慢**：沪市 10 只 2018 起逐日回填约 2168 次请求（≈17 分钟）；深市约一年日频来自本机通达信 F10，无终端时会降级为官网当日快照；更早深市无免费日频源，删掉宽表会永久丢失该段历史，尽量只补不删 |

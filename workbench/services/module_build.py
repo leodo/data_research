@@ -66,7 +66,7 @@ ENTRY_MODULES: dict[str, tuple[str, ...]] = {
     "sector": ("workbench.pipeline.build_sector_module",),
     "option": ("workbench.pipeline.build_own_iv",
                "workbench.pipeline.build_option_chain"),
-    "futures": ("workbench.pipeline.build_futures",),
+    "futures": ("workbench.pipeline.build_futures", "workbench.pipeline.build_futures_premium"),
     "cb": ("workbench.pipeline.build_cb",),
     "vix": ("workbench.pipeline.build_own_iv",
             "workbench.pipeline.build_fear_greed",

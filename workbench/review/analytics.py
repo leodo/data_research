@@ -353,9 +353,10 @@ def share_change_z(s: pd.Series, win: int = 250):
 
 
 def index_stack(frame: pd.DataFrame, *, max_points: int = 1200) -> list[dict]:
-    """按指数聚合的堆积图序列（亿份）：周频抽样，PIT 由调用方保证。
+    """按指数聚合的份额走势序列（亿份）：周频抽样，PIT 由调用方保证。
 
     只做等距抽样不做插值；保留首末点，避免长历史把前端 payload 撑大。
+    返回的是各组原值（不累加）；前端按独立折线展示、不堆叠。
     """
     if frame is None or frame.empty:
         return []

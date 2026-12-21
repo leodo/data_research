@@ -32,6 +32,16 @@ MANIFEST = DATA / "_manifest.json"
 # _trade_calendar / option_trade_cal 都是交易日历缓存的出处章（非 REGISTRY 数据序列），
 # 前者由 core.trade_dates 盖、后者由 option_core._trading_days 盖；dag_contract 单独断言前者。
 MANIFEST_EXEMPT = {
+    # 2026-12-21 升贴水整合批补两键（逐键理由对齐既有格式）：
+    # _schema：core.write_manifest 写入的元数据标量（{"_schema": 2, **entries}），非数据键。
+    # zz2000_index_cache：东财 index_zh_hist_em 932000（中证2000）原始收盘缓存，
+    # build_fear_greed.fetch_zz2000_index 消费后派生恐惧贪婪序列进 REGISTRY；
+    # 源缓存本身无 value 列语义（同 futures_rank_src 先例）。
+    "_schema", "zz2000_index_cache",
+    # 2026-12-21 补一键：mood_bond10_raw——东财 bond_zh_us_yield_em 国债10Y原始收盘缓存，
+    # mood_core.fetch 盖章登记、factor_formula_golden 与 composite 收益率组件消费后派生序列；
+    # 源缓存本身无 value 列语义（同 zz2000_index_cache / futures_rank_src 先例）。
+    "mood_bond10_raw",
     # 2026-12-18 agent-1 审查补逐键理由（对齐 option_oi_stats 格式）：
     # 期指会员排名源缓存：东财 futures_rank 原始快照，build_futures 消费后派生
     # futures_rank_cov 进 REGISTRY；源缓存本身无 value 列语义。

@@ -29,6 +29,10 @@ OPTION_POLL_SEC = 60            # 盘中东财快照轮询间隔（秒），2026
 OPTION_EOD_RETAIN = 120         # 收盘 ETF 链缓存保留交易日数（CFFEX 历史链不受此限）
 OPTION_OBSERVER_TTL = 90        # 页面心跳有效期（秒），超时无观察者则停采
 
+# ---------------- 股指期货升贴水盘中（2026-12-21 自 index-futures-premium 整合）----------------
+FUTURES_PREMIUM_POLL_SEC = 15       # 盘中东财 CFFEX 列表+指数实时价轮询间隔（秒）
+FUTURES_PREMIUM_OBSERVER_TTL = 30   # 页面心跳有效期（秒），超时无观察者则停采
+
 # ---------------- 抓取参数 ----------------
 NPROC = 8                       # 新浪 mini_racer 非线程安全，必须多进程；8 为实测吞吐/稳定性平衡点
 START_CROWDING = "20150101"     # 交易拥挤度起始

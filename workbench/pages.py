@@ -80,6 +80,10 @@ PAGES: tuple[PageSpec, ...] = (
     PageSpec(key="futures", path="futures.html", title="期指持仓", group="市场数据",
              icon="⇄", order=10, products=("futures",), artifact="futures_data.json",
              max_lag_days=_lag("futures"), module="futures"),
+    PageSpec(key="futures_premium", path="futures_premium.html", title="期指升贴水",
+             group="市场数据", icon="⇅", order=15, products=("futures_premium",),
+             artifact="futures_premium_data.json", max_lag_days=_lag("futures_premium"),
+             module="futures"),
     # us 是 Hyperliquid 实时服务（WebSocket + 5 秒快照），没有落盘产物，
     # 因此不参与 readiness，也不占用 Product；模块为只读实时模块。
     PageSpec(key="us", path="us.html", title="暗盘行情", group="市场数据", icon="◭",
@@ -194,9 +198,11 @@ MODULES: tuple[ModuleSpec, ...] = (
                prereq_steps=("own_iv",), requires=("core",),
                desc="期权合约链/微笑/持仓与自建 IV；DAG 步依赖核心包的情绪数据（mood），"
                     "建立前先补 own_iv 缓存。"),
-    ModuleSpec(id="futures", title="期指持仓", pages=("futures",),
-               assets=("futures_holdings", "futures_history"), build_step="futures",
-               desc="中金所前 20 会员净多空与逐日回看快照；独立数据链，不依赖其他模块。"),
+    ModuleSpec(id="futures", title="期指持仓", pages=("futures", "futures_premium"),
+               assets=("futures_holdings", "futures_history"), build_step="futures_premium",
+               prereq_steps=("futures",),
+               desc="中金所前 20 会员净多空与逐日回看快照（持仓页）+ 四品种升贴水/换月划算度"
+                    "（升贴水独立页）；独立数据链，不依赖其他模块；建立时先跑 futures 持仓步再算升贴水。"),
     ModuleSpec(id="cb", title="可转债", pages=("cb",),
                assets=("cb_cache",), build_step="cb",
                desc="中证转债指数/等权指数/双低/强赎/新债；独立数据链，不依赖其他模块。"),

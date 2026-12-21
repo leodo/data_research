@@ -300,9 +300,12 @@ def main() -> int:
         rc = db.main(["export", "--modules", "nope", "--out", str(td / "y.tar.gz"),
                       "--data-root", str(src)])
         s.check("CLI 未知模块 exit 非 0", rc != 0, f"rc={rc}")
+        # Windows 控制台代码页 GBK：子进程输出含 GBK 字节，strict utf-8 解码会让
+        # reader thread 崩溃、stdout 变 None（2026-12-21 既有红修复）。
         proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "data_bundle.py"), "inspect", str(out)],
-            cwd=str(ROOT), capture_output=True, text=True, timeout=120)
+            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=120)
         s.check("脚本入口可直接运行", proc.returncode == 0
                 and db.SCHEMA in proc.stdout, proc.stderr[-160:])
 

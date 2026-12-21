@@ -33,7 +33,14 @@ BUDGET = {
     # SW 官方 API 直询 count=0，p18_repair_attempt R2 证实 / p18_repair_r4 重取一致）经
     # registry.py registered_gaps 登记进 verify 链，从 hard 移入 registered。
     "registered": 7,
-    "known": 2,
+    # 2026-12-21 升贴水批披露上调 2→6：futures_{if,ih,ic,im}_annual 四列到期日结构性空值
+    # （当月合约到期日年化无定义，verify 报「主列内部空值」）；与既有 qvix/option_src_dce
+    # 同性质，非脏数据。IM 列另有非空率结构性缺口入 nonempty 桶。
+    "known": 6,
+    # 2026-12-21 新增桶=5：IM（中证1000）2022-07-22 才上市，升贴水宽表 IM 四列与既有
+    # futures_net_im 同因（2010 起建表、IM 段为空）报「主列非空率 ~26%」；结构性缺口，
+    # 非预热度问题（futures_net_im 先例已按 WARN 容忍）。
+    "nonempty": 5,
     # 2026-12-18 新增桶=1：option_src_sse 缓存窗口层 133 日超保留期 120（滚动清理失效的
     # 真实运维信号，预先存在；清理工具手动链未挂调度，见审查报告未做清单）。
     "window": 1,
@@ -54,6 +61,8 @@ def classify(reason: str) -> str:
         return "registered"
     if "主列内部空值" in reason or "样本过短" in reason:
         return "known"
+    if "主列非空率" in reason:
+        return "nonempty"
     if "窗口层" in reason:
         return "window"
     if "硬缺口" in reason:

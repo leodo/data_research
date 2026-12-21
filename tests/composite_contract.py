@@ -147,6 +147,11 @@ def main() -> int:
         # 其余 7 个组件共享日零漂移、权重/指标数未变，1/1195 点漂移 max 1.0，
         # 属数据补录而非口径回归。旧基线留 mood_data.pre_pcr_late_20261211.json.gz；
         # 新基线 SHA256 fc5db30b…（generated 2026-12-11 22:10:44）。
+        # 2026-12-21 刷新：板块浓度 v2 重建当日修订 crowding_panel 12-18 单点
+        # （value 43.4015→43.3829、pct 80.8→80.6），expanding 分位传播使 composite
+        # 65/1264 点漂移 max 0.53（散点、非成片）；权重/指标数断言通过未变，
+        # 属数据修订而非口径回归。旧基线留 mood_data.pre_crowd1218_20261221.json.gz；
+        # 新基线 SHA256 ce81c664…（generated 2026-12-21 21:11:00）。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip

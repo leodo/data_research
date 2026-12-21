@@ -118,7 +118,7 @@ def _check_operations(s: Suite) -> None:
         s.check(f"OPERATIONS 总步数 {number} == STEPS {steps_total}",
                 number == steps_total, snippet)
 
-    pairs = re.findall(r"([a-z]+)→([a-z0-9_]+\.json)", text)
+    pairs = re.findall(r"([a-z_]+)→([a-z0-9_]+\.json)", text)
     expected = {p.key: p.artifact for p in PAGES if p.gated}
     s.check("OPERATIONS 含页面就绪映射", bool(pairs), "未找到 “页面→产物” 列表")
     s.check("OPERATIONS 页面就绪条目无重复", len(pairs) == len(dict(pairs)),

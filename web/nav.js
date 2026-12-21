@@ -5,6 +5,7 @@
     { title: "工作台", items: [["index.html", "◈", "首页"], ["refresh.html", "◷", "更新说明"], ["storage.html", "▤", "数据体检"]] },
     { title: "市场数据", items: [
       ["futures.html", "⇄", "期指持仓"],
+      ["futures_premium.html", "⇅", "期指升贴水"],
       ["us.html", "◭", "暗盘行情"],
       ["cb.html", "◎", "可转债"]
     ] },

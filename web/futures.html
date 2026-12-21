@@ -192,6 +192,7 @@
   .rv-hint{font-size:10px}
   .scroll-hint{display:block}
 }
+
 </style>
 </head>
 <body>
@@ -206,6 +207,7 @@
     </div>
     <div class="nav-group"><div class="nav-title">市场数据</div>
       <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item" href="futures_premium.html"><span class="ico">⇅</span> 期指升贴水</a>
       <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
       <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a>
     </div>
@@ -228,6 +230,7 @@
       <div class="right"><span id="topDate">数据加载中</span><span class="pill neutral">中金所 · 前20会员</span><button class="theme-toggle" id="themeToggle"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
     </div>
     <div class="wrap">
+      <div class="note" style="margin-bottom:12px">升贴水与换月内容已独立成页：合约表（含实时对行）、换月日历价差表、月度分位明细与每日曲线弹框见 <a href="futures_premium.html"><b>期指升贴水</b></a>（导航：市场数据 → 期指升贴水）；本页只保留持仓结构。</div>
       <div class="hero">
         <div>
           <h1>每日期指持仓统计</h1>
@@ -357,7 +360,7 @@
         </div>
       </div>
 
-      <div class="card">
+            <div class="card">
         <div class="sec-title">怎么读这张表</div>
         <div class="kv">
           <div class="i"><div class="k">① 方向</div><div class="v">净持仓</div><div class="note" style="margin-top:3px">「净空 111,408 手」= 空单比多单多 111,408 手，不是空单总量；正数则为净多。先判断方向，不要被单日变化带偏。</div></div>
@@ -377,4 +380,3 @@
 <script src="futures.js"></script>
 </body>
 </html>
-

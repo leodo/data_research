@@ -115,7 +115,9 @@
       rvInitChart("chart-rv-calib", o2);
     }
 
-    // 3b) 宽基 ETF 份额堆积：按指数分组，单位亿份（非资金额）；深市起点由章节文字标注
+    // 3b) 宽基 ETF 份额：按指数分组，各组独立折线、不堆叠（单位亿份，非资金额）。
+    //     不堆叠：图例开关只影响显隐，不会把别的组累加进某组曲线的值。
+    //     2026-12-20 前这里是 stack:"share" 面积图，开/关图例会改变 A500 等顶边形状，误导读数。
     var es = sec.etf_share || {}, stackRows = es.stack || [];
     if (stackRows.length) {
       var gkeys = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500"];
@@ -124,10 +126,9 @@
       var palette = [cssVar("--brand"), cssVar("--neu"), cssVar("--pos"), cssVar("--cau"),
         cssVar("--brand-deep"), cssVar("--text-3"), cssVar("--text-2")];
       var esseries = gkeys.map(function (g, i) {
-        return { name: gname[g], type: "line", stack: "share", symbol: "none",
-          connectNulls: false, lineStyle: { width: 1, color: palette[i % palette.length] },
+        return { name: gname[g], type: "line", symbol: "none",
+          connectNulls: false, lineStyle: { width: 1.5, color: palette[i % palette.length] },
           itemStyle: { color: palette[i % palette.length] },
-          areaStyle: { opacity: 0.42 },
           data: stackRows.map(function (x) { return isNum(x[g]) ? x[g] : null; }) };
       });
       var o5 = Object.assign({}, base, {
@@ -151,7 +152,13 @@
         grid: { left: 52, right: 16, top: 30, bottom: 40 },
         tooltip: Object.assign({}, base.tooltip, { trigger: "axis",
           axisPointer: { type: "shadow" },
-          valueFormatter: function (v) { return rvN(v, 1) + " 亿元"; } }),
+          formatter: function (ps) {
+            var p = ps && ps[0];
+            if (!p) return "";
+            var d = fdays[p.dataIndex] || {};
+            return esc(String(d.date || "")) + "<br>净买卖 " + rvN(d.net_yi, 1)
+              + " 亿元（" + esc(d.n_funds == null ? "—" : String(d.n_funds)) + " 只口径）";
+          } }),
         xAxis: Object.assign({ type: "category",
           data: fdays.map(function (x) { return String(x.date || "").slice(5); }),
           axisLabel: ax.axisLabel, axisLine: ax.axisLine }, {}),

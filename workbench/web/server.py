@@ -34,6 +34,7 @@ PAGE_MAP = {
     "/sector.html": "/web/sector.html",
     "/storage.html": "/web/storage.html",
     "/futures.html": "/web/futures.html",
+    "/futures_premium.html": "/web/futures_premium.html",
     "/vix.html": "/web/vix.html",
     "/option.html": "/web/option.html",
     "/cb.html": "/web/cb.html",

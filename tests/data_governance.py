@@ -239,6 +239,23 @@ def main() -> int:
     check("期指排名数值解析", int(parsed[(parsed.side == "long") &
           (parsed.member == "中信期货(代客)")]["oi"].iloc[0]) == 100)
 
+    # 旧格式（2020-03-16 前）：排名表前多一段 9 列「会员类别」汇总，解析须跳过。
+    old_text = ("交易日,合约,会员类别,总成交量,比上交易日增减,总持买单量,比上交易日增减,总持卖单量,比上一交易日增减\n"
+                "20200102,IF2001,期货公司,163630,36400,81731,8705,81731,8705\n"
+                "20200102,IF2001,非期货公司,0,0,0,0,0,0\n"
+                "交易日,合约,排名,成交量排名,,,持买单量排名,,,持卖单量排名,,\n"
+                ",,,会员简称,成交量,比上一交易日增减,会员简称,持买单量,比上一交易日增减,会员简称,持卖单量,比上一交易日增减\n"
+                "20200102,IF2001,1,中信期货,15404,4258,中信期货,8205,1944,中信期货,8832,1698\n"
+                "20200102,IF2001,2,国泰君安,11070,2869,国泰君安,5008,-208,国泰君安,7759,340\n")
+    old_parsed = bf.parse_rank_csv(old_text.encode("gbk"), "IF", "20200102")
+    check("旧格式期指排名跳过会员类别段", len(old_parsed) == 4 and
+          not old_parsed["member"].isin(["期货公司", "非期货公司"]).any(),
+          f"len={len(old_parsed)} members={old_parsed['member'].tolist()}")
+    check("旧格式期指排名数值解析", int(old_parsed[(old_parsed.side == "long") &
+          (old_parsed.member == "中信期货")]["oi"].iloc[0]) == 8205 and
+          int(old_parsed[(old_parsed.side == "short") &
+                (old_parsed.member == "国泰君安")]["oi"].iloc[0]) == 7759)
+
     rank = pd.DataFrame([
         dict(date="2026-11-27", product="IF", contract="IF2612", side="long", rank=1,
              member="中信期货(代客)", oi=100, oi_chg=10),

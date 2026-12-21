@@ -52,7 +52,7 @@ from workbench.paths import ROOT, DATA as DATA_PATH
 from workbench.core import atomic_write_text, try_lock
 from workbench.logstamp import install as install_log_stamps
 from workbench.services import us_dark
-from workbench.services import option_feed
+from workbench.services import futures_premium_feed, option_feed
 from workbench.web.server import SiteHandler
 
 BASE = str(ROOT)
@@ -367,6 +367,11 @@ STEPS_RAW = [
          module="workbench.pipeline.build_futures",
          probe=_p_futures, lag=0,
          audit="futures_audit.json"),
+    # ---- 期指升贴水/换月划算度：复用 futures 日行情缓存 + 东财现货日K，派生步零额外期货抓取 ----
+    dict(key="futures_premium", group="futures", label="期指升贴水(换月划算度)",
+         module="workbench.pipeline.build_futures_premium",
+         probe=_p_json("futures_premium_data.json", "meta.data_date"), lag=0,
+         depends=("futures",), audit="futures_premium_audit.json"),
 
     # ---- 板块韭菜浓度：纯派生步，只读 stockcache 共享层 + 行业映射，零网络 ----
     dict(key="sector", group="mood", label="板块韭菜浓度(交易拥挤代理)",
@@ -405,7 +410,7 @@ STEPS_RAW = [
 
 # 源端步骤必须让探针日期前进；派生/低频率步骤允许同日重算（上游更新触发）。
 _REQUIRE_ADVANCE = {"own_iv", "turnover", "crowding", "breadth", "cb",
-                    "option_chain", "futures"}
+                    "option_chain", "futures", "futures_premium"}
 STEPS = tuple(
     Step(**{**d, "require_advance": d["key"] in _REQUIRE_ADVANCE})
     for d in STEPS_RAW
@@ -718,6 +723,7 @@ def start_scheduler(only=()):
 
 FEED = None
 FEED_OPTION = None
+FEED_PREMIUM = None
 
 
 class Handler(SiteHandler):
@@ -730,6 +736,9 @@ class Handler(SiteHandler):
             return
         # 期权盘中接口：东财快照按需轮询
         if FEED_OPTION is not None and FEED_OPTION.handle_api(self):
+            return
+        # 期指升贴水盘中接口：东财 CFFEX 期货报价 + 指数实时价按需轮询
+        if FEED_PREMIUM is not None and FEED_PREMIUM.handle_api(self):
             return
         super().do_GET()
 
@@ -756,7 +765,7 @@ def main():
 
 
 def _main_locked():
-    global FEED, FEED_OPTION
+    global FEED, FEED_OPTION, FEED_PREMIUM
     os.chdir(BASE)
     # P2 R1-01 迁移窗口：默认双写 stock_daily + legacy，保证回滚不丢日期。
     # 审计通过、切换 stock_daily 为主源后删除本行（或显式设 STOCK_CACHE_DUAL=0）。
@@ -822,6 +831,10 @@ def _main_locked():
     # 期权盘中：只启动线程，真正轮询东财要等页面心跳（按需采集）
     FEED_OPTION = option_feed.get_feed()
     print("[期权专栏] 行情接口 /api/option/* 已挂载（页面可见时才轮询东财）", flush=True)
+
+    # 期指升贴水盘中：只启动线程，交易时段且有观察者才轮询东财（按需采集）
+    FEED_PREMIUM = futures_premium_feed.get_feed()
+    print("[期指升贴水] 行情接口 /api/futures_premium/* 已挂载（交易时段页面可见时才轮询东财）", flush=True)
 
     # 服务起来后自动打开浏览器（--no-browser 可关闭，供后台/测试启动）
     def open_browser():

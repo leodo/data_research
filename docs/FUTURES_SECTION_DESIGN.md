@@ -78,10 +78,19 @@
 - 源：`http://www.cffex.com.cn/sj/ccpm/YYYYMM/DD/{IF|IH|IC|IM}_1.csv`；日行情 `sj/hqsj/rtj/...`。
 - 默认窗口：最近 500 个交易日；首次约 2,500 请求（5/日），0.35s 全局节流，约 15–25 分钟；之后日增 1–2 日。
 - 缓存：`data/futures_holdings/cache/YYYYMMDD/rank_*.csv` + `quote.csv`；索引 `futures_holdings/index.csv`。
-- 派生：`data/futures_net.csv`、`futures_data.json/js`（最新截面）、`futures_history/YYYY-MM-DD.json`（逐日回看快照，约 27MB/500日）、`futures_audit.json`。
+- 派生：`data/futures_net.csv`、`futures_data.json/js`（最新截面）、`futures_history/YYYY-MM-DD.json`（逐日回看快照，全窗口约 4000 日/约 220MB）、`futures_audit.json`。
 - 回看：页面按需 fetch 单日快照；首屏只加载最新 payload。快照的百分位/连续天数只用截至该日的数据（PIT）。
 - DAG：`start_site.py` 的 `futures` 步，probe=`futures_data.json.meta.data_date`，审计硬缺口判脏。
-- 校验：REGISTRY 的 `futures_rank_cov`（L1/L2 + L3 重抓 4 品种行数）、`futures_net*`、`futures_history`（覆盖索引，L1/L2）；`tests/futures_history_gate.py` 复核 500 日截面、会员加总与 PIT 分位。
+- 校验：REGISTRY 的 `futures_rank_cov`（L1/L2 + L3 重抓 4 品种行数）、`futures_net*`、`futures_history`（覆盖索引，L1/L2）；`tests/futures_history_gate.py` 复核全窗口截面、会员加总与 PIT 分位。
+
+## 升贴水与换月划算度（2026-12-21 新增，整合自 index-futures-premium）
+
+- 目标：回答「换月/跨期落到哪个合约机会成本最低」。基差=期货收盘−现货收盘（负=贴水）；年化收益=(现货−期货)/期货×365/剩余自然日×100，为正=贴水对多头持有到期有利；当日年化最高合约标「最划算」；另给当月−下月年化差走势看两期贴水结构。
+- 数据零重复抓取：期货行情复用 `futures_holdings/cache/YYYYMMDD/quote.csv`（2010-04-16 起全历史）；现货指数东财 `push2his` 全历史各 1 请求缓存 `data/futures_spot/{hs300,szse50,zz500,zz1000}.csv`（只增不减合并 + stamp_manifest，末日已新则跳过网络）。到期日按合约代码第三个周五推算（中金所统一规则）。
+- 产物：`futures_premium.csv`（日频宽表）、`futures_premium/index.csv`（覆盖索引）、`futures_premium_data.json/js`（页面）、`futures_premium_audit.json`（连续性审计，窗口与 futures_audit 同口径）。
+- DAG：独立步 `futures_premium`（depends=`futures`），probe=`futures_premium_data.json.meta.data_date`，审计硬缺口判脏；模块链 futures → futures_premium（`pages.py` ModuleSpec prereq_steps + build_step）。
+- 盘中实时：`workbench/services/futures_premium_feed.py` 观察者心跳轮询东财实时价（仅交易时段+页面可见，15s/轮），以收盘行到期日为锚重算当日基差/年化；降级自动回收盘口径。历史图表始终日线。
+- 校验：REGISTRY 17 条（覆盖索引 1 + 现货 4 full 型 + 派生 12）；`tests/futures_premium_contract.py` 三源交叉核对（payload vs 现货缓存 vs 中金所 quote.csv）+ 公式重算 + 期次/最划算断言。
 
 ## 研究依据与边界
 
@@ -98,9 +107,11 @@
 
 2026-11-27 数据与用户截图逐项核对：四品种 × 中信/国君/其他/前20合计 共 16 组「多单变化 / 空单变化 / 净变化」全部一致；前20合计净空 116,040 手（日变化 −24,848），中信净空 78,982 手（日变化 −2,774，占前20净空 68.1%，近500日 9% 分位），国泰君安净多 12,487 手（日变化 +844）。
 
+2026-12-21 升贴水整合验收：`tests.futures_premium_contract` 全绿（全窗口宽表 basis=future−spot 恒等 + 12 日抽样三源交叉核对 + 年化公式重算 + 期次升序/最划算标记断言）；2026-12-18 样例 IF2612 到期日贴水 −7.7 点，最划算 IF2706 年化 8.55%、IM2706 年化 11.29%（四品种最高）。
+
 ## 图表复核（2026-11-30）
 
-- **数据层**：`tests/futures_history_gate.py` 逐日比对 500 个快照与 `futures_net.csv`，检查品种/会员加总、最新快照与 payload 一致、PIT 分位抽样；另以原始缓存重算 2026-11-27 截面。
+- **数据层**：`tests/futures_history_gate.py` 逐日比对全窗口快照与 `futures_net.csv`，检查品种/会员加总、最新快照与 payload 一致、PIT 分位抽样；另以原始缓存重算 2026-11-27 截面。
 - **图表层**（Playwright + ECharts `getOption()`）：
   - 多空拆解：`series[0].data`/`series[1].data`/`series[2].data` 与当日 payload 的 `long_chg`/`short_chg`/`net_chg` 逐项一致；负值柱方向与标签一致。
   - 趋势：x 轴末日 = 当前回看日；series 长度 = 回看日序号+1；末日值 = 快照 net；切换合计/IF/IH/IC/IM 后仍一致。

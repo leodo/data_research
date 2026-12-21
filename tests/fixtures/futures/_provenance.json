@@ -1,12 +1,12 @@
 {
- "source": "data/futures_data.json + data/futures_net.csv + data/futures_history/2026-11-30.json",
- "source_date": "2026-11-30",
+ "source": "data/futures_data.json + data/futures_net.csv + data/futures_history/2026-12-18.json",
+ "source_date": "2026-12-18",
  "generator": "tests/fixtures/_make_futures.py",
  "note": "one-day subset derived from production; no hand-written values; PIT skipped when history <20",
  "sha256": {
-  "futures_data.json": "39d297597410ab341d972c305e56590e4e9e43766218ce79ac1ba5531293eb6a",
-  "futures_net.csv": "41839bbcf373c467061f98bf1f648fb02111b33de287b1079301157f4861f866",
-  "futures_history/index.csv": "ec327ee02c5a66a35b0799730e6615788dc7bb12451a5a47d54371f5dd6037ce",
-  "futures_history/2026-11-30.json": "505a508aa490774185291879b1b5f5bbaa97c31ee6091333c89d4f6026a6d311"
+  "futures_data.json": "6bd09ca3600afeb8353140e116bf87f89b8a43bee99dcf224bcaea23d924c08c",
+  "futures_net.csv": "60aad419eeecafb863fb01a9c6d4fd19b3bb647749bacf7c32cbe31eb7a06290",
+  "futures_history/index.csv": "7718543782f636ae4db68b9106cc744c2c0f3f9c90dc516c8a9cc835c4ea73c0",
+  "futures_history/2026-12-18.json": "a92febc0734f1f0c83cc56b7add8ffadcd1d5ef1b45daf0621a1b9b2f35720f5"
  }
 }

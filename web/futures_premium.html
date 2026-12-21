@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||localStorage.getItem('mood_theme')||localStorage.getItem('us_theme')||localStorage.getItem('cb_theme')||localStorage.getItem('daily_theme')||localStorage.getItem('fut_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
+<title>期指升贴水与换月划算度 · 投研工作台</title>
+<script src="lib/lazy_echarts.js"></script>
+<script src="lib/format.js"></script>
+<script src="lib/date.js"></script>
+<script src="lib/chart.js"></script>
+<script src="lib/ui.js"></script>
+<script src="nav.js"></script>
+<script src="app.js"></script>
+<script>window.MODULE_GATE_PAGE = true;</script>
+<script src="lib/readiness.js"></script>
+<script src="lib/module_gate.js"></script>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<link rel="stylesheet" href="assets/futures_premium.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+<div class="layout">
+<aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group"><div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+      <a class="nav-item" href="refresh.html"><span class="ico">◷</span> 更新说明</a>
+      <a class="nav-item" href="storage.html"><span class="ico">▤</span> 数据体检</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">市场数据</div>
+      <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item active" href="futures_premium.html"><span class="ico">⇅</span> 期指升贴水</a>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告<span class="nav-tag">发布</span></a>
+      <a class="nav-item" href="review.html"><span class="ico">◫</span> 每日复盘<span class="nav-tag">结算</span></a>
+      <a class="nav-item" href="sector.html"><span class="ico">◧</span> 板块韭菜浓度</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a>
+    </div>
+</aside>
+
+  <div class="main" id="main" role="main" tabindex="-1">
+    <div class="topbar">
+      <div class="crumb">市场数据 / <b>期指升贴水</b></div>
+      <div class="right"><span id="topDate">数据加载中</span><span class="pill neutral">中金所 · 升贴水与换月</span><button class="theme-toggle" id="themeToggle"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
+    </div>
+    <div class="wrap">
+      <div class="hero">
+        <div>
+          <h1>期指升贴水：换月到哪个合约最划算？</h1>
+          <div class="sub">基差 = 期货收盘 − 现货收盘（负=贴水）。年化收益 =（现货−期货）/ 期货 × 365 / 剩余天数 × 100，为正表示贴水对多头持有到期有利；当日年化最高合约标「最划算」。换月利润看跨期价差（卖当月、买下月），结算口径抗到期日噪声。到期日按合约代码第三个周五推算。</div>
+        </div>
+        <div class="stamp">
+          <div>数据日 <b id="heroDate">—</b></div>
+          <div id="heroRange">收盘口径 · 中金所日行情 × 东财现货</div>
+        </div>
+      </div>
+
+<div class="card" id="premiumCard" data-toc="期指升贴水" data-toc-group="升贴水与换月">
+        <div class="sec-head">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="pill neutral" id="premiumBadge">收盘口径</span>
+            <div class="ftabs" id="premiumTabs"></div>
+          </div>
+        </div>
+        <div class="note" style="margin-bottom:8px" id="premiumSummary">月度统计加载中…</div>
+        <div class="tbl-wrap" style="max-height:none">
+          <table class="tbl" id="premiumTable"></table>
+        </div>
+        <div class="scroll-hint">表格较宽，可左右滑动查看全部列</div>
+        <div style="margin:16px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="sec-sub" style="margin:0">趋势图切换：</span>
+          <span id="premTermBtns"><button class="range-btn on" data-term="当月">当月</button><button class="range-btn" data-term="下月">下月</button><button class="range-btn" data-term="当季">当季</button><button class="range-btn" data-term="下季">下季</button></span>
+          <span id="premModeBtns" style="margin-left:8px"><button class="range-btn on" data-mode="rate">率</button><button class="range-btn" data-mode="abs">绝对值</button></span>
+        </div>
+        <div class="two">
+          <div><div class="sec-sub" id="premRateTitle" style="margin-bottom:6px">当月合约：升贴水率% 与 年化收益%（默认近4月）</div><div id="premiumRateChart" class="chart" style="height:280px"></div></div>
+          <div><div class="sec-sub" id="premSpreadTitle" style="margin-bottom:6px">当月 − 下月年化差（百分点，正=当月贴水更深、展期有利）</div><div id="premiumSpreadChart" class="chart" style="height:280px"></div></div>
+        </div>
+        <div class="sec-sub" style="margin:14px 0 6px">换月跨期价差（每月第三个周五换月日：卖当月、买下月/当季/下季；结算价差=换月日结算价口径，抗到期日收盘离群打印；T−1观察=到期前最后交易日收盘口径对照；价差年化=价差/目标期价×365/目标期剩余天数×100，正=换月对多头有利）</div>
+        <div class="tbl-wrap" style="max-height:none">
+          <table class="tbl" id="premiumRolls"></table>
+        </div>
+        <div class="sec-sub" style="margin:14px 0 6px">月度明细（当月口径，近 18 个月，最新在上；月初基差=当月首个交易日锁定的贴水，月均剔除到期前最后 5 日以去除收敛尖峰）</div>
+        <div class="tbl-wrap" style="max-height:none">
+          <table class="tbl" id="premiumMonthly"></table>
+        </div>
+        <div class="mask" id="rollMask">
+          <div class="modal">
+            <div class="modal-h"><span id="rollModalTitle">换月跨期价差 · 每日曲线</span><button id="rollModalClose" aria-label="关闭">×</button></div>
+            <div class="modal-b">
+              <div id="rollRangeBtns" style="margin-bottom:8px">
+                <button class="range-btn on" data-range="6">近6月</button>
+                <button class="range-btn" data-range="12">近12月</button>
+                <button class="range-btn" data-range="24">近24月</button>
+                <button class="range-btn" data-range="all">全部</button>
+              </div>
+              <div id="rollChart" style="height:420px"></div>
+              <p id="rollModalNote" style="margin:10px 0 0;font-size:12px;color:var(--text-3)"></p>
+            </div>
+          </div>
+        </div>
+        <div class="note" style="margin-top:8px" id="premiumNote">数据加载中…</div>
+      </div>
+
+      <div class="foot">数据来源：中国金融期货交易所「日行情」公开数据 × 东方财富现货指数收盘。基差为收盘口径（结算口径见换月表）；持仓数据收盘后披露。本页为公开数据整理，不构成任何投资建议。</div>
+    </div>
+  </div>
+</div>
+
+<script src="../data/futures_premium_data.js"></script>
+<script src="futures_premium.js"></script>
+</body>
+</html>

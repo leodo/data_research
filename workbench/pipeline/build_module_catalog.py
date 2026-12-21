@@ -118,14 +118,14 @@ ASSET_META: dict[str, dict] = {
         "note": "最近窗口逐日合约链 + 三所官方日档；首次约 1.5 分钟起，历史回填更慢",
     },
     "futures_holdings": {
-        "kind": "tree", "path": "futures_holdings", "expect_files": 2550, "avg_kb": 7,
+        "kind": "tree", "path": "futures_holdings", "expect_files": 20500, "avg_kb": 7,
         "req_per_unit": 1, "label": "期指持仓逐日源缓存",
-        "note": "每日 4 品种会员排名 + 日行情；首次补最近 500 交易日约 15–25 分钟",
+        "note": "每日 4 品种会员排名 + 日行情；默认全窗口（2010-04-16 上市至今约 4000 交易日），首次全量约 2 小时",
     },
     "futures_history": {
-        "kind": "tree", "path": "futures_history", "expect_files": 520, "avg_kb": 53,
+        "kind": "tree", "path": "futures_history", "expect_files": 4100, "avg_kb": 53,
         "req_fixed": 0, "label": "期指持仓回看快照",
-        "note": "由源缓存派生的逐日截面，零网络重建约 50 秒",
+        "note": "由源缓存派生的逐日截面，零网络全窗口重建约 5–8 分钟",
     },
     "cb_cache": {
         "kind": "tree", "path": "cb_cache", "expect_files": 7, "avg_kb": 7471,

@@ -75,6 +75,8 @@ PRODUCTS: tuple[Product, ...] = (
     Product("cb", "cb_data.json", "cb", ("meta", "market", "bonds"), _meta("date")),
     Product("futures", "futures_data.json", "futures",
             ("meta", "products", "members"), _meta("data_date")),
+    Product("futures_premium", "futures_premium_data.json", "futures_premium",
+            ("meta", "products"), _meta("data_date")),
     Product("option_chain", "option_chain.json", "option_chain",
             ("meta", "chains"), _meta("data_date")),
     Product("own_iv", "own_iv.json", "own_iv", ("meta", "series"), _meta("data_date")),

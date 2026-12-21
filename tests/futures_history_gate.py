@@ -19,12 +19,18 @@ import sys
 from pathlib import Path
 
 from workbench.paths import DATA
+from workbench.pipeline.build_futures import PRODUCTS as BF_PRODUCTS
 from tests._harness import Suite
 
 HIST = DATA / "futures_history"
 NET = DATA / "futures_net.csv"
 PAY = DATA / "futures_data.json"
 PRODS = ("IF", "IH", "IC", "IM")
+
+
+def _listed(d: str, prod: str) -> bool:
+    """品种在该日是否已上市（全窗口回填后 2015-04 前无 IH/IC、2022-07 前无 IM）。"""
+    return d >= BF_PRODUCTS[prod]["start"]
 
 
 def pct(vals, cur):
@@ -63,6 +69,8 @@ def main() -> int:
             if int(float(r[k])) != int(v):
                 errs.append(f"{d} {k} {r[k]}≠{v}")
         for prod in PRODS:
+            if not _listed(d, prod):
+                continue
             x = s["products"].get(prod)
             if not x:
                 errs.append(f"{d} 缺 {prod}")
@@ -96,6 +104,8 @@ def main() -> int:
         if abs((exp or 0) - (s["summary"]["net_pct"] or 0)) > 0.11:
             bad.append(f"{d} total {exp}≠{s['summary']['net_pct']}")
         for prod in PRODS:
+            if not _listed(d, prod) or prod not in s["products"]:
+                continue
             exp = pct(pay["products"][prod]["history"]["net"][:i + 1],
                       s["products"][prod]["net_oi"])
             if abs((exp or 0) - (s["products"][prod]["net_pct"] or 0)) > 0.11:

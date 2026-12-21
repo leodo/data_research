@@ -143,6 +143,7 @@ python -m tests.scheduler_check
 python -m tests.plan_shadow
 python -m tests.warn_budget
 python -m tests.smoke
+python -m tests.premium_full_recompute
 python -m workbench.verify --no-network
 ```
 

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""宽基 ETF 份额：累计堆积 + 同口径留存比（状态层，不归因、不预测）。
+"""宽基 ETF 份额：指数分组走势（各组独立折线，不堆叠）+ 同口径留存比（状态层，不归因、不预测）。
 
 硬边界：
   * 份额是基金总份额（净申赎结果），**不知道谁在申赎**；季报持有人只作人工锚点。
   * 留存比只能同源同口径：沪市用交易所日频，深市用通达信 F10 cnfebd 日频
     （两者逐日对账一致），各自只与自身历史峰值比；东财季末份额另列交叉锚点，
-    绝不混入日频堆积图、绝不与日频数值互除。
+    绝不混入日频走势图、绝不与日频数值互除。
   * 份额相加不是资金额（各 ETF 净值不同），A500 上市短、峰值参考意义有限。
 """
 from __future__ import annotations
@@ -46,18 +46,25 @@ def build(ctx) -> dict:
     audit = data.get("audit") if isinstance(data.get("audit"), dict) else {}
     anchors = data.get("anchors") if isinstance(data.get("anchors"), list) else []
 
-    # 指数分组：与采集端同一批代码分组，单位亿份，供堆积图与分组留存比共用。
+    # 指数分组：与采集端同一批代码分组，单位亿份，供走势图与分组留存比共用。
     index_df = pd.DataFrame(index=wide.index) if not wide.empty else pd.DataFrame()
-    # 深市快照可能比沪市披露早一天：那天只有 6 只，不能当「全组合计」画进堆积图。
+    sse_days = wide.index[:0]
+    # 深市快照可能比沪市披露早一天：那天只有部分沪市成分，不能当「全组合计」画进走势图。
     if not wide.empty:
-        # 必须是 10 只沪市**全部**已披露的交易日；TDX 会让深市提前一天有值，
-        # 若只要求「非全空」，12-09 只剩部分沪市成分，会把残缺截面画成骤降。
+        # 必须是沪市全部代码已披露的交易日；TDX 会让深市提前一天有值，
+        # 若只要求「非全空」，残缺截面会被画成骤降。
         sse_days = wide[list(SSE_CODES)].dropna(how="any").index
         if len(sse_days):
             index_df = index_df.loc[index_df.index <= sse_days.max()]
+    # 深市 TDX 快照反向滞后沪市交易所表一天：截断日组内合计若按当日原始值求和，
+    # 会静默塌缩成「仅沪市」——走势图右端出现假悬崖，留存比拿全成分峰值除以
+    # 沪市单市场当前值（A500 曾因此算出 34.5%，同成分口径实为 ~76%）。
+    # 按最近可得值前向填充（≤5 个交易日，与净买卖额同一容忍度），组内合计
+    # 逐日成分稳定；头部缺失不回填（未上市留空，与「不伪造」一致）。
+    filled = wide.ffill(limit=5) if not wide.empty else wide
     for g in GROUPS:
-        cols = [f[0] for f in FUNDS if f[2] == g and f[0] in wide.columns]
-        index_df[g] = (wide[cols].sum(axis=1, min_count=1) / 1e8) if cols else np.nan
+        cols = [f[0] for f in FUNDS if f[2] == g and f[0] in filled.columns]
+        index_df[g] = (filled[cols].sum(axis=1, min_count=1) / 1e8) if cols else np.nan
 
     fund_rows = []
     for code, name, group, exch, label in FUNDS:
@@ -86,17 +93,39 @@ def build(ctx) -> dict:
     index_total = {}
     for g in GROUPS:
         s = index_df[g].dropna() if g in index_df else pd.Series(dtype=float)
+        # 同成分窗口：组内全部成员都有原始值的交易日。深市成分接入日不齐
+        # （2025-12-09/17 分批），且沪市历史峰值日可能早于深市接入（沪深300
+        # 2024-09 峰值日只有沪市成分）——峰值与当前值都限制在同一窗口内，
+        # 保证同成分可比；窗口不足 2 日时退回全序列口径并在提示里说明。
+        members = [f[0] for f in FUNDS if f[2] == g and f[0] in wide.columns]
+        window_start = cur_date = None
+        if members and len(sse_days):
+            pres = wide[members].notna().all(axis=1)
+            pres = pres[pres.index <= sse_days.max()]
+            common = pres[pres].index
+            if len(common) >= 2:
+                window_start = common.min().date().isoformat()
+                cur_date = common.max().date().isoformat()
+                s = s.loc[(s.index >= pd.Timestamp(window_start))
+                           & (s.index <= pd.Timestamp(cur_date))]
         r = A.share_retention(s, scale=1)
         exch = {f[3] for f in FUNDS if f[2] == g}
         basis = "交易所日频" if exch == {"SSE"} else (
             "TDX F10 日频(2025-12 起)" if exch == {"SZSE"}
             else "交易所日频 + TDX 回填(深市 2025-12 起)")
-        note = "峰值日组内可能不含深市成分，成分变化影响可比性"
+        if window_start:
+            note = (f"同成分窗口 {window_start} 起（组内最晚成分接入日），"
+                    f"峰值与当前值同窗口同成分；当前值日 {cur_date}"
+                    "（深市滞后一天，截断日组内合计含前向填充）")
+        else:
+            note = "同成分窗口不足，退回全序列口径"
+        note += "；峰值日组内可能不含深市成分，成分变化影响可比性"
         if exch != {"SSE"}:
             note += "；深市峰值仅为 TDX 约一年窗口，与沪市长历史峰值不可横比"
         if g == "a500":
             note += "；A500 上市时间短，峰值参考意义有限"
-        r.update({"name": GROUP_LABELS[g], "basis": basis, "note": note})
+        r.update({"name": GROUP_LABELS[g], "basis": basis, "note": note,
+                  "window_start": window_start, "cur_date": cur_date})
         index_total[g] = r
 
     stack = A.index_stack(index_df)
@@ -173,23 +202,27 @@ def build(ctx) -> dict:
 
     lines = []
     if flow_days:
-        lines.insert(0, f"近 {len(flow_days)} 个交易日 16 只合计净买卖约 {flow_total:+.1f} 亿元"
+        lines.insert(0, f"近 {len(flow_days)} 个交易日 {len(CODES)} 只合计净买卖约 {flow_total:+.1f} 亿元"
                      f"（净申购 {flow_npos} 天 / 净赎回 {len(flow_days) - flow_npos} 天）；"
                      "口径：Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘），"
                      "份额不齐的基金当日跳过；净买卖额≠国家队仓位。")
+    lines.append("组内留存比为同成分窗口口径：深市 TDX 快照滞后沪市一天，截断日组内合计对深市成分"
+                 "按最近可得值前向填充（≤5 交易日）；峰值与当前值同窗口同成分，窗口起点=组内最晚成分接入日。"
+                 "逐只留存比仍为各自同源全历史口径，与组内窗口口径不可直接互比。")
     for g in GROUPS:
         r = index_total[g]
         if r.get("retention_pct") is None:
             continue
-        lines.append(f"{GROUP_LABELS[g]}组当前份额 {r['cur']:.0f} 亿份，"
-                     f"为日频表历史峰值（{r['peak']:.0f} 亿份，{r['peak_date']}）的 "
-                     f"{r['retention_pct']:.1f}%；峰值日组内成分可能不同，只作同表刻度。")
+        lines.append(f"{GROUP_LABELS[g]}组当前份额 {r['cur']:.0f} 亿份（当前值日 {r.get('cur_date') or '—'}），"
+                     f"为同成分窗口（{r.get('window_start') or '全历史'} 起）内峰值 "
+                     f"（{r['peak']:.0f} 亿份，{r['peak_date']}）的 {r['retention_pct']:.1f}%；"
+                     "峰值与当前值同窗口同成分，只作同表刻度。")
     lines.append("A500 组上市时间短，峰值参考意义有限，不与其他指数横向比较。")
-    lines.append("沪市 10 只交易所日频可回填至 2018 年；深市 6 只官网接口虽无历史日期参数，"
+    lines.append(f"沪市 {len(SSE_CODES)} 只交易所日频可回填至 2018 年；深市 {len(SZSE_CODES)} 只官网接口虽无历史日期参数，"
                  "但通达信 F10「份额变动」可取约一年日频份额，已按真实截止日回填"
                  "（与沪市官方表逐份对账一致）；更早无免费日频源，留空、不伪造。")
     lines.append("东财 F10 季末份额只作交叉锚点，单独存放在季末表；"
-                 "受份额折算与季末口径影响，绝对值不与日频互除、不混入堆积图，"
+                 "受份额折算与季末口径影响，绝对值不与日频互除、不混入走势图，"
                  "逐只表另列季末留存比供对照。深市日频峰值仅覆盖约一年窗口"
                  "（如 159915 期间发生份额折算），与季末锚点差距大时按口径差异处理，"
                  "不能当成「已回补」结论。")
@@ -200,7 +233,7 @@ def build(ctx) -> dict:
         total_shares = sum(r["cur_daily_yi"] or 0 for r in fund_rows)
         if total_shares < latest["holder_yi"]:
             lines.append(f"下界推断：{latest['date']} 季报两主体持有 "
-                         f"{latest['holder_yi']:.0f} 亿份，高于当前 16 只合计 "
+                         f"{latest['holder_yi']:.0f} 亿份，高于当前 {len(CODES)} 只合计 "
                          f"{total_shares:.0f} 亿份，可断言至少已减少 "
                          f"{latest['holder_yi'] - total_shares:.0f} 亿份（推断，非每日观测）。")
         else:
@@ -213,7 +246,7 @@ def build(ctx) -> dict:
         "flow": {"days": flow_days, "total_yi": flow_total, "n_pos": flow_npos},
         "unit": "亿份（非资金额）", "lines": lines,
         "method": "当前份额 ÷ 同一序列历史峰值；沪市=交易所日频，深市=TDX F10 cnfebd 日频；"
-                  "东财季末份额只作交叉锚点、不互除；堆积图按指数分组、周频抽样。",
+                  "东财季末份额只作交叉锚点、不互除；指数分组走势按周频抽样、各组独立不堆叠。",
         "disclaimer": "份额≠资金额；公开数据不揭示申赎主体。季报持有人为滞后锚点，"
                       "只给可证伪的下界判断，不冒充每日持仓。",
     }
