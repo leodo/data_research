@@ -73,9 +73,16 @@
     var badge = $("premiumBadge");
     if (!cur) { if (badge) badge.textContent = "无数据"; return; }
     if (badge) {
+      // 现货按品种各自缓存：某品种现货缺全局最新日时该品种行会退回其最后有现货之日
+      // （2026-12-22 zz1000 缺 12-22 → IM 行实为 12-21 收盘）。徽标必须用品种自身日期，
+      // 否则全局日期给过期价格背书。
+      var prodDate = (D.products[state.product] || {}).date || D.meta.data_date;
+      var lag = prodDate !== D.meta.data_date;
       badge.textContent = cur.live
         ? "盘中实时 " + (state.live.ts || "").slice(11, 16)
-        : "收盘口径 " + (D.meta.data_date || "—");
+        : "收盘口径 " + (prodDate || "—") + (lag ? "（现货滞后全局日）" : "");
+      badge.title = lag ? ("该品种现货缓存末日为 " + prodDate +
+        "，落后全局最新日 " + D.meta.data_date + "；表内价格为该日收盘口径") : "";
       badge.className = "pill " + (cur.live ? "bull" : "neutral");
     }
     var head = "<thead><tr>" +

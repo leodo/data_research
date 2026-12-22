@@ -73,13 +73,22 @@ INDEX_OF = {
     "IC": ("1.000905", "zz500", "000905"),
     "IM": ("1.000852", "zz1000", "000852"),
 }
+PROD_OF = {v[1]: k for k, v in INDEX_OF.items()}   # 缓存代码 zz1000 -> 品种 IM
 PRODUCT_ORDER = bf.PRODUCT_ORDER
 EASTMONEY_KLINE = (
     "https://push2his.eastmoney.com/api/qt/stock/kline/get"
     "?secid={secid}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56"
     "&klt=101&fqt=0&beg=0&end=20500101"
 )
-SPOT_SOURCE = "em push2his kline（指数日K收盘）"
+SPOT_SOURCE = "sina 日K收盘（em push2his kline 降级备用）"
+SINA_KLINE = (
+    "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+    "CN_MarketData.getKLineData?symbol={symbol}&scale=240&ma=no&datalen=500"
+)
+# em 与 sina 收盘口径差超此比例视为分歧：以新鲜源为准覆盖旧值并登记（2026-12-22
+# zz1000 12-21 em 给 6251.23、腾讯/新浪双源一致 6259.000，旧缓存带错值过门禁；
+# 阈值取 1e-5 对齐 premium_full_recompute 的缓存==sina 口径断言，浮点尾差免登记）。
+SPOT_DISAGREE_REL = 1e-5
 TERM_LABELS = ["当月", "下月", "当季", "下季"]
 ANNUAL_DAYS = 365
 _INST_RE = re.compile(r"(IF|IH|IC|IM)(\d{2})(\d{2})")
@@ -127,6 +136,8 @@ def load_spot(code: str) -> dict[str, float]:
 def _fetch_kline(secid: str) -> dict[str, float]:
     bf.throttle()
     raw = bf._http_get(EASTMONEY_KLINE.format(secid=secid))
+    if raw is None:
+        return {}
     obj = json.loads(raw.decode("utf-8"))
     out: dict[str, float] = {}
     for line in (obj.get("data") or {}).get("klines") or []:
@@ -141,9 +152,17 @@ def _fetch_kline(secid: str) -> dict[str, float]:
 
 
 def _merge_spot(code: str, fresh: dict[str, float]) -> dict[str, float]:
-    """只增不减合并：已有日期保留原值（官方口径稳定），新日期追加。"""
+    """只增不减合并：新日期追加；已有日期与新鲜源分歧超阈值时覆盖并登记。"""
     old = load_spot(code)
-    old.update({k: v for k, v in fresh.items() if k not in old})
+    fixed = []
+    for k, v in fresh.items():
+        if k not in old:
+            old[k] = v
+        elif old[k] > 0 and abs(v - old[k]) / old[k] > SPOT_DISAGREE_REL:
+            fixed.append(f"{k}: {old[k]:.2f}->{v:.2f}")
+            old[k] = v
+    if fixed:
+        log(f"[premium] {code} 现货口径分歧覆盖 {len(fixed)} 日：{'; '.join(fixed)}")
     merged = dict(sorted(old.items()))
     # 落盘 ISO 日期（verify load_entry 的 pd.to_datetime 对纯数字 YYYYMMDD 会按纪元纳秒解析）
     df = pd.DataFrame({"date": [f"{k[:4]}-{k[4:6]}-{k[6:]}" for k in merged],
@@ -159,12 +178,45 @@ def fetch_spot_full(code: str) -> pd.DataFrame:
     """全历史现货收盘：抓取 + 合并落盘，返回 DataFrame(date, close)。
     REGISTRY full 型 refetch 入口（verify L3 比对同口径序列）。"""
     secid = INDEX_OF[code][0]
-    fresh = _fetch_kline(secid)
+    fresh = _fetch_spot(code)
     if not fresh:
-        raise RuntimeError(f"东财 kline 返回空：{secid}")
+        raise RuntimeError(f"现货 kline 双源均空：{secid}")
     merged = _merge_spot(code, fresh)
     return pd.DataFrame({"date": [f"{k[:4]}-{k[4:6]}-{k[6:]}" for k in merged],
                          "close": [merged[k] for k in merged]})
+
+
+def _fetch_spot(code: str) -> dict[str, float]:
+    """现货日K：新浪优先，东财降级（同口径官方收盘）。
+
+    2026-12-22 仲裁：腾讯与新浪对四指数收盘逐日一致，东财 push2his 的 12-21 值
+    全错（hs300 3989.98 vs 真值 3987.46 等）且 zz1000 整日缺失，故新浪升为主源；
+    东财保留为降级通道并在合并时对分歧旧值覆盖自愈。"""
+    prod = PROD_OF[code]
+    try:
+        fresh = _fetch_kline_sina("sh" + INDEX_OF[prod][2])
+        if fresh:
+            return fresh
+        log(f"[premium] {code} 新浪日K空，降级东财")
+    except Exception as e:
+        log(f"[premium] {code} 新浪日K失败降级东财：{type(e).__name__}: {e}")
+    return _fetch_kline(INDEX_OF[prod][0])
+
+
+def _fetch_kline_sina(symbol: str) -> dict[str, float]:
+    bf.throttle()
+    raw = bf._http_get(SINA_KLINE.format(symbol=symbol),
+                       headers={"Referer": "https://finance.sina.com.cn/"})
+    if raw is None:
+        return {}
+    obj = json.loads(raw.decode("utf-8"))
+    out: dict[str, float] = {}
+    for bar in obj if isinstance(obj, list) else []:
+        try:
+            out[str(bar["day"]).replace("-", "")] = float(bar["close"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
 
 
 def fetch_spot_hs300() -> pd.DataFrame:
@@ -652,10 +704,11 @@ def main() -> int:
     for prod in PRODUCT_ORDER:
         code = INDEX_OF[prod][1]
         cur = load_spot(code)
-        need = args.force or not cur or (expected and max(cur) < expected)
+        # 每日必刷：合并时对分歧旧值覆盖自愈（东财 12-21 错值类问题靠新鲜源发现）
+        need = not args.no_fetch
         if need and not args.no_fetch:
             try:
-                cur = _merge_spot(code, _fetch_kline(INDEX_OF[prod][0]))
+                cur = _merge_spot(code, _fetch_spot(code))
                 log(f"[premium] 现货 {prod}/{code} 已更新：{len(cur)} 日"
                     f"（末日 {max(cur) if cur else '—'}）")
             except Exception as e:
@@ -689,7 +742,7 @@ def main() -> int:
         for col, src in ((f"{prod}_basis", "升贴水点数"), (f"{prod}_basis_rate", "升贴水率%"),
                           (f"{prod}_annual", "多头持有到期年化收益%")):
             stamp_manifest(f"futures_{col.lower()}",
-                           source=f"build_futures_premium 派生：CFFEX 日行情收盘 vs 东财现货收盘（{src}）",
+                            source=f"build_futures_premium 派生：CFFEX 日行情收盘 vs 新浪现货日K收盘（{src}）",
                            collector="workbench.pipeline.build_futures_premium.main",
                            freq="D", start=bf._iso(dates[0]))
 

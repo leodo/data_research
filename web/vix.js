@@ -321,7 +321,8 @@
           splitLine:{lineStyle:{color:cssVar("--line")}},axisLine:{show:true,lineStyle:{color:cssVar("--line")}}},
         dataZoom:[{type:"inside",start:0,end:100,throttle:50,
           zoomOnMouseWheel:true,moveOnMouseMove:true,moveOnMouseWheel:false}],
-        series:[{type:"line",data:data,symbol:"none",smooth:true,connectNulls:true,
+        // 日频序列用直线段：cubic 平滑会在尖峰处过冲制造假鼓包；虚线/实线仍区分 RV20 代理与官方 IV
+        series:[{type:"line",data:data,symbol:"none",smooth:false,connectNulls:true,
           lineStyle:{width:2,color:c.color,type:c.source==="own"?"solid":"dashed"},
           itemStyle:{color:c.color},areaStyle:{opacity:0.07,color:c.color}}]
       });

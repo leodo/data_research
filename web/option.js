@@ -312,7 +312,7 @@
       }
 
       var el=document.getElementById("chart-"+code);
-      if(!el||!window.echarts)return;
+      if(!el)return;   // echarts 缺失不在这里 return：draw 调用点已带 WB.lazyECharts.ensure() 懒加载守卫（79d8a61 批次遗漏）
       var curve=cssVar("--neu")||"#1e88ff";
       var gray=cssVar("--text-3")||"#999";
       var red="#ef4444",green="#22c55e";

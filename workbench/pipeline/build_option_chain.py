@@ -447,6 +447,32 @@ def main():
         oc.log(f"清理过期 ETF 链 {pruned} 天")
         all_dates = oc.eod_dates()
 
+    # 窗口内现货 px 自愈：eod 的 px 在构建时一次性写入，缓存滞后收盘日时每天整体
+    # 错一天（2026-12-22 链：12-22 标 12-21 收盘、12-21 标 12-18 收盘，页面"昨日"
+    # 连锁错位）。用刷新后的 px 序列对窗口逐日比对重写并复算 fwd。
+    healed_days = 0
+    for ds in all_dates:
+        obj = oc.read_eod(ds)
+        if not obj:
+            continue
+        new_px = {}
+        for code in (obj.get("px") or {}):
+            s = px.get(code)
+            v = oc.px_at(s, ds) if s is not None else None
+            if v is not None:
+                new_px[code] = v
+        old_px = obj.get("px") or {}
+        changed = {c: (old_px.get(c), new_px[c]) for c in new_px if new_px[c] != old_px.get(c)}
+        if changed:
+            fwd = oc.apply_forwards(obj["rows"], new_px, ds)
+            oc.write_eod(ds, obj["rows"], new_px, fwd)
+            healed_days += 1
+            if ds >= all_dates[-2]:
+                oc.log(f"现货 px 自愈 -> {ds}: "
+                       + ", ".join(f"{c} {o}->{n}" for c, (o, n) in changed.items()))
+    if healed_days:
+        oc.log(f"现货 px 自愈共 {healed_days} 天（窗口 {len(window)}）")
+
     oi_n = _supplement_oi(all_dates[-1], dates)
     if oi_n:
         oc.log(f"东财收盘持仓补充 ETF {oi_n} 行（{all_dates[-1]}）")

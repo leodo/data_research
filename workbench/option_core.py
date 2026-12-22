@@ -21,7 +21,7 @@ import math
 import re
 import statistics
 import threading
-from workbench.core import retry, stamp_manifest, throttle
+from workbench.core import atomic_write_text, retry, stamp_manifest, throttle
 import time
 import urllib.request
 import zipfile
@@ -376,24 +376,39 @@ def _T(expiry_date, date_s):
 # ---------------------------------------------------------------- 标的收盘价
 def load_px(code):
     path = OWN_IV_CACHE / f"px_{code}.csv"
+    old = None
     if path.exists():
-        s = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0].dropna()
-        return s.sort_index()
-    import akshare as ak
-    throttle()
-    if code in ETF:
-        prefix = "sh" if code.startswith(("510", "588")) else "sz"
-        d = ak.fund_etf_hist_sina(symbol=prefix + code)
-        src = "sina fund_etf_hist_sina"
-    else:
-        d = ak.index_zh_daily_sina(symbol=INDEX[code])
-        src = "sina index_zh_daily_sina"
-    d["date"] = pd.to_datetime(d["date"])
-    s = pd.to_numeric(d.set_index("date")["close"], errors="coerce").dropna()
-    s.name = "close"
-    s.to_csv(path)
-    stamp_once(f"option_px_{code}", source=src,
-               collector="workbench.option_core.load_px", start=str(s.index.min().date()))
+        try:
+            old = pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0].dropna()
+            old = old.sort_index()
+        except Exception:
+            old = None
+    try:
+        import akshare as ak
+        throttle()
+        if code in ETF:
+            prefix = "sh" if code.startswith(("510", "588")) else "sz"
+            d = ak.fund_etf_hist_sina(symbol=prefix + code)
+            src = "sina fund_etf_hist_sina"
+        else:
+            d = ak.index_zh_daily_sina(symbol=INDEX[code])
+            src = "sina index_zh_daily_sina"
+        d["date"] = pd.to_datetime(d["date"])
+        s = pd.to_numeric(d.set_index("date")["close"], errors="coerce").dropna()
+        s.name = "close"
+    except Exception as e:
+        if old is not None and len(old):
+            log(f"标的 {code} px 刷新失败（{type(e).__name__}），沿用缓存至 {old.index[-1].date()}")
+            return old
+        raise
+    if old is not None and len(old):
+        s = pd.concat([old, s])
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+        s.name = "close"
+    atomic_write_text(path, s.to_csv())
+    if old is None or not len(old):
+        stamp_once(f"option_px_{code}", source=src,
+                   collector="workbench.option_core.load_px", start=str(s.index.min().date()))
     return s.sort_index()
 
 

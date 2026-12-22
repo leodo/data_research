@@ -155,14 +155,17 @@ def recent_trade_days(n: int) -> list[str]:
     return sorted(out)
 
 
-def _http_get(url: str, retries: int = 3) -> bytes | None:
+def _http_get(url: str, retries: int = 3, headers: dict | None = None) -> bytes | None:
     """节流 + 重试；404 直接返回 None（产品未上市/非交易日）。"""
     last = None
     for i in range(retries):
         throttle()
         try:
+            hdrs = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+            if headers:
+                hdrs.update(headers)
             req = urllib.request.Request(
-                url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+                url, headers=hdrs)
             with urllib.request.urlopen(req, timeout=20) as r:
                 if getattr(r, "status", 200) != 200:
                     return None

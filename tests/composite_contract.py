@@ -152,6 +152,12 @@ def main() -> int:
         # 65/1264 点漂移 max 0.53（散点、非成片）；权重/指标数断言通过未变，
         # 属数据修订而非口径回归。旧基线留 mood_data.pre_crowd1218_20261221.json.gz；
         # 新基线 SHA256 ce81c664…（generated 2026-12-21 21:11:00）。
+        # 2026-12-22 刷新：现货 px 自愈链（em 12-21 错值经腾讯/新浪仲裁覆盖、期权 eod
+        # 最新日 px 自愈 6259.0→6132.673 等）后 own_iv/fg/vix_panel/mood 全链重跑
+        # （generated 2026-12-22 23:39:31）；composite 共享日 37/1264 点漂移 max 0.23
+        # （散点最小刻度级、2.9%，与 12-21 单点修订同量级），权重/指标数未变，属数据
+        # 修订传播而非口径回归。旧基线留 mood_data.pre_pxheal20261222.json.gz；
+        # 新基线 SHA256 450915ef…（generated 2026-12-22 23:39:31）。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
