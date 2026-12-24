@@ -268,7 +268,7 @@ def _render_md(payload, ev_df, overlap) -> str:
              f"- 样本窗：{payload['start']} → {payload['as_of']}（{payload['missing_disclosure']['n_days']} 日）",
              f"- 事件阈值：|div| expanding 分位 ≥ {payload['thresholds']['event_pct']}"
              f"（min_periods={payload['thresholds']['expanding_min_periods']}，与 states.py rvpct 对齐）",
-             f"- 目标：未来 h 日 RV20 变化率（rv20=close.pct_change().rolling(20).std()，states.py 口径）",
+             "- 目标：未来 h 日 RV20 变化率（rv20=close.pct_change().rolling(20).std()，states.py 口径）",
              f"- null：circular_shift n_boot={payload['thresholds']['n_boot']}，seed=random_seed(v3_p5,轨,h)",
              "", "## 4 格结果表（族系 BH q<0.05）", "",
              "| 格 | 轨 | h | n | edge/rho | null CI | circular p | BH q | insufficient |",
@@ -319,7 +319,7 @@ def _render_md(payload, ev_df, overlap) -> str:
     lines.append(f"- 事件日 {md['event_days']}，其中目标缺失剔除：{md['event_days_target_missing']}；"
                  f"fwd 目标缺失日：{md['fwd_target_missing_days']}")
     lines.append(f"- rp/erp 起点：{md['rp_erp_start_note']}")
-    lines += ["", f"## 判定", "", payload["verdict"]["verdict"],
+    lines += ["", "## 判定", "", payload["verdict"]["verdict"],
               f"- 显著格：{payload['verdict']['significant_cells'] or '无'}", ""]
     lines += [f"## |div| ≥ 0.80 事件清单（{len(ev_df)} 日）", "",
               "| 日期 | div | |div| expanding 分位 | fwd RV20 h5 | fwd RV20 h20 | cn_stress state |",

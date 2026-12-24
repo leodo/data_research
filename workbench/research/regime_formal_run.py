@@ -315,8 +315,8 @@ def _write_trial_entry(p: dict) -> None:
         "id": "T_V3_P4",
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V3-P4",
-        "desc": (f"regime 正式化：rv20 分位两带×mom60 符号四格 × D1 20 因子尾部 edge"
-                 f"（160 格 BH）+ 严格切分 holdout + 体制依赖清单 + margin 轨迹（B2）"),
+        "desc": ("regime 正式化：rv20 分位两带×mom60 符号四格 × D1 20 因子尾部 edge"
+                 "（160 格 BH）+ 严格切分 holdout + 体制依赖清单 + margin 轨迹（B2）"),
         "spec_sha1": spec_sha1,
         "spec": {
             "grid": "rv20 expanding(250) 分位 <30/>=70 两带（中间带丢弃）× mom60 符号",

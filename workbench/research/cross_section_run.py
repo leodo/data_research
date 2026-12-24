@@ -280,7 +280,7 @@ def run() -> dict:
     md.append(f"- 行业指数逐日缺失率（年均值）：{ {k: v for k, v in coverage['industry_close_missing_by_year'].items()} }。")
     md.append(f"- **rolling 毒化披露**：{coverage['rolling_poisoning_note']}")
     md.append(f"- 口径说明：{coverage['caliber_note']}")
-    md.append(f"- 逐因子 expanding(250) 分位首个就绪日期见 panel.json coverage.factor_first_valid_pct_date。")
+    md.append("- 逐因子 expanding(250) 分位首个就绪日期见 panel.json coverage.factor_first_valid_pct_date。")
     (OUT_DIR / "panel.md").write_text("\n".join(md), encoding="utf-8")
 
     # ---- trial_entry.json（schema 对齐 data/trial_log.json 现有条目；lead 合并）----
@@ -304,7 +304,7 @@ def run() -> dict:
             "exploration": "31 行业×6 因子×2h 时序 Spearman，仅报 top10 raw p 不进主族",
         },
         "n_tests": 12,
-        "result": decision + f" 探索层 top10 raw p 见 panel.md；覆盖率披露见 panel.json coverage。",
+        "result": decision + " 探索层 top10 raw p 见 panel.md；覆盖率披露见 panel.json coverage。",
         "decision": decision,
     }
     (OUT_DIR / "trial_entry.json").write_text(
@@ -1139,7 +1139,7 @@ def run_v3() -> dict:
         star = "★ " if r["factor"] == cs.P2C_FACTOR else ""
         md.append(f"| {star}{r['factor']} | {r['h']} | {_fmt(r['mean_ic_state'])} | {_fmt(r['mean_ic_rest'])} | "
                   f"{_fmt(r['observed'])} | {_fmt(r['p'])} | {r['n_state']} |")
-    md.append(f"\n## 逐行业探索层 top10（496 格 = 31×8×2，raw p 不进主族、不做族 BH；p_floor=1/401≈0.0025）\n")
+    md.append("\n## 逐行业探索层 top10（496 格 = 31×8×2，raw p 不进主族、不做族 BH；p_floor=1/401≈0.0025）\n")
     md.append("| 行业 | 因子 | h | rho | p | p_floor | n_pairs |")
     md.append("|---|---|---|---|---|---|---|")
     for e in top10:
@@ -1151,7 +1151,7 @@ def run_v3() -> dict:
     md.append(f"- 行业 PE（申万官方 index_analysis pe）窗内正值率 **{_fmt(coverage['pe_positive_rate_window'])}**（负值=亏损期静态口径噪声，分位排序不受影响）；窗内覆盖率均值 {_fmt(coverage['pe_window_coverage_mean'])}；申万 A 指覆盖 {_fmt(coverage['market_pe_coverage'])}。")
     if audit_summary:
         md.append(f"- PE 连续性审计（industry_pe_sw_audit.json）：短缺口插值 {audit_summary['interpolated_total_days']} 日；全史硬缺口行业 {audit_summary['hard_gaps_full_history_industries'] or '无'}；最近窗口硬缺口 {len(audit_summary['hard_gaps_recent'] or [])} 个。")
-    md.append(f"- industry_pe_pct_exp 逐行业 expanding(250) 分位首个就绪日期见 panel_v3.json coverage.factor_first_valid_pct_date.industry_pe_pct_exp（801960/801970/801980 起点 2021-07-30 → 分位晚就绪，与 P2 同披露；2016 早年仅 28 行业有 SW pe → 早窗横截面行业数 <31）。")
+    md.append("- industry_pe_pct_exp 逐行业 expanding(250) 分位首个就绪日期见 panel_v3.json coverage.factor_first_valid_pct_date.industry_pe_pct_exp（801960/801970/801980 起点 2021-07-30 → 分位晚就绪，与 P2 同披露；2016 早年仅 28 行业有 SW pe → 早窗横截面行业数 <31）。")
     md.append(f"- 点时归属/ breadth/crowding 覆盖率与 P2b 同口径（见 panel_v2.json coverage）；旧 14 格守卫 mismatches={len(guard_mismatch)}。")
     md.append(f"- 口径说明：{coverage['caliber_note']}")
     (OUT_DIR / "panel_v3.md").write_text("\n".join(md), encoding="utf-8")

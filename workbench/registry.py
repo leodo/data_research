@@ -303,7 +303,7 @@ REGISTRY = [
 # data/sw_industries/ 行业集精确同码；bargaindate=交易日、时间戳 08:00+08:00
 # → T+1 早晨发布口径 lag=1（P8 结论：日频 lag=1 组 IC 衰减 ±11% 内可忽略）。
 # range 上下界按全历史实测登记（build_industry_pe 抓取后回填测量值）。
-from workbench.pipeline.build_industry_pe import INDUSTRY_CODES as _SW_PE_CODES
+from workbench.pipeline.build_industry_pe import INDUSTRY_CODES as _SW_PE_CODES  # noqa: E402
 
 _SW_PE_RANGE = (0.0, 500.0)   # 实测回填占位；min/max 越界时由测量脚本调整
 

@@ -142,7 +142,7 @@ def _md(payload: dict) -> str:
     lines = [f"# stop_rule 修订规则演练（{payload['month']}；轨迹源 {payload['traj_week']}）", "",
              f"修订规则：子格（状态×涨/跌）年轨剔除 regime 切换年 {payload['regime_switch_years_excluded']} 后",
              f"连续 2 年符号翻转且两年 n>={payload['flip_min_n']} → 触发；旧规则整格同判对照。",
-             f"演练仅诊断；终考 2028-12-31 按修订规则正式复考。", ""]
+             "演练仅诊断；终考 2028-12-31 按修订规则正式复考。", ""]
     for key, h in payload["hypotheses"].items():
         old = h["old_rule_whole_cell"]
         lines.append(f"## {key}（状态={h['state']}，h={h['horizon']}，方向锚={h['direction']:+d}）")
@@ -156,7 +156,7 @@ def _md(payload: dict) -> str:
             ov = old["yearly"][y]
             upv = h["sub_cells"]["上涨"]["yearly"].get(y)
             dnv = h["sub_cells"]["下跌"]["yearly"].get(y)
-            fmt = lambda v: "—" if v is None or v[0] is None else f"{v[0]:+.1f}({v[1]})"
+            def fmt(v): return "—" if v is None or v[0] is None else f"{v[0]:+.1f}({v[1]})"
             lines.append(f"| {y} | {fmt([ov[0], ov[1]])} | {fmt(upv)} | {fmt(dnv)} |")
         lines.append("")
     lines.append("*研究层产物，append-only；不构成投资建议。*")

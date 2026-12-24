@@ -6,14 +6,14 @@
     2022-03-03, 2022-03-23, 2022-03-31, 2022-04-14, 2022-05-05, 2022-05-09, 2023-09-08
   三源独立确认均缺（akshare index_hist_sw / swsresearch index_analysis_report / legulegu ma indexClose）。
   这 7 日均为真实交易日（_trade_calendar.csv 确认），是源侧日历级缺口。
-  
+
   同花顺 stock_board_industry_index_ths 对全部 7 日均有数据（煤炭开采加工 Pearson r=0.972 vs 申万 801950）。
   但同花顺行业分类与申万不同码，直接用作填充须走六步准入。
-  
+
   本脚本采用 AGENTS.md §6 ≤7 日线性插值规则：逐行业对 7 日缺口做 linear interpolation
   （前后最近有效日线性插值），写回 sw_industries/<code>.csv，登记 sw_industries_audit.json。
   同时补填 801950 的 2026-10-15（legulegu indexClose=3385.27 可用）。
-  
+
   修复后重跑 P2 dist_high250 原 spec（ind_close / rolling250.max() - 1），
   计算有效 IC 天比例，按 CONFOUNDER_AUDIT_CHECKLIST §四 step3 判定 N15/N21。
 
@@ -68,11 +68,11 @@ def _fill_gaps(root: Path) -> dict:
     industries = _load_all_industries(root)
     per_industry = {}
     total_interp = 0
-    
+
     for code, s in sorted(industries.items()):
         s_aligned = s.reindex(cal)
         interp_dates = []
-        
+
         # Fill systematic 7-day gaps via linear interpolation
         for d_str in SYSTEMATIC_GAPS:
             d = pd.Timestamp(d_str)
@@ -90,7 +90,7 @@ def _fill_gaps(root: Path) -> dict:
                         after_val = s_aligned.iloc[j]
                         after_idx = j
                         break
-                
+
                 if before_val is not None and after_val is not None:
                     frac = (idx - before_idx) / (after_idx - before_idx)
                     s_aligned.iloc[idx] = before_val + frac * (after_val - before_val)
@@ -101,7 +101,7 @@ def _fill_gaps(root: Path) -> dict:
                 elif after_val is not None:
                     s_aligned.iloc[idx] = after_val
                     interp_dates.append(d_str)
-        
+
         # Fill legulegu single-day fills
         if code in LEGULEGU_FILL:
             for d_str, val in LEGULEGU_FILL[code].items():
@@ -109,10 +109,10 @@ def _fill_gaps(root: Path) -> dict:
                 if d in s_aligned.index and pd.isna(s_aligned.get(d)):
                     s_aligned.iloc[cal.get_loc(d)] = val
                     interp_dates.append(d_str)
-        
+
         n_interp = len(interp_dates)
         total_interp += n_interp
-        
+
         # Write back to cache (only-add merge)
         original = s.copy()
         merged = original.copy()
@@ -122,13 +122,13 @@ def _fill_gaps(root: Path) -> dict:
                 merged.loc[d] = s_aligned.loc[d]
         merged = merged.sort_index()
         merged.to_csv(root / "sw_industries" / f"{code}.csv")
-        
+
         per_industry[code] = {
             "interpolated": interp_dates,
             "n_interp": n_interp,
             "method": "linear_interpolation_7d_rule",
         }
-    
+
     audit = {
         "label": "sw_industries_calendar_gap_fill",
         "generated_at": datetime.now().isoformat(timespec="seconds"),
@@ -155,7 +155,7 @@ def _rerun_dist_high250(root: Path) -> dict:
     ind_close = ind_close_full.reindex(window)
     hs = hs_full.reindex(window) if isinstance(hs_full, pd.Series) else hs_full.reindex(window)
     hs_close = hs if isinstance(hs, pd.Series) else hs["hs300"]
-    
+
     dh = ind_close / ind_close.rolling(250).max() - 1.0
     raw_nan = float(dh.isna().to_numpy().mean())
     exp = cs.expanding_pct(dh)
@@ -166,7 +166,7 @@ def _rerun_dist_high250(root: Path) -> dict:
     valid20 = int(ic20.notna().sum())
     valid60 = int(ic60.notna().sum())
     ratio20 = valid20 / len(window)
-    
+
     return {
         "factor": "dist_high250 = ind_close / ind_close.rolling(250).max() - 1",
         "raw_nan_ratio": round(raw_nan, 4),
@@ -186,13 +186,13 @@ def _rerun_dist_high250(root: Path) -> dict:
 def run(root=DATA) -> dict:
     root = Path(root)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    
+
     # Step 1: Fill gaps
     audit = _fill_gaps(root)
-    
+
     # Step 2: Re-run dist_high250
     dh_result = _rerun_dist_high250(root)
-    
+
     # Step 3: Verdict per §四
     exceeds = dh_result["exceeds_threshold"]
     if exceeds:
@@ -206,7 +206,7 @@ def run(root=DATA) -> dict:
                    f"={dh_result['valid_ratio_h20']*100:.1f}% < 50% 阈值。"
                    "rolling250 毒化未完全修复（7日插值不足以越过阈值）。"
                    "N15 维持 data_confounded。")
-    
+
     payload = {
         "experiment": "P18_confounder_repair_r4_2026-12-17",
         "repair_audit": audit,
@@ -215,17 +215,17 @@ def run(root=DATA) -> dict:
         "n15_status": "revival_candidate" if exceeds else "data_confounded",
         "n21_status": "data_confounded",
     }
-    
+
     jf = OUT_DIR / "repair_r4_2026-12-17.json"
     mf = OUT_DIR / "repair_r4_2026-12-17.md"
     core.atomic_write_text(jf, json.dumps(payload, ensure_ascii=False, indent=1))
-    
+
     lines = [
         "# P18 Q4-2026 混杂源修复 R4（2026-12-17）", "",
         "## 修复动作", "",
         f"- sw_industries 7日系统缺口线性插值：{audit['total_interpolated_days']} 日（31行业×7日 + legulegu单点）",
         f"- 缺口日期：{', '.join(SYSTEMATIC_GAPS)}",
-        f"- 审计登记：`data/sw_industries_audit.json`", "",
+        "- 审计登记：`data/sw_industries_audit.json`", "",
         "## dist_high250 重跑结果", "",
         f"- 因子：{dh_result['factor']}",
         f"- raw NaN 比例：{dh_result['raw_nan_ratio']*100:.1f}%",

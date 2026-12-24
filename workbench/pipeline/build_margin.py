@@ -282,7 +282,7 @@ def main():
                 log(f"[margin] 源覆盖倒退（新末 {df.index.max().date()} < 旧缓存末 {_old.index.max().date()}），保留旧缓存")
                 return
         except Exception as e:
-            log(f"[{tag}] 覆盖度守卫读取旧缓存失败，按新数据覆盖：{type(e).__name__}")
+            log(f"[margin] 覆盖度守卫读取旧缓存失败，按新数据覆盖：{type(e).__name__}")
     df.to_csv(OUT, date_format="%Y-%m-%d")
     stamp_manifest("margin", source="em stock_margin_account_info",
                    collector="workbench.pipeline.build_margin.main",

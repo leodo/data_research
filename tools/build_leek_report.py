@@ -102,8 +102,8 @@ def svg_line_multi(code_names, days=60):
         if vals:
             lo, hi = min(lo, min(vals)), max(hi, max(vals))
     lo, hi = max(0, lo - 6), min(100, hi + 6)
-    yof = lambda v: h - 34 - (v - lo) / max(1e-6, hi - lo) * (h - 56)
-    xof = lambda i: 48 + i / max(1, len(dates) - 1) * (w - 70)
+    def yof(v): return h - 34 - (v - lo) / max(1e-6, hi - lo) * (h - 56)
+    def xof(i): return 48 + i / max(1, len(dates) - 1) * (w - 70)
     colors = [RED, ORANGE, BLUE, TEAL, PURPLE]
     out = [f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" role="img">']
     for gv in range(int(lo // 10 * 10), int(hi) + 1, 20):
@@ -134,8 +134,8 @@ def svg_line_multi(code_names, days=60):
 
 def svg_scatter(rows, w=900, h=360):
     out = [f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" role="img">']
-    xof = lambda v: 56 + v / 100 * (w - 100)
-    yof = lambda v: h - 48 - v / 100 * (h - 80)
+    def xof(v): return 56 + v / 100 * (w - 100)
+    def yof(v): return h - 48 - v / 100 * (h - 80)
     out.append(f'<line x1="{xof(80)}" y1="20" x2="{xof(80)}" y2="{h - 48}" stroke="{GRID}"/>')
     out.append(f'<line x1="56" y1="{yof(80)}" x2="{w - 44}" y2="{yof(80)}" stroke="{GRID}"/>')
     out.append(f'<text x="{xof(80) + 6:.0f}" y="30" font-size="11" fill="{SUB}">双高象限：自身分位≥80 且成交额分位≥80</text>')

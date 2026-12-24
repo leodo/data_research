@@ -220,8 +220,8 @@ def _write_markdown(p: dict) -> None:
                 cells.append(f"{_edge(e['edge_left_pp'])} / {asym}")
         lines.append(f"| {key} | " + " | ".join(cells) + " |")
     lines += ["", "## 与 N4 topC/botC 结论的关系", "",
-              f"> N4 审计：topC AUC 0.73 vs botC 0.28——顶部易识别、底部难；"
-              f"对称 P(up) 检验可能系统性低估崩盘预测类信号。",
+              "> N4 审计：topC AUC 0.73 vs botC 0.28——顶部易识别、底部难；"
+              "对称 P(up) 检验可能系统性低估崩盘预测类信号。",
               f"> 本阶段数字：左尾 raw 显著 {_raw_sig_str(p['n4_relation']['left_raw_sig'])} 格、"
               f"右尾 raw 显著 {p['n4_relation']['right_raw_sig']} 格；"
               f"平均 |edge_state|：左 {p['n4_relation']['left_mean_abs_edge_pp']}pp vs "

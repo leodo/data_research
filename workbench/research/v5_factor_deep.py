@@ -95,7 +95,7 @@ def _crowding_share_change(crowding: pd.DataFrame, window: pd.DatetimeIndex) -> 
 def _interaction_dist_crowding(dh_pct: pd.DataFrame, crowd_pct: pd.DataFrame,
                                  window: pd.DatetimeIndex) -> pd.DataFrame:
     """dist_high250 expanding pct × crowding_share expanding pct 交互矩阵。
-    
+
     分组逻辑（逐日横截面）：
       high_crowd_deep_draw: crowd_pct ≥ 0.7 AND dh_pct ≤ 0.3
       high_crowd_shallow:   crowd_pct ≥ 0.7 AND dh_pct > 0.3

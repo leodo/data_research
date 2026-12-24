@@ -561,7 +561,7 @@ def main() -> int:
                 err(f"payload {prod} roll_next_annual_12m_avg {p.get('roll_next_annual_12m_avg')} != {exp_avg}")
             if not close(p.get("roll_next_annual_12m_median"), exp_med, tol=0.011):
                 err(f"payload {prod} roll_next_annual_12m_median {p.get('roll_next_annual_12m_median')} != {exp_med}")
-    print(f"[3/6] payload 末日行/历史序列/spread/分位/涨跌对账完成")
+    print("[3/6] payload 末日行/历史序列/spread/分位/涨跌对账完成")
 
     # ---- summary ----
     best_prod = max(((p, pay["products"][p]["best_annual"]) for p in pay["products"]
@@ -570,10 +570,10 @@ def main() -> int:
     if pay["summary"]["best_product"] != best_prod[0]:
         err(f"summary.best_product {pay['summary']['best_product']} != 重算 {best_prod[0]}")
     if not close(pay["summary"]["best_annual"], best_prod[1]):
-        err(f"summary.best_annual != 重算")
+        err("summary.best_annual != 重算")
     if pay["summary"]["n_days"] != len(recomp):
         err(f"summary.n_days {pay['summary']['n_days']} != 重算 {len(recomp)}")
-    print(f"[4/6] summary 对账完成")
+    print("[4/6] summary 对账完成")
 
     # ---- 审计 json + js 包装 ----
     ap = DATA / "futures_premium_audit.json"
@@ -588,7 +588,7 @@ def main() -> int:
     js_payload = js.split("=", 1)[1].strip().rstrip(";").strip()
     if json.loads(js_payload) != pay:
         err("futures_premium_data.js 与 json 载荷不一致")
-    print(f"[5/6] 审计 json + js 包装对账完成")
+    print("[5/6] 审计 json + js 包装对账完成")
 
     # ---- sina 独立现货抽样（近 10 日 × 4 指数）----
     n_ok = n_fail = n_skip = 0
@@ -626,7 +626,7 @@ def main() -> int:
         got = third_friday(inst)
         if got != exp:
             err(f"第三个周五锚点 {inst}: 推算 {got} != 已知 {exp}")
-    print(f"[锚点] 第三个周五到期日 5/5 校验完成" if not errs else f"[锚点] 存在失败")
+    print("[锚点] 第三个周五到期日 5/5 校验完成" if not errs else "[锚点] 存在失败")
 
     for w in warns:
         print("WARN:", w)

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from workbench.paths import DATA
-from workbench.research.directional import favorable_mask
-from workbench.research.directional_run import MATRIX, _load_matrix
-from workbench.research.executability_run import _load_mood_states, _load_open_prices
+from workbench.paths import DATA  # noqa: E402
+from workbench.research.directional import favorable_mask  # noqa: E402
+from workbench.research.directional_run import MATRIX, _load_matrix  # noqa: E402
+from workbench.research.executability_run import _load_mood_states, _load_open_prices  # noqa: E402
 from workbench.research.states import compute_states
 
 df = pd.read_csv(MATRIX, parse_dates=["date"]).set_index("date").sort_index()
@@ -39,7 +39,7 @@ p_up = float(up_v[tail].mean())
 base = float(up_v.mean())
 print(f"p_up={p_up:.4f} base={base:.4f} edge={(p_up-base)*100:+.2f}pp")
 
-from workbench.research.directional import signal_up_rate
+from workbench.research.directional import signal_up_rate  # noqa: E402
 rec = signal_up_rate(pct_v, up_v, horizon=h, direction=d, key=key, name=key,
                      tail_q=0.2, n_boot=200)
 print(f"signal_up_rate: p_up={rec.p_up:.4f} baseline={rec.baseline:.4f} "

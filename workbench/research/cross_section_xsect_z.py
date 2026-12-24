@@ -227,7 +227,7 @@ def _append_trial(payload: dict, data_dir=DATA) -> bool:
         "id": entry_id,
         "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
         "round": "V3-FOLLOWUP",
-        "desc": f"P2c 跨截面标准化对照实验：轨A行业内时序pct vs 轨B跨行业当日z-score vs 轨C raw跨行业z-score，h{{20,60}}=6格；N21 method_artifact 复活条件①触发",
+        "desc": "P2c 跨截面标准化对照实验：轨A行业内时序pct vs 轨B跨行业当日z-score vs 轨C raw跨行业z-score，h{20,60}=6格；N21 method_artifact 复活条件①触发",
         "spec": {"window": f"{payload['window_start']}→{payload['window_end']}",
                  "n_industries": payload["n_industries"], "horizons": payload["horizons"],
                  "tracks": list(payload["tracks"].keys())},
