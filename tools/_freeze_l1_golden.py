@@ -33,6 +33,7 @@ def main() -> int:
                      start=l0["meta"]["start"], seed=20261121)
     assert len(rows) == 60, f"行数 {len(rows)} != 60"
     gold = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    rows = sorted(rows, key=lambda r: (r.key, r.horizon))  # fixtures_check 断言排序固定
     gold["rows"] = [
         {"key": r.key, "h": r.horizon, "n": r.n, "ic": r.ic,
          "ci_lo": r.ci_lo, "ci_hi": r.ci_hi, "p": r.p, "q": r.q,
