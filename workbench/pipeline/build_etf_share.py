@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""16 只宽基 ETF 份额：沪市官方日频 + 通达信 F10 日频回填 + 东财季末锚点。
+"""35 只宽基 ETF 份额：沪市官方日频 + 通达信 F10 日频回填 + 东财季末锚点。
 
 口径边界（见 docs/ETF_SHARE_DESIGN.md）：
   1. 公开的是**基金总份额**（一级市场净申赎结果），不知道谁在申赎；本模块不做
@@ -35,8 +35,8 @@ from workbench.paths import DATA, ROOT
 
 START = "20180102"                       # 沪市历史回填起点（A500 上市前自然为空）
 LAG = 1                                  # 份额清算后披露，与 etf_ratio 同口径
-WIDE = DATA / "etf_share_wide.csv"       # date + 16 只代码，单位：份
-PRICE_FILE = DATA / "etf_price_daily.csv"  # date,code,close：16 只 ETF 日收盘（新浪），复盘净买卖额换算用
+WIDE = DATA / "etf_share_wide.csv"       # date + 35 只代码，单位：份
+PRICE_FILE = DATA / "etf_price_daily.csv"  # date,code,close：35 只 ETF 日收盘（新浪），复盘净买卖额换算用
 INDEX_FILE = DATA / "etf_share_index.csv"  # date + 7 个指数分组，单位：亿份
 TOTAL_FILE = DATA / "etf_share_total.csv"  # date + total_yi，单位：亿份
 QUARTER_FILE = DATA / "etf_share_quarterly.csv"  # 东财季末口径：date,code,shares_yi
@@ -441,7 +441,7 @@ def update_price_cache() -> int:
     both = both.sort_values(["date", "code"]).reset_index(drop=True)
     core.atomic_write_text(PRICE_FILE, both.to_csv(index=False))
     core.stamp_manifest("etf_price_daily",
-                        source="sina fund_etf_hist_sina 日收盘（16 只宽基 ETF）",
+                        source="sina fund_etf_hist_sina 日收盘（35 只宽基 ETF）",
                         collector="workbench.pipeline.build_etf_share.update_price_cache",
                         freq="D")
     core.log(f"[etf_share] etf_price_daily 更新：新增/覆盖 {len(fresh)} 行，"
@@ -675,7 +675,7 @@ def write_derived(wide: pd.DataFrame, meta: dict | None = None) -> None:
 
 
 def l3_fetch_day(ds: str):
-    """L3 统一接口：重抓某日 16 只合计（亿份），走与采集同一套 fetcher。
+    """L3 统一接口：重抓某日 35 只合计（亿份），走与采集同一套 fetcher。
 
     TDX cnfebd 覆盖段（含深市）可直接重抓；更早的沪市历史仍走上交所官方表。
     TDX 不可用时回退沪市口径，返回 None 让 L3 跳过该样本，不把降级伪装成验证。
@@ -696,7 +696,7 @@ def l3_fetch_day(ds: str):
 
 
 def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(description="16 只宽基 ETF 份额（沪市日频 + 深市快照 + 季末锚点）")
+    ap = argparse.ArgumentParser(description="35 只宽基 ETF 份额（沪市日频 + 深市快照 + 季末锚点）")
     ap.add_argument("--max-days", type=int, default=None, help="本次最多补抓最近 N 个新交易日")
     ap.add_argument("--skip-snapshot", action="store_true", help="不抓深市当日快照（TDX 失败时的降级源）")
     ap.add_argument("--skip-tdx", action="store_true", help="不抓通达信 F10 cnfebd（仅调试/降级演练）")

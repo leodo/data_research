@@ -276,7 +276,7 @@ STEPS_RAW = [
     dict(key="etf_ratio", group="mood", label="300ETF占比",
          module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
          audit="mood_etf_ratio_audit.json"),
-    dict(key="etf_share", group="etf", label="宽基ETF份额(16只)",
+    dict(key="etf_share", group="etf", label="宽基ETF份额(35只)",
          module="workbench.pipeline.build_etf_share", probe=_p_csv("etf_share_wide.csv"), lag=0,
          audit="etf_share_audit.json"),
     # 2026-12-18 lag 1→0：原 lag=1 期望日=T-1 与宽表尾恒相等→探针恒判新鲜→小时轮永不补当日

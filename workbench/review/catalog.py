@@ -123,7 +123,7 @@ SPECS: tuple[SeriesSpec, ...] = (
                stance=1, lag_days=1, unit="%", note="T+1"),
     SeriesSpec("etf_share_total", "etf_share_total.csv", "total_yi", "宽基ETF份额合计", "资金",
                stance=0, lag_days=1, unit="亿份",
-               note="16 只宽基 ETF 份额；沪市交易所日频自 2018 回填，深市 TDX F10 cnfebd "
+               note="35 只宽基 ETF 份额；沪市交易所日频自 2018 回填，深市 TDX F10 cnfebd "
                     "日频回填约一年（逐份对账一致）；份额是状态量非资金额，"
                     "申赎主体不公开；季末口径另表"),
     SeriesSpec("etf_share_index", "etf_share_index.csv", "hs300", "宽基ETF份额·沪深300组", "资金",

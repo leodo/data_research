@@ -84,10 +84,10 @@ REGISTRY = [
     dict(key="etf_share_index", file="etf_share_index.csv", value="hs300", freq="D",
          start="2018-01-02", step="etf_share", refetch=None,
          lag=1, range=(0, 1e5),
-         source="16 只 ETF 份额按指数聚合（亿份，非资金额；深市 2025-12 起由 TDX 回填）"),
+         source="35 只 ETF 份额按指数聚合（亿份，非资金额；深市 2025-12 起由 TDX 回填）"),
     dict(key="etf_price_daily", file="etf_price_daily.csv", value="close", freq="D",
          start=None, step="etf_share", refetch=None, panel=True, range=(0, 50),
-         source="sina fund_etf_hist_sina 16 只宽基 ETF 日收盘（复盘净买卖额 Δ份额×收盘换算用）"),
+         source="sina fund_etf_hist_sina 35 只宽基 ETF 日收盘（复盘净买卖额 Δ份额×收盘换算用）"),
     # 2026-12-25 manifest_contract 红修复：build_fear_greed._fetch_strength_full 以 index_code
     # 命名盖章（strength_000300_cache 等 5 键），实际缓存文件为指数名命名（strength_hs300_cache.csv
     # 等）——命名错位历史债。按 manifest 键名登记、file 映射真实缓存，满足 manifest⊆REGISTRY 与

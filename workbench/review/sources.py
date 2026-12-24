@@ -150,7 +150,7 @@ def load_turning(raw: dict, as_of) -> pd.DataFrame:
         return pd.DataFrame()
 
 
-# ---------------------------------------------------------------- ETF 份额（16 只宽表 / 季末锚点）
+# ---------------------------------------------------------------- ETF 份额（35 只宽表 / 季末锚点）
 def load_etf_share(as_of, data_dir: Path = DATA) -> dict:
     """只读已落盘的份额宽表、季末锚点与审计；一律在 as_of 截断。
 
