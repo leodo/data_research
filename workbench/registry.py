@@ -88,6 +88,25 @@ REGISTRY = [
     dict(key="etf_price_daily", file="etf_price_daily.csv", value="close", freq="D",
          start=None, step="etf_share", refetch=None, panel=True, range=(0, 50),
          source="sina fund_etf_hist_sina 16 只宽基 ETF 日收盘（复盘净买卖额 Δ份额×收盘换算用）"),
+    # 2026-12-25 manifest_contract 红修复：build_fear_greed._fetch_strength_full 以 index_code
+    # 命名盖章（strength_000300_cache 等 5 键），实际缓存文件为指数名命名（strength_hs300_cache.csv
+    # 等）——命名错位历史债。按 manifest 键名登记、file 映射真实缓存，满足 manifest⊆REGISTRY 与
+    # governance R9（fg 步产逐日源缓存须有 REGISTRY 覆盖）。zz2000 家族未入 manifest，暂不登记。
+    dict(key="strength_000300_cache", file="strength_hs300_cache.csv", value="nh", freq="D",
+         start="2021-01-04", step="fg", refetch=None, panel=True,
+         source="东财/新浪成分股逐股日线派生指数成分强度缓存（沪深300）"),
+    dict(key="strength_000905_cache", file="strength_zz500_cache.csv", value="nh", freq="D",
+         start="2021-01-04", step="fg", refetch=None, panel=True,
+         source="东财/新浪成分股逐股日线派生指数成分强度缓存（中证500）"),
+    dict(key="strength_000852_cache", file="strength_zz1000_cache.csv", value="nh", freq="D",
+         start="2021-01-04", step="fg", refetch=None, panel=True,
+         source="东财/新浪成分股逐股日线派生指数成分强度缓存（中证1000）"),
+    dict(key="strength_000688_cache", file="strength_kcb_cache.csv", value="nh", freq="D",
+         start="2021-01-04", step="fg", refetch=None, panel=True,
+         source="东财/新浪成分股逐股日线派生指数成分强度缓存（科创50）"),
+    dict(key="strength_399006_cache", file="strength_cyb_cache.csv", value="nh", freq="D",
+         start="2021-01-04", step="fg", refetch=None, panel=True,
+         source="东财/新浪成分股逐股日线派生指数成分强度缓存（创业板指）"),
     dict(key="turnover_rate", file="mood_turnover_rate.csv", value="turnover_rate", freq="D",
          start="2015-01-05", step="turnover",
          refetch=("workbench.pipeline.rebuild_turnover", "fetch_sz_raw", "daily"),

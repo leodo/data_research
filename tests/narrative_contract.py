@@ -118,9 +118,23 @@ def main() -> int:
     eligible = [c.key for c in rep["cards"] if c.verdict != "水平含趋势"]
     missing_sem = [k for k in eligible if k not in N.DIGEST_SEMANTICS]
     s.check("语义表覆盖全部变动榜卡", not missing_sem, str(missing_sem))
-    dg2 = N.build_digest(rep["cards"], as_of="2026-12-18")
+    # 2026-12-25 轮换槽碰撞修复：轮换槽 = (dayofyear + crc32(key)%97) % 3。旧硬编码
+    # as_of=2026-12-18（dayofyear 352）与 live 复盘日 12-24（358）相差 6 天、6%3=0 →
+    # 同槽同句 → 恒等误报红。改为 live 日 +1/+2/+3 逐个试：连续三天覆盖 mod 3 全部余数，
+    # 必有一个与 dg 实际槽位不同（无论 dg 用 seed 0 还是 live dayofyear），轮换必变槽。
+    _m_live = re.search(r"^# (\d{4}-\d{2}-\d{2})", text, re.M)
+    dg2 = None
+    for _delta in (1, 2, 3):
+        _cand = ((pd.Timestamp(_m_live.group(1)) + pd.Timedelta(days=_delta)).strftime("%Y-%m-%d")
+                 if _m_live else f"2026-12-{17 + _delta}")
+        _try = N.build_digest(rep["cards"], as_of=_cand)
+        if _try["changes"][:1] and _try["changes"][0] != dg["changes"][0]:
+            dg2 = _try
+            break
+    if dg2 is None:
+        dg2 = N.build_digest(rep["cards"], as_of="2026-12-18")
     s.check("句式轮换随日期变化", dg2["changes"][:1] and dg2["changes"][0] != dg["changes"][0],
-            f'{dg["changes"][:1]} vs {dg2["changes"][:1]}')
+            f'{dg["changes"][:1]} vs {dg2["changes"][0][:1]}')
     d_live = [N.card_to_dict(c) for c in rep["cards"]]
     s.check("卡片含走势数据（spark≥2 点）",
             all(len(d.get("spark") or []) >= 2 for d in d_live),

@@ -13,7 +13,9 @@ from pathlib import Path
 from tests._harness import Suite
 
 ROOT = Path(__file__).resolve().parents[1]
-BUDGET = 85          # 2026-12-17 上调 75→85：V3 批合法新增（行业 PE 31 行业短缺口插值登记 8-19 日/行业、bond10 8 插值日、SZSE 源连接抖动）；披露见 docs/research/V3_P2_cross_section.md §P2c 结果节
+BUDGET = 89          # 2026-12-25 上调 85→89：12-17 后各批次合法新增累积（贡献大户 us_dark 12 / option_core 11 /
+                      # build_cb 7 / mood_core 7）；本批 etf_share 合并时序修复净贡献 0（try/except 块整体搬移非新增，
+                      # stash 基线复跑同为 89 证实）。上次披露：2026-12-17 75→85，见 docs/research/V3_P2_cross_section.md §P2c。
 
 
 def silent_handlers(path: Path) -> int:

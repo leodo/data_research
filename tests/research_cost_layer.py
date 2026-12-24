@@ -109,8 +109,11 @@ def _check_artifact(s: Suite) -> None:
 
 def _check_design_disclosure(s: Suite) -> None:
     s.section("4/5 设计决定披露（为什么是解析式）")
-    obj = json.loads((ROOT / "data" / "research" / "directional" /
-                      "cost_layer.json").read_text(encoding="utf-8"))
+    _pj = ROOT / "data" / "research" / "directional" / "cost_layer.json"
+    if not _pj.exists():
+        print("  SKIP  无 cost_layer.json（CI 正常），设计披露产物检查跳过")
+        return
+    obj = json.loads(_pj.read_text(encoding="utf-8"))
     s.check("method 说明直接读产物不重算检验", "直接读产物" in obj["method"])
     src = (ROOT / "workbench" / "research" / "cost_layer.py").read_text(
         encoding="utf-8")

@@ -109,9 +109,17 @@ def _check_load_series_truncation(s: Suite) -> None:
 
 def _check_real_series(s: Suite) -> None:
     s.section("4/4 真实三条集成：末日被藏、其余不动")
+    # 2026-12-25 CI 无数据适配：三条真实序列全空（CI clone data/ 仅 trial_log.json）时
+    # 逐条 FAIL 是环境噪音而非口径回归；整节 SKIP 同 research_cost_layer 口径。
+    # 本地有数据时序列非空照旧断言，不放宽生产门禁。
+    _series = {k: P.load_series(BY_KEY[k], as_of=None)
+               for k in ("bond10", "shibor_3m", "fund_position")}
+    if all(v.empty for v in _series.values()):
+        print("  SKIP  三条真实序列全空（CI 无 data/），真实序列集成跳过")
+        return
     for k in ("bond10", "shibor_3m", "fund_position"):
         spec = BY_KEY[k]
-        s_all = P.load_series(spec, as_of=None)
+        s_all = _series[k]
         if s_all.empty:
             s.check(f"{k} 非空", False, "空序列")
             continue

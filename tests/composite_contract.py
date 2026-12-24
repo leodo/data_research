@@ -158,6 +158,14 @@ def main() -> int:
         # （散点最小刻度级、2.9%，与 12-21 单点修订同量级），权重/指标数未变，属数据
         # 修订传播而非口径回归。旧基线留 mood_data.pre_pxheal20261222.json.gz；
         # 新基线 SHA256 450915ef…（generated 2026-12-22 23:39:31）。
+        # 2026-12-25 刷新：宽基净买卖当日断链修复批（b28f14f）连带数据修订——当晚采集
+        # 重跑全量重写 etf_price_daily（74778 行 sina 值覆盖历史）+ 宽表深市整列改由
+        # TDX cnfebd 历史重填（SZSE xlsx 当晚发布值优先时序修正），etf_share_total/index
+        # 历史多日修订传入资金面板；mood 全链重跑（generated 2026-12-25 00:38:26）后
+        # composite 共享日 177/1264 点漂移 max 3.72（14%、散点传播，权重/指标数断言
+        # 通过未变、末点移除/新增仅末点），属数据修订传播而非口径回归。旧基线留
+        # mood_data.pre_etfwide_20261225.json.gz；新基线 SHA256 560cf8f0…
+        # （generated 2026-12-25 00:38:26，data_date 2026-12-24）。
         base = DATA / "_snapshots/P2_BASE_FINAL/canonical/mood_data.json.gz"
         if base.exists():
             import gzip
