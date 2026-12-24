@@ -22,12 +22,12 @@ data_research/
 │  ├─ audit/transform.py                   可重复审计（原 audit_transform.py）
 │  └─ research/                            指标研究引擎（IC/赔率；零网络、不进 DAG）
 ├─ web/                                    纯静态前端
-│  ├─ index.html / indicators.html / mood.html / daily.html / futures.html / vix.html / option.html / cb.html / us.html
+│  ├─ index.html / refresh.html / indicators.html / mood.html / daily.html / review.html / sector.html / vix.html / option.html / futures.html / futures_premium.html / cb.html / us.html / storage.html
 │  ├─ app.css / app.js                     主题变量 + 统一一级导航（body 顶部注入）+ 二级目录 mountToc
-│  └─ cb.js / us.js / daily.js / futures.js / *_cards.js / confidence_card.js / horizon_cards.js
+│  └─ cb.js / us.js / daily.js / futures.js / futures_premium.js / review.js / index_home.js / nav.js / *_cards.js / confidence_card.js / horizon_cards.js / rsi_breadth_card.js / storage.css
 ├─ data/                                   全部派生产物（CSV/JSON/JS，.gitignore）
 ├─ vendor/                                 ECharts（页面与报告共用）
-├─ reports/                                9 份评估/方案报告 HTML
+├─ reports/                                11 份评估/方案报告 HTML + 7 份研究/回测报告 Markdown + 4 份回测 JSON
 ├─ docs/                                   本文件 + REFACTOR_PLAN + DATA_LAYOUT + previews/
 ├─ research/                               一次性探针与报告生成器
 ├─ tests/smoke.py                          无网络冒烟测试

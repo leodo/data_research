@@ -25,12 +25,24 @@
 
 `start_site` 每完成一步就刷新 `data/bootstrap_status.json`（步骤进度 + 各页产物是否就绪），所有页面都加载了 `web/lib/readiness.js`：
 
-- **这一页的产物还没生成** → 整页遮罩「首次启动 · 正在准备数据 5/33」，并列出「已可查看：首页」；产物一落盘，10 秒轮询发现后自动刷新；
-- **产物已生成、其他步骤还在跑** → 不挡内容，只在右下角显示「数据更新中 x/33」；
+- **这一页的产物还没生成** → 整页遮罩「首次启动 · 正在准备数据 5/36」，并列出「已可查看：首页」；产物一落盘，10 秒轮询发现后自动刷新；
+- **产物已生成、其他步骤还在跑** → 不挡内容，只在右下角显示「数据更新中 x/36」；
 - 不想等可以点「仍要查看（数据可能为空）」，本标签页内不再拦截；
 - 没有 `bootstrap_status.json` 时（老部署、纯静态托管、别人把站点挂到 nginx）脚本**什么都不做**，行为与以前一致。
 
 判定口径是「这一页需要的产物文件是否存在」，不猜步骤：`index→home_summary.json`、`mood→mood_data.json`、`review→review_data.json`、`sector→sector_crowding.json`、`storage→storage_report.json`、`daily→daily_report.json`、`futures→futures_data.json`、`futures_premium→futures_premium_data.json`、`cb→cb_data.json`、`option→option_chain.json`、`vix→vix_panel.json`、`indicators→index_data.json`。文件一出现，对应页面就开放——这就是「一批一批开放」的来源。
+
+## 远程部署与环境变量（2026-12-25 新增）
+
+默认本机开发：绑定 `127.0.0.1:8040`。部署到服务器对外服务时经环境变量覆盖，无需改代码：
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `SITE_PORT` | `8040` | 服务端口（`config.py` 定义；start_site 与 serve 双入口同义读取） |
+| `SITE_BIND` | `127.0.0.1` | 绑定地址，对外服务设 `0.0.0.0`（start_site 与 serve 同义读取） |
+| `SITE_ALLOWED_HOSTS` | 空（仅本机） | 逗号分隔放行公网 Host 头（公网 IP/域名），防 DNS rebinding；校验在 `workbench/web/server.py::_host_ok` |
+
+示例：`set SITE_PORT=8050 && set SITE_BIND=0.0.0.0 && set SITE_ALLOWED_HOSTS=203.0.113.7,workbench.example.com && python start_site.py`。端口被占会提示已有实例在运行并退出；本机已有 Clash Verge 一类代理占用常见端口时把站点错开。
 
 ## 自动更新（定时增量）
 

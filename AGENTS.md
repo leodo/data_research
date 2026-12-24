@@ -35,6 +35,7 @@ python -m tests.data_governance
 python -m tests.cb_history_contract
 python -m tests.mood_split_contract
 python -m tests.verify_fixture
+python -m tests.fixtures_check
 python -m tests.smoke_static
 python -m tests.option_governance
 python -m tests.clock_check
@@ -44,6 +45,7 @@ python -m tests.manifest_check
 python -m tests.truth_check
 python -m tests.products_check --fixtures
 python -m tests.frontend_check
+python -m tests.js_syntax_check
 python -m tests.frontend_unit
 python -m tests.composite_contract
 python -m tests.cache_contract
@@ -144,10 +146,12 @@ python -m tests.plan_shadow
 python -m tests.warn_budget
 python -m tests.smoke
 python -m tests.premium_full_recompute
+python -m tests.futures_premium_contract
+python -m tests.futures_history_gate
 python -m workbench.verify --no-network
 ```
 
-注：CI 无生产数据时 `warn_budget` 用 `--optional` 跳过、`smoke`/`verify --no-network` 仅当 `data/mood_data.json` 存在才跑（见 ci.yml 条件步骤）；本地有数据时全跑。`fixtures_check`/`futures_history_gate` 用测试夹具运行（无生产数据）。
+注：CI 无生产数据时 `warn_budget` 用 `--optional` 跳过、`smoke`/`verify --no-network` 仅当 `data/mood_data.json` 存在才跑、`futures_premium_contract`/`premium_full_recompute` 仅当 `data/futures_premium_data.json` 存在才跑（见 ci.yml 条件步骤）；本地有数据时全跑。`fixtures_check`/`futures_history_gate` 用测试夹具运行（无生产数据）。CI 末步另有阻塞门禁 `python -m ruff check workbench tests tools`（钉 `ruff==0.17.6`，零网络），提交前本地跑一遍。
 
 GitHub Actions（`.github/workflows/ci.yml`）在 push/PR 自动跑上述零网络套件（Linux + Windows 双 OS）；
 值级 L3 抽样（`verify --sample`，联网节流）留本地手动跑，CI 不覆盖值级漂移——这条边界不要误读为全保证。

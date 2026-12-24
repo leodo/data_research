@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-25 — CI 门禁收尾批：ruff 阻塞清零 + l1_golden 排序固定 + scipy 补钉 + 文档同步批（3224f1c/6d54dc8/02f7f34）
+
+- **ruff 阻塞门禁清零（3224f1c）**：CI 末步 `ruff check workbench tests tools` 本地从未跑过，实测 84 错——`ruff --fix` 自动修 66（W293/W291 空白类）+ 手工修 17：F821 未定义 tag×6（六个 pipeline builder 覆盖度守卫 except 分支引用未定义变量，改与相邻日志行同款硬编码前缀 fund_position/holder_change/margin/money_supply/pb/repurchase）、E402 文件中段 import 加 noqa×3（registry 申万码导入、executability_probe4×5）、W293 docstring 空行尾随空格×3、E731 lambda 赋值改 def×6（build_leek_report×4、stoprule_rehearsal×1）。复跑 module_contract/governance_gate/error_budget/docs_contract/frontend_unit 全绿。
+- **l1_golden 夹具排序固定（6d54dc8）**：`fixtures_check`（ci.yml 第 5 步）断言 rows==sorted(key=(key,h))，ec68c1a 冻结时按 l1_parity 原始顺序写入未排序致 CI 第 5 步早死（约 44s）；冻结脚本 `tools/_freeze_l1_golden.py` 补 sorted 重冻，fixtures_check/research_golden 本地复跑 EXIT=0。该门禁此前不在本地 AGENTS 必跑清单，属漏跑暴露——本轮已补入清单。
+- **requirements.txt 补钉 scipy==1.16.3（02f7f34）**：research_threshold 硬导入 scipy.stats.norm 而 requirements 未列 scipy，CI 全新安装无 scipy 致 bundle 第 73 门禁导入即崩、双 OS 红（#129）；本地实测 1.16.3 全绿故钉该版本。
+- **文档同步批**：README 页面规模表 13→14（页面表 12-21 已更新但规模表漏改）、reports 计数刷新为 11 HTML + 7 Markdown + 4 JSON、端口段补 SITE_PORT/SITE_BIND/SITE_ALLOWED_HOSTS 部署说明、首页入口卡计数 4→10 张并列出清单；refresh.html「28 步 DAG」四处改 36 步并补期指升贴水傍晚档、周六档名实对齐（全量计划非仅周频）、A股压力面板移入 18:10 档（depends 含 lag=1 两融，16:10 轮被上游守卫跳过）、周六快照归档细化为每轮轮尾口径；PROJECT_STRUCTURE web/ 页面清单（9→14）与 reports 计数刷新；AGENTS 必跑清单补 fixtures_check/js_syntax_check/futures_history_gate/futures_premium_contract + ruff 门禁说明；FEATURES 期指回看小节趋势图口径改全历史、韭菜浓度节补解读报告生成器（tools/build_leek_report.py）；OPERATIONS readiness 示例 33→36 + 新增远程部署与环境变量节；index.html 首页补每日复盘/期指升贴水入口卡（8→10 张）、因子画像卡可用尺度 2/18→3/18（当前画像 composite≥55 实测 180/250/500，原为 11-21 报告快照）、nav.js 注释 13→14 页。
+- **宽基份额标签口径统一（代码侧字符串批）**：「宽基ETF份额(16只)」实际早已扩至 35 只（etf_universe.py 记录 2026-12-18 扩展、DATA_LAYOUT.md:86、宽表实测 36 列=date+35 代码三处口径一致），代码标签与注释统一改 35：start_site.py DAG 标签、registry.py source×2、review/catalog.py note、build_etf_share.py 六处（docstring/注释/stamp source/argparse）、review/sources.py 注释、governance_gate.py 注释、etf_universe.py docstring；governance_gate/review_contract/frontend_check 复跑全绿。
+
 ## 2026-12-25 — CI 无数据适配批 + 本地六红门禁修复（126 红叉分诊收敛）
 
 - **分诊方法**：仓库全新克隆到临时目录（data/ 仅 trial_log.json，与 CI 一致）逐门禁实跑，无数据态红门禁共 7 个：docs_contract / review_contract / research_cost_layer / research_publish_lag / error_budget / research_point_in_time（偶发，手动复跑绿）/ verify（ci.yml 已有 mood_data.json 守卫）。此前本地全量另有 composite_contract / manifest_contract / narrative_contract / research_golden / smoke 五红（stash 基线验证均为既有）。
@@ -16,12 +24,26 @@
   10. `smoke` 链重建：own_iv 重建（16:11 盘中口径 29.72 → 收盘官方链 27.74，与期权链 chain_iv 对齐）+ option_chain 重建（门禁偏差 0 项；东财持仓补充 ProxyError 跳过属瞬态、DCE sina 快照补充成功）→ 期权链门禁无偏差消除，smoke ALL PASS。
 - **验证**：干净克隆无数据态重跑 7 门禁全绿（docs_contract/review_contract/research_cost_layer/research_publish_lag/error_budget exit=0）；本地全量零网络套件见提交记录。CI 双 OS 结果待 push 后确认（ubuntu 特有失败无法本地模拟，属未验证项）。
 
+## 2026-12-25 — 远程部署环境配置 + 期货趋势图全历史口径 + 复盘卡片 sticky（5051b35/ee2c627）
+
+- **远程部署环境配置（5051b35）**：`SITE_PORT`/`SITE_BIND` 覆盖默认端口与绑定地址（默认仍 127.0.0.1:8040 本机开发不变；start_site 与 serve 双入口同义读取）；`SITE_ALLOWED_HOSTS` 逗号分隔放行公网 Host 防 DNS rebinding（默认空=仅本机，`workbench/web/server.py::_host_ok`）。README 快速开始与 OPERATIONS 同步部署说明。
+- **期货趋势图全历史口径（ee2c627）**：futures.html 趋势图改全历史不随回看日截断——回看日以竖线标记、摘要跟随回看日、页面注释同步；FEATURES 期指回看小节同步。
+- **复盘卡片 sticky（ee2c627）**：复盘页卡片 sticky top:56px，滚动时保持可见。
+
 ## 2026-12-25 — 宽基 ETF 净买卖柱状图当日断链修复：深市官方 xlsx 合并时序（apply_tdx 整列清空抹掉当晚值）
 
 - **根因**：`build_etf_share.run_backfill` 中深交所官方 xlsx（当晚发布、14 只深市代码全量）先合并进宽表，随后 `apply_tdx` 对深市**整列清空为 NaN** 再只按 TDX cnfebd 截止日重填——而 TDX 恒滞后一天（12-24 23:10 时仅到 12-23），当晚 xlsx 值每晚被整列抹掉，宽表当日行恒为沪市 21/35；复盘章节的 35/35 全成分门槛（2eb4409）据此把当日排除出柱状图窗口 → 净买卖图恒滞后一天（kanpanba 用东财当日源无此问题）。
 - **修复**：合并时序改为 SSE 当日表 → TDX 整列对齐 → 快照降级（仅 TDX 失败时）→ **SZSE 官方 xlsx 最后合并**（官方值优先，与既有「官方值优先于 TDX/快照」注释意图一致）。前置对账：28 组 xlsx vs TDX 同段值中位相对差 0.0%（最大 5e-6%，舍入级），确认 xlsx 日期标签=交易日，覆盖安全。修复后实跑：宽表 12-24 补全 35/35（审计硬缺口 0）；复盘重建 `--as-of 2026-12-24` 柱状图含当日净申购 +89.0 亿（35 只口径），窗口滚动核验 2364.1 − 454.1（11-25 移出）+ 89.0 = 1999.0 ✓。此后当晚槽位（16:10–23:10 逐小时档）即可补齐当日，次日 TDX 仅做历史截止日对齐与缺夜修复。
 - **文档**：`sections/etf_share.py` 门槛注释同步修正（原文「深市 TDX 恒滞后一天使当日天然残缺」已过时：当日由 xlsx 即齐，残缺仅因 xlsx 未发布/抓取失败，次晚自动补齐进窗）。
 - **验证**：tests.etf_share_contract、tests.review_contract ALL PASS（exit=0）；AGENTS 提交前全量零网络套件见提交记录。
+
+## 2026-12-24 — 宽基净买卖窗口口径：深市 T+1 残缺日不进合计（2eb4409）
+
+复盘净买卖柱状图窗口要求全成分齐（35/35）：深市 TDX T+1 残缺日（12-23 仅沪市 21/35）不再混入合计，次日回填后自动进窗；复盘章节门槛注释同步修正。
+
+## 2026-12-22 — 现货 px 日期错位链自愈（a39fb30）
+
+东财现货 px 错值经腾讯/新浪双源仲裁、新浪升主源；eod 窗口 px 自愈、load_px 增量刷新；升贴水徽标改用品种自身日期；composite 基线随之刷新。
 
 ## 2026-12-21 — 期指升贴水与换月划算度整合（index-futures-premium → data_research）
 
@@ -46,6 +68,20 @@
 - **当月窗口统计与摘要补 P20 深端（用户：要想知道较大的贴水情形）**：合约行 `win` 加 `p20`（月内日基差 20 分位=深贴水端），摘要行加 `p20_month_median_12m` 与 P80 中位数并列。样例 IM 2026-12 窗口：月初 −56.3 / P80 −15.9 / **P20 −57.6** / 月均 −35.6 / 收益率 0.61%/月；四品种摘要 P20 中位数 IF −24.6 / IH −14.1 / IC −54.8 / IM −52.2。full_recompute 加 win.p20 与 p20_month_median_12m 逐行比对 ALL PASS，headless 渲染检查（P20≤P80 单调性、文案）全过。
 - **趋势图移入两表之间 + 期次/率值双切换（用户要求）**：两张趋势图（当月基差率+年化双轴、当月−下月价差）从页底移到合约表与换月跨期价差表之间；新增期次切换按钮（当月/下月/当季/下季；第二图链式取下一期次价差，下季回绕当月）与率/绝对值切换按钮（率=基差率%+年化收益%，绝对值=基差点+年化收益%；第二图率=年化差 pp、绝对值=价差点）。payload history 增逐期次数组 n_/q3_/q4_（basis_rate/annual/basis/close）与链式 sp{cur,n,q3,q4}_pts/sp*_ann；premium_full_recompute 逐日比对 5 键数组 ALL PASS；node 渲染检查 4 期次×2 模式标题与序列断言全过。弹框同步放大到与页面内容列同宽（max-width 1360、曲线高 420px）。css_contract 内联预算超限（100.4KB>90KB）→ premium 页整块内联样式抽至 `web/assets/futures_premium.css`（15.3KB 单页外链），内联合计回落达标。趋势图默认窗口改最近 4 个日历月（自数据末日回推 4 个月的首个交易日定 dataZoom start，IM 样例 start=92.52%），标题改「默认近4月」；node 检查断言两图 start 与回推口径一致全过。
 - **提交前门禁联动修复**：① composite_contract 基线刷新（板块浓度 v2 修订 crowding_panel 12-18 单点致 65/1264 散点漂移 max 0.53；旧基线留 pre_crowd1218_20261221，新基线 SHA ce81c664…，权重/指标数未变）；② research_golden 按当前数据重生成 l1_golden.json（60 行、sha f63ee2ae…）复跑 ALL PASS；③ verify MANIFEST_EXEMPT 补 mood_bond10_raw（东财国债10Y原始缓存，同 zz2000_index_cache 先例）；④ 既有红不变：error_budget 88>85、data_bundle GBK 抖动（subprocess stdout 解码崩溃）、smoke 期权链 own_iv 偏差。
+
+## 2026-12-19 — 板块韭菜浓度最新日解读报告生成器 + 空图根因修复（e9c2873/66806a5/5098228）
+
+- **解读报告生成器（e9c2873）+ v2（66806a5）**：`tools/build_leek_report.py` 读当日 sector_crowding/sector_emflow/confirm/mood 产物生成单文件 HTML 解读报告 `reports/leek_concentration_<as_of>.html`（首个产出 20261218）；v2 浅色专业配色、信息量扩版（市场背景卡/KPI 六卡/六张内联 SVG/31 行业明细/浓度×小单排名错位表）并加决策剧本（信号→动作→止损/证伪）。纯派生零网络。FEATURES 韭菜浓度节补录。
+- **空图根因修复（5098228）**：懒加载守卫重入改全量重渲染——futures/cb 与 12-18 mood 页五卡同模式漏网一并修复。
+
+## 2026-12-18（第二批）— 复盘页修复链 + 宽基份额探针 lag 归零 + 内联样式收敛（e068d47→6903f02）
+
+- **复盘页六连修（用户反馈驱动）**：frontend_check 守卫断言对无独立 js 页面崩溃修复（886fc9c）→ lazy_echarts 扩展连带杀死 mood 页五张卡片图表（86b8af5）→ 复盘页图表空占位回归修复 + review.html tocSide 恢复 + rsi 早退拆除（1de070e）→ review.js rvChartsLazy 插入位置语法错杀整文件致复盘页打不开修复 + 新增 JS 语法常驻门禁 tests.js_syntax_check 入 ci.yml（ef08af5）→ 目录三轮定夺：侧边目录列移除（ead558c）→ 页内目录条移除与站点导航条重复（c866029）→ 恢复 tocBar 标签导航（分组行+chips 行）、维持无树形侧列（bddfed6）。
+- **宽基份额当日断链修复（cef25a2）**：etf_share 探针 lag 1→0 + 手动补当日 + 复盘重建；当日补数改由源发布驱动探针前进自动停。
+- **内联样式收敛（2f043e8）**：规范块入 app.css，12 页去重（agent-6 P2 收尾）。
+- **周六快照归档挂链（35719ac）**：周六轮尾挂 tools/snapshot_cleanup.py --apply --yes（只移动不删除可恢复）+ 懒加载守卫重入函数存在性断言。
+- **research_golden CI 空绿缺口关闭（e068d47）**：无生产数据时改跑合成输入回归锁（agent-5 P1）。
+- **更新说明页口径同步（6903f02）**：refresh.html 同步当日变更 + 存储体检报告刷新。
 
 ## 2026-12-18 — 全项目 review 修复批次：六红归零 + P1/P2 补全 + 文档审计（76c83a2→79d8a61）
 

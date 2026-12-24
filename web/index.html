@@ -97,12 +97,32 @@
           </div>
           <span class="arrow">查看报告 →</span>
         </a>
+        <a class="card" href="review.html">
+          <div class="ic" style="background:rgba(139,92,246,.13);color:#8b5cf6">⊙</div>
+          <h2>每日复盘</h2>
+          <p>审计层：今天这个读数在历史上什么位置、几个独立市场讲的是不是同一个故事、昨天的判断今天对没对（Brier 结算）；含顶底信号结算、升贴水期限结构、失真标注与数据血缘，支持 ?d= 回看归档日。</p>
+          <div class="stats">
+            <div class="stat"><div class="k">层</div><div class="v" style="font-size:15px">审计 / 结算</div></div>
+            <div class="stat"><div class="k">回看</div><div class="v" style="font-size:15px">?d= 归档</div></div>
+          </div>
+          <span class="arrow">查看复盘 →</span>
+        </a>
         <a class="card" href="futures.html">
           <div class="ic" style="background:rgba(245,158,11,.14);color:#d97706">⇄</div>
           <h2>期指持仓</h2>
           <p>中金所前 20 会员的期指净多空：先看「净持仓」判断多空方向，再看「净变化」判断加多/加空/减多/减空；中信期货、国泰君安单列，含价仓四象限与席位明细。</p>
           <div class="stats" id="futStats"><div class="stat"><div class="k">读取中</div><div class="v">—</div></div></div>
           <span class="arrow">查看持仓 →</span>
+        </a>
+        <a class="card" href="futures_premium.html">
+          <div class="ic" style="background:rgba(236,72,153,.12);color:#db2777">⇅</div>
+          <h2>期指升贴水</h2>
+          <p>换月落到哪个合约机会成本最低：四品种当月/下月/当季/下季基差与年化收益、月度 P80/P20 分位、换月日历跨期价差（结算口径 + T−1 对照）、换月日当月−下月每日曲线与盘中实时价。</p>
+          <div class="stats">
+            <div class="stat"><div class="k">品种</div><div class="v" style="font-size:15px">IF / IH / IC / IM</div></div>
+            <div class="stat"><div class="k">历史</div><div class="v" style="font-size:15px">2010 起全窗口</div></div>
+          </div>
+          <span class="arrow">查看升贴水 →</span>
         </a>
         <a class="card" href="vix.html">
           <div class="ic" style="background:rgba(34,197,94,.12);color:#16a34a">∿</div>
@@ -119,7 +139,7 @@
           <h2>因子周期画像</h2>
           <p>17 个因子与综合分在 18 个前瞻期（1–750 日）上的效力剖面：每个指标在哪个时间尺度上说话、可信度多少。<br>含 R1–R4 四轮检验、跨市场复现与试验日志。</p>
           <div class="stats">
-            <div class="stat"><div class="k">可用尺度</div><div class="v">2 / 18</div></div>
+            <div class="stat"><div class="k">可用尺度（当前画像）</div><div class="v">3 / 18</div></div>
             <div class="stat"><div class="k">检验格数</div><div class="v">324</div></div>
           </div>
           <span class="arrow">查看画像 →</span>
@@ -151,4 +171,3 @@
 <script src="index_home.js"></script>
 </body>
 </html>
-
