@@ -166,7 +166,12 @@ def _host_ok(host: str) -> bool:
         h = h.split("]", 1)[0] + "]"
     else:
         h = h.rsplit(":", 1)[0] if h.count(":") == 1 else h
-    return h in ("localhost", "127.0.0.1", "[::1]")
+    if h in ("localhost", "127.0.0.1", "[::1]"):
+        return True
+    # 远程部署放行清单：SITE_ALLOWED_HOSTS 逗号分隔（如公网 IP / 域名）。
+    # 只放行显式登记的 Host，防 DNS rebinding；默认空=仅本机。
+    extra = {x.strip().lower() for x in os.environ.get("SITE_ALLOWED_HOSTS", "").split(",") if x.strip()}
+    return h in extra
 
 
 def _data_allowed(parts: list[str]) -> bool:

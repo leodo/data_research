@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 
 # ---------------- 服务 ----------------
-PORT = 8040
+# 远程部署可经 SITE_PORT 覆盖（需与服务器上既有服务错开，如 Clash Verge 的 7890/7891/9090）。
+PORT = int(os.environ.get("SITE_PORT", "8040"))
 
 # ---------------- 数据缓存 ----------------
 # legacy：breadth_prices(close) + crowding_amounts(amount) 双目录；

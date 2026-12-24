@@ -56,11 +56,13 @@ def main():
         ap = argparse.ArgumentParser(description="纯静态预览服务（不更新数据）")
         ap.add_argument("port", nargs="?", type=int, default=PORT)
         port = ap.parse_args().port
+        # SITE_BIND 与 start_site.py 同义：默认仅本机，远程部署设 0.0.0.0。
+        bind_host = os.environ.get("SITE_BIND", "127.0.0.1")
         # 锁后惰性初始化：第二个实例/--help 不会启动行情线程或清理快照。
         FEED = us_dark.get_feed()
         FEED_OPTION = option_feed.get_feed()
         FEED_PREMIUM = futures_premium_feed.get_feed()
-        with ThreadedServer(("127.0.0.1", port), Handler) as httpd:
+        with ThreadedServer((bind_host, port), Handler) as httpd:
             print(f"Serving at http://localhost:{port}/index.html", flush=True)
             print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（按需连接 Hyperliquid）", flush=True)
             print("[期权专栏] 行情接口 /api/option/* 已挂载（按需轮询）", flush=True)

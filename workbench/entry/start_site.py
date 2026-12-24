@@ -811,8 +811,11 @@ def _main_locked():
             print("[提示] --deep：将向子脚本传 --force 做全历史重算，耗时很长", flush=True)
 
     # 先绑定端口：端口被占时直接失败，不启动后台采集白抓一轮。
+    # SITE_BIND 默认 127.0.0.1（本机开发）；远程部署设 0.0.0.0 对外服务，
+    # 并配 SITE_ALLOWED_HOSTS 放行公网 Host（见 workbench/web/server.py::_host_ok）。
+    bind_host = os.environ.get("SITE_BIND", "127.0.0.1")
     try:
-        httpd = ThreadedServer(("127.0.0.1", PORT), Handler)
+        httpd = ThreadedServer((bind_host, PORT), Handler)
     except OSError as e:
         print(f"[错误] 端口 {PORT} 启动失败：{e}", flush=True)
         print("[提示] 可能已有服务在运行；关闭其他实例后重试，或修改 workbench/config.py 的 PORT。", flush=True)
