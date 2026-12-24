@@ -9,6 +9,10 @@
 akshare==1.20.65
 pandas==2.3.0
 numpy==2.4.2
+# scipy 显式钉版：tests/research_threshold.py 硬导入 scipy.stats.norm（workbench/research/cluster_prune.py
+# 同样依赖）；此前 requirements 未列 scipy，CI 全新安装无 scipy → bundle 第 73 门禁导入即崩双 OS 红
+# （#129 实测）；本地环境早有 scipy 1.16.3 故门禁绿。钉本地实测通过版本。
+scipy==1.16.3
 
 # 以下为 akshare 在本项目实际调用到的解析 / 网络栈，显式锁定便于复现
 requests==2.32.4
