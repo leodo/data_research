@@ -509,12 +509,14 @@
   /* ---------------- 趋势 ---------------- */
   function trendSeries() {
     var p = state.trend, h, net, citic, gtja, shortSum, shortN, price, label;
+    // 趋势图是全历史折线：不随回看日截断（PIT 截断只作用于卡片/表格/四象限），
+    // 回看日仅以竖线标记；区间窗口仍由 rvRange 的 dataZoom 控制。
     if (p === "TOTAL") {
-      h = histSlice(D.history); net = h.total_net; citic = h.citic_net; gtja = h.gtja_net;
+      h = D.history; net = h.total_net; citic = h.citic_net; gtja = h.gtja_net;
       shortSum = h.net_short; shortN = h.net_short_n;
       price = h.IF_price_norm; label = "前20合计";
     } else {
-      h = histSlice(D.products[p].history); net = h.net; citic = h.citic_net; gtja = h.gtja_net;
+      h = D.products[p].history; net = h.net; citic = h.citic_net; gtja = h.gtja_net;
       shortSum = h.net_short; shortN = h.net_short_n;
       price = h.price_norm; label = p + " 前20";
     }
@@ -594,7 +596,13 @@
           name: t.label, type: "line", data: t.net, symbol: "none", smooth: false,
           lineStyle: { width: 2.2, color: pColor },
           areaStyle: { color: pColor, opacity: 0.08 },
-          markLine: { silent: true, symbol: "none", data: [{ yAxis: 0 }],
+          markLine: { silent: true, symbol: "none",
+            data: REVIEW.idx != null && dates[REVIEW.idx]
+              ? [{ yAxis: 0 }, { xAxis: dates[REVIEW.idx],
+                  lineStyle: { color: c.brand, type: "solid", width: 1.2 },
+                  label: { show: true, formatter: "回看日", position: "insideEndTop", color: c.brand,
+                    fontSize: 9, backgroundColor: c.card, padding: [2, 4], borderRadius: 3 } }]
+              : [{ yAxis: 0 }],
             lineStyle: { color: c.line, type: "dashed" },
             label: { show: true, formatter: "0=多空分界", position: "insideEndTop", color: c.muted,
               fontSize: 9, backgroundColor: c.card, padding: [2, 4], borderRadius: 3 } }
@@ -609,19 +617,19 @@
         }
       ]
     });
-    var last = n - 1;
+    var capIdx = REVIEW.idx != null ? REVIEW.idx : n - 1;
     var A = activeData();
     var pname = state.trend === "TOTAL" ? "前20合计" : state.trend + " 前20";
     var chg = state.trend === "TOTAL" ? A.summary.total_net_chg : A.products[state.trend].net_chg;
     var label = REVIEW.idx != null ? "回看" : "最新";
-    var txt = label + " " + (dates[last] || "") + "：" + pname + " " + netLevelHand(t.net[last]) +
-      "，日变化 " + (isNum(chg) ? esc(changePhrase(t.net[last], chg)) : "—");
-    if (state.trend !== "TOTAL") txt += "；中信 " + netLevelHand(t.citic[last]) + "，国君 " + netLevelHand(t.gtja[last]);
-    if (isNum(t.shortSum && t.shortSum[last])) {
-      txt += "；净空席位合计 " + futuresNum(t.shortSum[last]) + " 手（" +
-        futuresNum(t.shortN && t.shortN[last]) + " 席）";
+    var txt = label + " " + (dates[capIdx] || "") + "：" + pname + " " + netLevelHand(t.net[capIdx]) +
+      "，日变化 " + (isNum(chg) ? esc(changePhrase(t.net[capIdx], chg)) : "—");
+    if (state.trend !== "TOTAL") txt += "；中信 " + netLevelHand(t.citic[capIdx]) + "，国君 " + netLevelHand(t.gtja[capIdx]);
+    if (isNum(t.shortSum && t.shortSum[capIdx])) {
+      txt += "；净空席位合计 " + futuresNum(t.shortSum[capIdx]) + " 手（" +
+        futuresNum(t.shortN && t.shortN[capIdx]) + " 席）";
     }
-    if (REVIEW.idx != null) txt += "。已截断至回看日，不引入之后的数据";
+    if (REVIEW.idx != null) txt += "。趋势线为全历史口径不随回看日截断（竖线=回看日）";
     $("trendNote").textContent = txt +
       "。净空席位合计=所有净空会员的净空之和（正数=净空手数，虚线；合计按会员四品种合计，分品种不可相加）；" +
       "拖动下方滑块可看更长历史；价格指数用主力合约日收益连乘，避免换月跳空。";
