@@ -148,16 +148,18 @@ def build(ctx) -> dict:
     if not wide.empty and not price.empty:
         wide_idx = list(wide.index)
         pos_of = {d: i for i, d in enumerate(wide_idx)}
-        # 份额披露不全的日子不进窗口：SSE 当日表可能只回一只代码（凌晨时点），
-        # n_funds 不足半数视为残缺日，多取 6 天候选再截最后 21 个完整日。
+        # 份额披露不全的日子不进窗口：SSE 当日表可能只回部分代码（凌晨时点），
+        # 深市 TDX 快照恒滞后一天使当日天然残缺（2026-12-23 仅沪市 21/35）。
+        # 口径不齐的日子进合计会让同一张图混着 35 只与 21 只口径，故要求全成分齐；
+        # 残缺日待次日 TDX 回填后自动进窗（窗口随之滚动）。多取 6 天候选再截最后 21 个完整日。
         cand = wide_idx[-27:]
         full_days = []
         for d in cand:
             nf = sum(1 for code in CODES
-                      if code in wide.columns and d in wide[code].dropna().index
-                      and code in price.columns
-                      and pd.notna(price[code].get(pd.Timestamp(d).strftime("%Y-%m-%d"))))
-            if nf >= max(10, len(CODES) // 2):
+                       if code in wide.columns and d in wide[code].dropna().index
+                       and code in price.columns
+                       and pd.notna(price[code].get(pd.Timestamp(d).strftime("%Y-%m-%d"))))
+            if nf >= len(CODES):
                 full_days.append(d)
         for d in full_days[-21:]:
             di = pos_of.get(d)
