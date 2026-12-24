@@ -561,15 +561,6 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
             fresh_rows = {}
             core.log(f"[etf_share] 沪市进度 {i}/{len(pending)}")
     wide = _merge_wide(wide, fresh_rows)
-    # 深交所官方 xlsx 当日直连：近 12 个交易日窗口覆盖合并（官方值优先于 TDX/快照），当日发布当槽即得。
-    try:
-        win = core.trade_dates(START, fetch_end)[-12:]
-        sx = fetch_szse_xlsx(win[0], win[-1])
-        if sx:
-            wide = _merge_wide(wide, {f"{d[:4]}-{d[4:6]}-{d[6:]}": v for d, v in sx.items()})
-            core.log(f"[etf_share] SZSE 官方 xlsx 直连覆盖 {len(sx)} 日（{win[0]}~{win[-1]}）")
-    except Exception as e:
-        core.log(f"[etf_share] SZSE xlsx 不可用，深市维持 TDX/快照: {type(e).__name__}: {e}")
     tdx_info: dict = {}
     tdx_ok = False
     if include_tdx:
@@ -605,6 +596,19 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
             core.log(f"[etf_share] 深市快照(降级) {snap}：{len(sz)}/{len(SZSE_CODES)} 只")
         except Exception as e:
             core.log(f"[etf_share] 深市快照失败: {type(e).__name__}: {e}")
+    # 深交所官方 xlsx 当日直连：近 12 个交易日窗口覆盖合并（官方值优先于 TDX/快照），当日发布当槽即得。
+    # 必须放在 apply_tdx 之后：apply_tdx 对深市整列先清空再按 TDX 截止日重填，若 xlsx 先合并，
+    # TDX 未覆盖的当日（如 TDX 止于 D-1 时的 D 日）官方值会被整列清空抹掉，复盘净买卖柱状图
+    # 因此恒滞后一天（2026-12-25 修复：12-24 官方 xlsx 已有全量深市值却被 TDX 清空）。
+    # xlsx 日期标签=交易日（与 TDX 逐份对账中位差 0.0%），可安全覆盖 TDX 同段值。
+    try:
+        win = core.trade_dates(START, fetch_end)[-12:]
+        sx = fetch_szse_xlsx(win[0], win[-1])
+        if sx:
+            wide = _merge_wide(wide, {f"{d[:4]}-{d[4:6]}-{d[6:]}": v for d, v in sx.items()})
+            core.log(f"[etf_share] SZSE 官方 xlsx 直连覆盖 {len(sx)} 日（{win[0]}~{win[-1]}）")
+    except Exception as e:
+        core.log(f"[etf_share] SZSE xlsx 不可用，深市维持 TDX/快照: {type(e).__name__}: {e}")
     _write_wide(wide)
     return wide, len(pending), {"tdx": tdx_info, "tdx_ok": tdx_ok}
 
