@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-3"
+round = 1
+scope_id = "S01"
+domain = "core"
+severity = "P3"
+title = "core import 期副作用与 TODAY_TAG 冻结"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["workbench/core.py:26 DATA.mkdir(exist_ok=True) 在 import 期；core.py:28 TODAY_TAG=date.today() import 期固化；clock.py:88-98 _CACHE 进程内缓存需 reset_clock"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：core.py:26/28 import 期副作用，clock.py:88-98 缓存需 reset_clock"

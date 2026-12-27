@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-8"
+round = 1
+scope_id = "S03"
+domain = "research"
+severity = "P3"
+title = "research 60 个 main 入口与历史命名累积"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["workbench/research 88 文件 60 个 def main、14 个 *_run.py；命名如 v5_factor_deep_step3456.py、p18_repair_r4.py 反映批次历史，入口多但纯函数/跑批分离尚可"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：88 文件/60 main/14 *_run 计数一致，命名历史累积"

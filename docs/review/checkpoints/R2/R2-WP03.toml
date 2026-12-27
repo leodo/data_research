@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP03"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S03"
+evidence = ["A03 10 atoms：F-7 定位为数据前进 1 天（截 2026-12-24 全绿），lock/PIT 机制扎实"]
+next_action = "A04 边界与失败模式：孤本/死源/降级/节流"
+angle_id = "A03"
+unverified = ["重 freeze golden 需 owner 批准"]
+files_reviewed = ["workbench/research/tests/ic.py", "workbench/research/lock.py", "workbench/research/point_in_time_audit.py", "tests/research_golden.py"]

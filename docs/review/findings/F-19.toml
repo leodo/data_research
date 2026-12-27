@@ -1,0 +1,19 @@
+schema_version = 3
+id = "F-19"
+round = 2
+scope_id = "S06"
+domain = "hygiene"
+severity = "P3"
+title = "F-11 ruff 93 错误全部来自 6 个未提交 WIP 文件"
+status = "record-only"
+discovered_utc = "2026-12-27T14:29:09Z"
+evidence = ["A05 gen_oneoff 51 + _probe* 42；workbench+tests 0 错误"]
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "lead"
+at_utc = "2026-12-27T14:31:20Z"
+conclusion = "record-only 待 owner 修复批次"
+verdict = "confirmed"
+method = "对照 R2 ledger atoms 复核"
+rechecks = [{ claim = "证据复跑", how = "命令+退出码", result = "确认" }]

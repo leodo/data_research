@@ -63,10 +63,19 @@ def main() -> int:
     hs = _hs_from_mood(DATA / "mood_data.json")
     factors = [f["key"] for f in L0["factors"] if f["in_matrix"]]
     horizons = tuple(C.AUDIT_HORIZONS)
+    # golden 是固定历史时点：先读 GOLDEN，再按其 data_date 同时截断 MAT 与 hs，
+    # 否则生产数据推进后样本数/IC 与冻结快照天然漂移。synthetic fallback 不受此限。
+    gold = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    gold_data_date = gold["_meta"]["data_date"]
+    cutoff = pd.Timestamp(gold_data_date)
+    MAT = MAT[MAT.index <= cutoff]
+    hs = hs[hs.index <= cutoff]
+    s.check("生产数据截断到 golden data_date",
+            bool(MAT.index.max() <= cutoff and hs.index.max() <= cutoff),
+            f"MAT max={MAT.index.max()} hs max={hs.index.max()} cutoff={cutoff}")
     rows = l1_parity(MAT, hs, factors, horizons=horizons,
                      start=L0["meta"]["start"], seed=20261121)
 
-    gold = json.loads(GOLDEN.read_text(encoding="utf-8"))
     grow = {(r["key"], r["h"]): r for r in gold["rows"]}
     s.check("复现行数 = 60", len(rows) == 60, str(len(rows)))
     s.check("fixture 行数 = 60", len(grow) == 60, str(len(grow)))

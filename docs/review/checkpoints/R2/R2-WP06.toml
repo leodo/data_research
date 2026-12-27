@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP06"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S04"
+evidence = ["A06 8 atoms：Host 白名单+路径双重解码+data 白名单+同源 Origin，默认 127.0.0.1"]
+next_action = "A07 前端体验与可访问性"
+angle_id = "A06"
+unverified = ["0.0.0.0 部署下写操作无认证依赖 Host 清单"]
+files_reviewed = ["workbench/web/server.py", "workbench/entry/serve.py", "workbench/services/module_build.py"]

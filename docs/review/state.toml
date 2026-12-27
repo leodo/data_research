@@ -1,0 +1,12 @@
+schema_version = 2
+review_protocol = "deep-v1"
+current_round = 2
+stage = "closed"
+closeout_type = "recorded"
+last_updated_utc = "2026-12-27T22:45:00Z"
+
+[open_counts]
+p0 = 0
+p1 = 4
+p2 = 9
+p3 = 7

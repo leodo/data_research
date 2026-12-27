@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-10"
+round = 1
+scope_id = "S05"
+domain = "tests"
+severity = "P2"
+title = "CI 与 AGENTS 门禁清单无全量同步校验"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["tests/ci_contract.py 仅抽查 10 个命令 + 3 个 AGENTS 命令；.github/workflows/ci.yml 123 处 tests/ruff 引用 vs AGENTS.md 121 条；新增门禁漏同步 CI 时不会红"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：ci_contract 抽查 10+3，CI 123 处 vs AGENTS 121 处口径已注，漏同步不会红"

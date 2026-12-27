@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from tests._harness import Suite
+from tests._harness import Suite, patched
 from workbench.clock import CLOSE, Clock
 
 
@@ -87,6 +87,34 @@ def main() -> int:
     _, r_post, _ = V.check_l2(entry, series, list(cal), True,
                               now=datetime(2026, 11, 30, 16, 0))
     s.check("verify 盘后报尾部", any("尾部 1 日" in x for x in r_post), str(r_post))
+
+    s.section("5/5 跨日重置（长驻进程）")
+    # clock() 每次 reset 后应经 core.today_tag() 动态取上界，不用 import 期快照。
+    import workbench.clock as clock_mod
+    from workbench import core as core_mod
+
+    seen: list[tuple] = []
+
+    def _fake_trade_dates(start, end=None):
+        seen.append((start, end))
+        return [d for d in cal if d >= start and (end is None or d <= end)]
+
+    _old_cache = clock_mod._CACHE
+    try:
+        with patched(core_mod, today_tag=lambda: "20261130",
+                     trade_dates=_fake_trade_dates):
+            clock_mod.reset_clock()
+            clock_mod.clock()
+            s.check("首次取日历用旧日期", seen == [("19900101", "20261130")], str(seen))
+            with patched(core_mod, today_tag=lambda: "20261201"):
+                clock_mod.reset_clock()
+                again = clock_mod.clock()
+                s.check("reset 后用新日期取日历",
+                        len(seen) == 2 and seen[-1] == ("19900101", "20261201"), str(seen))
+                s.check("reset 后日历按新上界截断且可用",
+                        again.calendar == tuple(d for d in cal if d <= "20261201"))
+    finally:
+        clock_mod._CACHE = _old_cache
     return s.finish()
 
 

@@ -55,7 +55,8 @@ jobs:
         # 2026-12-18 复盘页语法错杀事故补门禁：python 侧文本门禁不解析 JS。
         run: python -m tests.js_syntax_check
       - name: Cache/composite contracts
-        # 46 个门禁打包成一步：任一失败整步红，用 ::error:: 标注具体模块，
+        # 门禁打包成一步（数量以下方 gate 行实际条数为准，不写死）：任一失败整步红，
+        # 用 ::error:: 标注具体模块，
         # Annotations 里直接可见是哪个 gate 挂的（无需翻整段日志）。
         shell: bash
         run: |

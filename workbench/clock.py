@@ -92,9 +92,9 @@ def clock() -> Clock:
     """进程内缓存的 Clock；日历取 core.trade_dates（7 天缓存）。"""
     global _CACHE
     if _CACHE is None:
-        from workbench.core import TODAY_TAG, trade_dates
+        from workbench.core import today_tag, trade_dates
 
-        _CACHE = Clock(tuple(trade_dates("19900101", TODAY_TAG)))
+        _CACHE = Clock(tuple(trade_dates("19900101", today_tag())))
     return _CACHE
 
 

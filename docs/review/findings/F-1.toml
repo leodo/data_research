@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-1"
+round = 1
+scope_id = "S01"
+domain = "data-governance"
+severity = "P2"
+title = "manifest_contract 红：strength_932000_cache 未登记 REGISTRY/豁免"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["data/_manifest.json 含 6 个 strength_*_cache 键；workbench/registry.py WIP 注释称已登记 5 键；python -m tests.manifest_contract exit=1 FAIL manifest 数据键 ⊆ REGISTRY ∪ 豁免 strength_932000_cache"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：6 键实测，registry 只登记 5 条，manifest_contract 唯一 FAIL 为 932000；补注 registry:94 注释已过时"

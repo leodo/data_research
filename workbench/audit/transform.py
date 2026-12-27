@@ -5,12 +5,12 @@
 所有变换均为 PIT（只使用 t 及之前的信息），前瞻收益按 T 日收盘理想化。
 """
 import json
-import math
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 from workbench.paths import ROOT as BASE, DATA
+from workbench.factor_utils import ks_stat, p_approx, spearman, year_ks, year_medians
 START = pd.Timestamp("2016-01-11")
 H_MAIN = 60
 SEGS = [("2016-2018", "2016-01-11", "2018-12-31"),
@@ -83,60 +83,6 @@ ALIGN = {}
 for k in F:
     ALIGN[k] = {n: s.reindex(DATES).ffill(limit=LIMIT[F[k]["freq"]])
                 for n, s in make_transforms(F[k]["raw"], F[k]["pct_exp"]).items()}
-
-
-# ---------------- 3. 基础统计工具 ----------------
-def spearman(x, y):
-    ok = np.isfinite(x) & np.isfinite(y)
-    if ok.sum() < 30:
-        return float("nan")
-    a, b = x[ok], y[ok]
-    ra, rb = pd.Series(a).rank().values, pd.Series(b).rank().values
-    if ra.std() < 1e-9 or rb.std() < 1e-9:
-        return float("nan")
-    return float(np.corrcoef(ra, rb)[0, 1])
-
-
-def p_approx(ic, n, h):
-    """重叠样本修正后的双侧显著性近似（正态），非精确检验。"""
-    ne = max(4, n / h)
-    if not np.isfinite(ic) or abs(ic) >= 1:
-        return 1.0
-    t = abs(ic) * math.sqrt(ne - 2) / math.sqrt(max(1e-9, 1 - ic * ic))
-    return min(1.0, math.erfc(t / math.sqrt(2)))
-
-
-def ks_stat(a, b):
-    a, b = np.sort(a[np.isfinite(a)]), np.sort(b[np.isfinite(b)])
-    if len(a) < 20 or len(b) < 20:
-        return float("nan")
-    allv = np.concatenate([a, b])
-    ca = np.searchsorted(a, allv, side="right") / len(a)
-    cb = np.searchsorted(b, allv, side="right") / len(b)
-    return float(np.max(np.abs(ca - cb)))
-
-
-def year_ks(s):
-    """相邻年份分布 KS 距离的均值；越大表示跨年量纲/分布漂移越严重。"""
-    yrs = sorted(set(s.index.year))
-    yrs = [y for y in yrs if y >= 2016]
-    vals = [ks_stat(s[s.index.year == y].to_numpy(float),
-                    s[s.index.year == y + 1].to_numpy(float))
-            for y in yrs[:-1] if (y + 1) in yrs]
-    vals = [v for v in vals if np.isfinite(v)]
-    return round(float(np.mean(vals)), 3) if vals else None, len(vals)
-
-
-def year_medians(s):
-    out = []
-    for y in sorted(set(s.index.year)):
-        if y < 2016:
-            continue
-        v = s[s.index.year == y].to_numpy(float)
-        v = v[np.isfinite(v)]
-        if len(v) >= 30:
-            out.append((y, round(float(np.median(v)), 3)))
-    return out
 
 
 # ---------------- 4. 分布漂移实证 ----------------

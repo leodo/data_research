@@ -29,6 +29,24 @@ def main() -> int:
             s.check("own_iv CSV 保留 date 首列", list(d.columns)[0] == "date", str(d.columns))
             s.check("own_iv CSV 可被 read_series 读", pd.read_csv(
                 out / "own_iv" / "demo.csv").iloc[0]["iv"] == 20.0)
+
+        # F-6：px_at 只取当日价，绝不 .loc[:date] 回退上一交易日
+        stale = pd.Series({"2026-11-27": 100.0}, dtype=float)
+        stale.index = pd.to_datetime(stale.index)
+        s.check("px_at 缺当日价返回 None（不回退 11-27）",
+                O.px_at(stale, "2026-11-30") is None)
+        fresh_px = pd.Series({"2026-11-27": 100.0, "2026-11-30": 110.0}, dtype=float)
+        fresh_px.index = pd.to_datetime(fresh_px.index)
+        s.check("px_at 有当日价返回精确值",
+                O.px_at(fresh_px, "2026-11-30") == 110.0)
+        s.check("px_at 有当日价时不取上一日",
+                O.px_at(fresh_px, "2026-11-27") == 100.0)
+
+        # 去重未回潮：build_own_iv 的 BS 函数与 option_core 是同一对象
+        from workbench import option_core as OC
+
+        s.check("bs_iv 与 option_core 同一对象", O.bs_iv is OC.bs_iv)
+        s.check("bs_price 与 option_core 同一对象", O.bs_price is OC.bs_price)
     return s.finish()
 
 

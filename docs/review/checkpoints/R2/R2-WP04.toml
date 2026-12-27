@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP04"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S01"
+evidence = ["A04 15 atoms：孤本三重保护、TODAY_TAG 冻结限 clock.py、死源 tail_exempt"]
+next_action = "A05 门禁有效性：CI 与 AGENTS 同步"
+angle_id = "A04"
+unverified = ["narrative 缺文件降级细节未逐条复核"]
+files_reviewed = ["workbench/core.py", "workbench/pipeline/build_confirm.py", "workbench/pipeline/build_fear_greed.py", "workbench/review/narrative.py"]

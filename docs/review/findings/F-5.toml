@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-5"
+round = 1
+scope_id = "S02"
+domain = "pipeline"
+severity = "P2"
+title = "mood_core 单体过大（2344 行 / 79 定义）"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["workbench/pipeline/mood_core.py lines=2344 defs=79；含 fetch_all_pe/fetch_turnover/fetch_pcr 等 20+ fetcher 与面板构建，build_mood.py 仅薄入口"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立并修正：fetch_ 顶层 16 个（非 20+），2344 行/79 def 实测一致"

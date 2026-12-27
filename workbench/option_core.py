@@ -2,8 +2,9 @@
 """波动率曲面共享层：BS 数学、到期规则、多源解析（金融三源＋商品四所）与统一合约链 schema。
 
 纯函数 + 源 fetching，不写页面产物。被 build_option_chain（收盘）与
-services/option_feed（盘中）共用，保证单一口径。build_own_iv 的迁移见
-docs/OPTION_SECTION_DESIGN.md P2，迁移前其代码保持原样。
+services/option_feed（盘中）共用，保证单一口径。build_own_iv 的 BS 数学、
+到期规则与 parse_strike_name 已于 2026-12-27 迁移至本模块（见
+docs/OPTION_SECTION_DESIGN.md P2）；其采集/聚合逻辑仍在原模块。
 
 schema（归一后每合约一行）：
     date, underlying, expiry(YYYY-MM-DD), cp(C/P), strike, iv(百分数),

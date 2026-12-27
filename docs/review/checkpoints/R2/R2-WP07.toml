@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP07"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S04"
+evidence = ["A07 8 atoms：13 页 a11y 全绿、载荷预算、nav 一致；均为静态断言未实机键盘走查"]
+next_action = "A08 架构与可维护性"
+angle_id = "A07"
+unverified = ["屏幕阅读器实机走查未做"]
+files_reviewed = ["tests/a11y_check.py", "tests/frontend_budget.py", "tests/nav_contract.py", "tests/frontend_check.py"]

@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-2"
+round = 1
+scope_id = "S01"
+domain = "core"
+severity = "P2"
+title = "factor_utils 与 audit/transform 统计函数两套口径"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["workbench/factor_utils.py:25 spearman(min_n=30) vs workbench/audit/transform.py:89 spearman 无 min_n；year_ks/year_medians 签名不同；factor_utils 被 pipeline/research 引用，transform 仅 audit 内部"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：spearman/year_ks/year_medians 默认阈值一致无值级漂移，P2 偏高可接受，口径漂移风险成立"

@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-6"
+round = 1
+scope_id = "S02"
+domain = "data-governance"
+severity = "P1"
+title = "composite 与 smoke 同日 IV 漂移 3.49 未对账"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["python -m tests.composite_contract exit=1 max_drift=3.4900 n_shift=168/1264(13.3%>5%)；python -m tests.smoke exit=1 期权链 000852 2026-12-25 chain_iv 30.43 vs own_iv 26.94 diff 3.49；两者同为 3.49 提示共享上游口径/数据时点漂移"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：两门禁同红 3.49 为数值巧合，同因标注为推测非已证因果，P1 合理"

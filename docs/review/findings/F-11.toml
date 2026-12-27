@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-11"
+round = 1
+scope_id = "S06"
+domain = "docs-tools"
+severity = "P2"
+title = "tools/ 临时 _probe 与一次性报告污染 ruff 门禁"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["tools/_probe2.py.._probe5.py、tools/_probe_latest.py、tools/gen_oneoff_report_20261225.py 未跟踪；python -m ruff check workbench tests tools exit=1 共 93 错误全部出自这批文件；.gitignore 无 _probe 规则"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：6 未跟踪文件 ruff 93 错误全出自此批，.gitignore 无 _probe 规则"

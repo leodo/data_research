@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP08"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S02"
+evidence = ["A08 11 atoms：mood_core 2344 行分区单体、research 60 main 统一 runner 纪律、模块/DAG 契约全绿"]
+next_action = "登记 findings + 审计抽样 + round log 收口"
+angle_id = "A08"
+unverified = ["mood_core 分区抽取收益未实测"]
+files_reviewed = ["workbench/pipeline/mood_core.py", "tests/module_contract.py", "tests/dag_contract.py", "workbench/research/runner.py"]

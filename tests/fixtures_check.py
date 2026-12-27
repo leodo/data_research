@@ -85,6 +85,30 @@ def main() -> int:
     s.check("l1_golden 字段齐全", all(need <= set(r) for r in rows))
     s.check("l1_golden horizons 合法", all(r["h"] in (20, 60, 120) for r in rows))
 
+    s.section("3d/4 transform.py 统计函数去重")
+    # transform.py import 期执行计算/写审计结果，不能直接 import；用 ast 静态解析锁住
+    # “只保留一套”：5 个统计函数不再本地定义，统一从 workbench.factor_utils 导入。
+    import ast
+
+    from workbench import factor_utils as _fu
+
+    _names = ("spearman", "p_approx", "ks_stat", "year_ks", "year_medians")
+    _tree = ast.parse(
+        (Path(__file__).resolve().parents[1] / "workbench" / "audit" / "transform.py")
+        .read_text(encoding="utf-8"))
+    _local = {n.name for n in _tree.body if isinstance(n, ast.FunctionDef)}
+    _imported = set()
+    for _node in ast.walk(_tree):
+        if isinstance(_node, ast.ImportFrom) and _node.module == "workbench.factor_utils":
+            _imported.update(a.name for a in _node.names)
+    s.check("transform.py 无本地 5 统计函数定义", not (set(_names) & _local),
+            str(sorted(set(_names) & _local)))
+    s.check("transform.py 从 factor_utils 导入 5 统计函数", set(_names) <= _imported,
+            str(sorted(set(_names) - _imported)))
+    s.check("factor_utils 提供 5 统计函数",
+            all(callable(getattr(_fu, n, None)) for n in _names),
+            str([n for n in _names if not callable(getattr(_fu, n, None))]))
+
     s.section("4/4 确定性")
     a = (HERE / "products" / "mood_data.json").read_bytes()
     b = (HERE / "products" / "mood_data.json").read_bytes()

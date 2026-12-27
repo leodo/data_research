@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP05"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S05"
+evidence = ["A05 13 atoms：AGENTS 120 条与 ci.yml 双向相等，F-10 残留仅无结构守卫；ruff 红仅未提交 WIP"]
+next_action = "A06 安全与暴露面"
+angle_id = "A05"
+unverified = ["46 门禁打包一步的单步失败定位未实测"]
+files_reviewed = ["tests/ci_contract.py", ".github/workflows/ci.yml", "AGENTS.md", "tests/governance_gate.py"]

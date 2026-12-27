@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP01"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S02"
+evidence = ["A01 12 atoms：BS/spearman 双实现数值复算零漂移，F-6 仍红 max_drift=3.49"]
+next_action = "A02 数据治理：REGISTRY/manifest/连续性"
+angle_id = "A01"
+unverified = ["F-6 上游时点漂移来源未定位（留 A04）"]
+files_reviewed = ["workbench/pipeline/build_own_iv.py", "workbench/option_core.py", "workbench/core.py", "workbench/factor_utils.py", "workbench/audit/transform.py", "workbench/research/stats.py"]

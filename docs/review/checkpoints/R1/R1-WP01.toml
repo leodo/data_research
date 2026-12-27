@@ -1,0 +1,9 @@
+schema_version = 2
+work_package_id = "R1-WP01"
+review_id = "R1"
+stage = "reviewing"
+scope_id = "S01"
+evidence = ["S01 结构索引+深读，122 门禁全量运行"]
+next_action = "独立复核后 record-only 收口"
+unverified = ["data/ 运行时产物时点漂移未联网 L3 复核"]
+files_reviewed = ["workbench/__init__.py", "workbench/clock.py", "workbench/config.py", "workbench/core.py", "workbench/etf_universe.py", "workbench/factor_utils.py", "workbench/logstamp.py", "workbench/option_core.py", "workbench/pages.py", "workbench/paths.py", "workbench/products.py", "workbench/readiness.py", "workbench/registry.py", "workbench/repair.py", "workbench/repair_cli.py", "workbench/snapshot.py", "workbench/stockcache.py", "workbench/storage.py", "workbench/verify.py", "workbench/entry/__init__.py", "workbench/entry/base_assets.py", "workbench/entry/plan.py", "workbench/entry/runner.py", "workbench/entry/scheduler.py", "workbench/entry/serve.py", "workbench/entry/start_site.py", "workbench/entry/step.py", "workbench/audit/__init__.py", "workbench/audit/transform.py", "workbench/ops/__init__.py", "workbench/ops/rules.py", "workbench/ops/status.py"]

@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-9"
+round = 1
+scope_id = "S04"
+domain = "frontend"
+severity = "P3"
+title = "复盘 narrative.py 848 行单体与手写 WebSocket"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["workbench/review/narrative.py lines=848 defs=25 为 review 最大模块；workbench/services/us_dark.py:183 WsClient 按 RFC6455 手写 stdlib-only（设计取舍，security_http 通过）"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立并修正：narrative 24 def+1 class，us_dark WsClient 手写 RFC6455"

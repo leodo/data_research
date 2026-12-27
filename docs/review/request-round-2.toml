@@ -1,0 +1,118 @@
+schema_version = 3
+review_id = "R2"
+created_utc = "2026-12-27T14:20:03Z"
+trigger = "v0.3.0 多角度深评审：承接 R1 recorded（12 findings、5 红门禁），角度契约+证据账本+抽样审计"
+review_type = "full"
+baseline = "f1ec1bd"
+
+[closeout_policy]
+allow_open_items = true
+archive = true
+
+[[scope_map]]
+scope_id = "S01"
+description = "数据核心与采集治理：workbench 顶层 core/verify/repair/registry/paths + entry/audit/ops"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/*.py", "workbench/entry/**/*.py", "workbench/audit/**/*.py", "workbench/ops/**/*.py"], file_count = 32, loc = 10047 }
+
+[[scope_map]]
+scope_id = "S02"
+description = "数据管道与数据源：workbench/pipeline 全部 builder/fetcher"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/pipeline/**/*.py"], file_count = 45, loc = 16787 }
+
+[[scope_map]]
+scope_id = "S03"
+description = "研究引擎：workbench/research 统计/回测/实验层"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/research/**/*.py"], file_count = 88, loc = 23560 }
+
+[[scope_map]]
+scope_id = "S04"
+description = "复盘与服务与前端：workbench/review+services+web+backtest 与 web/ 前端"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/review/**/*.py", "workbench/services/**/*.py", "workbench/web/**/*.py", "workbench/backtest/**/*.py", "web/**/*.js", "web/**/*.html", "web/**/*.css"], file_count = 98, loc = 23343 }
+
+[[scope_map]]
+scope_id = "S05"
+description = "测试与门禁体系：tests/ 全部零网络门禁与夹具"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["tests/**/*.py", "tests/fixtures/*"], file_count = 149, loc = 26835 }
+
+[[scope_map]]
+scope_id = "S06"
+description = "文档工具与配置：docs/*.md + tools/*.py + 根配置与 CI"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["docs/*.md", "tools/*.py", "*.md", "*.toml", "*.txt", ".github/**/*.yml", ".github/**/*.md"], file_count = 64, loc = 12033 }
+
+[[angle_plan]]
+angle_id = "A01"
+question = "算出来的数对不对、口径是否一致、时点是否正确？"
+scope_ids = ["S01", "S02", "S03"]
+quota = { atoms = 12, scopes = 3, deep_read_lines = 1200, recomputations = 2, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A02"
+question = "死源缓存、连续性、登记与盖章是否守住硬规则？"
+scope_ids = ["S01", "S02", "S05"]
+quota = { atoms = 10, scopes = 3, deep_read_lines = 900, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A03"
+question = "结论是否经得起统计与事后检验，有没有泄露或选择性？"
+scope_ids = ["S03", "S05"]
+quota = { atoms = 10, scopes = 2, deep_read_lines = 900, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A04"
+question = "空数据、源不可达、时点漂移时系统会不会静默出错？"
+scope_ids = ["S01", "S02", "S04"]
+quota = { atoms = 10, scopes = 3, deep_read_lines = 900, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A05"
+question = "122 条门禁真的在守约吗？红了会不会被忽略？"
+scope_ids = ["S05", "S06", "S01"]
+quota = { atoms = 10, scopes = 3, deep_read_lines = 900, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A06"
+question = "HTTP/WebSocket/文件访问有没有越权与注入风险？"
+scope_ids = ["S04", "S01"]
+quota = { atoms = 8, scopes = 2, deep_read_lines = 500, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A07"
+question = "页面在无数据/慢网/键盘操作下是否可用？"
+scope_ids = ["S04"]
+quota = { atoms = 8, scopes = 1, deep_read_lines = 500, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_plan]]
+angle_id = "A08"
+question = "模块边界与重复实现会不会拖慢后续演进？"
+scope_ids = ["S01", "S02", "S03", "S04", "S06"]
+quota = { atoms = 10, scopes = 3, deep_read_lines = 800, recomputations = 1, falsifications = 1, negatives = 1 }

@@ -1,0 +1,87 @@
+schema_version = 3
+round = 2
+sample_size = 12
+
+[[sample]]
+atom_id = "A01-0001"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A01-0010"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A02-0008"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A03-0008"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A04-0012"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A05-0010"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A05-0014"
+verdict = "verified"
+reviewer = "lead"
+at_utc = "2026-12-27T14:32:51Z"
+note = "复核确认"
+
+[[sample]]
+atom_id = "A05-0016"
+verdict = "verified"
+reviewer = "lead"
+at_utc = "2026-12-27T14:32:51Z"
+note = "复核确认"
+
+[[sample]]
+atom_id = "A06-0005"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A07-0004"
+verdict = "verified"
+reviewer = "lead"
+at_utc = "2026-12-27T14:32:51Z"
+note = "复核确认"
+
+[[sample]]
+atom_id = "A07-0007"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:17Z"
+
+[[sample]]
+atom_id = "A08-0005"
+verdict = "verified"
+reviewer = "lead"
+note = "复核确认"
+at_utc = "2026-12-27T14:29:18Z"

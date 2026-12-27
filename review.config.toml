@@ -1,0 +1,110 @@
+# data_research 评审适配层配置 — review-harness v0.3.0 (vendored 2026-12-27, tag v0.3.0, commit aa30554)
+# 核心层领域无关：本项目专属门禁、清单、授权规则只登记在这里，不硬编码进 review_core。
+schema_version = 3
+project = "data_research"
+
+[gate_commands]
+# 收口前必须实跑并在 round log command_results 记 passed（零网络门禁，见 AGENTS.md 提交前清单）
+close = [
+  "python -m tests.governance_gate",
+  "python -m tests.dag_contract",
+  "python -m tests.docs_contract",
+  "python -m tests.frontend_check",
+  "python -m tests.review_contract",
+  "python -m tests.ci_contract",
+  "python -m unittest discover -s scripts/review_core -t scripts",
+  "python -m ruff check workbench tests tools",
+]
+
+checklist_refs = ["AGENTS.md", "docs/DATA_REPAIR_SPEC.md", "docs/REVIEW_DESIGN.md", "docs/PROJECT_STRUCTURE.md"]
+
+[[reviewer_roles]]
+role = "workbench-maintainers"
+sessions = "independent-of-first-reviewer"
+
+[[reviewer_roles]]
+role = "research-maintainers"
+sessions = "independent-of-first-reviewer"
+
+[authorization]
+remediation_requires = "owner"
+record_only_intake = "automatic"
+
+[gate_policy]
+complete_requires = ["all-scopes-done", "p0p1-terminal", "gates-passed"]
+
+# v0.2.0 depth enforcement：每作用域机读盘点 + files_reviewed 覆盖率 + 真实行号引用 + 独立复核
+# 本轮为评审-only（record-only ≠ 修复批准），故收口类型取 recorded 而非 complete。
+[depth_policy]
+enabled = true
+from_round = 1
+min_scope_file_coverage_percent = 60
+min_citations_per_scope = 5
+require_independent_review = true
+
+# v0.3.0 deep long-haul：角度契约 + 证据账本 + 抽样审计 + 结构化复核
+# R1（v0.2）已收口 recorded；v0.3 门禁从 R2 起生效。
+angle_plan_required = true
+ledger_required = true
+audit_required = true
+structured_independent_review = true
+min_deep_read_loc_percent = 8
+top_n_deep_read = 3
+top_file_deep_read_percent = 25
+audit_sample_size = 12
+
+[[angle_catalog]]
+id = "A01"
+name = "数据正确性与口径"
+question = "算出来的数对不对、口径是否一致、时点是否正确？"
+probe_hint = "复算公式、与源数据对账、同义实现比对"
+default_quota = { atoms = 10, scopes = 2, deep_read_lines = 900, recomputations = 2, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A02"
+name = "数据治理与连续性"
+question = "死源缓存、连续性、登记与盖章是否守住硬规则？"
+probe_hint = "核 REGISTRY 登记、audit_daily_continuity、manifest 键、孤本守卫"
+default_quota = { atoms = 8, scopes = 2, deep_read_lines = 700, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A03"
+name = "研究有效性"
+question = "结论是否经得起统计与事后检验，有没有泄露或选择性？"
+probe_hint = "复核 stats/lock/snapshot、golden 夹具、point-in-time"
+default_quota = { atoms = 8, scopes = 2, deep_read_lines = 700, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A04"
+name = "边界与失败模式"
+question = "空数据、源不可达、时点漂移时系统会不会静默出错？"
+probe_hint = "追 except/默认值/回退路径，构造反例"
+default_quota = { atoms = 8, scopes = 2, deep_read_lines = 700, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A05"
+name = "门禁有效性"
+question = "122 条门禁真的在守约吗？红了会不会被忽略？"
+probe_hint = "抽查门禁实现与 CI/AGENTS 同步，实跑红绿对账"
+default_quota = { atoms = 8, scopes = 2, deep_read_lines = 700, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A06"
+name = "安全与暴露面"
+question = "HTTP/WebSocket/文件访问有没有越权与注入风险？"
+probe_hint = "核 Host/路径守卫、WebSocket 实现、security 门禁"
+default_quota = { atoms = 6, scopes = 1, deep_read_lines = 400, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A07"
+name = "前端体验与可访问性"
+question = "页面在无数据/慢网/键盘操作下是否可用？"
+probe_hint = "核 a11y 门禁、渲染注册、错误态与空态"
+default_quota = { atoms = 6, scopes = 1, deep_read_lines = 400, recomputations = 1, falsifications = 1, negatives = 1 }
+
+[[angle_catalog]]
+id = "A08"
+name = "架构与可维护性"
+question = "模块边界与重复实现会不会拖慢后续演进？"
+probe_hint = "比对同义实现、单体模块、入口数量"
+default_quota = { atoms = 8, scopes = 2, deep_read_lines = 600, recomputations = 1, falsifications = 1, negatives = 1 }

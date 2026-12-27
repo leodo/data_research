@@ -1,0 +1,19 @@
+schema_version = 3
+id = "F-16"
+round = 2
+scope_id = "S02"
+domain = "maintainability"
+severity = "P2"
+title = "F-4 build_own_iv BS 数学与 option_core 重复 7 函数"
+status = "record-only"
+discovered_utc = "2026-12-27T14:29:08Z"
+evidence = ["A01 逐字对比 build_own_iv.py:75-139 vs option_core.py:150-214，BS price diff=0"]
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "lead"
+at_utc = "2026-12-27T14:31:20Z"
+conclusion = "record-only 待 owner 修复批次"
+verdict = "confirmed"
+method = "对照 R2 ledger atoms 复核"
+rechecks = [{ claim = "证据复跑", how = "命令+退出码", result = "确认" }]

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from tests._harness import Suite
@@ -27,6 +28,17 @@ def main() -> int:
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     for cmd in ("tests.frontend_budget", "tests.nav_contract", "workbench.verify --no-network"):
         s.check(f"AGENTS 必跑含 {cmd}", cmd in agents, cmd)
+    # AGENTS 必跑清单与 CI 执行清单必须一一对齐（不依赖数字注释）：
+    # AGENTS 取行首 `python -m tests.*`；CI 取 `gate tests.*` 与 `run: python -m tests.*`。
+    agents_set = set(re.findall(r"^python -m (tests\.\w+)", agents, re.M))
+    ci_set = set(re.findall(r"gate (tests\.\w+)", ci)) | set(
+        re.findall(r"run: python -m (tests\.\w+)", ci))
+    s.check("AGENTS/CI tests.* 集合非空", bool(agents_set) and bool(ci_set))
+    s.check("AGENTS 必跑含代表性门禁（防空集）",
+            {"tests.manifest_contract", "tests.composite_contract"} <= agents_set,
+            str(sorted({"tests.manifest_contract", "tests.composite_contract"} - agents_set)))
+    s.check("AGENTS\\CI 为空", not (agents_set - ci_set), str(sorted(agents_set - ci_set)))
+    s.check("CI\\AGENTS 为空", not (ci_set - agents_set), str(sorted(ci_set - agents_set)))
     return s.finish()
 
 

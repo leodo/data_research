@@ -1,0 +1,10 @@
+schema_version = 3
+work_package_id = "R2-WP02"
+review_id = "R2"
+stage = "reviewing"
+scope_id = "S01"
+evidence = ["A02 12 atoms：F-1 复现 extra=[strength_932000_cache]，manifest_contract 红；连续性审计硬缺口抛错"]
+next_action = "A03 研究有效性：research_golden n 差 1、stats/lock/snapshot"
+angle_id = "A02"
+unverified = ["strength_932000_cache 修复需 owner 批准（record-only）"]
+files_reviewed = ["workbench/registry.py", "workbench/verify.py", "workbench/pipeline/build_fear_greed.py", "tests/manifest_contract.py"]

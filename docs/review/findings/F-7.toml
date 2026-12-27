@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-7"
+round = 1
+scope_id = "S03"
+domain = "research"
+severity = "P1"
+title = "research_golden 全部 60 行 n 差 1、max Δq=0.11"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["python -m tests.research_golden exit=1 27.6s；L1 parity n=2643 vs 期望 2642，max |ΔIC|=0.0011 max |Δp|=0.0484 max |Δq|=0.11；疑似新交易日追加后夹具未重冻，1e-6 容差过严"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立：全部 60 行 n 比 fixture 大 1，max Δq=0.1103，1e-6 容差见 research_golden.py:91-103"

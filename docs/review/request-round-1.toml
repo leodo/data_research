@@ -1,0 +1,70 @@
+schema_version = 2
+review_id = "R1"
+created_utc = "2026-12-27T13:26:52Z"
+trigger = "首次深度评审：以 review-harness v0.2.0 深度强制轮次评审 data_research 全系统（基线 HEAD f1ec1bd + 未提交 WIP）"
+review_type = "full"
+baseline = "f1ec1bd"
+
+[closeout_policy]
+allow_open_items = true
+archive = true
+
+[[scope_map]]
+scope_id = "S01"
+description = "数据核心与采集治理：workbench 顶层 core/verify/repair/registry/paths + entry/audit/ops"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/*.py", "workbench/entry/**/*.py", "workbench/audit/**/*.py", "workbench/ops/**/*.py"], file_count = 32, loc = 10047 }
+
+[[scope_map]]
+scope_id = "S02"
+description = "数据管道与数据源：workbench/pipeline 全部 builder/fetcher"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/pipeline/**/*.py"], file_count = 45, loc = 16787 }
+
+[[scope_map]]
+scope_id = "S03"
+description = "研究引擎：workbench/research 统计/回测/实验层"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/research/**/*.py"], file_count = 88, loc = 23560 }
+
+[[scope_map]]
+scope_id = "S04"
+description = "复盘与服务与前端：workbench/review+services+web+backtest 与 web/ 前端"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["workbench/review/**/*.py", "workbench/services/**/*.py", "workbench/web/**/*.py", "workbench/backtest/**/*.py", "web/**/*.js", "web/**/*.html", "web/**/*.css"], file_count = 98, loc = 23343 }
+
+[[scope_map]]
+scope_id = "S05"
+description = "测试与门禁体系：tests/ 全部零网络门禁与夹具"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["tests/**/*.py", "tests/fixtures/*"], file_count = 149, loc = 26835 }
+
+[[scope_map]]
+scope_id = "S06"
+description = "文档工具与配置：docs/*.md + tools/*.py + 根配置与 CI"
+entry_criteria = "fill before preflight"
+exit_criteria = "fill before preflight"
+required_commands = []
+risk_level = "medium"
+status = "pending"
+inventory = { globs = ["docs/*.md", "tools/*.py", "*.md", "*.toml", "*.txt", ".github/**/*.yml", ".github/**/*.md"], file_count = 64, loc = 11966 }

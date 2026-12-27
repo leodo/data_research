@@ -1,0 +1,19 @@
+schema_version = 3
+id = "F-13"
+round = 2
+scope_id = "S02"
+domain = "data"
+severity = "P1"
+title = "F-6 上游时点漂移：composite/smoke 同日 IV 差 3.49（n_shift 168/1264）"
+status = "record-only"
+discovered_utc = "2026-12-27T14:29:08Z"
+evidence = ["A01 atom A01-0009/0010：python -m tests.composite_contract exit=1 max_drift=3.4900；上游时点来源未定位（留 A04 unverified）"]
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "lead"
+at_utc = "2026-12-27T14:31:20Z"
+conclusion = "record-only 待 owner 修复批次"
+verdict = "confirmed"
+method = "对照 R2 ledger atoms 复核"
+rechecks = [{ claim = "证据复跑", how = "命令+退出码", result = "确认" }]

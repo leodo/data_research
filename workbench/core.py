@@ -25,6 +25,8 @@ import pandas as pd
 from workbench.paths import ROOT as BASE, DATA
 DATA.mkdir(exist_ok=True)
 
+# TODAY_TAG / TODAY 是 import 时快照，仅作兼容常量；长驻进程跨日后会过期，
+# 动态调用请用 today_tag() / today()（每次调用取当前日期）。
 TODAY_TAG = date.today().strftime("%Y%m%d")          # YYYYMMDD，供 akshare 接口
 TODAY = pd.Timestamp.today().normalize()             # pd.Timestamp，供序列对齐
 

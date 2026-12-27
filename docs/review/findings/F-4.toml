@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-4"
+round = 1
+scope_id = "S02"
+domain = "pipeline"
+severity = "P2"
+title = "build_own_iv 未迁移到 option_core：BS 数学重复 7 函数"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:25Z"
+evidence = ["workbench/pipeline/build_own_iv.py:75-128 norm_cdf/bs_price/bs_iv/delta_iv/fourth_wednesday/third_friday 与 workbench/option_core.py:150-208 近逐行相同；build_own_iv 不 import option_core"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立并修正：实为 6 函数 75-132 vs 150-207（计 parse_strike_name 才 7），option_core.bs_iv 多 S/K None 守卫"

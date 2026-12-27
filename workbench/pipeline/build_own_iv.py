@@ -33,9 +33,7 @@ import io
 import json
 import math
 import os
-import re
 import shutil
-import statistics
 import time
 import urllib.request
 import zipfile
@@ -49,6 +47,8 @@ import numpy as np
 import pandas as pd
 
 from workbench.factor_utils import DATA, write_json_js
+from workbench.option_core import (bs_iv, bs_price, delta_iv, fourth_wednesday,
+                                   norm_cdf, parse_strike_name, third_friday)
 
 START = "2015-02-09"          # 上交所 50ETF 期权上市日；300 从 2019-12 起
 CFFEX_START = "201912"        # CFFEX IO 2019-12 上市；更早月份无期权数据
@@ -57,7 +57,6 @@ CACHE = DATA / "own_iv" / "cache"
 DAYS = CACHE / "days"
 CFFEX = CACHE / "cffex"
 
-N = statistics.NormalDist()
 ETF = ("510050", "510300", "510500", "588000", "588080", "159915", "159919", "159922")
 INDEX = {"000300": "sh000300", "000852": "sh000852", "000016": "sh000016"}
 
@@ -70,71 +69,6 @@ def _write_own_iv_csv(k: str, rows: list[dict]) -> None:
     """写 own_iv/<k>.csv：date 必须在文件里（verify 以首列为日期）。"""
     csv = pd.DataFrame(rows).set_index("date")
     atomic_write_text(DATA / "own_iv" / f"{k}.csv", csv.to_csv())
-
-
-def norm_cdf(x):
-    return N.cdf(x)
-
-
-def bs_price(S, K, T, sig, call=True, r=R):
-    if sig <= 0 or T <= 0:
-        return max(0.0, (S - K) if call else (K - S))
-    d1 = (math.log(S / K) + (r + 0.5 * sig * sig) * T) / (sig * math.sqrt(T))
-    d2 = d1 - sig * math.sqrt(T)
-    if call:
-        return S * norm_cdf(d1) - K * math.exp(-r * T) * norm_cdf(d2)
-    return K * math.exp(-r * T) * norm_cdf(-d2) - S * norm_cdf(-d1)
-
-
-def bs_iv(price, S, K, T, call=True, r=R):
-    if price is None or price <= 0 or T <= 0 or S <= 0 or K <= 0:
-        return None
-    intrinsic = max(0.0, (S - K) if call else (K - S))
-    if price <= intrinsic + 1e-8:
-        return None
-    lo, hi = 1e-4, 3.0
-    if bs_price(S, K, T, hi, call, r) < price:
-        return None
-    for _ in range(70):
-        mid = (lo + hi) / 2
-        if bs_price(S, K, T, mid, call, r) > price:
-            hi = mid
-        else:
-            lo = mid
-    return (lo + hi) / 2
-
-
-def delta_iv(delta, S, K, T, call=True, r=R):
-    """由 Black-Scholes Delta 反推 IV；q=0，r=2%。"""
-    d = abs(float(delta))
-    if not (0.05 < d < 0.95) or T <= 0 or S <= 0 or K <= 0:
-        return None
-    d1 = N.inv_cdf(d) if call else -N.inv_cdf(d)
-    L = math.log(S / K) + r * T
-    disc = d1 * d1 - 2 * L
-    if disc < 0:
-        return None
-    sig = (d1 + math.sqrt(disc)) / math.sqrt(T)
-    return sig if 0.01 < sig < 3 else None
-
-
-def fourth_wednesday(y, m):
-    d = date(y, m, 1)
-    d += timedelta(days=(2 - d.weekday()) % 7)
-    d += timedelta(days=21)
-    return d
-
-
-def third_friday(y, m):
-    d = date(y, m, 1)
-    d += timedelta(days=(4 - d.weekday()) % 7)
-    d += timedelta(days=14)
-    return d
-
-
-def parse_strike_name(name):
-    m = re.search(r"(\d+(?:\.\d+)?)\s*$", str(name))
-    return float(m.group(1)) / 1000.0 if m else None
 
 
 def trade_days():
@@ -192,8 +126,14 @@ def load_px(code):
 
 
 def px_at(s, date_s):
+    """只取索引正好等于 date_s 的当日收盘价；无当日价返回 None。
+
+    绝不取上一交易日：缺当日价时用旧价反推 IV 会把标的价格与期权价格错位
+    （如 11-30 用 11-27 的收盘价），调用方据 None 跳过该标的/该日。
+    """
     try:
-        return float(s.loc[:pd.Timestamp(date_s)].iloc[-1])
+        v = s.loc[pd.Timestamp(date_s)]
+        return float(v) if pd.notna(v) else None
     except Exception:
         return None
 

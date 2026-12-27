@@ -1,0 +1,17 @@
+schema_version = 2
+id = "F-12"
+round = 1
+scope_id = "S06"
+domain = "docs"
+severity = "P3"
+title = "docs 25 篇 md，FEATURES.md 109KB 单文件过大"
+status = "record-only"
+discovered_utc = "2026-12-27T13:32:26Z"
+evidence = ["docs/FEATURES.md 109687 bytes；docs_contract/doc_stats_check 通过但单文件维护成本高，建议按主题拆分（record-only，不阻塞）"]
+done_definition = "owner 批准修复批次并重跑相关门禁"
+review_after = 2027-01-31
+
+[independent_review]
+reviewer = "independent-reviewer"
+at_utc = "2026-12-27T13:36:53Z"
+conclusion = "独立复核成立并限定：docs 顶层 25 篇（递归 70），FEATURES.md 109687 bytes 精确"
