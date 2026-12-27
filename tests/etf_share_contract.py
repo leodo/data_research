@@ -23,8 +23,8 @@ def main() -> int:
     from workbench.pipeline import build_etf_share as M
 
     s.section("1/8 清单与分组")
-    s.check("35 只齐全且代码唯一", len(M.FUNDS) == 35 and len(set(M.CODES)) == 35, str(len(M.CODES)))
-    s.check("沪市 21 / 深市 14", len(M.SSE_CODES) == 21 and len(M.SZSE_CODES) == 14,
+    s.check("36 只齐全且代码唯一", len(M.FUNDS) == 36 and len(set(M.CODES)) == 36, str(len(M.CODES)))
+    s.check("沪市 22 / 深市 14", len(M.SSE_CODES) == 22 and len(M.SZSE_CODES) == 14,
             f"{len(M.SSE_CODES)}/{len(M.SZSE_CODES)}")
     grouped = [f[0] for f in M.FUNDS for _ in (0,)]
     s.check("分组无重复覆盖", sorted(grouped) == sorted(M.CODES))
@@ -256,6 +256,38 @@ def main() -> int:
         s.check(f"catalog 注册 {k}（状态量，不编赔率）",
                 spec.lag_days == 1 and spec.stance == 0 and spec.odds == 0
                 and not spec.evidence and spec.unit == "亿份")
+
+    s.section("9/9 宽表探针「全成分齐」判据（合成 CSV，零网络）")
+    from workbench.entry import start_site as ss
+    from workbench.etf_universe import CODES
+
+    def _mk_wide(tmp, rows):
+        cols = ["date"] + list(CODES)
+        lines = [",".join(cols)]
+        for d, vals in rows:
+            lines.append(",".join([d] + [("" if vals.get(c) is None else str(vals[c]))
+                                          for c in CODES]))
+        (tmp / "etf_share_wide.csv").write_text("\n".join(lines), encoding="utf-8")
+
+    full = {c: 1e10 for c in CODES}
+    partial = dict(full, **{"159915": None})   # 深市缺一只 → 该行不齐（复现周五晚沪市满深市空）
+    with temp_dir() as tmp:
+        _mk_wide(tmp, [("2026-12-24", full), ("2026-12-25", partial)])
+        with patched(ss, DATA=str(tmp)):
+            got = ss._p_etf_share_complete()
+        s.check("末行深市残缺→探针退回最后完整日（触发 run_backfill 补深市 xlsx）",
+                got == "2026-12-24", str(got))
+
+        _mk_wide(tmp, [("2026-12-24", full), ("2026-12-25", full)])
+        with patched(ss, DATA=str(tmp)):
+            got = ss._p_etf_share_complete()
+        s.check("全成分齐→探针返回末行日期（不误触发重跑）", got == "2026-12-25", str(got))
+
+        _mk_wide(tmp, [("2026-12-24", partial), ("2026-12-25", partial)])
+        with patched(ss, DATA=str(tmp)):
+            got = ss._p_etf_share_complete()
+        s.check("无完整日→回退旧探针末行日期（不恒 None 空转）", got == "2026-12-25", str(got))
+
     return s.finish()
 
 

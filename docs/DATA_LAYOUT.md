@@ -83,9 +83,9 @@ data/
 │                            cache/czce|shfe|gfex/（商品官方日档整文件按日缓存，gzip）、cache/dce/（sina 快照逐日积累，日增差分用）、
 │                            cache/oi_stats/（官方每日汇总持仓信任锚）、cache/_compressed_index.json（压缩清单/回滚用）、
 │                            index_eod.csv / index_src_*.csv（日期覆盖索引，REGISTRY L1/L2 门禁用）
-├─ etf_share_wide.csv         35 只宽基 ETF 份额宽表（date + 35 代码，单位份；沪市交易所日频 + 深市 TDX F10 回填，只增不减）
+├─ etf_share_wide.csv         36 只宽基 ETF 份额宽表（date + 36 代码，单位份；沪市交易所日频 + 深市 TDX F10 回填，只增不减）
 ├─ etf_share_index.csv        按 13 个指数分组的份额（亿份，REGISTRY 序列）
-├─ etf_share_total.csv        35 只合计份额（亿份，REGISTRY 序列）
+├─ etf_share_total.csv        36 只合计份额（亿份，REGISTRY 序列）
 ├─ etf_share_tdx_cnfebd.csv   通达信 F10 日频份额原表（code,date,shares,change_wan,change_pct；万份→份，需本机终端）
 ├─ etf_share_quarterly.csv    东财 F10 季末份额锚点（date,code,shares_yi；季末口径，不进日频图）
 ├─ etf_share_audit.json       份额宽表日期覆盖审计（深市起点/硬缺口，T+1 口径）

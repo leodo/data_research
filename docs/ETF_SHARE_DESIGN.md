@@ -170,7 +170,7 @@ etf_share_index.csv: date,hs300,sz50,zz500,zz1000,kcb,cyb,a500   # 单位：亿�
 
 - **换算口径**：净买卖额(亿元) = Σ_i (当日份额_i − 最近可得份额_i) × 当日收盘价_i，近 21 个交易日逐日合计。份额来自本仓库日频宽表（沪市官方 + 深市 TDX），收盘价来自新浪 `fund_etf_hist_sina` 日收盘全历史（东财 push2 限流时的平行源，仓库已有 sina 基建），落 `data/etf_price_daily.csv`（date,code,close，只增不减、同日覆盖），登记 `workbench.registry.REGISTRY`（key=etf_price_daily，step=etf_share，panel=True），由 `build_etf_share.update_price_cache` 采集并盖章 manifest。
 - **份额不齐日处理**：某基金当日无份额或前值间隔 >5 交易日或当日无收盘时跳过该基金并计入 `n_funds`，不插值、不伪造；净买卖额≠国家队仓位（公开数据不揭示申赎主体），前端文案显式声明。
-- **派生位置**：纯复盘派生层（`workbench/review/sections/etf_share.py` 计算 `flow` payload），零网络、零新 DAG 步；前端 `web/lib/review/charts.js` 加柱状图（红=净申购 / 绿=净赎回，A 股口径），`sections.js` rvEtfShare 加标题与口径说明。图表日期止于份额宽表末日（T+1），收盘价当日已有——图表整体滞后份额一天，次晨调度档补齐份额后自动前进。
+- **派生位置**：纯复盘派生层（`workbench/review/sections/etf_share.py` 计算 `flow` payload），零网络、零新 DAG 步；前端 `web/lib/review/charts.js` 加柱状图（红=净申购 / 绿=净赎回，A 股口径），`sections.js` rvEtfShare 加标题与口径说明。图表日期止于份额宽表末日（T+1），收盘价当日已有——图表整体滞后份额一天，次晨调度档补齐份额后自动前进（2026-12-26 探针修复后深市 xlsx 凌晨发布即被小时档合并，当日傍晚可补齐，详见 §13）。
 - **验收**：`tests.review_contract` / `tests.narrative_contract` / `tests.frontend_unit` / `tests.frontend_check` / `tests.frontend_budget` / `tests.a11y_check` / `tests.css_contract` / `tests.manifest_check` / `tests.page_publish_gate` 全过；`workbench.verify --no-network` 92 序列仅 2 个既有 FAIL（SSE 期权风险指标源 8 日硬缺口、申万行业 PE 2017-2021 历史缺口），与本次无关；playwright 实测 review.html 章节内 canvas 正常渲染、无 pageerror。
 
 ## 12. 增补（2026-12-18）：样本扩至 35 只对齐对方页面口径
@@ -178,3 +178,16 @@ etf_share_index.csv: date,hs300,sz50,zz500,zz1000,kcb,cyb,a500   # 单位：亿�
 - **起因**：用户核对发现对方页面 12-16 净买入 +141.19 亿 vs 我方 +102.4 亿。逐只对账（对方 `_etf_data.json`/`latest.json`）证明差额 38.9 亿**全部来自样本范围**：对方 35 只 / 13 类别，我方当时仅 16 只 / 6 组；我方 16 只在对方口径下合计 102.4 亿与自算逐只吻合（单只差 ≤0.1 亿，系对方用当日净值、我方用当日收盘价的舍入级差异）。最大单项为 560010 广发中证1000ETF +39.5 亿（中证1000 类别对方 5 只、我方仅 2 只）。
 - **扩样本**：`workbench/etf_universe.py` FUNDS 扩至 35 只 / 13 组（与对方 scope 逐只对齐）；`build_etf_share.py` 新增 `backfill_sse_columns`——宽表新增沪市代码无历史时逐日重抓全市场官方表只补该列（约 2173 请求一次性后台跑）；深市新增代码走 TDX cnfebd（约一年历史，与现有深市同边界）；季末锚点与新浪收盘缓存自动循环新代码。前端 `sections.js` gkeys 扩至 13 组；`tests/etf_share_contract.py` 计数同步（35/21/14）。
 - **校验**：扩样后 12-16 净买卖额应 ≈ 对方 141.2 亿（收盘价 vs 净值舍入级差异允许 ±1 亿）；若偏离超此说明采集链有新错位，按 §11 对账脚本复查。
+
+## 13. 增补（2026-12-26）：宽表探针「全成分齐」判据修复深市当日断链
+
+- **根因**：`start_site` etf_share 步探针旧为 `_p_csv("etf_share_wide.csv")`（只取宽表末行日期）。深交所官方 xlsx 凌晨才发布、TDX 恒滞后一天，周五晚宽表末行恒为「沪市满、深市空」；末行日期==应到日（周六 expected=12-25）→ 探针判新鲜跳过 `run_backfill` → 唯一能补深市当日的 SZSE 官方 xlsx 合并步骤锁死，深市当日值拖到次交易日 expected 前进才被动补进，净买卖柱状图恒滞后一天。周六 10:10 轮 review 已重跑（上游触发）但 etf_share 整步缺席——探针缝隙使采集链跳过。与 12-25 批修的 apply_tdx 整列抹值是两个环节：那次修「当晚 xlsx 有值却被抹掉」，这次修「探针跳过导致 xlsx 合并根本不执行」。
+- **修复**：探针改 `_p_etf_share_complete`——取「当日全成分齐（35/35）」最大日期；末行深市残缺时退回上一完整日 → own<exp 判 stale → 每小时重跑补深市 xlsx 自愈；无完整日（深市接入前 2025-12-09）回退旧 `_csv_last` 避免恒 None 空转。复盘 35/35 门槛（2eb4409）不动——它正确排除残缺日，锅在上游探针把唯一能补数的一环跳过。
+- **验证**：实跑采集链宽表 12-25 补全 35/35（审计硬缺口 0），复盘重建柱状图末根=12-25 +122.9 亿（35 只口径，逐只与同花顺 12-25 快讯吻合：510330 +75.9/76.13、159915 +32.4/32.71、510300 +13.7/13.74、560010 +10.7/10.80）；122.9 亿≠同花顺宽基 200.94 亿——35 只清单缺当日第一名 588060 广发科创50（+80.33 亿），属清单覆盖缺口非数据 bug（§14 补入）。`tests.etf_share_contract` 新增 9/9 探针判据段 ALL PASS；governance_gate/plan_shadow/runner_check/dag_contract 复跑全绿。详见 CHANGELOG 2026-12-26。
+
+## 14. 增补（2026-12-26）：清单补 588060 广发科创50，对齐同花顺宽基口径
+
+- **起因**：§13 修复后 12-25 净买卖柱状图末根=122.9 亿（35 只口径），仍低于同花顺宽基 200.94 亿。逐只对账定位差额主因为清单缺当日净流入第一名 **588060 广发科创50ETF**（同花顺 12-25 +80.33 亿，对方清单亦含；我方 kcb 组原有 588000/588080/588050 三只，独缺此只）。
+- **改动**：`workbench/etf_universe.py` FUNDS 增 `("588060","广发科创50ETF","kcb","SSE","科创50")`（36 只 / 13 组，kcb 组已存在无需新增组）；全仓「35只」计数标签同步改 36只（registry.py source×2、start_site.py label+探针注释、build_etf_share.py docstring/注释/stamp/argparse 共 6 处、review/catalog.py note、review/sources.py 注释、review/sections/etf_share.py 注释、governance_gate.py 注释、tests/etf_share_contract.py 计数断言 36/22/14、DATA_LAYOUT.md×2）。
+- **回填**：588060 为上交所代码，`build_etf_share.backfill_sse_columns` 检测到历史为空自动全日历重抓官方表补该列（约 2180 请求一次性后台跑）；新浪日收盘缓存自动循环新代码；复盘 flow 门槛随之变 36/36。
+- **验证**：回填后复盘重建（宽表 36 列、12-24/12-25 均 36/36 齐、588060 历史 2021-07-29 起 1312 行、审计硬缺口 0），12-25 净买卖末根由 122.9 亿（35只）升至 **202.8 亿（36只）**，与同花顺宽基 200.94 亿仅差 1.86 亿（0.9%，收盘价 vs 净值舍入级）——收敛达成；588060 当日 Δ份额 +102 亿份（114.07→216.07）× 收盘 ≈ +80 亿，与同花顺单只 +80.33 亿吻合。12-24 由 89.0→88.8（588060 当日微负贡献）。`tests.etf_share_contract`（36/22/14 计数）+ governance_gate + docs_contract + review_contract 复跑全绿。详见 CHANGELOG 2026-12-26。

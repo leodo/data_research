@@ -109,6 +109,30 @@ def _csv_last(path, col=None) -> str | None:
         return _probe_error(path, e)
 
 
+def _p_etf_share_complete() -> str | None:
+    """宽表探针：取「当日全成分齐（36/36）」的最大日期。
+
+    深交所官方 xlsx 凌晨才发布、TDX 恒滞后一天，周五晚宽表末行恒为「沪市满、深市空」。
+    旧探针 _csv_last 只看末行日期：末行==应到日→判新鲜跳过 run_backfill→唯一能补深市
+    当日的 xlsx 合并步骤锁死，深市值拖到次交易日才被动补进（复盘净买卖柱状图恒滞后一天，
+    2026-12-25 用户可见：最后一根柱子停在 12-24）。退回上一个完整日→own<exp→每小时重跑
+    补深市 xlsx，数据就绪即自愈。无完整日（深市接入前 2025-12-09）沿用旧探针避免恒 None 空转。
+    """
+    path = os.path.join(DATA, "etf_share_wide.csv")
+    try:
+        from workbench.etf_universe import CODES
+        import pandas as pd
+        df = pd.read_csv(path, dtype=str)
+        df["_d"] = pd.to_datetime(df.iloc[:, 0], errors="coerce")
+        df = df.set_index("_d").reindex(columns=list(CODES))
+        complete = df.notna().all(axis=1)
+        if not complete.any():
+            return _csv_last(path)
+        return complete[complete].index.max().strftime("%Y-%m-%d")
+    except Exception as e:
+        return _probe_error(path, e)
+
+
 def _json_date(path, *keys) -> str | None:
     """依次尝试 keys 里的路径取值（支持 'meta.date' 这种点号路径）。"""
     try:
@@ -276,8 +300,11 @@ STEPS_RAW = [
     dict(key="etf_ratio", group="mood", label="300ETF占比",
          module="workbench.pipeline.build_etf_ratio", probe=_p_csv("mood_etf_ratio.csv"), lag=1,
          audit="mood_etf_ratio_audit.json"),
-    dict(key="etf_share", group="etf", label="宽基ETF份额(35只)",
-         module="workbench.pipeline.build_etf_share", probe=_p_csv("etf_share_wide.csv"), lag=0,
+    # 2026-12-26 探针修复：深市官方 xlsx 凌晨发布、TDX 恒滞后一天，宽表末行恒为
+    # 「沪市满、深市空」；旧探针只看末行日期→判新鲜跳过 run_backfill→深市当日值锁死到
+    # 次交易日。改取「全成分齐」最大日期→残缺日判 stale→每小时补深市 xlsx 自愈。
+    dict(key="etf_share", group="etf", label="宽基ETF份额(36只)",
+         module="workbench.pipeline.build_etf_share", probe=_p_etf_share_complete, lag=0,
          audit="etf_share_audit.json"),
     # 2026-12-18 lag 1→0：原 lag=1 期望日=T-1 与宽表尾恒相等→探针恒判新鲜→小时轮永不补当日
     # （用户见「每日净买卖合计」停在 T-1）。lag=0 期望日=当日：源未发布时每小时重抓一次

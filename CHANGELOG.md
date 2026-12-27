@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-26 — 宽基净买卖探针断链修复：宽表末行「沪市满深市空」判新鲜跳过 run_backfill，深市当日值锁死到次交易日
+
+- **根因**：`start_site` etf_share 步探针旧为 `_p_csv("etf_share_wide.csv")`（只取宽表末行日期）。深交所官方 xlsx 凌晨才发布（同花顺 12-26 00:51 即发 12-25 快讯）、TDX 恒滞后一天，周五晚宽表末行恒为「沪市 21/35 满、深市 0/14 空」；末行日期==应到日（周六 expected=12-25）→ 探针判新鲜跳过 `run_backfill` → 唯一能补深市当日的 SZSE 官方 xlsx 合并步骤（`build_etf_share.run_backfill` 末段）随之锁死，深市 12-25 值要等下一个交易日 expected 前进才被动补进。复盘净买卖柱状图据此恒滞后一天（12-25 用户可见：最后一根柱子停在 12-24=89.0 亿）。周六 10:10 轮 review 已重跑（run log `20261226-101000-738.jsonl`：review ok、probe 12-25→12-25 advanced=False 上游触发），但 etf_share 不在该轮步骤里——探针缝隙使采集链整步缺席。与 12-25 批修的 apply_tdx 整列抹值是两个环节：那次修「当晚 xlsx 有值却被抹掉」，这次修「探针跳过导致 xlsx 合并根本不执行」。
+- **修复**：etf_share 探针改 `_p_etf_share_complete`——取「当日全成分齐（35/35）」最大日期；末行深市残缺时退回上一个完整日（12-24）→ own<exp 判 stale → 每小时重跑 run_backfill 补深市 xlsx，数据就绪即自愈；无完整日（深市接入前 2025-12-09）回退旧 `_csv_last` 避免恒 None 空转。复盘 35/35 门槛（2eb4409）不动——它正确排除残缺日，锅在上游探针把唯一能补数的一环跳过。
+- **手动验证（修复即时生效）**：实跑 `python -m workbench.pipeline.build_etf_share`——SZSE 官方 xlsx 直连合并 12 日（20261210~20261225），宽表 12-25 补全 35/35（审计硬缺口 0）；`python -m workbench.review.build` 重建复盘，净买卖柱状图末根=12-25 +122.9 亿（35 只口径），窗口合计 2009.6 亿。逐只与同花顺 12-25 快讯吻合：510330 华夏沪深300 +75.9 vs 76.13、159915 易方达创业板 +32.4 vs 32.71、510300 华泰柏瑞沪深300 +13.7 vs 13.74、560010 广发中证1000 +10.7 vs 10.80。122.9 亿≠同花顺宽基 200.94 亿——35 只清单缺当日第一名 588060 广发科创50（+80.33 亿），属清单覆盖缺口非数据 bug。
+- **测试**：tests.etf_share_contract 新增 9/9 探针判据段（末行残缺退回完整日 / 全齐返回末行 / 无完整日回退旧探针）ALL PASS；governance_gate / plan_shadow / runner_check / dag_contract 复跑全绿（exit=0）。文档 ETF_SHARE_DESIGN.md §11 过时说法更新 + 新增 §13。
+
+## 2026-12-26 — 宽基清单补 588060 广发科创50：对齐同花顺宽基净流入口径（36 只）
+
+- **起因**：探针断链修复（上条）后 12-25 净买卖柱状图末根=122.9 亿（35 只口径），仍低于同花顺宽基 200.94 亿。逐只对账定位差额主因=清单缺当日净流入第一名 **588060 广发科创50ETF**（同花顺 12-25 +80.33 亿，对方清单亦含；我方 kcb 组原有 588000/588080/588050，独缺此只）。
+- **改动**：`workbench/etf_universe.py` FUNDS 增 `("588060","广发科创50ETF","kcb","SSE","科创50")`（36 只 / 13 组，kcb 组已存在）；全仓「35只」计数标签同步改 36只——registry.py source×2、start_site.py label+探针注释、build_etf_share.py docstring/注释/stamp source/argparse 共 6 处、review/catalog.py note、review/sources.py 注释、review/sections/etf_share.py 注释、governance_gate.py 注释、tests/etf_share_contract.py 计数断言（36/22/14）、DATA_LAYOUT.md×2。
+- **回填**：588060 为上交所代码，`backfill_sse_columns` 检测历史为空自动全日历重抓官方表补该列（约 2180 请求一次性后台跑）；新浪日收盘缓存自动循环新代码；复盘 flow 门槛随之 36/36。
+- **验证**：回填后复盘重建（宽表 36 列、12-24/12-25 均 36/36 齐、588060 历史 2021-07-29 起 1312 行、审计硬缺口 0、价格缓存 +1312 行），12-25 净买卖末根由 122.9 亿（35只）升至 **202.8 亿（36只）**，与同花顺宽基 200.94 亿仅差 1.86 亿（0.9%，收盘价 vs 净值舍入级）；588060 当日 Δ份额 +102 亿份（114.07→216.07）× 收盘 ≈ +80 亿，与同花顺单只 +80.33 亿吻合；12-24 由 89.0→88.8（588060 微负贡献）。tests.etf_share_contract（36/22/14）+ governance_gate + docs_contract + review_contract 复跑全绿。文档 ETF_SHARE_DESIGN.md 新增 §14。
+
 ## 2026-12-25 — CI 门禁收尾批：ruff 阻塞清零 + l1_golden 排序固定 + scipy 补钉 + 文档同步批（3224f1c/6d54dc8/02f7f34）
 
 - **ruff 阻塞门禁清零（3224f1c）**：CI 末步 `ruff check workbench tests tools` 本地从未跑过，实测 84 错——`ruff --fix` 自动修 66（W293/W291 空白类）+ 手工修 17：F821 未定义 tag×6（六个 pipeline builder 覆盖度守卫 except 分支引用未定义变量，改与相邻日志行同款硬编码前缀 fund_position/holder_change/margin/money_supply/pb/repurchase）、E402 文件中段 import 加 noqa×3（registry 申万码导入、executability_probe4×5）、W293 docstring 空行尾随空格×3、E731 lambda 赋值改 def×6（build_leek_report×4、stoprule_rehearsal×1）。复跑 module_contract/governance_gate/error_budget/docs_contract/frontend_unit 全绿。
