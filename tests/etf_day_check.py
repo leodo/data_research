@@ -43,6 +43,14 @@ def main() -> int:
 
     check(len(rows) == 36, f"行数 {len(rows)} != 36")
     check(meta.get("n") == len(rows), "meta.n 与行数不一致")
+    # 指数分组：每行 group 在 13 组内且 13 组齐全（前端按组筛选的数据基础）
+    GROUPS = {"hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500",
+              "cyb50", "sz100", "zz800", "msci_a50", "sh180", "sh180fin"}
+    seen_groups = set()
+    for r in rows:
+        check(r.get("group") in GROUPS, f"{r.get('code')} group={r.get('group')!r} 不在 13 组内")
+        seen_groups.add(r.get("group"))
+    check(seen_groups == GROUPS, f"13 组不齐全：缺 {sorted(GROUPS - seen_groups)}")
     turns = [r.get("turnover") or 0 for r in rows]
     check(turns == sorted(turns, reverse=True), "行未按成交额降序")
 

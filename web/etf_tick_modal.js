@@ -34,6 +34,20 @@
     current = null;
   }
 
+  function setLoading(text) {
+    var el = document.getElementById("etfTickLoading");
+    if (!el) return;
+    el.style.display = "flex";
+    if (text) {
+      var t = document.getElementById("etfTickLoadingText");
+      if (t) t.textContent = text;
+    }
+  }
+  function hideLoading() {
+    var el = document.getElementById("etfTickLoading");
+    if (el) el.style.display = "none";
+  }
+
   function buildModal(code, name, metric, date) {
     close();
     metric = (metric === "hand" || metric === "amount" || metric === "turnover") ? metric : "amount";
@@ -54,7 +68,12 @@
       '<button type="button" id="etfTickClose">关闭</button>' +
       '</span></div>' +
       '<div id="etfTickSummary" class="etf-tick-summary">加载中…</div>' +
+      '<div class="etf-tick-chart-wrap">' +
       '<div id="etfTickChart" style="height:360px;width:100%"></div>' +
+      '<div id="etfTickLoading" class="etf-tick-loading">' +
+      '<div class="etf-tick-loadbar"><i></i></div>' +
+      '<div id="etfTickLoadingText" class="etf-tick-loading-text">加载中…</div>' +
+      '</div></div>' +
       '<div class="etf-tick-note">最新交易日：腾讯 getMingxiV2 分笔（约 3 秒一笔合并），首次打开回填全天、再打开只补缺失段；' +
       '净买入 B 加、S 减、M（中性盘）不计；累计成交额为 B+S+M 全部成交金额之和；' +
       '历史日期：通达信行情服务器分笔（分钟精度，B 加、S 减、M（中性盘）不计）；关闭弹窗后服务端停轮询，last_seq 定格。</div>' +
@@ -101,6 +120,7 @@
     if (!current || !d || !/^\d{8}$/.test(d)) return;
     current.viewDate = (d === current.liveDate) ? null : d;  // 选到最新日 → 回实时
     if (current.timer) clearTimeout(current.timer);
+    setLoading("加载中…");
     poll();
   }
 
@@ -130,6 +150,9 @@
         }
         renderMeta(d);
         if (d.ok && d.points && d.points.length) draw(d);
+        else if (d.ok) setLoading(d.status === "backfilling"
+          ? "回填中…已收 " + (d.n || 0) + " 笔" : "加载中…");
+        else setLoading("加载失败：" + (d.error || "无数据"));
         if (d.history) return;  // 历史日静态，不轮询
         schedule(d.ok && d.status === "ready" ? 10000 : 1000);
       })
@@ -137,6 +160,7 @@
         if (!current) return;
         var sum = document.getElementById("etfTickSummary");
         if (sum) sum.textContent = "请求失败，1 秒后重试…";
+        setLoading("请求失败，1 秒后重试…");
         schedule(1000);
       });
   }
@@ -242,12 +266,14 @@
             itemStyle: { color: "#6ea8d8", opacity: 0.55 } }
         ]
       }, true);
+      hideLoading();
     }
     if (window.echarts) { ensureDraw(); return; }
     if (window.WB && window.WB.lazyECharts) {
       window.WB.lazyECharts.ensure().then(ensureDraw).catch(function () {
         var sum = document.getElementById("etfTickSummary");
         if (sum) sum.textContent = "图表脚本加载失败，请刷新重试";
+        setLoading("图表脚本加载失败，请刷新重试");
       });
     }
   }

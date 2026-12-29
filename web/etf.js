@@ -20,6 +20,15 @@
   }
   function pctCls(p) { return p == null ? "" : (p > 0 ? "up" : p < 0 ? "down" : ""); }
 
+  // 按指数筛选：顺序与 workbench.etf_universe.GROUPS 一致，行 group 字段由构建器写入
+  var GROUP_ORDER = ["hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500",
+                     "cyb50", "sz100", "zz800", "msci_a50", "sh180", "sh180fin"];
+  var GROUP_LABEL = { hs300: "300", sz50: "50", zz500: "500", zz1000: "1000",
+                      kcb: "科创50", cyb: "创业板", a500: "A500", cyb50: "创业板50",
+                      sz100: "深证100", zz800: "中证800", msci_a50: "MSCI A50",
+                      sh180: "上证180", sh180fin: "上证180金融" };
+  var etfFilter = "all";  // 跨翻日保留；"all" = 显示全部
+
   function render() {
     var data = window.ETF_DAY_DATA;
     if (!data || !Array.isArray(data.rows)) {
@@ -92,6 +101,28 @@
         (meta.caveats && meta.caveats.length ? " " + meta.caveats.join(" ") : "");
     }
 
+    // 按指数筛选：统计各组只数，生成按钮；选中组只显示该组 ETF（汇总卡仍为全部 36 只）
+    var counts = {};
+    rows.forEach(function (r) { if (r.group) counts[r.group] = (counts[r.group] || 0) + 1; });
+    if (etfFilter !== "all" && !counts[etfFilter]) etfFilter = "all";
+    var filterEl = document.getElementById("etfFilter");
+    if (filterEl) {
+      var btns = ['<button type="button" data-filter="all" aria-pressed="' +
+        (etfFilter === "all") + '" class="' + (etfFilter === "all" ? "active" : "") +
+        '">显示全部 <span class="cnt">' + rows.length + '</span></button>'];
+      GROUP_ORDER.forEach(function (g) {
+        if (!counts[g]) return;
+        btns.push('<button type="button" data-filter="' + g + '" aria-pressed="' +
+          (etfFilter === g) + '" class="' + (etfFilter === g ? "active" : "") + '">' +
+          esc(GROUP_LABEL[g] || g) + ' <span class="cnt">' + counts[g] + '</span></button>');
+      });
+      filterEl.innerHTML = btns.join("");
+      Array.prototype.forEach.call(filterEl.querySelectorAll("button"), function (b) {
+        b.onclick = function () { etfFilter = b.getAttribute("data-filter"); render(); };
+      });
+    }
+    var shown = etfFilter === "all" ? rows : rows.filter(function (r) { return r.group === etfFilter; });
+
     var table = document.getElementById("etfTable");
     if (table) {
       var head =
@@ -107,7 +138,7 @@
         '<th>约合<span class="th-sub">亿元</span></th>' +
         '<th>规模<span class="th-sub">亿元（最新份额 × 当日收盘）</span></th>' +
         "</tr></thead><tbody>";
-      var body = rows.map(function (r) {
+      var body = shown.length ? shown.map(function (r) {
         var pct = r.pct == null ? "—" : (r.pct > 0 ? "+" : "") + r.pct.toFixed(2) + "%";
         return "<tr>" +
           '<td><button type="button" class="etf-tick-link" data-etf-code="' + esc(r.code) + '" data-etf-name="' + esc(r.name) + '" data-etf-metric="amount" data-etf-date="' + esc(r.date) + '">' + esc(r.display || (r.name + " · " + r.code)) + "</button></td>" +
@@ -120,7 +151,7 @@
           '<td class="' + (isShareFresh(r) ? pctCls(r.share_change) : "") + '">' + (isShareFresh(r) ? yiFen(r.share_change) : "—") + "</td>" +
           '<td class="' + (isShareFresh(r) ? pctCls(r.share_amount) : "") + '">' + (isShareFresh(r) ? yiSigned(r.share_amount) : "—") + "</td>" +
           "<td>" + yi(r.scale) + "</td></tr>";
-      }).join("");
+      }).join("") : '<tr><td colspan="8" class="muted">该指数暂无数据</td></tr>';
       table.innerHTML = head + body + "</tbody>";
     }
 

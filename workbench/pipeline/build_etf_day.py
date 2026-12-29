@@ -358,7 +358,7 @@ def build(date: str | None = None) -> dict:
             if close:
                 scale = sh_new * close
         rows.append({
-            "code": code, "name": name, "display": display, "date": date,
+            "code": code, "name": name, "group": _group, "display": display, "date": date,
             "close": close, "pct": pct,
             "turnover": turnover,
             "busiest_slot": busiest_slot, "busiest_amount": busiest_amount,

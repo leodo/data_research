@@ -54,18 +54,6 @@
 .day-pager{margin-top:8px;display:flex;gap:6px;justify-content:flex-end}
 .day-pager button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
 .day-pager button:disabled{opacity:.45;cursor:default}
-.etf-tick-link{background:none;border:0;padding:0;margin:0;font:inherit;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.etf-tick-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
-.etf-tick-dialog{background:var(--bg-card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(920px,100%);max-height:92vh;overflow:auto;padding:16px 18px}
-.etf-tick-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.etf-tick-meta{font-size:12px;color:var(--text-3)}
-.etf-tick-tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-.etf-tick-tools button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
-.etf-tick-tools button.on{color:var(--ink);border-color:var(--brand);font-weight:700}
-.etf-tick-tools button:disabled{opacity:.45;cursor:default}
-.etf-tick-tools input[type="date"]{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 8px;font-size:12px}
-.etf-tick-summary{font-size:12.5px;color:var(--text-2);margin:10px 0}
-.etf-tick-note{font-size:11.5px;color:var(--text-3);line-height:1.7;margin-top:8px}
 .bar{height:6px;background:var(--bg-soft);border-radius:4px;overflow:hidden;margin-top:5px}
 .bar>i{display:block;height:100%;background:var(--brand)}
 .mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
@@ -75,6 +63,11 @@
 .mini .ms{font-size:11px;color:var(--text-3);line-height:1.7;margin-top:4px}
 .struct-sec{margin-top:18px}
 .tbl .note-cell{color:var(--text-3)}
+.etf-filter{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.etf-filter button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}
+.etf-filter button:hover{border-color:var(--brand);color:var(--brand)}
+.etf-filter button.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+.etf-filter .cnt{opacity:.75;font-size:11px}
 @media(max-width:980px){.summary{grid-template-columns:1fr}.mini-grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -136,6 +129,7 @@
             <div class="sec-sub">按当日成交额从大到小。点击 ETF 名称打开逐笔累计成交额曲线；「份额变化」为最新已公布日 vs 上一公布日，「约合」按最新份额日收盘折算。规模 = 最新份额 × 当日收盘。</div></div>
           <div class="pill neutral">单位：亿元 / 亿份</div>
         </div>
+        <div class="etf-filter" id="etfFilter" role="group" aria-label="按指数筛选"></div>
         <div class="tbl-wrap">
           <table class="tbl" id="etfTable"></table>
         </div>
