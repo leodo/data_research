@@ -6,6 +6,7 @@
     { title: "市场数据", items: [
       ["futures.html", "⇄", "期指持仓"],
       ["futures_premium.html", "⇅", "期指升贴水"],
+      ["etf.html", "▣", "宽基 ETF"],
       ["us.html", "◭", "暗盘行情"],
       ["cb.html", "◎", "可转债"]
     ] },

@@ -65,7 +65,7 @@ python start_site.py --force    # 忽略新鲜度，36 步全部按增量口径�
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
-python start_site.py --no-schedule   # 关闭 16:10–23:10 每小时 + 周六 10:10 的定时增量
+python start_site.py --no-schedule   # 关闭 16:10–23:10 每小时 + 00:10 + 周六 10:10 的定时增量
 python serve.py                 # 只起静态服务，不更新数据（调试页面时用）
 ```
 

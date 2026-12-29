@@ -520,7 +520,7 @@ def run_backfill(wide: pd.DataFrame, *, max_days: int | None = None,
                  include_snapshot: bool = True, include_tdx: bool = True
                  ) -> tuple[pd.DataFrame, int, dict]:
     # 待抓窗口扩到「最近收盘交易日」当日（expected(0)）：上交所官方表当晚 ~19:30-22:30 发布、
-    # 深交所 xlsx 当晚发布，小时档 16:10-23:10 自动在发布后首槽补齐当日；早槽空表不写行、下槽重试。
+    # 深交所 xlsx 常在 23:10 后至午夜发布，小时档 16:10-23:10 + 00:10 自动在发布后首槽补齐当日；早槽空表不写行、下槽重试。
     fetch_end = Clock(tuple(core.trade_dates(START))).expected(0).strftime("%Y%m%d")
     cal = core.trade_dates(START, fetch_end)
     # 交易日历用 YYYYMMDD，宽表索引用 YYYY-MM-DD；统一后再判断断点，避免重跑全量。

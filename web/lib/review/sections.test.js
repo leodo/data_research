@@ -135,9 +135,15 @@ test("rvNarrative: 导读（今天变了什么/这些数怎么读）、分位较
 test("rvStructure/rvEtfShare: 坐标表唯一、ETF 双口径表与图表占位", () => {
   const st = S.rvStructure({quadrants: [], consensus: [], coordinates: []});
   assert.equal(st.split('<span class="sec-title">历史同分位坐标</span>').length - 1, 1);
+  // 2026-12-30 拆分：结构层（走势/留存比表）迁入 etf.html；复盘只留结论 + 链接。
   const es = S.rvEtfShare({});
-  assert.ok(es.includes("chart-rv-etf-share") && es.includes("同口径留存比"));
-  assert.ok(es.includes("季末锚点留存比") && es.includes("绝不互除"));
+  assert.ok(es.includes('href="etf.html"') && !es.includes("chart-rv-etf-share"));
+  const slim = S.rvEtfShare({
+    flow: { days: [{ date: "2026-12-29" }, { date: "2026-12-28" }], total_yi: 2024.6, n_pos: 1 },
+    lines: ["近 2 个交易日 36 只合计净买卖约 +2024.6 亿元"],
+  });
+  assert.ok(slim.includes("近 2 个交易日净买卖合计") && slim.includes("2025 亿元"));
+  assert.ok(slim.includes("近 2 个交易日 36 只合计净买卖约 +2024.6 亿元"));
 });
 
 test("rvTrajectory: 缺数据降级告警；有数据渲染 A2 状态 + 窗表 + 样本不足标记", () => {

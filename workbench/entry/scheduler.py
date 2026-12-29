@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """增量刷新调度：算下一次触发时刻，而不是每 20 秒轮询。
 
-收盘后 16:10 起每小时检查一次，直到 23:10（交易日与非交易日 alike）；
+收盘后 16:10 起每小时检查一次，直到 23:10，另加次日 00:10 一档
+（深交所官方 xlsx 常在 23:10 后至午夜发布，如 12-25/12-28 两次均如此，
+无 00:10 档则当日净买卖柱状图要等次日 16:10 才补齐）；交易日与非交易日 alike；
 周六额外保留 10:10 的周频档。每次只跑探针判定落后的步骤，产物已到
 应到日期的步骤会跳过，不重复抓。
 
@@ -12,9 +14,9 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-# 16:10 / 17:10 / … / 23:10：覆盖收盘后到深夜的数据披露窗口。
+# 00:10 / 16:10 / 17:10 / … / 23:10：覆盖收盘后到深夜的数据披露窗口。
 # 沿用 :10 而不是整点，是为了避开整点系统任务，也与既有日志/文档口径一致。
-HOURLY_SLOTS = tuple((h, 10) for h in range(16, 24))
+HOURLY_SLOTS = ((0, 10),) + tuple((h, 10) for h in range(16, 24))
 SATURDAY_EXTRA_SLOTS = ((10, 10),)
 
 
@@ -44,5 +46,5 @@ def slot_tag(t: datetime) -> str:
 
 
 def is_hourly_slot(t: datetime) -> bool:
-    """是否属于 16–23 点的每小时重试窗口（供日志/诊断使用）。"""
+    """是否属于 00:10 / 16–23 点的每小时重试窗口（供日志/诊断使用）。"""
     return (t.hour, t.minute) in HOURLY_SLOTS

@@ -26,7 +26,7 @@
     python start_site.py --deep      # 与 --force 同时用：向子脚本传 --force 做全历史重算（很慢）
     python start_site.py --only=cb,mood   # 只允许指定分组（或步骤名）参与更新
     python start_site.py --workers=2      # 按 depends 分层并行（默认 1；需已修跨进程节流）
-    python start_site.py --no-schedule    # 关闭每日 16:10–23:10 每小时 + 周六 10:10 的定时增量
+    python start_site.py --no-schedule    # 关闭每日 16:10–23:10 + 00:10 每小时 + 周六 10:10 的定时增量
 
 启动顺序：先绑定端口开放站点，再把增量更新放到后台线程；旧产物立即可读，
 每完成一步刷新 bootstrap_status，页面刷新即可看到新数据。定时检查在后台
@@ -52,7 +52,7 @@ from workbench.paths import ROOT, DATA as DATA_PATH
 from workbench.core import atomic_write_text, try_lock
 from workbench.logstamp import install as install_log_stamps
 from workbench.services import us_dark
-from workbench.services import futures_premium_feed, option_feed
+from workbench.services import etf_tick_feed, futures_premium_feed, option_feed
 from workbench.web.server import SiteHandler
 
 BASE = str(ROOT)
@@ -252,6 +252,32 @@ def _p_futures():
     return d
 
 
+def _p_etf_day():
+    """宽基 ETF 当日一览：data/etf_day.js 的 meta.date（YYYYMMDD 转 ISO）。"""
+    path = os.path.join(DATA, "etf_day.js")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if text.startswith("window.ETF_DAY_DATA="):
+            text = text[len("window.ETF_DAY_DATA="):].rstrip(";\n")
+        return _iso((json.loads(text).get("meta") or {}).get("date"))
+    except Exception as e:
+        return _probe_error(path, e)
+
+
+def _p_etf_structure():
+    """宽基 ETF 份额结构：data/etf_structure.js 的 meta.date（ISO）。"""
+    path = os.path.join(DATA, "etf_structure.js")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if text.startswith("window.ETF_STRUCTURE="):
+            text = text[len("window.ETF_STRUCTURE="):].rstrip(";\n")
+        return _iso((json.loads(text).get("meta") or {}).get("date"))
+    except Exception as e:
+        return _probe_error(path, e)
+
+
 def _p_index_min():
     """恐贪指数的产物是多指数字典。2026-12-18 级联修复：取 max 而非 min——
     zz2000 等个别指数结构性 T+1（发布滞后），min 会让 fg 每小时判 stale 并拖动
@@ -306,6 +332,15 @@ STEPS_RAW = [
     dict(key="etf_share", group="etf", label="宽基ETF份额(36只)",
          module="workbench.pipeline.build_etf_share", probe=_p_etf_share_complete, lag=0,
          audit="etf_share_audit.json"),
+    # 宽基 ETF 当日一览（36 只）：读宽表份额 + 收盘表 + 通达信分笔分箱，派生层；
+    # 依赖 etf_share 先行，避免吃旧宽表。
+    dict(key="etf_day", group="etf", label="宽基ETF当日一览(36只)",
+         module="workbench.pipeline.build_etf_day", probe=_p_etf_day, lag=0,
+         depends=("etf_share",)),
+    # 份额结构（走势/留存比）：复盘第 8 节拆出的结构层，读同一份宽表，派生层。
+    dict(key="etf_structure", group="etf", label="宽基ETF份额结构",
+         module="workbench.pipeline.build_etf_structure", probe=_p_etf_structure, lag=0,
+         depends=("etf_share",)),
     # 2026-12-18 lag 1→0：原 lag=1 期望日=T-1 与宽表尾恒相等→探针恒判新鲜→小时轮永不补当日
     # （用户见「每日净买卖合计」停在 T-1）。lag=0 期望日=当日：源未发布时每小时重抓一次
     # （SSE 当日 xlsx 1 请求+TDX 35 请求/轮，与 breadth lag=0 惯例同量级），发布后探针前进自动停。
@@ -617,7 +652,8 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
 
 # ---------------------------------------------------------------- 定时增量
 # 数据不是同一时点就绪：日频约 16 点后、T+1 傍晚、周/月频更慢，且个别源会
-# 到晚上才补发。因此收盘后 16:10–23:10 每小时检查一次，只跑探针落后的步骤；
+# 到晚上才补发。因此收盘后 16:10–23:10 每小时检查一次 + 次日 00:10 一档
+# （深市 xlsx 常在 23:10 后至午夜发布），只跑探针落后的步骤；
 # 已到位的步骤跳过，不再重复抓。周六另有 10:10 的周频档。
 # 长驻进程里若上一轮补数还没结束，下一时点直接跳过，避免重叠抓取同一批源。
 
@@ -726,7 +762,7 @@ def scheduled_refresh(only=()):
 
 
 def start_scheduler(only=()):
-    """守护线程：按 next_fire 计算下一次每小时检查点（16:10–23:10，周六加 10:10）。"""
+    """守护线程：按 next_fire 计算下一次每小时检查点（16:10–23:10 + 00:10，周六加 10:10）。"""
     done = set()
 
     def loop():
@@ -744,13 +780,14 @@ def start_scheduler(only=()):
                 time.sleep(1)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
-    print("[定时] 已启用：每日 16:10–23:10 每小时检查一次（只补落后步骤），周六 10:10 同样跑全量计划；"
+    print("[定时] 已启用：每日 16:10–23:10 每小时 + 00:10 检查一次（只补落后步骤），周六 10:10 同样跑全量计划；"
           "--no-schedule 可关闭", flush=True)
 
 
 FEED = None
 FEED_OPTION = None
 FEED_PREMIUM = None
+FEED_TICK = None
 
 
 class Handler(SiteHandler):
@@ -766,6 +803,9 @@ class Handler(SiteHandler):
             return
         # 期指升贴水盘中接口：东财 CFFEX 期货报价 + 指数实时价按需轮询
         if FEED_PREMIUM is not None and FEED_PREMIUM.handle_api(self):
+            return
+        # ETF 逐笔盘中接口：腾讯分笔按 seq 增量（点击单只才采集）
+        if FEED_TICK is not None and FEED_TICK.handle_api(self):
             return
         super().do_GET()
 
@@ -792,7 +832,7 @@ def main():
 
 
 def _main_locked():
-    global FEED, FEED_OPTION, FEED_PREMIUM
+    global FEED, FEED_OPTION, FEED_PREMIUM, FEED_TICK
     os.chdir(BASE)
     # P2 R1-01 迁移窗口：默认双写 stock_daily + legacy，保证回滚不丢日期。
     # 审计通过、切换 stock_daily 为主源后删除本行（或显式设 STOCK_CACHE_DUAL=0）。
@@ -865,6 +905,10 @@ def _main_locked():
     # 期指升贴水盘中：只启动线程，交易时段且有观察者才轮询东财（按需采集）
     FEED_PREMIUM = futures_premium_feed.get_feed()
     print("[期指升贴水] 行情接口 /api/futures_premium/* 已挂载（交易时段页面可见时才轮询东财）", flush=True)
+
+    # ETF 逐笔盘中：只建单例，真正回填/轮询要等弹窗心跳（按需采集）
+    FEED_TICK = etf_tick_feed.get_feed()
+    print("[ETF逐笔] 行情接口 /api/etf_tick/* 已挂载（点击单只按需增量采集）", flush=True)
 
     # 服务起来后自动打开浏览器（--no-browser 可关闭，供后台/测试启动）
     def open_browser():

@@ -95,6 +95,9 @@ PRODUCTS: tuple[Product, ...] = (
     # 存储体检报告：纯派生只读快照，无数据日期（generated_at 是扫描时刻）。
     Product("storage", "storage_report.json", "storage",
             ("assets", "summary", "levels", "generated_at")),
+    Product("etf_day", "etf_day.json", "etf_day", ("meta", "rows"), _meta("date")),
+    Product("etf_structure", "etf_structure.json", "etf_structure",
+            ("meta", "stack", "flow", "index_total", "fund_retention"), _meta("date")),
 )
 
 BY_KEY = {p.key: p for p in PRODUCTS}

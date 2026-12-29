@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>(function(){try{var t=localStorage.getItem('fg_theme')||localStorage.getItem('mood_theme')||localStorage.getItem('us_theme')||localStorage.getItem('cb_theme')||localStorage.getItem('daily_theme')||localStorage.getItem('fut_theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');localStorage.setItem('fg_theme',t==='dark'?'dark':'light');}catch(e){}})();</script>
+<title>宽基 ETF 当日一览 · 投研工作台</title>
+<script src="lib/lazy_echarts.js"></script>
+<script src="lib/format.js"></script>
+<script src="lib/date.js"></script>
+<script src="lib/chart.js"></script>
+<script src="lib/ui.js"></script>
+<script src="nav.js"></script>
+<script src="app.js"></script>
+<script>window.MODULE_GATE_PAGE = true;</script>
+<script src="lib/readiness.js"></script>
+<script src="lib/module_gate.js"></script>
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="stylesheet" href="app.css" />
+<style>
+.wrap{max-width:1360px;margin:0 auto;padding:22px 26px 60px}
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
+.theme-toggle:hover{border-color:var(--brand);color:var(--brand)}
+.hero{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px}
+.hero h1{font-size:28px;margin:0 0 6px;letter-spacing:-.6px}
+.hero .sub{color:var(--text-2);font-size:13px;line-height:1.75;max-width:880px}
+.hero .stamp{color:var(--text-3);font-size:11.5px;text-align:right;line-height:1.7;white-space:nowrap}
+.hero .stamp b{color:var(--ink);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.pill.neutral{color:var(--text-2)}
+.up{color:var(--up)!important}.down{color:var(--down)!important}.muted{color:var(--text-3)!important}
+.ratio-hi{color:var(--up);font-weight:700}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
+.summary .box{border:1px solid var(--line);border-radius:10px;background:var(--bg-soft);padding:15px 16px;min-width:0}
+.summary .k{font-size:11px;color:var(--text-3)}
+.summary .v{font-size:34px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-1px;margin-top:5px}
+.summary .v small{font-size:13px;font-weight:600;letter-spacing:0;color:var(--text-3);margin-left:6px}
+.summary .s{font-size:11.5px;color:var(--text-3);line-height:1.7;margin-top:6px}
+.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.sec-title{font-size:16px;font-weight:800}
+.sec-sub{font-size:11.5px;color:var(--text-3);line-height:1.7;margin-top:3px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:9px}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;min-width:980px}
+.tbl th,.tbl td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl th{position:sticky;top:0;z-index:2;background:var(--bg-soft);color:var(--text-3);font-size:10.5px;font-weight:700;letter-spacing:.2px}
+.tbl th .th-sub{display:block;font-size:9px;font-weight:500;color:var(--text-3);margin-top:1px;letter-spacing:0;opacity:.9}
+.tbl th:first-child,.tbl td:first-child,.tbl th:nth-child(2),.tbl td:nth-child(2){text-align:left}
+.tbl tbody tr:hover{background:var(--nav-hover)}
+.tbl .etf-link{background:none;border:0;padding:0;margin:0;font:inherit;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.note{font-size:11.5px;color:var(--text-3);line-height:1.85}
+.foot{font-size:11px;color:var(--text-3);line-height:1.9;padding-top:4px}
+.day-pager{margin-top:8px;display:flex;gap:6px;justify-content:flex-end}
+.day-pager button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
+.day-pager button:disabled{opacity:.45;cursor:default}
+.etf-tick-link{background:none;border:0;padding:0;margin:0;font:inherit;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.etf-tick-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
+.etf-tick-dialog{background:var(--bg-card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(920px,100%);max-height:92vh;overflow:auto;padding:16px 18px}
+.etf-tick-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.etf-tick-meta{font-size:12px;color:var(--text-3)}
+.etf-tick-tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.etf-tick-tools button{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
+.etf-tick-tools button.on{color:var(--ink);border-color:var(--brand);font-weight:700}
+.etf-tick-tools button:disabled{opacity:.45;cursor:default}
+.etf-tick-tools input[type="date"]{border:1px solid var(--line);background:var(--bg-soft);color:var(--text-2);border-radius:8px;padding:5px 8px;font-size:12px}
+.etf-tick-summary{font-size:12.5px;color:var(--text-2);margin:10px 0}
+.etf-tick-note{font-size:11.5px;color:var(--text-3);line-height:1.7;margin-top:8px}
+.bar{height:6px;background:var(--bg-soft);border-radius:4px;overflow:hidden;margin-top:5px}
+.bar>i{display:block;height:100%;background:var(--brand)}
+.mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.mini{border:1px solid var(--line);border-radius:10px;background:var(--bg-soft);padding:12px 14px;min-width:0}
+.mini .mk{font-size:11px;color:var(--text-3)}
+.mini .mv{font-size:20px;font-weight:800;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.mini .ms{font-size:11px;color:var(--text-3);line-height:1.7;margin-top:4px}
+.struct-sec{margin-top:18px}
+.tbl .note-cell{color:var(--text-3)}
+@media(max-width:980px){.summary{grid-template-columns:1fr}.mini-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="logo"><img class="mark" src="assets/brand/logo.svg" alt="投研工作台" /> 投研工作台</div>
+    <div class="nav-group"><div class="nav-title">工作台</div>
+      <a class="nav-item" href="index.html"><span class="ico">◈</span> 首页</a>
+      <a class="nav-item" href="refresh.html"><span class="ico">◷</span> 更新说明</a>
+      <a class="nav-item" href="storage.html"><span class="ico">▤</span> 数据体检</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">市场数据</div>
+      <a class="nav-item" href="futures.html"><span class="ico">⇄</span> 期指持仓</a>
+      <a class="nav-item" href="futures_premium.html"><span class="ico">⇅</span> 期指升贴水</a>
+      <a class="nav-item" href="etf.html"><span class="ico">▣</span> 宽基 ETF</a>
+      <a class="nav-item" href="us.html"><span class="ico">◭</span> 暗盘行情</a>
+      <a class="nav-item" href="cb.html"><span class="ico">◎</span> 可转债</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">工具指标</div>
+      <a class="nav-item" href="indicators.html"><span class="ico">⚑</span> 恐贪指数</a>
+      <a class="nav-item" href="mood.html"><span class="ico">◉</span> 情绪面板</a>
+      <a class="nav-item" href="daily.html"><span class="ico">▦</span> 每日报告<span class="nav-tag">发布</span></a>
+      <a class="nav-item" href="review.html"><span class="ico">◫</span> 每日复盘<span class="nav-tag">结算</span></a>
+      <a class="nav-item" href="sector.html"><span class="ico">◧</span> 板块韭菜浓度</a>
+      <a class="nav-item" href="vix.html"><span class="ico">∿</span> VIX 面板</a>
+    </div>
+    <div class="nav-group"><div class="nav-title">期权</div>
+      <a class="nav-item" href="option.html"><span class="ico">⌥</span> 波动率曲面</a>
+    </div>
+  </aside>
+
+  <div class="main" id="main" role="main" tabindex="-1">
+    <div class="topbar">
+      <div class="crumb">市场数据 / <b>宽基 ETF</b></div>
+      <div class="right"><span id="topDate">数据加载中</span><span class="pill neutral">36 只宽基 ETF</span><button class="theme-toggle" id="themeToggle"><span class="tt-ico">◐</span><span class="tt-label">暗色</span></button></div>
+    </div>
+    <div class="wrap">
+      <div class="hero">
+        <div>
+          <h1>宽基 ETF 当日一览</h1>
+          <div class="sub">36 只宽基 ETF 的当日成交与份额：成交额取当日快照（不可用时通达信分笔合计），最放量时段按通达信分笔拆成 8 个半小时段，「较平时」对照前 20 个交易日同段平均。点击任一只 ETF 打开当日逐笔累计成交额曲线（最新交易日实时增量，历史日走通达信分笔）。</div>
+        </div>
+        <div class="stamp">
+          <div>数据日 <b id="heroDate">—</b></div>
+          <div id="heroRange">—</div>
+          <div class="day-pager"><button type="button" id="etfPrevDay">‹ 前一交易日</button><button type="button" id="etfNextDay">后一交易日 ›</button></div>
+        </div>
+      </div>
+
+      <div class="card" id="summaryCard">
+        <div class="summary" id="summary"></div>
+        <div class="note" id="heroNote" style="margin-top:12px">数据加载中…</div>
+      </div>
+
+      <div class="card">
+        <div class="sec-head">
+          <div><div class="sec-title">36 只宽基 ETF：成交额、放量时段、份额与规模</div>
+            <div class="sec-sub">按当日成交额从大到小。点击 ETF 名称打开逐笔累计成交额曲线；「份额变化」为最新已公布日 vs 上一公布日，「约合」按最新份额日收盘折算。规模 = 最新份额 × 当日收盘。</div></div>
+          <div class="pill neutral">单位：亿元 / 亿份</div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl" id="etfTable"></table>
+        </div>
+        <div class="note" id="methodNote" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card struct-sec" id="etfStructureBody">
+        <div class="sec-head">
+          <div><div class="sec-title">份额结构（从每日复盘拆出）</div>
+            <div class="sec-sub">指数分组份额走势、近 21 个交易日净买卖合计、指数分组与逐只同口径留存比。数据日 <b id="structDate">—</b>（截至宽表最新日期）。</div></div>
+          <div class="pill neutral">单位：亿份</div>
+        </div>
+        <div id="structLineage"></div>
+        <div class="sec-head" style="margin-top:16px"><span class="sec-title">指数分组 · 份额走势</span>
+          <span class="sec-sub">各指数组独立曲线、不堆叠；图例开关只影响显隐，不改变任一组的数值</span></div>
+        <div id="chart-etf-share" style="height:270px;width:100%"></div>
+        <div class="note"><b>读图</b>：纵轴为<b>亿份</b>（各 ETF 净值不同，份额相加不是资金额）；各组独立展示、<b>不做堆叠</b>，tooltip 显示该组自身亿份；周频抽样只做展示，<b>深市成分自 2025-12 起由 TDX 回填</b>，起点前后成分变化不等于申购潮。</div>
+        <div class="sec-head" style="margin-top:16px"><span class="sec-title">全部品种 · 每日净买卖合计（近 21 个交易日，亿元）</span>
+          <span class="sec-sub">红=净申购 / 绿=净赎回（A股口径）</span></div>
+        <div id="chart-etf-flow" style="height:220px;width:100%"></div>
+        <div class="note" id="structFlowNote" style="margin-top:8px"></div>
+        <div class="sec-head" style="margin-top:16px"><span class="sec-title">指数分组 · 同口径留存比</span>
+          <span class="sec-sub">当前份额 ÷ 同成分窗口历史峰值；峰值与当前值同窗口同成分，只作同表刻度。A500 上市时间短，参考意义有限。</span></div>
+        <div class="tbl-wrap"><table class="tbl" id="structIndexTable"></table></div>
+        <div class="sec-head" style="margin-top:16px"><span class="sec-title">逐只留存比</span>
+          <span class="sec-sub">日频峰值与季末锚点峰值各算各的口径（<b>绝不互除</b>）。点击代码/名称打开逐笔净买入曲线。</span></div>
+        <div class="tbl-wrap"><table class="tbl" id="structFundTable"></table></div>
+        <div class="note" id="structNote" style="margin-top:8px"></div>
+      </div>
+
+      <div class="foot">数据来源：东方财富快照 / 通达信分笔、data/etf_price_daily.csv 收盘、data/etf_share_wide.csv 份额；逐笔曲线最新交易日腾讯 getMingxiV2、历史日通达信分笔。本页为公开数据整理，不构成任何投资建议。</div>
+    </div>
+  </div>
+</div>
+
+<script src="../data/etf_day_index.js"></script>
+<script src="../data/etf_day.js"></script>
+<script src="../data/etf_structure.js"></script>
+<script src="etf_tick_modal.js"></script>
+<script src="etf.js"></script>
+<script src="etf_structure.js"></script>
+</body>
+</html>

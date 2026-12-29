@@ -36,7 +36,10 @@ RAW_INTERMEDIATES = {
 }
 
 # 产逐日源缓存但尚未登记 REGISTRY 的步：显式豁免+理由（治理侧跟进项，不得用于新栏目消红）
-SOURCE_CACHE_EXEMPT = {}
+SOURCE_CACHE_EXEMPT = {
+    "etf_day": "逐日 .js 派生产物 + tdx_bins 分笔源缓存，非 REGISTRY 日频序列；"
+               "结构由 products 契约 + tests.etf_day_check 校验",
+}
 
 
 def scan_perday_cache_writer(src: str) -> bool:

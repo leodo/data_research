@@ -84,6 +84,10 @@ PAGES: tuple[PageSpec, ...] = (
              group="市场数据", icon="⇅", order=15, products=("futures_premium",),
              artifact="futures_premium_data.json", max_lag_days=_lag("futures_premium"),
              module="futures"),
+    # etf 读独立产物 data/etf_day.js（build_etf_day 构建），不属任何 Product；
+    # 份额/收盘复用核心包缓存，故归 core 模块、门禁豁免。
+    PageSpec(key="etf", path="etf.html", title="宽基 ETF", group="市场数据", icon="▣",
+             order=17, products=(), artifact="etf_day.js", gated=False, module="core"),
     # us 是 Hyperliquid 实时服务（WebSocket + 5 秒快照），没有落盘产物，
     # 因此不参与 readiness，也不占用 Product；模块为只读实时模块。
     PageSpec(key="us", path="us.html", title="暗盘行情", group="市场数据", icon="◭",
@@ -184,7 +188,7 @@ class ModuleSpec:
 MODULES: tuple[ModuleSpec, ...] = (
     ModuleSpec(
         id="core", title="核心包",
-        pages=("index", "refresh", "indicators", "mood", "daily", "review"),
+        pages=("index", "refresh", "indicators", "mood", "daily", "review", "etf"),
         assets=("stock_daily", "mood_sources", "factor_matrix"),
         desc="默认核心包：全市场逐股日线、情绪源缓存与因子矩阵，覆盖首页/恐贪/情绪/"
              "日报/复盘页面；由站点每日增量统一维护，不单独走按需构建入口。",

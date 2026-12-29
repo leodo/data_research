@@ -14,12 +14,13 @@ from workbench.config import PORT
 from workbench.paths import ROOT, DATA
 from workbench.core import try_lock
 from workbench.logstamp import install as install_log_stamps
-from workbench.services import futures_premium_feed, option_feed, us_dark
+from workbench.services import etf_tick_feed, futures_premium_feed, option_feed, us_dark
 from workbench.web.server import SiteHandler
 
 FEED = None
 FEED_OPTION = None
 FEED_PREMIUM = None
+FEED_TICK = None
 
 
 class Handler(SiteHandler):
@@ -32,6 +33,8 @@ class Handler(SiteHandler):
         if FEED_OPTION is not None and FEED_OPTION.handle_api(self):
             return
         if FEED_PREMIUM is not None and FEED_PREMIUM.handle_api(self):
+            return
+        if FEED_TICK is not None and FEED_TICK.handle_api(self):
             return
         super().do_GET()
 
@@ -50,7 +53,7 @@ def main():
         print("[退出] 已有 start_site/更新器实例在运行（data/_run.lock 被占用）", flush=True)
         return 2
     try:
-        global FEED, FEED_OPTION, FEED_PREMIUM
+        global FEED, FEED_OPTION, FEED_PREMIUM, FEED_TICK
         os.chdir(ROOT)
         # 可选端口参数，便于在已被占用的 8040 之外做本地验证：python serve.py 8041
         ap = argparse.ArgumentParser(description="纯静态预览服务（不更新数据）")
@@ -62,11 +65,13 @@ def main():
         FEED = us_dark.get_feed()
         FEED_OPTION = option_feed.get_feed()
         FEED_PREMIUM = futures_premium_feed.get_feed()
+        FEED_TICK = etf_tick_feed.get_feed()
         with ThreadedServer((bind_host, port), Handler) as httpd:
             print(f"Serving at http://localhost:{port}/index.html", flush=True)
             print("[暗盘行情] 行情接口 /api/usdark/* 已挂载（按需连接 Hyperliquid）", flush=True)
             print("[期权专栏] 行情接口 /api/option/* 已挂载（按需轮询）", flush=True)
             print("[期指升贴水] 行情接口 /api/futures_premium/* 已挂载（交易时段按需轮询）", flush=True)
+            print("[ETF逐笔] 行情接口 /api/etf_tick/* 已挂载（点击单只按需增量采集）", flush=True)
             try:
                 httpd.serve_forever()
             except KeyboardInterrupt:

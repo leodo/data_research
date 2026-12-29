@@ -13,8 +13,8 @@ from workbench.entry.scheduler import (
 
 def main() -> int:
     s = Suite("scheduler check")
-    s.check("小时档共 8 个（16–23 点）", len(HOURLY_SLOTS) == 8 and
-            HOURLY_SLOTS[0] == (16, 10) and HOURLY_SLOTS[-1] == (23, 10))
+    s.check("小时档共 9 个（00:10 + 16–23 点）", len(HOURLY_SLOTS) == 9 and
+            HOURLY_SLOTS[0] == (0, 10) and HOURLY_SLOTS[-1] == (23, 10))
     s.check("周一 15:00 → 16:10",
             next_fire(datetime(2026, 11, 30, 15, 0)) == datetime(2026, 11, 30, 16, 10))
     s.check("周一 16:10 → 17:10（每小时）",
@@ -23,8 +23,10 @@ def main() -> int:
             next_fire(datetime(2026, 11, 30, 18, 10)) == datetime(2026, 11, 30, 19, 10))
     s.check("周一 22:10 → 23:10",
             next_fire(datetime(2026, 11, 30, 22, 10)) == datetime(2026, 11, 30, 23, 10))
-    s.check("周一 23:10 → 次日 16:10",
-            next_fire(datetime(2026, 11, 30, 23, 10)) == datetime(2026, 12, 1, 16, 10))
+    s.check("周一 23:10 → 次日 00:10（午夜档补深市 xlsx）",
+            next_fire(datetime(2026, 11, 30, 23, 10)) == datetime(2026, 12, 1, 0, 10))
+    s.check("次日 00:10 → 16:10",
+            next_fire(datetime(2026, 12, 1, 0, 10)) == datetime(2026, 12, 1, 16, 10))
     s.check("周六 09:00 → 10:10",
             next_fire(datetime(2026, 11, 28, 9, 0)) == datetime(2026, 11, 28, 10, 10))
     s.check("周六 10:10 → 16:10",

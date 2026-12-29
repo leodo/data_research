@@ -189,6 +189,8 @@ def _data_allowed(parts: list[str]) -> bool:
         return True
     if "/_before_" in rel or rel.endswith(".csv"):
         return False
+    if len(parts) == 2 and parts[0] == "etf_day" and re.fullmatch(r"\d{8}\.js", parts[1]):
+        return True  # 宽基 ETF 历史日产物：data/etf_day/<YYYYMMDD>.js
     if len(parts) == 1:
         return rel.endswith((".js", ".json"))
     return any(rel.startswith(prefix) and rel.endswith(".json") for prefix in DATA_SUBDIRS)
