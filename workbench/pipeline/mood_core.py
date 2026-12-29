@@ -1714,6 +1714,140 @@ def _volx_context(d, share):
             f"{md:.2f}× / {mu:.2f}×（n={min(len(pool_d), len(pool_u))}），{tag}。")
 
 
+def _trin_context(d, share):
+    """TRIN + 「同广度日」分位对照（与 _volx_context 同 ±10pp 口径）。
+
+    全历史分位把「广度本身抬高 TRIN」的结构性偏倚混在里面：上涨占比
+    60~70% 的日子 TRIN 中位已是 1.04，而 <20% 仅 0.53。因此除非同时给
+    同广度分位，否则 1.3 这种值会被误读成极端。今天（64%）全历史分位
+    84、但同广度分位仅约 80、未破 90 分位——偏高但非失真。
+    """
+    if "trin_vol" not in d.columns:
+        return ""
+    val = d.iloc[-1]["trin_vol"]
+    if not pd.notna(val):
+        return ""
+    now = float(share.iloc[-1])
+    band = (share - now).abs() <= 10.0
+    pool = d.loc[band, "trin_vol"].dropna()
+    if len(pool) < 20:
+        return "；同广度样本不足，仅给全历史分位。"
+    pct = float((pool <= float(val)).mean() * 100)
+    med, q90 = float(pool.median()), float(pool.quantile(0.9))
+    if pct >= 90:
+        tag = "已破同类 90 分位，属同广度内的极端偏高"
+    elif pct >= 70:
+        tag = "偏高但未破 90 分位，量略偏向下跌股"
+    elif pct <= 10:
+        tag = "已破同类 10 分位，属同广度内的极端偏低"
+    elif pct <= 30:
+        tag = "偏低，量略偏向上涨股"
+    else:
+        tag = "处于同类中枢附近"
+    return (f"【同广度对照】上涨占比 {max(0.0, now - 10):.0f}~{min(100.0, now + 10):.0f}% 的 "
+            f"{len(pool)} 个同类日 TRIN 中位 {med:.2f}、90 分位 {q90:.2f}，"
+            f"今天 {float(val):.3f} 排在第 {pct:.0f} 分位——{tag}。")
+
+
+def _arms_lead(r, now_share):
+    """一句话定性：先说「是不是极端单边失真日」，再说「单日跳升还是趋势」。
+
+    避免读者把全历史分位直接读成恐慌/超卖；具体数字交给 base 与
+    _trin_context / _volx_context，这里只定性、不重复数字。
+    """
+    if 20.0 <= now_share <= 80.0:
+        regime = f"上涨占比 {now_share:.1f}% 属中间带（20%~80%），非极端单边失真日"
+    elif now_share > 80.0:
+        regime = f"上涨占比 {now_share:.1f}% 属普涨失真带（>80%），TRIN 被家数比机械抬高"
+    else:
+        regime = f"上涨占比 {now_share:.1f}% 属普跌失真带（<20%），TRIN 被家数比机械压低"
+    direction = "量略偏向下跌股" if float(r["trin_vol"]) > 1 else "量略偏向上涨股"
+    if pd.notna(r.get("trin10")) and float(r["trin10"]) < 1 < float(r["trin_vol"]):
+        persist = "且 10 日平滑仍 <1，属单日跳升而非趋势"
+    elif pd.notna(r.get("trin10")) and float(r["trin10"]) > 1 and float(r["trin_vol"]) > 1:
+        persist = "且 10 日平滑也在 1 以上，偏向下跌股已持续多日"
+    else:
+        persist = ""
+    return f"【今日定性】{regime}；TRIN>1 只是{direction}{('，' + persist) if persist else ''}。"
+
+
+def _trin_fwd_context(d, share):
+    """条件→前瞻概率：把 TRIN 固定成优先级互斥的规则表，命中第一条即给结论。
+
+    标尺是中证1000（TRIN 按家数统计，主体是中小市值，沪深300 是错标尺）；
+    沪深300 只作对照。规则顺序（先持续、后单日，缩量压过单日偏高）：
+      1. trin10>=1.5 持续极高 → 偏强（样本小，只作分布记录）
+      2. trin_vol>=2.0 单日极高 → 偏强
+      3. 中间带(20~80%) 且 trin_vol>1 且 dec/up_volx 双双 <1 → 两侧缩量，20 日偏弱
+      4. trin10>1.0 持续偏高 → 温和偏强
+      5. trin10<0.7 持续偏低 → 短线偏弱、20 日偏强
+      6. 中间带且 trin_vol>1.2 → 轻微偏强
+      7. 其余 → 无明确倾向
+    概率只报「20 日窗口已完结」的同类日：n、次日/5 日/20 日均值与下跌率。
+    """
+    try:
+        cols = ("trin_vol", "trin10", "dec_volx", "up_volx")
+        if any(c not in d.columns for c in cols):
+            return ""
+        cur = d.iloc[-1]
+        if not all(pd.notna(cur[c]) for c in cols):
+            return ""
+        zz_p = DATA / "index_px" / "sh000852.csv"
+        if not zz_p.exists():
+            return ""
+        zz = pd.read_csv(zz_p, parse_dates=["date"]).set_index("date")["close"].sort_index()
+        px = zz.reindex(d.index).ffill()
+        fwd = pd.DataFrame(index=d.index)
+        for k in (1, 5, 20):
+            fwd[f"z{k}"] = px.shift(-k) / px - 1
+        hs_txt = ""
+        hs_p = DATA / "mood_hs300.csv"
+        if hs_p.exists():
+            hs = pd.read_csv(hs_p, parse_dates=["date"]).set_index("date")["hs300"].sort_index()
+            hp = hs.reindex(d.index).ffill()
+            for k in (1, 20):
+                fwd[f"h{k}"] = hp.shift(-k) / hp - 1
+        nonx = (share >= 20.0) & (share <= 80.0)
+        rules = [
+            ("持续极高 TRIN10>=1.5", d["trin10"] >= 1.5, "中证1000 偏强"),
+            ("单日极高 TRIN>=2.0", d["trin_vol"] >= 2.0, "中证1000 偏强"),
+            ("中间带 TRIN>1 且两侧放量倍数<1（缩量）",
+             nonx & (d["trin_vol"] > 1.0) & (d["dec_volx"] < 1.0) & (d["up_volx"] < 1.0),
+             "短线中性、20 日偏弱"),
+            ("持续偏高 TRIN10>1.0", d["trin10"] > 1.0, "中证1000 温和偏强"),
+            ("持续偏低 TRIN10<0.7", d["trin10"] < 0.7, "短线偏弱、20 日偏强"),
+            ("中间带单日 TRIN>1.2", nonx & (d["trin_vol"] > 1.2), "轻微偏强"),
+        ]
+        hit_i = next((i for i, (_, m, _) in enumerate(rules) if bool(m.iloc[-1])), None)
+        if hit_i is None:
+            mask = pd.Series(True, index=d.index)
+            for _, m, _ in rules:
+                mask &= ~m.fillna(False)
+            name, verdict = "未命中以上极端/持续条件", "无明确倾向"
+        else:
+            name, _, verdict = rules[hit_i]
+            mask = rules[hit_i][1].fillna(False)
+        pool = fwd[mask & fwd["z20"].notna()].dropna(subset=["z1", "z5", "z20"])
+        if len(pool) < 20:
+            return ""
+        n = len(pool)
+        txt = (f"【中证1000前瞻】命中「{name}」→ {verdict}：历史 {n} 个同类日"
+               f"（20 日窗口已完结），次日下跌率 {(pool['z1'] < 0).mean() * 100:.1f}%"
+               f"（均值 {pool['z1'].mean() * 100:+.2f}%）、5 日均值 {pool['z5'].mean() * 100:+.2f}%"
+               f"、20 日下跌率 {(pool['z20'] < 0).mean() * 100:.1f}%"
+               f"（均值 {pool['z20'].mean() * 100:+.2f}%）")
+        if "h20" in fwd and len(pool):
+            hpool = fwd[mask & fwd["h20"].notna()].dropna(subset=["h1", "h20"])
+            if len(hpool) >= 20:
+                hs_txt = (f"；沪深300 同条件 20 日下跌率 {(hpool['h20'] < 0).mean() * 100:.1f}%"
+                          f"（均值 {hpool['h20'].mean() * 100:+.2f}%）")
+        if n < 40:
+            txt += "；样本偏小，只作分布记录"
+        return txt + hs_txt + "。"
+    except Exception:
+        return ""
+
+
 def calc_arms_panel():
     """阿姆氏指标 TRIN：两套口径 + 10 日平滑 + 极端单边日诊断 + 放量倍数。"""
     try:
@@ -1773,7 +1907,9 @@ def calc_arms_panel():
                          f"TRIN={rr['trin_vol']:.3f}、上涨占比 {share.loc[dt]:.1f}%、"
                          f"涨 {int(rr['n_adv'])} / 跌 {int(rr['n_dec'])} 家，"
                          "此类日不可按「超卖底部」解读。")
-            p["aux_text"] = base + diag + _volx_context(d, share)
+            p["aux_text"] = (_arms_lead(r, float(share.iloc[-1])) + base + diag
+                             + _trin_context(d, share) + _trin_fwd_context(d, share)
+                             + _volx_context(d, share))
         return p
     except Exception as e:
         log(f"    [arms] 计算失败: {e}")

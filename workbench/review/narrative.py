@@ -51,6 +51,8 @@ SERIES: dict[str, dict] = {
 CONTEXT = {
     "pct_above_ma60": dict(file="mood_breadth.csv", col="pct_above_ma60"),
     "up_vol_share": dict(file="mood_arms.csv", col="up_vol_share"),
+    "trin10": dict(file="mood_arms.csv", col="trin10"),
+    "up_volx": dict(file="mood_arms.csv", col="up_volx"),
     "effective_n": dict(file="mood_crowding.csv", col="effective_n"),
 }
 
@@ -104,6 +106,8 @@ HOW: dict[str, list[str]] = {
     "trin_vol": [
         "大于 1 = 平均每只下跌股的成交量更大（跌的在放量）；小于 1 = 涨的在放量。",
         "A 股特有的坑：齐涨齐跌会让家数比在极端日失真——普涨日 TRIN 会被机械抬高，那不代表恐慌。必须同时看上涨家数占比。",
+        "对中证1000（TRIN 按家数统计、主体是中小市值）：TRIN10 持续 >=1.5 或单日 >=2 历史上偏强，"
+        "中间带两侧放量倍数双双 <1 时 20 日偏弱；卡片正文给出今天命中条件的样本与概率。",
     ],
     "margin_bal": [
         "两融余额长期单向上行（A 股杠杆资金规模逐年增长），所以绝对水平的历史分位没有可比性。",
@@ -357,8 +361,79 @@ def _episodes(idx, gap_days: int = 28) -> list:
     return picked
 
 
+def _trin_zz_line(as_of: pd.Timestamp | None = None) -> str:
+    """TRIN 条件→中证1000 前瞻概率（与 mood_core._trin_fwd_context 同一套优先级规则）。
+
+    只读 mood_arms.csv + index_px/sh000852.csv + mood_hs300.csv；标尺用中证1000，
+    沪深300 作对照。命中第一条即给结论，概率只报 20 日窗口已完结的同类日。
+    """
+    try:
+        p = DATA / "mood_arms.csv"
+        zz_p = DATA / "index_px" / "sh000852.csv"
+        if not p.exists() or not zz_p.exists():
+            return ""
+        d = pd.read_csv(p, parse_dates=["date"]).set_index("date").sort_index()
+        cols = ("trin_vol", "trin10", "dec_volx", "up_volx", "adv_share")
+        if any(c not in d.columns for c in cols):
+            return ""
+        if as_of is not None:
+            d = d[d.index <= as_of]
+        if len(d) < 120 or not pd.notna(d.iloc[-1]["trin_vol"]):
+            return ""
+        zz = pd.read_csv(zz_p, parse_dates=["date"]).set_index("date")["close"].sort_index()
+        px = zz.reindex(d.index).ffill()
+        fwd = pd.DataFrame(index=d.index)
+        for k in (1, 5, 20):
+            fwd[f"z{k}"] = px.shift(-k) / px - 1
+        hs_txt = ""
+        if (DATA / "mood_hs300.csv").exists():
+            hs = pd.read_csv(DATA / "mood_hs300.csv", parse_dates=["date"]).set_index("date")["hs300"].sort_index()
+            hp = hs.reindex(d.index).ffill()
+            for k in (1, 20):
+                fwd[f"h{k}"] = hp.shift(-k) / hp - 1
+        share = d["adv_share"]
+        nonx = (share >= 20.0) & (share <= 80.0)
+        rules = [
+            ("持续极高 TRIN10>=1.5", d["trin10"] >= 1.5, "中证1000 偏强"),
+            ("单日极高 TRIN>=2.0", d["trin_vol"] >= 2.0, "中证1000 偏强"),
+            ("中间带 TRIN>1 且两侧放量倍数<1（缩量）",
+             nonx & (d["trin_vol"] > 1.0) & (d["dec_volx"] < 1.0) & (d["up_volx"] < 1.0),
+             "短线中性、20 日偏弱"),
+            ("持续偏高 TRIN10>1.0", d["trin10"] > 1.0, "中证1000 温和偏强"),
+            ("持续偏低 TRIN10<0.7", d["trin10"] < 0.7, "短线偏弱、20 日偏强"),
+            ("中间带单日 TRIN>1.2", nonx & (d["trin_vol"] > 1.2), "轻微偏强"),
+        ]
+        hit_i = next((i for i, (_, m, _) in enumerate(rules) if bool(m.iloc[-1])), None)
+        if hit_i is None:
+            mask = pd.Series(True, index=d.index)
+            for _, m, _ in rules:
+                mask &= ~m.fillna(False)
+            name, verdict = "未命中以上极端/持续条件", "无明确倾向"
+        else:
+            name, _, verdict = rules[hit_i]
+            mask = rules[hit_i][1].fillna(False)
+        pool = fwd[mask & fwd["z20"].notna()].dropna(subset=["z1", "z5", "z20"])
+        if len(pool) < 20:
+            return ""
+        txt = (f"中证1000 前瞻：命中「{name}」→ {verdict}。历史 {len(pool)} 个同类日"
+               f"（20 日窗口已完结），次日下跌率 {(pool['z1'] < 0).mean() * 100:.1f}%"
+               f"（均值 {pool['z1'].mean() * 100:+.2f}%）、5 日均值 {pool['z5'].mean() * 100:+.2f}%"
+               f"、20 日下跌率 {(pool['z20'] < 0).mean() * 100:.1f}%"
+               f"（均值 {pool['z20'].mean() * 100:+.2f}%）")
+        if "h20" in fwd:
+            hpool = fwd[mask & fwd["h20"].notna()].dropna(subset=["h1", "h20"])
+            if len(hpool) >= 20:
+                hs_txt = (f"；沪深300 同条件 20 日下跌率 {(hpool['h20'] < 0).mean() * 100:.1f}%"
+                          f"（均值 {hpool['h20'].mean() * 100:+.2f}%）")
+        if len(pool) < 40:
+            txt += "；样本偏小，只作分布记录"
+        return txt + hs_txt + "。"
+    except Exception:
+        return ""
+
+
 def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
-               series: dict | None = None) -> Card | None:
+               series: dict | None = None, zz_line: str = "") -> Card | None:
     s = s.dropna()
     if len(s) < 120:
         return None
@@ -412,6 +487,8 @@ def build_card(key: str, s: pd.Series, fwds: dict, as_of: pd.Timestamp,
     same = st[20]["same"]
 
     body = [f"{_ratio_text(key, v, med)}；{last_same}。"]
+    if key == "trin_vol" and zz_line:
+        body.append(zz_line)
     streak_ext = _extreme_streak(pct_s, pct)
     if streak_ext >= 3:
         body.append(f"该极端档已连续停留 {streak_ext} 个交易日——位置是持续状态，不是单日噪声。")
@@ -507,8 +584,8 @@ DIGEST_SEMANTICS: dict[str, dict[str, tuple[str, str]]] = {
         "high": ("偏坏", "涨的股票多但钱没跟上，上涨缺量承接、结构分歧预警"),
         "low": ("偏好", "钱集中在上涨股，上涨有量承接")},
     "trin_vol": {
-        "high": ("偏坏", "下跌股相对上涨股更放量，短期抛压偏重"),
-        "low": ("偏好", "上涨股更放量，买盘占优")},
+        "high": ("偏热", "下跌股相对上涨股更放量，量偏向下跌股（对中证1000看持续性与缩量）"),
+        "low": ("偏冷", "上涨股更放量，量偏向上涨股")},
     "pct_above_ma200": {
         "high": ("偏好", "中期趋势结构在修复"),
         "low": ("偏坏", "多数股票仍在下跌通道，趋势弱")},
@@ -654,9 +731,14 @@ def build_report(as_of: pd.Timestamp | None = None, extra: dict | None = None) -
         raise SystemExit("缺少 mood_hs300.csv，无法生成叙事")
     fwds = {h: (hs.shift(-h) / hs - 1).dropna() for h in HORIZONS}
     as_of_ts = max(s.index[-1] for s in series.values() if len(s))
-    cards = [c for c in (build_card(k, series[k], fwds, as_of_ts, series) for k in SERIES) if c]
+    zz_line = _trin_zz_line(as_of)
+    cards = [c for c in (build_card(k, series[k], fwds, as_of_ts, series,
+                                    zz_line=zz_line if k == "trin_vol" else "")
+                         for k in SERIES) if c]
     cards.sort(key=lambda c: abs(c.pct - 50), reverse=True)
     ctx = build_ctx(series)
+    if zz_line:
+        ctx["trin_zz"] = zz_line
     # leverage_sticky 模式需要「指数在 60 日线下方」：引擎自己算，不靠 fixture 喂。
     if len(hs) >= 60:
         ma60 = float(hs.rolling(60, min_periods=60).mean().iloc[-1])

@@ -72,6 +72,15 @@ PATTERNS: tuple[Pattern, ...] = (
         why="A 股 TRIN 的家数比在极端单边日失去上界，必须与上涨占比一起读",
     ),
     Pattern(
+        key="trin_zz1000",
+        title="TRIN 对中证1000的含义",
+        priority=35,
+        when=lambda c: bool(c.get("trin_zz")),
+        say=lambda c: c["trin_zz"],
+        why="TRIN 按家数统计，主体是中小市值股票；用中证1000 而非沪深300 作前瞻标尺，"
+             "条件表见 narrative._trin_zz_line（优先级互斥，命中第一条即给结论）",
+    ),
+    Pattern(
         key="concentration_loosening",
         title="钱变散了",
         priority=40,
