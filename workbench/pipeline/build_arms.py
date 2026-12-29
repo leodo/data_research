@@ -57,6 +57,7 @@ from workbench.config import (ARMS_MIN_STOCKS, ARMS_TRIN_SMOOTH, ARMS_VOLX_MIN_L
                     BT_LOOKBACK, BT_LOW, BT_SPAN, MCC_FAST, MCC_SLOW, START_BREADTH)
 from workbench.core import DATA, TODAY, TODAY_TAG, log, pct_rank, trade_dates
 from workbench import stockcache
+from workbench import duckdb_cache
 OUT_ARMS = DATA / "mood_arms.csv"
 OUT_ADV = DATA / "mood_breadth_advance.csv"
 
@@ -83,10 +84,16 @@ def _scan_cross_section(cal_iso):
 
     codes = stockcache.codes()
     log(f"逐股缓存 {len(codes)} 只；日期桶 {n} 个")
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"DuckDB 快路径：{len(preloaded)} 只")
     used, samples = 0, 0
     for code in codes:
         try:
-            raw = stockcache.read(code)
+            raw = (preloaded.get(code) if preloaded is not None
+                   else stockcache.read(code))
+            if raw is None:
+                continue
             p = raw[["date", "close"]]
             a = raw[["date", "amount"]]
             d = p.merge(a, on="date", how="inner")

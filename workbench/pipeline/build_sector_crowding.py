@@ -56,6 +56,7 @@ import pandas as pd
 
 from workbench.core import DATA, log, write_json_js
 from workbench import stockcache
+from workbench import duckdb_cache
 from workbench.pipeline import build_sector_cons, build_sector_hist
 
 MIN_OBS = 60  # 实际生效门槛≈120日：:173 panel.dropna("p_spike") 长窗滚动剔除 60-119 日历史个股（agent-3 审查披露）          # 个股至少 60 个交易日才纳入
@@ -75,9 +76,12 @@ SUMMARY_SERIES_LIMIT = 600
 SUMMARY_TAIL_DAILY = 250
 
 
-def _stock_factors(code: str) -> pd.DataFrame | None:
+def _stock_factors(code: str, preloaded=None) -> pd.DataFrame | None:
     """读统一缓存算单只股票的三因子原始值；只读，不写。"""
-    df = stockcache.read(code)
+    df = (preloaded.get(code) if preloaded is not None
+          else stockcache.read(code))
+    if df is None:
+        return None
     if len(df) < MIN_OBS:
         return None
     c = pd.to_numeric(df["close"], errors="coerce")
@@ -146,8 +150,11 @@ def build(*, start: str | None = None, max_days: int | None = None) -> dict[str,
 
     # 逐股因子（列：date, code, industry, chase20, amt_spike, amt）
     frames = []
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"[sector] DuckDB 快路径：{len(preloaded)} 只")
     for code in codes:
-        f = _stock_factors(code)
+        f = _stock_factors(code, preloaded)
         if f is None or f.empty:
             continue
         if start:

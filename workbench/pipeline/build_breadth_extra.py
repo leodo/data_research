@@ -32,6 +32,7 @@ import pandas as pd
 from workbench.config import BREADTH_MIN_STOCKS, START_BREADTH
 from workbench.core import DATA, TODAY_TAG, log, trade_dates
 from workbench import stockcache
+from workbench import duckdb_cache
 
 OUT = DATA / "mood_breadth_extra.csv"
 NHNL_WIN = 60          # 新高新低回看窗口（交易日）
@@ -50,10 +51,16 @@ def compute():
 
     files = stockcache.codes()
     log(f"读取 {len(files)} 只个股收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"DuckDB 快路径：{len(preloaded)} 只")
     used = 0
     for code in files:
         try:
-            d = stockcache.read(code, columns=("close",))
+            d = (preloaded.get(code) if preloaded is not None
+                 else stockcache.read(code, columns=("close",)))
+            if d is None:
+                continue
             if "close" not in d.columns or len(d) < NHNL_WIN + 1:
                 continue
             s = pd.to_numeric(d["close"], errors="coerce")

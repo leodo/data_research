@@ -18,8 +18,9 @@ PORT = int(os.environ.get("SITE_PORT", "8040"))
 # legacy：breadth_prices(close) + crowding_amounts(amount) 双目录；
 # stock_daily：data/stock_daily 四列统一缓存（2026-11-30 迁移后默认；旧目录保留）。
 STOCK_CACHE_SOURCE = os.environ.get("STOCK_CACHE_SOURCE", "stock_daily")
-# P2 R1-01 迁移窗口：默认双写；stockcache_audit 通过后改为 "0" 并删除该默认。
-STOCK_CACHE_DUAL = os.environ.get("STOCK_CACHE_DUAL", "1")
+# P2 R1-01 迁移窗口结束（2026-12-29）：stock_daily 已覆盖 5587 只，默认单写；
+# breadth_prices/crowding_amounts 已由 tools/legacy_cleanup.py 移入 _legacy_archive。
+STOCK_CACHE_DUAL = os.environ.get("STOCK_CACHE_DUAL", "0")
 # 全市场逐股缓存"完整"下界（2026-12-10 实测 5583 只，留 3% 余量）。
 # 消费方（模块清单边际量评估、sector 缺失补齐、行业映射完整性）统一引用，
 # 禁止各自写 4000/4320/5400 等不同口径造成重复抓取或漏补。
@@ -33,6 +34,11 @@ OPTION_OBSERVER_TTL = 90        # 页面心跳有效期（秒），超时无观�
 # ---------------- 股指期货升贴水盘中（2026-12-21 自 index-futures-premium 整合）----------------
 FUTURES_PREMIUM_POLL_SEC = 15       # 盘中东财 CFFEX 列表+指数实时价轮询间隔（秒）
 FUTURES_PREMIUM_OBSERVER_TTL = 30   # 页面心跳有效期（秒），超时无观察者则停采
+
+# ---------------- ETF 逐笔净买入盘中（2026-12-29 腾讯 getMingxiV2 增量）----------------
+ETF_TICK_POLL_SEC = 10           # 弹窗打开时拉最新一批的间隔（秒）
+ETF_TICK_OBSERVER_TTL = 30       # 弹窗心跳有效期（秒），超时无心跳则停轮询、last_seq 定格
+ETF_TICK_BATCH_SLEEP = 0.05      # 回填/补采翻页节流（秒）；单批实测约 0.10 秒
 
 # ---------------- 抓取参数 ----------------
 NPROC = 8                       # 新浪 mini_racer 非线程安全，必须多进程；8 为实测吞吐/稳定性平衡点

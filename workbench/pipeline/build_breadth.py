@@ -32,6 +32,7 @@ from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_presence,
                             init_throttle, log, make_throttle_state, retry,
                             throttle, trade_dates)
 from workbench import stockcache
+from workbench import duckdb_cache
 
 ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "breadth_prices"
 OUT = DATA / "mood_breadth.csv"
@@ -186,11 +187,17 @@ def compute(out_path=None):
 
     files = stockcache.codes()
     log(f"读取 {len(files)} 只股票的收盘价，日期桶 {n_days} 个（{cal_iso[0]} ~ {cal_iso[-1]}）")
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"DuckDB 快路径：{len(preloaded)} 只")
     used = 0
     bad = 0
     for code in files:
         try:
-            d = stockcache.read(code, columns=("close",))
+            d = (preloaded.get(code) if preloaded is not None
+                 else stockcache.read(code, columns=("close",)))
+            if d is None:
+                continue
             if "close" not in d.columns or len(d) < MA_LONG + 1:
                 continue
             s = pd.to_numeric(d["close"], errors="coerce")

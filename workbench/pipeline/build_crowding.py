@@ -31,6 +31,7 @@ from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
                             audit_presence, init_throttle, log,
                             make_throttle_state, retry, throttle, trade_dates)
 from workbench import stockcache
+from workbench import duckdb_cache
 
 ADIR = stockcache.STOCK_DIR if STOCK_CACHE_SOURCE == "stock_daily" else DATA / "crowding_amounts"
 OUT = DATA / "mood_crowding.csv"
@@ -183,11 +184,17 @@ def compute(min_stocks=100, out_path=None):
     log("计算每日横截面拥挤度 ...")
     files = stockcache.codes()
     log(f"读取 {len(files)} 只股票的成交额文件")
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"DuckDB 快路径：{len(preloaded)} 只")
     rows_by_date = {}
     bad = 0
     for code in files:
         try:
-            d = stockcache.read(code, columns=("amount",))
+            d = (preloaded.get(code) if preloaded is not None
+                 else stockcache.read(code, columns=("amount",)))
+            if d is None:
+                continue
             d = d[d["amount"] > 0]
             for dt, a in zip(d["date"], d["amount"]):
                 rows_by_date.setdefault(str(dt), []).append(float(a))

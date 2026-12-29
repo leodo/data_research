@@ -257,11 +257,18 @@ def build_limits(hs: pd.Series, cal: pd.DatetimeIndex):
     if not stock_codes:
         raise FileNotFoundError("缺少逐股缓存；请先跑 build_breadth.py")
     log(f"  [P0-2] 读取 {len(stock_codes)} 只逐股 收盘价/成交额 缓存 ...")
+    from workbench import duckdb_cache
+    preloaded = duckdb_cache.load_all()
+    if preloaded is not None:
+        log(f"  [P0-2] DuckDB 快路径：{len(preloaded)} 只")
     t0 = time.time()
     prices, amounts, codes = [], [], []
     for code in stock_codes:
         try:
-            raw = stockcache.read(code)
+            raw = (preloaded.get(code) if preloaded is not None
+                   else stockcache.read(code))
+            if raw is None:
+                continue
             dp = raw[["date", "close"]]
             dp["date"] = pd.to_datetime(dp["date"], errors="coerce")
             sp = dp.dropna().set_index("date")["close"].astype("float32")

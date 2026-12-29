@@ -13,6 +13,9 @@ numpy==2.4.2
 # 同样依赖）；此前 requirements 未列 scipy，CI 全新安装无 scipy → bundle 第 73 门禁导入即崩双 OS 红
 # （#129 实测）；本地环境早有 scipy 1.16.3 故门禁绿。钉本地实测通过版本。
 scipy==1.16.3
+# duckdb：stock_daily 读侧加速层（workbench/duckdb_cache.py），CSV 仍是源头。
+# 本地实测 1.5.2：11,624,596 行物化 104.8 MB，全市场扫描毫秒级。
+duckdb==1.5.2
 
 # 以下为 akshare 在本项目实际调用到的解析 / 网络栈，显式锁定便于复现
 requests==2.32.4

@@ -47,6 +47,40 @@ def board_of(code: str) -> str:
     return "创业板" if num.startswith("30") else "深主板"
 
 
+def _load_close_series():
+    """返回 {code: DataFrame(date, close)}。
+
+    DuckDB 就绪且源为 stock_daily 时走快路径（一次 SQL 全量加载）；
+    否则回退 stockcache 逐文件读。两路都做去重/排序，与原逐文件逻辑等价。
+    """
+    try:
+        from workbench import duckdb_cache
+        if stockcache.source() == "stock_daily" and duckdb_cache.is_fresh():
+            raw = duckdb_cache.scan(
+                "SELECT code, date, close FROM stock_daily "
+                "WHERE close IS NOT NULL ORDER BY code, date")
+            out = {}
+            for code, grp in raw.groupby("code", sort=True):
+                d = grp[["date", "close"]].copy()
+                d["date"] = pd.to_datetime(d["date"], errors="coerce")
+                d = d.dropna(subset=["close", "date"]).drop_duplicates("date") \
+                    .sort_values("date")
+                out[code] = d
+            log(f"DuckDB 快路径：{len(out)} 只")
+            return out
+    except Exception as e:
+        log(f"DuckDB 不可用，回退逐文件读：{e}")
+    out = {}
+    for code in stockcache.codes():
+        try:
+            d = stockcache.read(code, columns=("close",))
+            d["date"] = pd.to_datetime(d["date"], errors="coerce")
+        except Exception:
+            continue
+        out[code] = d
+    return out
+
+
 def main():
     t0 = time.time()
     hs = pd.read_csv(os.path.join(DATA, "mood_hs300.csv"), parse_dates=["date"]).set_index("date")["hs300"]
@@ -56,17 +90,16 @@ def main():
     n = len(cal)
     log(f"交易日历 {cal[0].date()} ~ {cal[-1].date()}（{n} 天）")
 
-    files = stockcache.codes()
+    series = _load_close_series()
+    files = sorted(series)
     log(f"个股缓存 {len(files)} 个")
 
     mat = np.full((n, len(files)), np.nan, dtype=np.float32)
     boards = [board_of(code) for code in files]
     bad = 0
     for j, code in enumerate(files):
-        try:
-            d = stockcache.read(code, columns=("close",))
-            d["date"] = pd.to_datetime(d["date"], errors="coerce")
-        except Exception:
+        d = series.get(code)
+        if d is None:
             bad += 1
             continue
         d = d.dropna(subset=["close", "date"]).drop_duplicates("date").sort_values("date")
