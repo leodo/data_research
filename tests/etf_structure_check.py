@@ -47,6 +47,10 @@ def main() -> int:
     for d in days:
         assert isinstance(d.get("date"), str) and d["date"], f"flow 日缺日期: {d}"
         assert isinstance(d.get("net_yi"), (int, float)), f"flow.net_yi 非数值: {d}"
+        nf = d.get("n_funds")
+        assert isinstance(nf, int) and 1 <= nf <= 36, f"flow.n_funds 越界: {d}"
+        assert bool(d.get("partial")) == (nf < 36), f"flow.partial 与 n_funds 不一致: {d}"
+    assert [d["date"] for d in days] == sorted(d["date"] for d in days), "flow.days 未按日期升序"
 
     it = js.get("index_total") or {}
     for g in NAMED:

@@ -362,6 +362,16 @@ def _hs300_meta(date_dash: str) -> dict:
     return {"hs300_date": d_new, "hs300_pct": round((v_new / v_old - 1) * 100, 4)}
 
 
+def _share_caveats(fresh: int, stale: int, n_rows: int) -> list[str]:
+    """份额注释：按当日已更新 / 仍取上一公布日的只数区分，避免把两种口径混成一句。"""
+    if fresh == 0:
+        return ["当日份额通常未公布，份额变化取最新已公布日。"]
+    if stale > 0:
+        return [f"份额部分更新：已更新 {fresh}/{n_rows} 只当日份额，其余取最新已公布日，"
+                "待交易所发布后自动补齐。"]
+    return []
+
+
 def build(date: str | None = None) -> dict:
     prices = _load_prices()
     latest_date = max((d for v in prices.values() for d, _ in v), default="")
@@ -387,6 +397,8 @@ def build(date: str | None = None) -> dict:
     share_change_amount = 0.0
     share_date = ""
     share_date_prev = ""
+    share_fresh = 0          # 已更新到目标日的份额行数
+    share_stale = 0          # 仍取最新已公布日（< 目标日）的份额行数
     for code, name, _group, _exch, _idx in FUNDS:
         # 东方财富口径：代码 + 指数 + ETF · 公司（name 为「公司 + 指数 + ETF」）
         company = name[:-3] if name.endswith("ETF") else name
@@ -450,7 +462,11 @@ def build(date: str | None = None) -> dict:
         if len(hist) >= 2:
             (d_new, sh_new), (d_old, sh_old) = hist[-1], hist[-2]
             row_share_date, row_share_date_prev = d_new, d_old
-            if not share_date:
+            if row_share_date == date_dash:
+                share_fresh += 1
+            else:
+                share_stale += 1
+            if not share_date or d_new > share_date:
                 share_date, share_date_prev = d_new, d_old
             share_change = sh_new - sh_old
             share_change_shares += share_change
@@ -485,13 +501,16 @@ def build(date: str | None = None) -> dict:
         if agg_busiest is not None and agg_baseline[agg_busiest] > 0 else None,
         "share_date": share_date,
         "share_date_prev": share_date_prev,
+        "share_fresh_count": share_fresh,
+        "share_stale_count": share_stale,
         "share_change_shares": share_change_shares,
         "share_change_amount": round(share_change_amount, 2),
         "source": "东方财富 push2 快照 f48（当日成交额）+ 通达信分笔（半小时分箱）+ data/etf_price_daily.csv + data/etf_share_wide.csv",
         "method": "成交额取当日快照 f48，不可用时用通达信分笔合计；最放量时段为 8 个半小时段中最大者；"
                   "较平时 = 该段 ÷ 前 20 个有数据交易日同段平均；份额变化为最新公布日 vs 上一公布日；"
                   "规模 = 最新份额 × 当日收盘；约合 = Δ份额 × 最新份额日收盘。",
-        "caveats": ["当日份额通常未公布，份额变化取最新已公布日。", "快照成交额为最新交易日口径；历史日用通达信分笔合计兜底。"],
+        "caveats": _share_caveats(share_fresh, share_stale, len(rows))
+        + ["快照成交额为最新交易日口径；历史日用通达信分笔合计兜底。"],
         **_hs300_meta(date_dash),
     }
     return {"meta": meta, "rows": rows}

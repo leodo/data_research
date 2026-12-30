@@ -156,8 +156,10 @@
             var p = ps && ps[0];
             if (!p) return "";
             var d = fdays[p.dataIndex] || {};
+            var partial = d.partial || (d.n_funds != null && d.n_funds < 36);
             return esc(String(d.date || "")) + "<br>净买卖 " + rvN(d.net_yi, 1)
-              + " 亿元（" + esc(d.n_funds == null ? "—" : String(d.n_funds)) + " 只口径）";
+              + " 亿元（" + esc(d.n_funds == null ? "—" : String(d.n_funds)) + "/36 只口径"
+              + (partial ? "，份额未全齐，待补采完整" : "") + "）";
           } }),
         xAxis: Object.assign({ type: "category",
           data: fdays.map(function (x) { return String(x.date || "").slice(5); }),

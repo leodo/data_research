@@ -96,6 +96,19 @@ def main() -> int:
         check((meta.get("hs300_date") or "") <= (meta.get("date") or "99999999"),
               "hs300_date 晚于数据日")
 
+    # 份额部分更新：meta 计数与逐行 share_date 自洽；部分时 caveats 必须注明
+    def _dash(s):
+        return str(s or "").replace("-", "")
+    fresh = [r for r in rows if _dash(r.get("share_date")) == _dash(meta.get("date"))]
+    stale = [r for r in rows if r.get("share_date") and _dash(r.get("share_date")) != _dash(meta.get("date"))]
+    check(meta.get("share_fresh_count") == len(fresh),
+          f"meta.share_fresh_count={meta.get('share_fresh_count')} != 逐行当日份额 {len(fresh)}")
+    check(meta.get("share_stale_count") == len(stale),
+          f"meta.share_stale_count={meta.get('share_stale_count')} != 逐行上一公布日 {len(stale)}")
+    if 0 < len(fresh) < len(rows):
+        check(any("部分更新" in c for c in (meta.get("caveats") or [])),
+              "部分更新时 caveats 未注明「部分更新」")
+
     if fails:
         for f in fails:
             print("FAIL:", f)

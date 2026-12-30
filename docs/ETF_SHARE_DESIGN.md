@@ -169,7 +169,7 @@ etf_share_index.csv: date,hs300,sz50,zz500,zz1000,kcb,cyb,a500   # 单位：亿�
 ## 11. 增补（2026-12-17）：每日净买卖合计柱状图（对齐 wj624.github.io/national-team-etf-flow 口径）
 
 - **换算口径**：净买卖额(亿元) = Σ_i (当日份额_i − 最近可得份额_i) × 当日收盘价_i，近 21 个交易日逐日合计。份额来自本仓库日频宽表（沪市官方 + 深市 TDX），收盘价来自新浪 `fund_etf_hist_sina` 日收盘全历史（东财 push2 限流时的平行源，仓库已有 sina 基建），落 `data/etf_price_daily.csv`（date,code,close，只增不减、同日覆盖），登记 `workbench.registry.REGISTRY`（key=etf_price_daily，step=etf_share，panel=True），由 `build_etf_share.update_price_cache` 采集并盖章 manifest。
-- **份额不齐日处理**：某基金当日无份额或前值间隔 >5 交易日或当日无收盘时跳过该基金并计入 `n_funds`，不插值、不伪造；净买卖额≠国家队仓位（公开数据不揭示申赎主体），前端文案显式声明。
+- **份额不齐日处理**：某基金当日无份额或前值间隔 >5 交易日或当日无收盘时跳过该基金并计入 `n_funds`，不插值、不伪造；净买卖额≠国家队仓位（公开数据不揭示申赎主体），前端文案显式声明。2026-12-30 起：历史日仍要求 36 只全齐进窗，**最新一日**只要有份额+收盘就先按已发布只数进窗并标 `partial`，tooltip 注明 `n/36` 与“份额未全齐，待补采完整”；补齐后下次重建自动变完整日。
 - **派生位置**：纯复盘派生层（`workbench/review/sections/etf_share.py` 计算 `flow` payload），零网络、零新 DAG 步；前端 `web/lib/review/charts.js` 加柱状图（红=净申购 / 绿=净赎回，A 股口径），`sections.js` rvEtfShare 加标题与口径说明。图表日期止于份额宽表末日（T+1），收盘价当日已有——图表整体滞后份额一天，次晨调度档补齐份额后自动前进（2026-12-26 探针修复后深市 xlsx 凌晨发布即被小时档合并，当日傍晚可补齐，详见 §13）。
 - **验收**：`tests.review_contract` / `tests.narrative_contract` / `tests.frontend_unit` / `tests.frontend_check` / `tests.frontend_budget` / `tests.a11y_check` / `tests.css_contract` / `tests.manifest_check` / `tests.page_publish_gate` 全过；`workbench.verify --no-network` 92 序列仅 2 个既有 FAIL（SSE 期权风险指标源 8 日硬缺口、申万行业 PE 2017-2021 历史缺口），与本次无关；playwright 实测 review.html 章节内 canvas 正常渲染、无 pageerror。
 

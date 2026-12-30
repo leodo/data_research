@@ -110,10 +110,14 @@ def main() -> int:
     s.check("叙事摘要表不再渲染", "这个位置说明了什么" not in js)
     s.check("前端对 v1 归档降级标注", "v1 单轴方向口径" in js and "旧口径" in js)
     s.check("前端展示平凡事件剔除", "剔除的平凡事件" in js and "baseline_note" in js)
+    # 2026-12-30 结构层（堆积图/留存比表）拆入 etf 页：复盘只留结论卡，
+    # 双口径表述改查 etf_structure.js / etf.html。
+    struct_js = (ROOT / "web" / "etf_structure.js").read_text(encoding="utf-8")
+    etf_html = (ROOT / "web" / "etf.html").read_text(encoding="utf-8")
     s.check("ETF 份额章节接入堆积图与双口径表",
             "function rvEtfShare" in js and "etf_share: rvEtfShare" in js
             and "chart-rv-etf-share" in js and "同口径留存比" in js
-            and "季末锚点留存比" in js and "绝不互除" in js)
+            and "季末锚点留存比" in struct_js and "绝不互除" in etf_html)
     html = (ROOT / "web" / "review.html").read_text(encoding="utf-8")
     for needle in ('src="review.js"', 'src="../data/review_data.js"', 'src="nav.js"',
                    'src="app.js"', 'id="tocBar"', 'class="skip-link"',

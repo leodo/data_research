@@ -151,19 +151,22 @@ def build(ctx) -> dict:
         # 份额披露不全的日子不进窗口：SSE 当日表可能只回部分代码（凌晨时点），
         # 深市当晚官方 xlsx 未发布/抓取失败时当日也会只剩沪市 21/35
         # （2026-12-24 曾因此整晚滞后：xlsx 值被 apply_tdx 整列清空，12-25 修复合并顺序）。
-        # 口径不齐的日子进合计会让同一张图混着 36 只与 22 只口径，故要求全成分齐；
-        # 残缺日由次晚采集自动补齐（深市官方 xlsx 每轮覆盖近 12 交易日；TDX 仅作历史截止日对齐），
-        # 补齐后进窗、窗口随之滚动。多取 6 天候选再截最后 21 个完整日。
+        # 历史日仍要求全成分齐，避免一张图混着 36 只与 22 只口径；但最新一日
+        # （宽表末日）只要有份额+收盘就先按已发布只数进窗并标 partial，
+        # tooltip 注明 n/36 与待补采完整——补齐后下次重建自动变完整日（2026-12-30
+        # 用户要求：有多少先显示多少，后面补采完整）。多取 6 天候选再截最后 21 日。
         cand = wide_idx[-27:]
-        full_days = []
+        day_counts: dict = {}
         for d in cand:
             nf = sum(1 for code in CODES
                        if code in wide.columns and d in wide[code].dropna().index
                        and code in price.columns
                        and pd.notna(price[code].get(pd.Timestamp(d).strftime("%Y-%m-%d"))))
-            if nf >= len(CODES):
-                full_days.append(d)
-        for d in full_days[-21:]:
+            day_counts[d] = nf
+        window = [d for d in cand if day_counts.get(d, 0) >= len(CODES)][-21:]
+        if cand and 0 < day_counts.get(cand[-1], 0) < len(CODES):
+            window = (window + [cand[-1]])[-21:]
+        for d in window:
             di = pos_of.get(d)
             if di is None:
                 continue
@@ -186,7 +189,8 @@ def build(ctx) -> dict:
                     continue
                 net += (float(s.loc[d]) - float(s.loc[prev_d])) / 1e8 * float(close)
                 nf += 1
-            flow_days.append({"date": d, "net_yi": round(net, 1), "n_funds": nf})
+            flow_days.append({"date": d, "net_yi": round(net, 1), "n_funds": nf,
+                              "partial": nf < len(CODES)})
     if flow_days:
         flow_total = round(sum(x["net_yi"] for x in flow_days), 1)
         flow_npos = sum(1 for x in flow_days if x["net_yi"] > 0)

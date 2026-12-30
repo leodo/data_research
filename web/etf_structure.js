@@ -136,8 +136,10 @@
               var p = ps && ps[0];
               if (!p) return "";
               var d = fdays[p.dataIndex] || {};
+              var partial = d.partial || (d.n_funds != null && d.n_funds < 36);
               return esc(String(d.date || "")) + "<br>净买卖 " + num(d.net_yi, 1) +
-                " 亿元（" + esc(d.n_funds == null ? "—" : String(d.n_funds)) + " 只口径）";
+                " 亿元（" + esc(d.n_funds == null ? "—" : String(d.n_funds)) + "/36 只口径" +
+                (partial ? "，份额未全齐，待补采完整" : "") + "）";
             } }),
           xAxis: Object.assign({ type: "category",
             data: fdays.map(function (x) { return String(x.date || "").slice(5); }),
@@ -168,11 +170,15 @@
     var flowNote = document.getElementById("structFlowNote");
     var fdays = (data.flow || {}).days || [];
     if (flowNote) {
+      var lastDay = fdays[fdays.length - 1] || {};
+      var partialNote = (lastDay.partial || (lastDay.n_funds != null && lastDay.n_funds < 36))
+        ? " 最新一日份额未全齐，先按已发布只数显示，补齐后自动更新。" : "";
       flowNote.textContent = fdays.length
         ? "口径：Σ(当日份额−最近可得份额)×当日收盘（新浪日收盘），份额口径不齐的基金当日跳过（各日口径基金数见柱状图悬停）；近 "
           + fdays.length + " 日合计约 " + num((data.flow || {}).total_yi, 0) +
           " 亿元（净申购 " + num((data.flow || {}).n_pos, 0) + " 天 / 净赎回 "
-          + (fdays.length - ((data.flow || {}).n_pos || 0)) + " 天）。净买卖额≠国家队仓位，公开数据不揭示申赎主体。"
+          + (fdays.length - ((data.flow || {}).n_pos || 0)) + " 天）。" + partialNote
+          + "净买卖额≠国家队仓位，公开数据不揭示申赎主体。"
         : "暂无近 21 个完整交易日净买卖合计。";
     }
     renderIndexTable(document.getElementById("structIndexTable"), data.index_total || {});

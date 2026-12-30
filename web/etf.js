@@ -63,7 +63,9 @@
     var top = document.getElementById("topDate");
     if (top) top.textContent = "数据日 " + fmtDate(meta.date);
     var hr = document.getElementById("heroRange");
-    if (hr) hr.textContent = "覆盖 " + rows.length + " 只宽基 ETF · 份额口径 " + fmtDate(meta.share_date || "");
+    if (hr) hr.textContent = "覆盖 " + rows.length + " 只宽基 ETF · " +
+      (sharePartial ? "份额部分更新：已更新 " + freshCount + "/" + rows.length + " 只当日份额（其余取最新已公布日）"
+        : "份额口径 " + fmtDate(meta.share_date || ""));
 
     var totalYi = yi(meta.total_turnover);
     // 部分更新时只汇总已更新到数据日的几只，其余仍是最新已公布日口径
@@ -150,7 +152,11 @@
         '<th>最放量时段<span class="th-sub">半小时 · 亿元</span></th>' +
         '<th>较平时<span class="th-sub">前 20 日同段平均</span></th>' +
         '<th>份额变化<span class="th-sub">' +
-          (freshCount === rows.length && rows.length ? fmtDate(meta.share_date || "") + ' vs ' + fmtDate(meta.share_date_prev || "") : '最新已公布日 vs 上一公布日') +
+          (freshCount === rows.length && rows.length
+            ? fmtDate(meta.share_date || "") + ' vs ' + fmtDate(meta.share_date_prev || "")
+            : sharePartial
+              ? '已更新 ' + freshCount + '/' + rows.length + ' 只当日份额 · 其余最新已公布日 vs 上一公布日'
+              : '最新已公布日 vs 上一公布日') +
         '</span></th>' +
         '<th>约合<span class="th-sub">亿元</span></th>' +
         '<th>规模<span class="th-sub">亿元（最新份额 × 当日收盘）</span></th>' +
