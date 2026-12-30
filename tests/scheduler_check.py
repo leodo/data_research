@@ -81,6 +81,19 @@ def main() -> int:
     s.check("start_scheduler 读状态并当日过滤",
             "_sched_state_load()" in src_sched and "t.startswith(today)" in src_sched
             and "_sched_save_done(done)" in src_sched)
+    s.check("自适应循环：逐步骤 next_probe_at + 时窗重算",
+            "next_probe_at" in src_sched and "learn_windows" in src_sched
+            and "time.sleep(30)" in src_sched)
+    s.check("固定整点档兜底仍在（next_fire/slot_tag）",
+            "slot_due = next_fire(" in src_sched and "slot_tag(slot_due)" in src_sched)
+    s.check("仅窗口内才允许高频补数（窗口前预探只探不补）",
+            'start_min"] <= now_min <= w["end_min"]' in src_sched
+            and "只记录不补数" in src_sched)
+    s.check("窗口内补数只跑当前步骤（不重跑整条 DAG）",
+            "scheduled_refresh(only=(key,))" in src_sched)
+    s.check("连续 miss 熔断：达到 MAX_FAST_MISSES 暂停快速重试",
+            "MAX_FAST_MISSES" in src_sched and "suspended[key] = exp" in src_sched
+            and "suspended.get(key) == exp" in src_sched)
     return s.finish()
 
 

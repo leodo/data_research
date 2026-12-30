@@ -46,7 +46,9 @@ import time
 import webbrowser
 
 from workbench.config import PORT
-from workbench.entry.scheduler import next_fire, slot_tag
+from workbench.entry.scheduler import (
+    MAX_FAST_MISSES, next_fire, next_probe_at as _next_probe_at, slot_tag,
+)
 from workbench.entry.step import Step
 from workbench.paths import ROOT, DATA as DATA_PATH
 from workbench.core import atomic_write_text, try_lock
@@ -568,7 +570,17 @@ def _audit_hard_gaps(s) -> int:
     return _plan.audit_hard_gaps(s, DATA)
 
 
-def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, list, str]:
+def _obs_sink(src: str):
+    """探针观察落账：每次探针记一行 refresh_obs.jsonl，供时窗学习。"""
+    from workbench.entry import refresh_obs as _ro
+
+    def sink(s, own, exp):
+        _ro.record_probe(s["key"], own, exp, src=src)
+    return sink
+
+
+def build_plan(force_all=False, only=(), ignore_attempts=False,
+               src="startup") -> tuple[list, list, str]:
     """兼容入口：构造 PlanContext 并调用纯计划器。"""
     from workbench.entry import plan as _plan
 
@@ -577,6 +589,7 @@ def build_plan(force_all=False, only=(), ignore_attempts=False) -> tuple[list, l
         today=datetime.date.today().isoformat(),
         base=last_closed_trade_day(), expected_date=expected_date,
         audit_hard_gaps=_audit_hard_gaps, max_attempts=MAX_ATTEMPTS,
+        obs_sink=_obs_sink(src),
     )
     return _plan.build_plan(ctx, force_all=force_all, only=only,
                             ignore_attempts=ignore_attempts)
@@ -636,6 +649,11 @@ def run_steps(plan, deep=False, force=False, workers=1) -> bool:
 
     def _record(key, ok, note=""):
         _record_state(key, ok, note)
+        try:
+            from workbench.entry import refresh_obs as _ro
+            _ro.record_run(key, ok, note)
+        except Exception:
+            pass
         _status()
 
     _status()
@@ -744,7 +762,8 @@ def scheduled_refresh(only=()):
     except Exception:
         pass
     try:
-        plan, rows, base = build_plan(only=only, ignore_attempts=True)
+        plan, rows, base = build_plan(only=only, ignore_attempts=True,
+                                      src="schedule")
         if not plan:
             print(f"[定时] 全部最新（{len(rows)} 步均已到位），本次不抓。", flush=True)
             return
@@ -791,10 +810,26 @@ def scheduled_refresh(only=()):
         _REFRESH_BUSY = False
         # 定时增量之后触发一次底座到期检查（独立锁/线程，失败只写日志，不阻塞站点）
         _kick_base_assets_due()
+        # 顺手重算时窗文件（零网络，读 refresh_obs），供更新说明页展示
+        try:
+            from workbench.pipeline import build_refresh_windows as _brw
+            _brw.build()
+        except Exception:
+            pass
 
 
 def start_scheduler(only=()):
-    """守护线程：按 next_fire 计算下一次每小时检查点（16:10–23:10 + 00:10，周六加 10:10）。"""
+    """守护线程：自适应探针循环（2026-12-30 时窗学习）。
+
+    两路并存：
+    1) 固定整点档（16:10–23:10 + 次日 00:10，周六 10:10）——原有兜底节奏，
+       样本不足的步骤全部走这里，窗口外的滞后步骤也只能在整点档补数；
+    2) 已学习时窗的步骤：窗口前 30 分钟预探一次（只探不补），窗口内每
+       120s 起按 1.5 倍退避探到 600s，探到仍滞后且正处窗口内才立即补当前
+       这一步骤（只跑该步，不重跑整条 DAG）。
+    时窗每小时重算一次（合并 refresh_obs.jsonl 与 data/_runs 历史 advanced
+    构建作为冷启动样本）；观察日志启动时截断到最近 5000 条。
+    """
     global _SCHED_FAIL_DAY, _SCHED_FAIL_N
     # 重启续跑：只保留当日 tag（次日自动过期），失败计数当日才恢复。
     st = _sched_state_load()
@@ -802,26 +837,100 @@ def start_scheduler(only=()):
     done = {t for t in st.get("done", []) if isinstance(t, str) and t.startswith(today)}
     if st.get("fail_day") == today and isinstance(st.get("fail_n"), int):
         _SCHED_FAIL_DAY, _SCHED_FAIL_N = today, st["fail_n"]
+    try:
+        from workbench.entry import refresh_obs as _ro
+        _ro.prune_obs()
+    except Exception:
+        pass
+
+    def _load_windows():
+        try:
+            from workbench.entry import refresh_obs as _ro
+            return _ro.learn_windows(_ro.load_obs(), use_runs=True)
+        except Exception:
+            return {}
 
     def loop():
+        windows = {}
+        last_windows_load = None
+        next_probe = {}      # key -> 下次探针时刻（仅有时窗的步）
+        misses = {}          # key -> 窗口内连续 miss 计数
+        suspended = {}       # key -> exp：窗口内连续补不到已暂停快速重试
+        done_exp = {}        # key -> 已确认到位的 exp
+        slot_due = next_fire(datetime.datetime.now())
         while True:
             now = datetime.datetime.now()
-            nxt = next_fire(now)
-            wait = max(1.0, (nxt - now).total_seconds())
-            time.sleep(min(wait, 60))          # 分段睡，休眠唤醒后能补触发
-            now2 = datetime.datetime.now()
-            if now2 >= nxt:
-                tag = slot_tag(nxt)
+            if last_windows_load is None or \
+                    (now - last_windows_load).total_seconds() > 3600:
+                windows = _load_windows()
+                last_windows_load = now
+            # 1) 固定整点档（含周六 10:10 全量计划）：与原调度一致的兜底节奏
+            if now >= slot_due:
+                tag = slot_tag(slot_due)
                 if tag not in done:
                     done.add(tag)
                     scheduled_refresh(only=only)
                     # 刷新完成后才落盘：中途崩溃重启时该时点可重跑（增量幂等）。
                     _sched_save_done(done)
-                time.sleep(1)
+                slot_due = next_fire(datetime.datetime.now())
+            # 2) 已学习时窗内的自适应探针（无时窗的步交给上面的整点档）
+            for s in STEPS:
+                if only and s["group"] not in only and s["key"] not in only:
+                    continue
+                key = s["key"]
+                try:
+                    exp = expected_date(int(s.get("lag", 0)))
+                except Exception:
+                    continue
+                if done_exp.get(key) == exp:
+                    continue
+                if suspended.get(key) == exp:
+                    continue     # 已熔断：本日交回整点档，不再高频重试
+                w = windows.get(key)
+                if not w:
+                    continue
+                pair = (w["start_min"], w["end_min"])
+                nxt = next_probe.get(key)
+                if nxt is None:
+                    next_probe[key] = _next_probe_at(now, pair)
+                    continue
+                if now < nxt:
+                    continue
+                try:
+                    plan1, _rows1, _base1 = build_plan(only=[key],
+                                                       src="schedule")
+                except Exception as e:  # noqa: BLE001 - 单步探针失败不拖垮循环
+                    print(f"[定时] {key} 探针异常：{type(e).__name__}: {e}",
+                          flush=True)
+                    next_probe[key] = now + datetime.timedelta(minutes=5)
+                    continue
+                now_min = now.hour * 60 + now.minute
+                if not plan1:
+                    done_exp[key] = exp
+                    misses[key] = 0
+                    next_probe[key] = _next_probe_at(now, pair)
+                elif w["start_min"] <= now_min <= w["end_min"]:
+                    # 窗口内且仍滞后：只补当前这一步，避免全 DAG 每几分钟重跑；
+                    # 下游由整点档全量计划或自身时窗收敛。
+                    scheduled_refresh(only=(key,))
+                    misses[key] = misses.get(key, 0) + 1
+                    if misses[key] >= MAX_FAST_MISSES:
+                        # 连续补不到（源挂了/永久改期）：本日停止快速重试，交回整点档
+                        suspended[key] = exp
+                        print(f"[定时] {key} 窗口内连续 {misses[key]} 次未补到，"
+                              "暂停快速重试，回到整点档", flush=True)
+                    else:
+                        next_probe[key] = _next_probe_at(datetime.datetime.now(),
+                                                         pair, misses[key])
+                    break          # 状态已变，回到外层重新评估
+                else:
+                    # 窗口前预探/窗口后探针：只记录不补数，等下一个探针时刻
+                    next_probe[key] = _next_probe_at(now, pair)
+            time.sleep(30)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()
-    print("[定时] 已启用：每日 16:10–23:10 每小时 + 00:10 检查一次（只补落后步骤），周六 10:10 同样跑全量计划；"
-          "--no-schedule 可关闭", flush=True)
+    print("[定时] 已启用：自适应探针（时窗内 2–10 分钟一探、窗口外整点兜底），"
+          "周六 10:10 同样跑全量计划；--no-schedule 可关闭", flush=True)
 
 
 FEED = None

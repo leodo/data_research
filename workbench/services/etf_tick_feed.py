@@ -341,7 +341,13 @@ class EtfTickFeed:
             return self._backfill_sync(st)  # 跨日：清零重拉
         latest_seq = max(int(x.split("/")[0]) for x in items)
         if latest_seq <= st["last_seq"]:
+            with self._lock:
+                st["status"] = "ready"
             return False
+        with self._lock:
+            # 补缺失段期间置 backfilling：重开弹框时前端已有半天缓存，
+            # 不改状态的话遮罩会立刻隐藏，用户只看到停在 11:30 的半截曲线
+            st["status"] = "backfilling"
         collected: list[str] = list(items)
         seqs = [int(x.split("/")[0]) for x in items]
         cursor = min(seqs) - 1
@@ -359,6 +365,8 @@ class EtfTickFeed:
         ticks = sorted((_parse_item(x, date or st["date"]) for x in collected
                         if int(x.split("/")[0]) > st["last_seq"]), key=lambda r: r["seq"])
         if not ticks:
+            with self._lock:
+                st["status"] = "ready"
             return False
         if [r["seq"] for r in ticks] != list(range(st["last_seq"] + 1, ticks[-1]["seq"] + 1)):
             return self._backfill_sync(st)  # 副本差几笔 → 整天重拉兜底

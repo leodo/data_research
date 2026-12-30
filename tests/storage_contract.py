@@ -68,7 +68,33 @@ def main() -> int:
             all(p["level"] in LEVELS for p in STORAGE_POLICY))
     s.check("A/B 级必给重建命令",
             all(p.get("rebuild") and p["rebuild"] != "—"
-                for p in STORAGE_POLICY if p["level"] in ("A", "B")))
+                 for p in STORAGE_POLICY if p["level"] in ("A", "B")))
+
+    # 2026-12-30 宽基 ETF 当日一览/份额结构新资产登记
+    s.check("etf_day 逐日归档是 A",
+            by_key.get("etf_day", {}).get("level") == "A", str(by_key.get("etf_day")))
+    s.check("etf_day 归档给 build_etf_day 重建命令",
+            "workbench.pipeline.build_etf_day" in by_key.get("etf_day", {}).get("rebuild", ""),
+            str(by_key.get("etf_day")))
+    s.check("cache 分笔源缓存是 B",
+            by_key.get("cache", {}).get("level") == "B", str(by_key.get("cache")))
+    s.check("cache 给 build_etf_day 重建命令",
+            "workbench.pipeline.build_etf_day" in by_key.get("cache", {}).get("rebuild", ""),
+            str(by_key.get("cache")))
+    for nm in ("etf_day.js", "etf_day.json", "etf_day_index.js",
+               "etf_structure.js", "etf_structure.json"):
+        s.check(f"{nm} 页面产物归 A", _policy_for(nm)["level"] == "A", str(_policy_for(nm)))
+
+    # 2026-12-30 自适应刷新：观察日志 B（学习样本，删后需重积累）、时窗产物 A
+    s.check("refresh_obs.jsonl 观察日志是 B",
+            by_key.get("refresh_obs.jsonl", {}).get("level") == "B",
+            str(by_key.get("refresh_obs.jsonl")))
+    s.check("refresh_obs.jsonl 说明删后回退固定整点档",
+            "固定整点档" in by_key.get("refresh_obs.jsonl", {}).get("rebuild", ""),
+            str(by_key.get("refresh_obs.jsonl")))
+    for nm in ("refresh_windows.js", "refresh_windows.json"):
+        s.check(f"{nm} 时窗产物归 A",
+                _policy_for(nm)["level"] == "A", str(_policy_for(nm)))
 
     s.section("2/6 未分类保守禁删")
     u = _policy_for("data/绝不存在的怪文件.xyz")

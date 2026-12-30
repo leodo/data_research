@@ -21,6 +21,7 @@ class PlanContext:
     expected_date: Callable[[int], str]
     audit_hard_gaps: Callable
     max_attempts: int = 2
+    obs_sink: Callable | None = None   # (step, own, exp) -> None，记录探针观察
 
 
 def build_plan(ctx: PlanContext, force_all=False, only=(),
@@ -31,6 +32,8 @@ def build_plan(ctx: PlanContext, force_all=False, only=(),
             continue
         exp = ctx.expected_date(int(s.get("lag", 0)))
         own = s["probe"]()
+        if ctx.obs_sink is not None:
+            ctx.obs_sink(s, own, exp)
         rec = ctx.state.get(s["key"]) if isinstance(ctx.state.get(s["key"]), dict) else {}
         if rec.get("date") != ctx.today:
             rec = {}

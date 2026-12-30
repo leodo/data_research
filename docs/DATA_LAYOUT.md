@@ -90,6 +90,15 @@ data/
 ├─ etf_share_quarterly.csv    东财 F10 季末份额锚点（date,code,shares_yi；季末口径，不进日频图）
 ├─ etf_share_audit.json       份额宽表日期覆盖审计（深市起点/硬缺口，T+1 口径）
 ├─ etf_share_anchor.csv       人工录入的季报持有人锚点（可缺省；不是日频源）
+├─ etf_price_daily.csv         36 只宽基 ETF 价格日频表（date,code,close；新浪收盘，只增不减，build_etf_day 收盘/涨跌基准）
+├─ etf_day.js / .json          宽基 ETF 当日一览产物（window.ETF_DAY_DATA，36 只：成交额/涨跌/半小时分箱/较平时/份额变化；盘中档 complete=False 每小时重算）
+├─ etf_day_index.js            逐日当日一览索引（20 个交易日倒序，日期命名的 .js 清单）
+├─ etf_day/                    逐日当日一览归档（YYYYMMDD.js，只增不减；--date 按日重建）
+├─ etf_structure.js / .json    宽基 ETF 份额结构产物（血缘/分组走势/近 21 日净买卖/留存比表；零网络派生自 etf_share，复盘第 8 节结构层）
+├─ cache/etf_day/              tdx_bins_<code>_<date>.json：TDX 历史分笔半小时分箱源缓存（只增不减）
+├─ cache/etf_tick/             逐笔弹框磁盘缓存（YYYYMMDD/<code>.json，last_seq 续采；服务进程内状态）
+├─ refresh_obs.jsonl           定时/启动探针观察日志（每行 JSON：step/own/exp/src + build 结果；时窗学习的唯一输入，启动时截断到最近 5000 行）
+├─ refresh_windows.js / .json  自适应刷新时窗产物（每步 p10/p90 到达时窗，零网络由 refresh_obs 重算；刷新收尾自动更新）
 ├─ mood_turnover_audit.json   换手率连续性审计（插值日/硬缺口/抓取失败）
 ├─ mood_below_net_audit.json  破净率连续性审计（乐咕乐股源内 16 个发布日缺失，插值日逐日登记）
 ├─ mood_breadth_audit.json    市场宽度日期覆盖审计（presence-only；按最小股票数丢日登记）
@@ -121,6 +130,8 @@ data/
 | 期权覆盖索引/审计 | `option_chain/index_eod.csv`、`index_src_*.csv`、`option_eod_audit.json` | 可重生成（`build_option_chain` 每次运行重写）；是 REGISTRY L1/L2 与 DAG 硬缺口判脏的依据，不要手改 |
 | 源端缓存（便宜） | `mood_*.csv` 里的日频汇总 | 可删，重抓几分钟 |
 | 宽基 ETF 份额 | `etf_share_wide.csv`、`etf_share_index.csv`、`etf_share_total.csv`、`etf_share_tdx_cnfebd.csv`、`etf_share_quarterly.csv`、`etf_share_audit.json` | 可重生成但**慢**：沪市 10 只 2018 起逐日回填约 2168 次请求（≈17 分钟）；深市约一年日频来自本机通达信 F10，无终端时会降级为官网当日快照；更早深市无免费日频源，删掉宽表会永久丢失该段历史，尽量只补不删 |
+| 宽基 ETF 当日/结构 | `etf_day.js/.json`、`etf_day_index.js`、`etf_day/YYYYMMDD.js`、`etf_structure.js/.json`、`cache/etf_day/`、`cache/etf_tick/` | 可重生成：当日一览 `build_etf_day --date <YYYYMMDD>`（盘中档 complete=False 每小时重算，收盘后以 TDX 分笔重算全天口径）；份额结构 `build_etf_structure` 零网络派生；`cache/etf_day/` 为 TDX 分笔源缓存、`cache/etf_tick/` 为逐笔弹框磁盘缓存，删后下次构建/打开自动重建 |
+| 刷新观察/时窗 | `refresh_obs.jsonl`、`refresh_windows.js/.json` | `refresh_windows.*` 可零网络重算（`python -m workbench.pipeline.build_refresh_windows`，刷新收尾也会自动更新）；`refresh_obs.jsonl` 是时窗学习唯一输入，删后需重新积累数日样本，期间回退固定整点档 |
 | 源端缓存（源站当前不可达） | `mood_qvix.csv`、`fear_greed_qvix_*.csv` | **不要删**：optbbs 2026-11-29 实测超时，2015 起历史仅存本地缓存；恐贪主链已优先自建IV，QVIX 仅作对照/降级 |
 | 换手率审计 | `mood_turnover_audit.json` | 可重生成；登记插值日、硬缺口与当日抓取失败，连续性门禁的产物 |
 | 破净率审计 | `mood_below_net_audit.json` | 可重生成；登记乐咕乐股源内缺失的 16 个交易日的插值日期，重跑 `build_below_net` 即重建 |

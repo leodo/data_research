@@ -112,7 +112,10 @@
         });
         document.getElementById("etfTickTitle").textContent =
           current.name + "（" + current.code + "）· " + (current.metric === "turnover" ? "累计成交额" : "逐笔净买入");
-        if (current.lastPayload) { renderMeta(current.lastPayload); draw(current.lastPayload); }
+        if (current.lastPayload) {
+          current.catchingUp = (current.lastPayload.status === "backfilling");
+          renderMeta(current.lastPayload); draw(current.lastPayload);
+        }
       }
     });
     var dateInput = document.getElementById("etfTickDate");
@@ -206,7 +209,13 @@
           di.value = d.date.slice(0, 4) + "-" + d.date.slice(4, 6) + "-" + d.date.slice(6);
         }
         renderMeta(d);
-        if (d.ok && d.points && d.points.length) draw(d);
+        if (d.ok && d.points && d.points.length) {
+          // 有半天缓存也要给补齐反馈：补段进行中遮罩不隐藏、显示已收笔数
+          current.catchingUp = (d.status === "backfilling");
+          draw(d);
+          if (current.catchingUp) setLoading("补齐中…已收 " + (d.n || 0) + " 笔");
+          else hideLoading();
+        }
         else if (d.ok) setLoading(d.status === "backfilling"
           ? "回填中…已收 " + (d.n || 0) + " 笔"
           : (d.history && !d.n ? "当日暂无分笔数据（历史源未返回）" : "加载中…"));
@@ -324,7 +333,11 @@
             itemStyle: { color: "#6ea8d8", opacity: 0.55 } }
         ]
       }, true);
-      hideLoading();
+      if (current.catchingUp) {
+        setLoading("补齐中…已收 " + ((current.lastPayload && current.lastPayload.n) || 0) + " 笔");
+      } else {
+        hideLoading();
+      }
     }
     if (window.echarts) { ensureDraw(); return; }
     if (window.WB && window.WB.lazyECharts) {

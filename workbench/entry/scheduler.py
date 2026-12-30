@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 # 沿用 :10 而不是整点，是为了避开整点系统任务，也与既有日志/文档口径一致。
 HOURLY_SLOTS = ((0, 10),) + tuple((h, 10) for h in range(16, 24))
 SATURDAY_EXTRA_SLOTS = ((10, 10),)
+MAX_FAST_MISSES = 8   # 同一窗口内连续补不到 N 次后暂停快速重试，交回整点档
 
 
 def slots_of(day: date) -> tuple[tuple[int, int], ...]:
@@ -48,3 +49,33 @@ def slot_tag(t: datetime) -> str:
 def is_hourly_slot(t: datetime) -> bool:
     """是否属于 00:10 / 16–23 点的每小时重试窗口（供日志/诊断使用）。"""
     return (t.hour, t.minute) in HOURLY_SLOTS
+
+
+def _at_min(now: datetime, minutes: int) -> datetime:
+    """今天 minutes 分钟后的时刻；已过则取明天同一时刻。"""
+    t = datetime(now.year, now.month, now.day, minutes // 60, minutes % 60)
+    if t <= now:
+        t += timedelta(days=1)
+    return t
+
+
+def next_probe_at(now: datetime, window, misses: int = 0) -> datetime:
+    """自适应下次探针时刻：window = (start_min, end_min) 或 None。
+
+    - 无窗口（样本不足）：回退固定整点档 next_fire。
+    - 窗口前 30 分钟：预探一次；窗口开场再探一次。
+    - 窗口内：120s 起探，miss 后按 1.5 倍退避，上限 600s。
+    - 窗口后仍未到：整点兜底。
+    """
+    if not window:
+        return next_fire(now)
+    start_min, end_min = window
+    now_min = now.hour * 60 + now.minute + now.second / 60.0
+    if now_min < start_min - 30:
+        return _at_min(now, start_min - 30)
+    if now_min < start_min:
+        return _at_min(now, start_min)
+    if now_min <= end_min:
+        poll = min(600, 120 * (1.5 ** min(misses, 5)))
+        return now + timedelta(seconds=poll)
+    return next_fire(now)

@@ -243,6 +243,22 @@ STORAGE_POLICY: list[dict[str, Any]] = [
          rebuild="不需要重建", reason="DATA_LAYOUT：已知历史遗留，无消费者，可删。"),
     dict(key="pcr_recent_probe.csv", level="A", group="坏缓存", label="探测缓存（无消费者）",
          rebuild="不需要重建", reason="DATA_LAYOUT：已知历史遗留，无消费者，可删。"),
+    # ---- 2026-12-30 宽基 ETF 当日一览/份额结构：逐日归档 + 分笔源缓存 ----
+    dict(key="etf_day", level="A", group="宽基ETF", label="宽基ETF逐日当日一览归档",
+         rebuild="python -m workbench.pipeline.build_etf_day --date <YYYYMMDD>（按日重建）",
+         reason="逐日派生产物，只增不减；根 etf_day.js/index 由最新日构建时同步刷新。",
+         note="约 20 个交易日 × 每日一份"),
+    dict(key="cache", level="B", group="宽基ETF", label="ETF 分笔源缓存",
+         rebuild="python -m workbench.pipeline.build_etf_day --date <YYYYMMDD>（tdx_bins）+ 打开逐笔弹框自动回填（etf_tick）",
+         reason="cache/etf_day/tdx_bins_<code>_<date>.json 是 TDX 历史分笔半小时分箱源缓存；"
+                 "cache/etf_tick/YYYYMMDD/<code>.json 是逐笔弹框磁盘缓存（last_seq 续采）。",
+         note="删后下次构建/打开自动重建"),
+    # ---- 2026-12-30 自适应刷新：探针观察日志 + 时窗产物 ----
+    dict(key="refresh_obs.jsonl", level="B", group="刷新观察", label="刷新探针观察日志（时窗学习样本）",
+         rebuild="自动积累（每次探针追加）；删后时窗回退固定整点档",
+         reason="记录每次探针的 step/own/exp 与 build 完成，是时窗学习的唯一输入；"
+                "删后需重新积累数日样本才能恢复学习时窗。",
+         note="每行一条 JSON；启动时截断到最近 5000 行"),
     dict(key="_snapshots", level="A", group="整改快照", label="产物回滚快照基线",
          rebuild="python tools/snapshot_products.py --out data/_snapshots/<ts>",
          reason="docs/remediation/CHECKLIST：整改期 diff/回滚基线，产物可随时重算。",
@@ -273,6 +289,11 @@ PAGE_ARTIFACT_PREFIXES = (
     "composite_v2", "confidence_data", "confirm_data", "efficacy_audit", "factor_matrix",
     "horizon_profile", "research_cards", "rsi_breadth", "sector_emflow", "storage_report",
     "alerts", "last_update",
+    # 2026-12-30：宽基ETF当日一览（etf_day.js/.json + etf_day_index.js）与份额结构
+    # （etf_structure.js/.json）页面产物，零网络秒级重建。
+    "etf_day", "etf_structure",
+    # 2026-12-30：自适应刷新时窗产物（零网络由 refresh_obs 重算）
+    "refresh_windows",
 )
 
 # 源端原始缓存精确集：重建需重新抓取（B 级），与 etf_share 豁免理由同源。
