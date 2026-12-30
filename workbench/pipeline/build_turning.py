@@ -62,7 +62,7 @@ from workbench.config import (TURNING_ARMS_EUPHORIA_ADV, TURNING_ARMS_PANIC_ADV,
                     TURNING_FEAR_PCT, TURNING_FWD_WINS, TURNING_MIN_DIMS,
                     TURNING_MIN_HIST, TURNING_TOP_PCT, TURNING_TRIGGER,
                     TURNING_TRIGGER_GAP)
-from workbench.core import DATA, TODAY, atomic_write_text, log
+from workbench.core import DATA, today, atomic_write_text, log
 
 OUT_CSV = DATA / "mood_turning.csv"
 OUT_META = DATA / "mood_turning_meta.json"
@@ -107,7 +107,7 @@ def build_tech():
     rsi14 = rsi14.mask((dn == 0) & (up > 0), 100.0).mask((dn == 0) & (up == 0), 50.0)
     tech = pd.DataFrame({"hs300": h, "ma20": ma20, "ma60": ma60,
                          "bias20": bias20, "rsi14": rsi14}).dropna(subset=["bias20"])
-    tech = tech[tech.index <= TODAY]
+    tech = tech[tech.index <= today()]
     tech.to_csv(OUT_TECH, index_label="date")
     return h, tech
 
@@ -154,7 +154,7 @@ def build():
     log("顶底共振信号板（本地计算，零网络请求）")
     log("=" * 60)
     h, tech = build_tech()
-    idx = h.index[(h.index >= START) & (h.index <= TODAY)]
+    idx = h.index[(h.index >= START) & (h.index <= today())]
     dims = [x for x in build_dimensions(tech) if x[2] is not None]
     log(f"基准交易日历 {len(idx)} 日：{idx[0].date()} ~ {idx[-1].date()}，维度 {len(dims)} 个")
     fear, detail = {}, []

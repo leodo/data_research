@@ -28,7 +28,7 @@ import pandas as pd
 
 from workbench.config import (NPROC, START_BREADTH, MA_LONG, MA_SHORT,
                               BREADTH_MIN_STOCKS, STOCK_CACHE_SOURCE)
-from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_presence,
+from workbench.core import (DATA, today_tag, atomic_write_text, audit_presence,
                             init_throttle, log, make_throttle_state, retry,
                             throttle, trade_dates)
 from workbench import stockcache
@@ -51,7 +51,7 @@ def fetch_one(code):
         last_date = None
         if len(old):
             last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
-            if last_date >= TODAY_TAG:
+            if last_date >= today_tag():
                 return code, "cached"
 
         def pull_unified():
@@ -59,7 +59,7 @@ def fetch_one(code):
             if last_date:
                 start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
             throttle()
-            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
+            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=today_tag())
 
         try:
             d = retry(pull_unified, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
@@ -83,7 +83,7 @@ def fetch_one(code):
                     old = None                 # 老格式文件，丢弃重抓
                 else:
                     last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
-                    if last_date >= TODAY_TAG:
+                    if last_date >= today_tag():
                         return code, "cached"
         except Exception:
             old = None
@@ -92,7 +92,7 @@ def fetch_one(code):
         if last_date:
             start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
         throttle()
-        return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY_TAG)
+        return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=today_tag())
 
     try:
         d = retry(pull, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
@@ -118,7 +118,7 @@ def fetch_one(code):
 def fetch_all(codes):
     ADIR.mkdir(parents=True, exist_ok=True)
     existing = sum(1 for c in codes if (ADIR / f"{c}.csv").exists())
-    log(f"全A股票 {len(codes)} 只，已有收盘价缓存 {existing} 只（逐只增量补齐至 {TODAY_TAG}）")
+    log(f"全A股票 {len(codes)} 只，已有收盘价缓存 {existing} 只（逐只增量补齐至 {today_tag()}）")
 
     # 快照快路径：缓存只差最新一个交易日时，一次全市场快照即可补齐全部个股收盘价，
     # 不必逐只请求（5580 只逐只约 28 分钟，快照约 1 分钟）。不可用则回落逐只。
@@ -176,7 +176,7 @@ def compute(out_path=None):
     """按交易日历建立日期桶，用 bincount 向量化累加，避免千万级 Python 循环。"""
     out_path = out_path or OUT
     log("计算每日横截面市场宽度 ...")
-    cal = trade_dates(START_BREADTH, TODAY_TAG)
+    cal = trade_dates(START_BREADTH, today_tag())
     cal_iso = [f"{x[:4]}-{x[4:6]}-{x[6:]}" for x in cal]
     dmap = {d: i for i, d in enumerate(cal_iso)}
     n_days = len(cal_iso)

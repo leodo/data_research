@@ -14,6 +14,7 @@
 > 两页是「一个工作流、两个视角」，共用顶部视角切换并透传 `?d=`；**不合并成一份产物**——日报归档是复盘 Brier 结算依赖的事实台账。边界见 `docs/REVIEW_DESIGN.md` §12。
 | 期指持仓 | `http://localhost:8040/futures.html` | 中金所前20会员的净多空：净持仓/净变化分离、历史回看（PIT）、多空拆解、席位明细、价仓四象限、中信/国君单列 |
 | 期指升贴水 | `http://localhost:8040/futures_premium.html` | 换月到哪个合约最划算：四品种当月/下月/当季/下季基差与年化、月度 P80/P20 分位、换月日历跨期价差（结算口径 + T−1 对照）、换月日当月−下月每日曲线弹框、盘中实时价 |
+| 宽基 ETF | `http://localhost:8040/etf.html` | 宽基 ETF 当日一览与份额结构：按指数筛选、逐笔净买入弹框、全天固定横轴 |
 | VIX 面板 | `http://localhost:8040/vix.html` | 8 个指数的 30 日年化波动率历史、分位/变化、来源与 QVIX 对照；页首新增 **A 股压力面板**（11 项压力分项、快/慢广度、calm/watch/stress 状态） |
 | 波动率曲面 | `http://localhost:8040/option.html` | 期权链微笑/持仓、历史回看、盘中快照；SSE 5 标的日频链（单日约 566 合约）+ 商品期权官方缓存（CZCE/DCE/GFEX/SHFE） |
 | 可转债 | `http://localhost:8040/cb.html` | 2017 起长周期横截面/等权指数、近250日集思录口径、溢价率/双低/温度、双低 Top 20、全市场筛选、强赎与新债日历 |
@@ -37,10 +38,10 @@
 | 项 | 值 |
 |---|---|
 | Python | 3.12+ |
-| 页面 | 14 个（含首页） |
-| DAG | 36 步 |
+| 页面 | 15 个（含首页） |
+| DAG | 38 步 |
 | REGISTRY | 115 条序列（含三条 PCR：综合 / 沪深300 / 中证1000；含申万一级行业 PE×31 + 市场 PE 对照 1，2026-12-16 V3-P2c 准入；含 etf_price_daily 2026-12-17 准入；含期指升贴水 17 条，2026-12-21 整合准入；含强度缓存 6 条，2026-12-27 已对齐） |
-| 页面产物 | 22 个 |
+| 页面产物 | 24 个 |
 
 数字由 `python tools/doc_stats.py` 从代码/目录实测生成；改代码后请先跑该脚本再改文档。
 
@@ -61,7 +62,7 @@
 python -m pip install -r requirements.txt
 python start_site.py            # 逐步骤检查，只增量更新落后的部分，然后启动
 python start_site.py --dry-run  # 只打印每个步骤的数据日期与执行计划，不动数据、不起服务
-python start_site.py --force    # 忽略新鲜度，36 步全部按增量口径重跑
+python start_site.py --force    # 忽略新鲜度，38 步全部按增量口径重跑
 python start_site.py --deep     # 与 --force 同用：向子脚本透传 --force 做全历史重算（很慢，慎用）
 python start_site.py --only=cb,mood  # 只允许指定分组/步骤参与更新
 python start_site.py --no-browser    # 同上，但不自动打开浏览器（后台/测试）；定时仍启用
@@ -84,13 +85,13 @@ python serve.py                 # 只起静态服务，不更新数据（调试�
 ├─ workbench/                              Python 包
 │  ├─ paths.py                             ROOT / DATA / WEB / REPORTS 唯一来源
 │  ├─ config.py / core.py / factor_utils.py
-│  ├─ pipeline/                            40 个 pipeline 脚本；DAG 36 步
+│  ├─ pipeline/                            40 个 pipeline 脚本；DAG 38 步
 │  ├─ review/                              每日复盘子系统（契约/目录/取数/原语/章节插件/编排）
 │  ├─ services/us_dark.py                  暗盘行情服务
 │  ├─ entry/start_site.py / serve.py       编排、静态服务、302 页面映射
 │  ├─ web/server.py                        SiteHandler（旧 URL 302 → /web/）
 │  └─ audit/transform.py                   原 audit_transform.py
-├─ web/                                    14 个页面 + app.css/app.js/nav.js + 渲染器
+├─ web/                                    15 个页面 + app.css/app.js/nav.js + 渲染器
 ├─ data/                                   派生数据（gitignore，不入库）
 ├─ vendor/                                 ECharts（页面与报告共用）
 ├─ reports/                                11 份评估/方案报告（HTML）+ 7 份研究/回测报告（Markdown）+ 4 份回测 JSON

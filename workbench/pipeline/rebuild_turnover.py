@@ -40,7 +40,7 @@ import pandas as pd
 import akshare as ak
 
 from workbench.config import (START_TURNOVER as START, K_SZ_TO_ALL, K_SH_TO_ALL)
-from workbench.core import (DATA, TODAY_TAG as TODAY, log, retry, trade_dates,
+from workbench.core import (DATA, today_tag, log, retry, trade_dates,
                             write_series,
                             audit_daily_continuity, stamp_manifest)
 
@@ -110,7 +110,7 @@ def l3_fetch_day(ds: str):
 
 def main():
     # 用官方完整交易日历（含当日），而非新浪指数日历——后者常滞后1个交易日
-    cal = trade_dates(START, TODAY)
+    cal = trade_dates(START, today_tag())
     log(f"交易日 {len(cal)}  {cal[0]} ~ {cal[-1]}")
 
     # 断点续抓：优先读已算好的结果

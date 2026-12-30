@@ -32,7 +32,7 @@ from pathlib import Path
 import pandas as pd
 
 from workbench.config import NPROC
-from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
+from workbench.core import (DATA, today_tag, atomic_write_text,
                             init_throttle, log, make_throttle_state, retry,
                             throttle)
 from workbench import stockcache
@@ -152,7 +152,7 @@ def fetch_one(args: tuple[str, str, str]) -> tuple[str, str]:
             return code, "cached"
         quarantine(fp, reason)
 
-    end = delist.replace("-", "") if delist else TODAY
+    end = delist.replace("-", "") if delist else today_tag()
 
     def pull():
         throttle()

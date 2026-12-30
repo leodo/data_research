@@ -7,7 +7,8 @@ import time
 import pandas as pd
 
 from workbench.pipeline.mood_core import *  # noqa: F401,F403
-from workbench.pipeline.mood_core import (TODAY, METRIC_BUILDERS, build_composite,
+from workbench.core import today
+from workbench.pipeline.mood_core import (METRIC_BUILDERS, build_composite,
     build_erp_attrib, build_macro_panels, build_signal_panels, calc_compare_panel,
     calc_crowding_panel, ensure_min_panels, hs300_close_series, last_data_date,
     load_sources, log, trade_dates, write_output)
@@ -52,7 +53,7 @@ def main():
                                turning_panel, hs_close)
     try:
         # 日历需覆盖本周剩余交易日，才能判断最后一周是否完结；缓存含未来排期。
-        cal_end = (TODAY + pd.Timedelta(days=14)).strftime("%Y%m%d")
+        cal_end = (today() + pd.Timedelta(days=14)).strftime("%Y%m%d")
         calendar = trade_dates("19900101", cal_end)
     except Exception as e:  # noqa: BLE001
         log(f"    [calendar] 交易日历不可用（{type(e).__name__}），partial 退回观测日判断: {e}")

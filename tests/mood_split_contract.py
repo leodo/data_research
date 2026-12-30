@@ -32,6 +32,25 @@ def main() -> int:
             any(isinstance(n, ast.ImportFrom) and (n.module or "").endswith("mood_core")
                 for n in tree.body))
 
+    # 纯源 fetcher 抽到 mood_sources；mood_core 重导出，REGISTRY 路径不变
+    sources = ROOT / "workbench/pipeline/mood_sources.py"
+    s.check("mood_sources 存在", sources.exists())
+    src_defs = _defs(sources)
+    for fn in ("fetch_fund_issue", "fetch_fund_index", "fetch_hs300", "fetch_bond_idx"):
+        s.check(f"mood_sources 定义 {fn}", fn in src_defs, fn)
+        s.check(f"mood_core 不再定义 {fn}（重导出）", fn not in defs, fn)
+    import importlib
+    mc = importlib.import_module("workbench.pipeline.mood_core")
+    ms = importlib.import_module("workbench.pipeline.mood_sources")
+    for fn in ("fetch_fund_issue", "fetch_fund_index", "fetch_hs300", "fetch_bond_idx"):
+        s.check(f"{fn} 重导出为同一对象", getattr(mc, fn) is getattr(ms, fn))
+    from workbench.registry import REGISTRY
+    reg = {e["key"]: e for e in REGISTRY}
+    for key in ("fund_issue", "fund_index", "hs300", "bond_idx"):
+        rf = reg[key]["refetch"]
+        s.check(f"{key} refetch 经 mood_core 可解析",
+                getattr(importlib.import_module(rf[0]), rf[1]) is getattr(ms, rf[1]))
+
     # PCR 晚到追补：由 core.get_or_fetch 的日期门控统一处理（pcr_max_age_hours 已并入）
     src = core.read_text(encoding="utf-8")
     s.check("PCR 使用日期门控", 'get_or_fetch("pcr", fetch_pcr, max_age_hours=12' in src
@@ -62,8 +81,6 @@ def main() -> int:
             s.check("风格 PCR 落后时探针不回退（主产物自判）",
                     ss._p_mood() == "2026-12-02", str(ss._p_mood()))
 
-    from workbench.registry import REGISTRY
-    reg = {e["key"]: e for e in REGISTRY}
     for key, start in (("pcr_hs300", "2019-12-23"), ("pcr_zz1000", "2022-07-22")):
         e = reg.get(key) or {}
         s.check(f"{key} 登记为日频源", e.get("freq") == "D" and e.get("start") == start,

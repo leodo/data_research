@@ -38,7 +38,7 @@ import pandas as pd
 import requests
 
 from workbench.config import HOLDER_CHANGE_LOOKBACK, HOLDER_CHANGE_ROLL, HOLDER_CHANGE_START
-from workbench.core import DATA, TODAY, log, retry, throttle
+from workbench.core import DATA, today, log, retry, throttle
 
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 RAW = DATA / "mood_holder_change_raw.csv"
@@ -142,7 +142,7 @@ def _detail_frame(years: list[int] | None = None) -> pd.DataFrame:
         log(f"    [holder_change] 已有明细 {len(old)} 条")
 
     start_year = int(HOLDER_CHANGE_START[:4])
-    cur_year = TODAY.year
+    cur_year = today().year
     todo = years if years is not None else list(range(start_year, cur_year))
     for y in todo:
         if y >= cur_year:
@@ -165,7 +165,7 @@ def _detail_frame(years: list[int] | None = None) -> pd.DataFrame:
     else:
         mx = pd.to_datetime(old["NOTICE_DATE"], errors="coerce").max()
         since = max(cur_start, mx - pd.Timedelta(days=HOLDER_CHANGE_LOOKBACK))
-    new = _fetch_range(since.strftime("%Y-%m-%d"), TODAY.strftime("%Y-%m-%d"))
+    new = _fetch_range(since.strftime("%Y-%m-%d"), today().strftime("%Y-%m-%d"))
     old = _merge(old, new)
     return old
 
@@ -175,7 +175,7 @@ def _aggregate(df: pd.DataFrame) -> pd.DataFrame:
     d = df.copy()
     d["notice_dt"] = pd.to_datetime(d["NOTICE_DATE"], errors="coerce")
     # PIT：剔除晚于今天的公告（东财常在盘后预挂次日公告）
-    d = d[d["notice_dt"] <= TODAY]
+    d = d[d["notice_dt"] <= today()]
     d["change_wan"] = pd.to_numeric(d["CHANGE_NUM"], errors="coerce").abs()
     d["close"] = pd.to_numeric(d["CLOSE_PRICE"], errors="coerce")
     d["amt_yi"] = d["change_wan"] * d["close"] / 10000.0
@@ -192,7 +192,7 @@ def _aggregate(df: pd.DataFrame) -> pd.DataFrame:
     g = pd.concat([inc, dec, sec, cnt], axis=1).fillna(0.0)
 
     start = pd.Timestamp(HOLDER_CHANGE_START)
-    end = TODAY.to_period("M").to_timestamp()
+    end = today().to_period("M").to_timestamp()
     full = pd.date_range(start, end, freq="MS")
     g = g.reindex(full, fill_value=0.0)
     g.index.name = "date"

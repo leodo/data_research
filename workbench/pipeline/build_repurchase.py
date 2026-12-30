@@ -26,7 +26,7 @@ config.REPURCHASE_START 起。
 import pandas as pd
 
 from workbench.config import REPURCHASE_ROLL, REPURCHASE_START
-from workbench.core import DATA, TODAY, log, throttle
+from workbench.core import DATA, today, log, throttle
 
 OUT = DATA / "mood_repurchase.csv"
 
@@ -44,7 +44,7 @@ def fetch():
     d["plan_yi"] = plan
     d["done_yi"] = done
     d = d.dropna(subset=["date", "plan_yi"])
-    d = d[d["date"] <= TODAY]
+    d = d[d["date"] <= today()]
 
     m = d.set_index("date").resample("MS")
     g = m.agg(plan_amt=("plan_yi", "sum"), done_amt=("done_yi", "sum"),

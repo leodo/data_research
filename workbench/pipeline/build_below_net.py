@@ -27,7 +27,7 @@ from datetime import datetime
 import akshare as ak
 import pandas as pd
 
-from workbench.core import (DATA, TODAY, audit_daily_continuity, atomic_write_text,
+from workbench.core import (DATA, today, audit_daily_continuity, atomic_write_text,
                             log, stamp_manifest, throttle, trade_dates)
 
 OUT = DATA / "mood_below_net.csv"
@@ -47,7 +47,7 @@ def fetch():
            .dropna(subset=["below_net_ratio"])
            .drop_duplicates("date", keep="last")   # 接口偶发重复日期(实测5条)，必须去重
            .sort_values("date"))
-    out = out[out["date"] <= TODAY]
+    out = out[out["date"] <= today()]
     if len(out) < 100:
         raise ValueError(f"有效行数仅 {len(out)}，疑似接口异常")
     return out

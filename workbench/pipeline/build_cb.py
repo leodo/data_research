@@ -38,7 +38,6 @@ CACHE.mkdir(parents=True, exist_ok=True)
 
 FORCE = "--force" in sys.argv
 SKIP_VAL = "--skip-val" in sys.argv
-TODAY = date.today()
 
 # 长历史：东财逐券历史，含退市券；2017 起才有足够的转债样本
 LONG_START = "2017-01-01"
@@ -154,7 +153,7 @@ def fetch_csi_csindex():
     params = {
         "indexCode": "000832",
         "startDate": "20150105",
-        "endDate": TODAY.strftime("%Y%m%d"),
+        "endDate": date.today().strftime("%Y%m%d"),
     }
     j = get(url, params=params, timeout=40, referer="https://www.csindex.com.cn/").json()
     if j.get("code") not in (200, "200"):
@@ -673,7 +672,7 @@ def main():
     log(f"      {len(new_raw)} 条")
 
     # 交易日：优先集思录指数末日，其次中证指数
-    trade_day = parse_day(jsl[-1].get("price_dt")) or parse_day(csi[-1]["d"]) or TODAY
+    trade_day = parse_day(jsl[-1].get("price_dt")) or parse_day(csi[-1]["d"]) or date.today()
     trade_s = trade_day.isoformat()
 
     # 集思录最新一行
@@ -921,7 +920,7 @@ def main():
     new_bonds = []
     for x in new_raw:
         d = parse_day(x.get("sub_date"))
-        if not d or d < TODAY - timedelta(days=30) or d > TODAY + timedelta(days=45):
+        if not d or d < date.today() - timedelta(days=30) or d > date.today() + timedelta(days=45):
             continue
         new_bonds.append({
             "code": str(x.get("bond_code") or ""),

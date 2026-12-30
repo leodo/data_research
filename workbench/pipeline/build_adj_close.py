@@ -38,7 +38,7 @@ from pathlib import Path
 import pandas as pd
 
 from workbench.config import NPROC
-from workbench.core import (DATA, TODAY_TAG as TODAY, init_throttle,
+from workbench.core import (DATA, today_tag, init_throttle,
                             log, make_throttle_state, retry, throttle)
 from workbench import stockcache
 
@@ -51,7 +51,7 @@ FRESH_DAYS = 1     # 缓存新鲜度容差（自然日）
 
 def _fresh_cutoff() -> str:
     """返回视为'已最新'的最早日期：TODAY 往前 FRESH_DAYS 天。"""
-    return (pd.Timestamp(TODAY) - pd.Timedelta(days=FRESH_DAYS)).strftime("%Y%m%d")
+    return (pd.Timestamp(today_tag()) - pd.Timedelta(days=FRESH_DAYS)).strftime("%Y%m%d")
 
 
 def quality_reason(df: pd.DataFrame) -> str | None:
@@ -125,7 +125,7 @@ def fetch_one(code: str) -> tuple[str, str]:
     def pull():
         throttle()
         d = ak.stock_zh_a_hist_tx(symbol=code, start_date=start,
-                                   end_date=TODAY, adjust="hfq")
+                                   end_date=today_tag(), adjust="hfq")
         if d is None or len(d) == 0:
             raise ValueError("hfq 返回空")
         return d

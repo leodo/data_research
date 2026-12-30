@@ -41,10 +41,8 @@ import akshare as ak
 
 from workbench.config import (START_FEAR_GREED as START, FG_WINDOW as WIN,
                     STRENGTH_MAX_LAG_DAYS, QVIX_1000_CUT)
-from workbench.core import (BASE, DATA, TODAY_TAG, atomic_write_text, log, pct_score,
+from workbench.core import (BASE, DATA, today, today_tag, atomic_write_text, log, pct_score,
                             retry, stamp_manifest, throttle, write_json_js)
-
-END = TODAY_TAG  # 动态：抓取当日为止的最新可得数据
 
 STATES = [
     (0, 10, "极度恐惧", "#00b070"),
@@ -208,7 +206,7 @@ def fetch_zz2000_index() -> pd.Series:
     try:
         throttle(0.35)
         d = ak.index_zh_hist_em(symbol="932000", period="daily",
-                                start_date="20220101", end_date=END)
+                                start_date="20220101", end_date=today_tag())
         d["日期"] = pd.to_datetime(d["日期"]).dt.strftime("%Y-%m-%d")
         s = pd.to_numeric(d.set_index("日期")["收盘"], errors="coerce").dropna().sort_index()
         s.name = "close"
@@ -234,7 +232,7 @@ def fetch_zz2000_index() -> pd.Series:
 
 def fetch_futures(symbol: str) -> pd.Series:
     throttle(0.35)
-    df = ak.futures_main_sina(symbol=symbol, start_date=START, end_date=END)
+    df = ak.futures_main_sina(symbol=symbol, start_date=START, end_date=today_tag())
     df["日期"] = pd.to_datetime(df["日期"]).dt.strftime("%Y-%m-%d")
     s = df.set_index("日期")["收盘价"]
     s.name = "fut"
@@ -624,7 +622,7 @@ def fetch_strength(index_code: str, cache_path: str, target_date=None) -> pd.Ser
                         stamped = f.read().strip()
                 except Exception:
                     stamped = ""
-                if stamped == TODAY_TAG:
+                if stamped == today_tag():
                     print(f"  成分股缓存落后{lag}个交易日，但今日已全量刷新过，暂沿用", flush=True)
                 else:
                     print(f"  成分股缓存落后{lag}个交易日，触发全量刷新", flush=True)
@@ -641,7 +639,7 @@ def fetch_strength(index_code: str, cache_path: str, target_date=None) -> pd.Ser
                 raise
         try:
             with open(stamp_path, "w", encoding="utf-8") as f:
-                f.write(TODAY_TAG)
+                f.write(today_tag())
         except Exception:
             pass
     else:
@@ -881,7 +879,7 @@ def main():
         s = own.get(target)
         if s is not None and len(s) >= 100:
             last = pd.to_datetime(s.index.max())
-            if (pd.Timestamp(datetime.strptime(END, "%Y%m%d")) - last).days <= 7:
+            if (today() - last).days <= 7:
                 qvix[kind] = s
                 IV_SOURCE[kind] = "own"
                 print(f"  [自建IV] {kind} 使用 {target}（{len(s)} 天，截至 {s.index.max()}）", flush=True)

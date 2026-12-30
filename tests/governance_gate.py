@@ -233,7 +233,7 @@ def main() -> int:
         if not rf or rf[2] != "daily":
             continue
         src = src_of.get(rf[0].replace(".", "/") + ".py", "")
-        if "throttle" not in src and "sleep" not in src:
+        if "throttle(" not in src and "sleep(" not in src:
             bad_thr.append(e["key"])
     check("daily 模块有节流", not bad_thr, str(bad_thr))
 
@@ -318,6 +318,24 @@ def main() -> int:
                   if (e.get("refetch") or (None, None, None))[2] == "daily"
                   and not e.get("l3") and not e["key"].startswith("option_src_")]
     check("daily L3 走统一 l3 接口", not missing_l3, str(missing_l3))
+
+    print("[12/13] B 类整表写盘走 guarded_write_frame")
+    b_class = ["workbench/pipeline/build_pb.py", "workbench/pipeline/build_money_supply.py",
+               "workbench/pipeline/build_fund_position.py", "workbench/pipeline/build_margin.py"]
+    bad_b = [p for p in b_class
+             if "guarded_write_frame" not in src_of.get(p, "") or ".to_csv(OUT" in src_of.get(p, "")]
+    check("B 类 builder 无自写守卫/直接 to_csv(OUT", not bad_b, str(bad_b))
+
+    print("[13/13] STEPS 模块形态与规范步数")
+    no_guard = [s["key"] for s in ss.STEPS
+                if "__main__" not in src_of.get(s["module"].replace(".", "/") + ".py", "")]
+    check("STEPS 模块都有 __main__ 守卫", not no_guard, str(no_guard))
+    import re as _re
+    spec = BASE / "docs/DATA_REPAIR_SPEC.md"
+    spec_txt = spec.read_text(encoding="utf-8") if spec.exists() else ""
+    m_dag = _re.search(r"DAG (\d+) 步", spec_txt)
+    check("规范 §1 步数与 STEPS 一致", bool(m_dag) and int(m_dag.group(1)) == len(ss.STEPS),
+          f"spec={m_dag.group(1) if m_dag else None} STEPS={len(ss.STEPS)}")
 
     print()
     if failures:

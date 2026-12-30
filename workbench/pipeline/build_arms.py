@@ -55,7 +55,7 @@ import pandas as pd
 
 from workbench.config import (ARMS_MIN_STOCKS, ARMS_TRIN_SMOOTH, ARMS_VOLX_MIN_LEG, BT_HIGH,
                     BT_LOOKBACK, BT_LOW, BT_SPAN, MCC_FAST, MCC_SLOW, START_BREADTH)
-from workbench.core import DATA, TODAY, TODAY_TAG, log, pct_rank, trade_dates
+from workbench.core import DATA, today, today_tag, log, pct_rank, trade_dates
 from workbench import stockcache
 from workbench import duckdb_cache
 OUT_ARMS = DATA / "mood_arms.csv"
@@ -178,7 +178,7 @@ def _compute_arms(df):
             "adv_vol_ratio", "up_vol_share", "adv_share", "n_adv", "n_dec", "n_stocks",
             "dec_volx", "up_volx"]
     out = d[cols].replace([np.inf, -np.inf], np.nan).dropna(subset=["trin", "trin_vol"])
-    out = out[out.index <= TODAY].round(4)
+    out = out[out.index <= today()].round(4)
     out.to_csv(OUT_ARMS, index_label="date")
     return out
 
@@ -195,7 +195,7 @@ def _breadth_score(index):
             d = pd.read_csv(p, parse_dates=["date"]).set_index("date").sort_index()
             d = d[~d.index.duplicated(keep="last")]
             s = pd.to_numeric(d[col], errors="coerce").dropna()
-            s = s[s.index <= TODAY]
+            s = s[s.index <= today()]
             parts[col] = pct_rank(s).reindex(index).ffill(limit=10)
         except Exception as e:
             log(f"    [breadth_score] {col} 失败: {e}")
@@ -232,7 +232,7 @@ def _compute_advance(df):
         "net_pct": net_pct,
         "n_adv": d["n_adv"], "n_dec": d["n_dec"],
     }, index=d.index)
-    out = out[out.index <= TODAY].round(4)
+    out = out[out.index <= today()].round(4)
     out.to_csv(OUT_ADV, index_label="date")
     return out
 
@@ -242,7 +242,7 @@ def build():
     log("=" * 60)
     log("阿姆氏指标与市场宽广度体系（纯本地派生）")
     log("=" * 60)
-    cal = trade_dates(START_BREADTH, TODAY_TAG)
+    cal = trade_dates(START_BREADTH, today_tag())
     iso = [f"{x[:4]}-{x[4:6]}-{x[6:]}" for x in cal]
     df = _scan_cross_section(iso)
     arms = _compute_arms(df)

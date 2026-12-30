@@ -64,6 +64,23 @@ def main() -> int:
     holds_lock = any(isinstance(n, ast.Global) and "_REFRESH_BUSY" in n.names
                      for n in ast.walk(inner))
     s.check("后台采集持锁且结束后才启用定时", holds_lock and run_ln < sched_ln)
+    # 状态落盘：done tag 与失败计数重启续跑（只认当日）
+    from tests._harness import temp_dir
+    with temp_dir("wb_sched_state_") as tmp:
+        state_path = str(tmp / "_scheduler_done.json")
+        with mock.patch.object(ss, "SCHED_STATE", state_path):
+            ss._sched_save_done({"2026-12-18-16:10", "2026-12-17-16:10"})
+            ss._SCHED_FAIL_DAY, ss._SCHED_FAIL_N = "2026-12-18", 2
+            ss._sched_save_fail()
+            st = ss._sched_state_load()
+            s.check("done 落盘往返", sorted(st.get("done", [])) ==
+                    ["2026-12-17-16:10", "2026-12-18-16:10"], str(st))
+            s.check("失败计数落盘", st.get("fail_day") == "2026-12-18"
+                    and st.get("fail_n") == 2, str(st))
+    src_sched = src
+    s.check("start_scheduler 读状态并当日过滤",
+            "_sched_state_load()" in src_sched and "t.startswith(today)" in src_sched
+            and "_sched_save_done(done)" in src_sched)
     return s.finish()
 
 

@@ -22,7 +22,7 @@ import pandas as pd
 
 from workbench import option_core as oc
 from workbench.config import OPTION_EOD_RETAIN
-from workbench.core import (TODAY_TAG, atomic_write_text, audit_daily_continuity,
+from workbench.core import (today_tag, atomic_write_text, audit_daily_continuity,
                             stamp_manifest, trade_dates)
 from workbench.factor_utils import DATA, write_json_js
 from workbench.paths import ROOT
@@ -328,7 +328,7 @@ def _audit_eod():
         return None
     pres = pd.Series(1.0, index=pd.to_datetime(dates), name="option_eod")
     try:
-        cal = trade_dates("20170419", TODAY_TAG)
+        cal = trade_dates("20170419", today_tag())
     except Exception:
         cal = None
     if cal:

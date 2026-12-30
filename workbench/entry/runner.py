@@ -74,7 +74,10 @@ def levels(plan) -> list[list]:
     while len(done) < len(keys):
         lvl = [k for k in keys if k not in done and deps[k] <= done]
         if not lvl:
+            # 依赖环兜底：不再静默合并成一层，显式报出环内步骤便于修 depends。
             lvl = [k for k in keys if k not in done]
+            print(f"[levels] 依赖环：剩余 {len(lvl)} 步无法分层，合并一层执行："
+                  f"{', '.join(lvl)}", flush=True)
         out.append([keys[k] for k in lvl])
         done |= set(lvl)
     return out

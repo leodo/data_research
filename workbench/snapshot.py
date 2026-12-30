@@ -35,7 +35,7 @@ def _iso(tag: str) -> str:
 def _recent_trade_days() -> list[str]:
     """最近 60 天交易日（YYYYMMDD 升序）；失败返回空列表。"""
     try:
-        from workbench.core import TODAY_TAG, trade_dates
+        from workbench.core import trade_dates
         start = (datetime.date.today() - datetime.timedelta(days=60)).strftime("%Y%m%d")
         return sorted(trade_dates(start)[-70:])
     except Exception:

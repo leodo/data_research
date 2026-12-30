@@ -13,7 +13,8 @@
 
 ## 1. 标准编排（clone 用户首选路径）
 
-- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 29 步按探针自检、增量补齐；
+- clone 后运行 `python start_site.py`（或 `启动.cmd`）。DAG 38 步按探针自检、增量补齐
+  （步数以 `workbench.entry.start_site.STEPS` 为准，`tests.governance_gate` 校验本节数字）；
   不要手动跳步、改探针或改 `step_state.json`。
 - 单步手动：`python -m workbench.pipeline.<module>`；失败步骤当日节流，`--force` 手动重试。
 - 中断直接重跑即续抓：DONE/RAW、逐股缓存、期权日缓存均断点续抓。
@@ -99,7 +100,8 @@
    日频定 max_gap，稀疏/死源显式豁免字段，不得静默放宽；
    逐日目录型源缓存加 `day_cache` 路径模板（repair 按日隔离用），窗口层源加 `retain_window`（超窗机械 WARN）。
 2. **fetcher 走 core**：逐日接口逐日节流（throttle 或 sleep 0.35s），full 型一次全历史；
-   优先 `core.get_or_fetch`（其键必须已登记，门禁断言）。
+   优先 `core.get_or_fetch`（其键必须已登记，门禁断言）；多列整表走
+   `core.guarded_write_frame`（覆盖度守卫 + 只增不减 + 原子写），不再自写守卫/直接 `to_csv`。
 3. **写缓存盖章** `core.stamp_manifest`（source/collector/freq/start）；
    派生序列可不盖，由 `run_steps._stamp_step_outputs` 补章（前提：REGISTRY 有 step 归属）。
 4. **DAG 步登记** probe（产物日期判据）；日频源加 audit 文件进连续性门禁；depends 写全下游闭包。

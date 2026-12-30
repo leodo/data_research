@@ -48,11 +48,13 @@ import pandas as pd
 
 from workbench.config import (ERP_ATTR_WIN, ERP_ILLUSION_SHARE, HOLDER_CHANGE_ROLL,
                     REPURCHASE_ROLL)
-from workbench.core import (BASE, DATA, TODAY, audit_daily_continuity, atomic_write_text,
+from workbench.core import (BASE, DATA, today, audit_daily_continuity, atomic_write_text,
                   get_or_fetch, log, pct_rank, sjoin, stamp_manifest, throttle,
                   trade_dates, window_pct, write_json_js, write_series)
 from datetime import datetime
 from workbench.clock import clock as market_clock
+from workbench.pipeline.mood_sources import (fetch_bond_idx, fetch_fund_index,
+                                             fetch_fund_issue, fetch_hs300)
 
 
 # 1) 全A平均市盈率（乐咕乐股，月频全历史）
@@ -215,7 +217,7 @@ def fetch_pcr():
 
     # 官方完整交易日历（含当日），避免新浪指数日历滞后导致漏补
     from workbench.core import trade_dates as _td
-    cal = pd.to_datetime(_td("20210101", TODAY.strftime("%Y%m%d")))
+    cal = pd.to_datetime(_td("20210101", today().strftime("%Y%m%d")))
     if old is not None:
         last = old.index.max()
         # 多回溯3天重叠，防止上游数据回填修正
@@ -372,7 +374,7 @@ def fetch_pcr_index(key):
         last = old.index.max()
         start = (last - pd.Timedelta(days=3)).strftime("%Y%m%d")
         dates = [pd.Timestamp(d).strftime("%Y%m%d") for d in
-                 trade_dates(start, TODAY.strftime("%Y%m%d"))]
+                 trade_dates(start, today().strftime("%Y%m%d"))]
         dates = [d for d in dates if d >= meta["start"].replace("-", "")]
         rows = {}
         for ds in dates:
@@ -396,42 +398,6 @@ def fetch_pcr_index(key):
                    collector="workbench.pipeline.mood_core.fetch_pcr_index", freq="D",
                    start=str(s.index.min().date()))
     return s
-
-
-# 3) 新基金发行：按成立日期聚合募集份额，近90日滚动日均
-def fetch_fund_issue():
-    throttle(0.35)
-    d = ak.fund_new_found_em()
-    d["成立日期"] = pd.to_datetime(d["成立日期"], errors="coerce")
-    d["募集份额"] = pd.to_numeric(d["募集份额"], errors="coerce")
-    g = d.dropna(subset=["成立日期", "募集份额"]).groupby("成立日期")["募集份额"].sum()
-    g = g[g > 0].sort_index()
-    g = g[g.index <= TODAY]
-    return sjoin(g, "fund_issue")
-
-
-# 基金指数（代理 pgjj_zsy / zzpgnh）
-def fetch_fund_index():
-    throttle(0.35)
-    d = ak.index_zh_daily_sina(symbol="sh000011")  # 上证基金指数
-    d["date"] = pd.to_datetime(d["date"])
-    return sjoin(d.set_index("date")["close"], "fund_index")
-
-
-# 神奇指标分子：沪深300全收益（用沪深300价格指数代理）
-def fetch_hs300():
-    throttle(0.35)
-    d = ak.index_zh_daily_sina(symbol="sh000300")
-    d["date"] = pd.to_datetime(d["date"])
-    return sjoin(d.set_index("date")["close"], "hs300")
-
-
-# 神奇指标分母：中债综合财富指数
-def fetch_bond_idx():
-    throttle(0.35)
-    d = ak.bond_composite_index_cbond(indicator="财富", period="总值")
-    d["date"] = pd.to_datetime(d["date"])
-    return sjoin(d.set_index("date")["value"], "bond_idx")
 
 
 # 2) 申万一级行业历史（用于低估行业个数）
@@ -544,7 +510,7 @@ def _read_frame(name):
     try:
         d = pd.read_csv(p, parse_dates=["date"]).set_index("date").sort_index()
         d = d[~d.index.duplicated(keep="last")]   # 上游偶发重复日期，统一去重
-        return d[d.index <= TODAY]
+        return d[d.index <= today()]
     except Exception as e:
         log(f"    [{name}] 读取失败: {e}")
         return None
@@ -653,7 +619,7 @@ def build_erp_attrib(src):
             return None
         pe, bond10 = sjoin(pe, "pe"), sjoin(bond10, "bond10")
         idx = pe.index.union(bond10.index)
-        idx = idx[idx <= TODAY]
+        idx = idx[idx <= today()]
         ep = 100.0 / pe.reindex(idx).ffill()
         b = bond10.reindex(idx).ffill()
         d = pd.DataFrame({"erp": ep - b, "ep": ep, "bond10": b}).dropna()
@@ -744,7 +710,7 @@ def calc_rp(src):
         # 避免直接取交集导致每月只剩 1 个点（历史分位样本不足）。
         idx = ep.index.union(bond10.index)
         rp = (ep.reindex(idx).ffill() - bond10.reindex(idx).ffill()).dropna()
-        rp = rp[rp.index <= TODAY]
+        rp = rp[rp.index <= today()]
         p = make_panel("rp", "A股风险溢价", rp,
                        "全A平均市盈率(乐咕 stock_market_pe_lg 无参，月频1997-12起)算盈利收益率1/PE，减10年国债收益率(东财 bond_zh_us_yield_em 日频2002-01-04起，2026-12-16 由 2010 扩展)；两序列各自ffill到交易日历并集后相减。2026-11-20 修复此前 symbol 参数失效误用科创板PE(90.51)的失真口径",
                        reverse=True, desc="股票相对债券的预期收益补偿，越高越接近底部区域(反向指标)。PE 为月频数据按日对齐，月内数值不变属正常；分位基于日频填充序列计算")
@@ -777,7 +743,7 @@ def calc_dgz(src):
         if sw:
             n_low_list = []
             for name, s in sw.items():
-                s = s[s.index <= TODAY].dropna()
+                s = s[s.index <= today()].dropna()
                 if len(s) < 250:
                     continue
                 pr = s.expanding(min_periods=250).rank(pct=True) * 100
@@ -806,7 +772,7 @@ def calc_fx_fe(src):
             # 剔除孤点后如实以 2023-01 为起点，并在来源说明里写明样本限制。
             fi = fi[fi.index >= "2023-01-01"]
             roll = fi.rolling("90D").mean().dropna()
-            roll = roll[roll.index <= TODAY]
+            roll = roll[roll.index <= today()]
             return make_panel("fx_fe", "新基金发行", roll,
                               "按成立日期聚合募集份额(akshare fund_new_found_em)，取近90日窗口内"
                               "各发行日募集份额的滚动平均值(亿份)。"
@@ -847,7 +813,7 @@ def calc_qschsl(src):
     try:
         turnover = src["turnover"]
         if turnover is not None:
-            t = turnover[turnover.index <= TODAY].dropna()
+            t = turnover[turnover.index <= today()].dropna()
             return make_panel("qschsl", "全市场换手率", t,
                               "交易所权威口径：(沪市成交额+深市成交额)÷(沪市总市值+深市总市值)×100%（数据源：上交所每日股票成交概况、深交所每日证券概况）；2022年前沪市无官方数据，用深市换手率×沪深稳定比例桥接",
                               reverse=False, desc="量价维度情绪指标，换手率越高交易越火热、情绪越亢奋，逼近极值可能预示筑顶或磨底")
@@ -1033,7 +999,7 @@ def calc_compare_panel():
     try:
         tss = fetch_turnover_sse()
         if tss is not None:
-            tss = tss[tss.index <= TODAY].dropna()
+            tss = tss[tss.index <= today()].dropna()
             return make_panel(
                 "qschsl_sse", "换手率·上交所官方口径", tss,
                 "上交所官方每日股票换手率字段（成交额÷市价总值×100%），2022-01 起，全程同一口径、不拼接深市、不做系数换算。与上方全市场换手率由同一次抓取同步产出、日期严格对齐。用于与上方『全市场换手率』对比：上方为还原全市场量级的桥接口径，本项为原始沪市口径，数值系统性偏低但无拼接",
@@ -1050,7 +1016,7 @@ def calc_crowding_panel():
     try:
         cr = fetch_crowding()
         if cr is not None:
-            cr = cr[cr.index <= TODAY].dropna()
+            cr = cr[cr.index <= today()].dropna()
             cp = make_panel(
                 "crowding", "交易拥挤度（前5%个股成交额占比）", cr,
                 "全A股票按每日成交额降序排列，前5%个股成交额之和÷全部A股成交额×100%。"
@@ -1070,7 +1036,7 @@ def calc_crowding_panel():
                     cdf = cdf.set_index("date")
                     aux = []
                     for dt, r in cdf.iterrows():
-                        if dt <= TODAY:
+                        if dt <= today():
                             aux.append({"date": dt.strftime("%Y-%m-%d"),
                                         "top10": round(float(r["top10_ratio"]), 4),
                                         "eff_n": round(float(r["effective_n"]), 2)})
@@ -1089,7 +1055,7 @@ def calc_etf_ratio_panel():
     try:
         er = fetch_etf_ratio()
         if er is not None:
-            er = er[er.index <= TODAY].dropna()
+            er = er[er.index <= today()].dropna()
             mp = make_panel(
                 "etf300_ratio", "头部300ETF占沪深300流通市值比例", er,
                 "分子：三只上交所头部300ETF(510300/510310/510330)份额×单位净值之和(份额取上交所每日ETF规模表，净值取天天基金)；159919因深交所接口不可用未纳入。分母：沪深300流通市值(以指数点位×流通市值锚线性代理)。全程公开数据自算，不抓取乐咕成品数据",
@@ -1389,7 +1355,7 @@ def _aux_rows(d, fields):
     """扩展序列 -> 前端 auxiliary 数组（与图表主序列按日期对齐）。"""
     rows = []
     for dt, r in d.iterrows():
-        if dt > TODAY:
+        if dt > today():
             continue
         row = {"date": dt.strftime("%Y-%m-%d")}
         for f in fields:
@@ -2171,7 +2137,7 @@ def hs300_close_series():
     """
     try:
         h = pd.read_csv(DATA / "mood_hs300.csv", parse_dates=["date"]).dropna()
-        h = h[h["date"] <= pd.Timestamp(TODAY)].sort_values("date")
+        h = h[h["date"] <= pd.Timestamp(today())].sort_values("date")
         h = h[h["date"].notna()]
         return [[d.strftime("%Y-%m-%d"), round(float(v), 3)]
                 for d, v in zip(h["date"], h["hs300"])]
@@ -2192,7 +2158,7 @@ def ensure_min_panels(panels, n: int = MIN_PANELS) -> None:
 def last_data_date(panels, macro_panels, signal_panels, turning_panel, hs300) -> str:
     """产物真正的数据末日：取各面板 history、共振板、沪深300 的最大日期。
 
-    2026-11-30 修复：此前写 TODAY（构建日），周末/假日会把页面“数据截至”显示成
+    2026-11-30 修复：此前写 today()（构建日），周末/假日会把页面“数据截至”显示成
     非交易日。这里不再依赖构建时间，只有全部来源都缺失时才回退到市场时钟。
     """
     dates: list[str] = []
@@ -2213,7 +2179,7 @@ def last_data_date(panels, macro_panels, signal_panels, turning_panel, hs300) ->
 
             return clock().last_closed().isoformat()
         except Exception:
-            return TODAY.strftime("%Y-%m-%d")
+            return today().strftime("%Y-%m-%d")
     return max(dates)
 
 
@@ -2252,7 +2218,7 @@ def _signed(x, digits=2):
 
 def build_facts(panels, signal_panels):
     """随数据自动重算的历史结论，供前端 {@key} 替换。"""
-    facts = {"as_of": TODAY.strftime("%Y-%m-%d")}
+    facts = {"as_of": today().strftime("%Y-%m-%d")}
     try:
         h = pd.read_csv(DATA / "mood_hs300.csv", parse_dates=["date"]).dropna().sort_values("date")
         dates = [d.strftime("%Y-%m-%d") for d in h["date"]]

@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import BREADTH_MIN_STOCKS, START_BREADTH
-from workbench.core import DATA, TODAY_TAG, log, trade_dates
+from workbench.core import DATA, today_tag, log, trade_dates
 from workbench import stockcache
 from workbench import duckdb_cache
 
@@ -41,7 +41,7 @@ MOM_WIN = 20           # 动量窗口
 
 def compute():
     t0 = time.time()
-    cal = trade_dates(START_BREADTH, TODAY_TAG)
+    cal = trade_dates(START_BREADTH, today_tag())
     cal_iso = [f"{x[:4]}-{x[4:6]}-{x[6:]}" for x in cal]
     dmap = {d: i for i, d in enumerate(cal_iso)}
     n_days = len(cal_iso)

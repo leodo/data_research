@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from workbench.config import NPROC, START_CROWDING as START, STOCK_CACHE_SOURCE
-from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
+from workbench.core import (DATA, today_tag, atomic_write_text,
                             audit_presence, init_throttle, log,
                             make_throttle_state, retry, throttle, trade_dates)
 from workbench import stockcache
@@ -52,7 +52,7 @@ def fetch_one(code):
         last_date = None
         if len(old):
             last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
-            if last_date >= TODAY:
+            if last_date >= today_tag():
                 return code, "cached"
 
         def pull_unified():
@@ -60,7 +60,7 @@ def fetch_one(code):
             if last_date:
                 start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
             throttle()
-            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY)
+            return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=today_tag())
 
         try:
             d = retry(pull_unified, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
@@ -82,7 +82,7 @@ def fetch_one(code):
             old = pd.read_csv(fp)
             if len(old):
                 last_date = str(old["date"].iloc[-1]).replace("-", "")[:8]
-                if last_date >= TODAY:
+                if last_date >= today_tag():
                     return code, "cached"
         except Exception:
             old = None
@@ -92,7 +92,7 @@ def fetch_one(code):
         if last_date:
             start = (pd.Timestamp(last_date) - pd.Timedelta(days=7)).strftime("%Y%m%d")
         throttle()
-        return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=TODAY)
+        return ak.stock_zh_a_hist_sina(symbol=code, start_date=start, end_date=today_tag())
 
     try:
         d = retry(pull, attempts=3, base=0.5, factor=2.0, max_sleep=1.5)
@@ -118,7 +118,7 @@ def fetch_all(codes):
     ADIR.mkdir(parents=True, exist_ok=True)
     existing = sum(1 for c in codes if (ADIR / f"{c}.csv").exists())
     # 全部交给 fetch_one：它内部会判断"已到最新则跳过 / 否则增量补最新交易日"
-    log(f"全A股票 {len(codes)} 只，已有缓存 {existing} 只（逐只检查并增量补齐至 {TODAY}）")
+    log(f"全A股票 {len(codes)} 只，已有缓存 {existing} 只（逐只检查并增量补齐至 {today_tag()}）")
 
     # 快照快路径：缓存只差最新一个交易日时，一次全市场快照即可补齐全部个股，
     # 不必逐只请求（5580 只逐只约 28 分钟，快照约 1 分钟）。不可用则回落逐只。
@@ -162,7 +162,7 @@ def _write_audit(out: pd.DataFrame) -> None:
     if out.empty:
         return
     try:
-        cal = trade_dates(START, TODAY)
+        cal = trade_dates(START, today_tag())
         from workbench.clock import clock
         last_closed = clock().last_closed().strftime("%Y%m%d")
         cal = [d for d in cal if d <= last_closed]
@@ -226,7 +226,7 @@ def compute(min_stocks=100, out_path=None):
                                       "effective_n", "n_stocks", "total_amt_yi"])
     # TODAY 是 YYYYMMDD、out["date"] 是 YYYY-MM-DD，直接字符串比较恒真（第 5 位 '-' < 数字）。
     # 统一转 Timestamp 后再过滤，避免未来日期混入序列造成前视污染。
-    cutoff = pd.to_datetime(str(TODAY), format="%Y%m%d")
+    cutoff = pd.to_datetime(str(today_tag()), format="%Y%m%d")
     out = out[pd.to_datetime(out["date"]) <= cutoff].reset_index(drop=True)
     _write_audit(out)
     atomic_write_text(out_path, out.to_csv(index=False))

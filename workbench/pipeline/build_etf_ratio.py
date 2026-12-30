@@ -27,7 +27,7 @@ import pandas as pd
 import akshare as ak
 
 from workbench.config import (START_ETF_RATIO as START, ETF_CODES as ETFS, MV_ANCHOR_YI)
-from workbench.core import (DATA, TODAY_TAG as TODAY, atomic_write_text,
+from workbench.core import (DATA, today_tag, atomic_write_text,
                   audit_daily_continuity, log, retry, stamp_manifest, throttle,
                   trade_dates as cal_dates_base, write_series)
 
@@ -37,7 +37,7 @@ SHARES = DATA / "mood_etf_shares_raw.csv"
 
 def cal_dates():
     # 官方完整交易日历（含当日），新浪指数日历常滞后1个交易日
-    return cal_dates_base(START, TODAY)
+    return cal_dates_base(START, today_tag())
 
 
 def fetch_nav():
@@ -176,7 +176,7 @@ def main():
     idx = ak.index_zh_daily_sina(symbol="sh000300")
     idx["date"] = pd.to_datetime(idx["date"])
     idx = idx.set_index("date")["close"].sort_index()
-    idx = idx[(idx.index >= pd.Timestamp(cal[0])) & (idx.index <= pd.Timestamp(TODAY))]
+    idx = idx[(idx.index >= pd.Timestamp(cal[0])) & (idx.index <= pd.Timestamp(today_tag()))]
 
     # 基准系数: 最新点位 -> 流通市值锚
     latest_close = float(idx.dropna().iloc[-1])

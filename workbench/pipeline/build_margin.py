@@ -68,7 +68,7 @@ import pandas as pd
 import requests
 
 from workbench.config import MARGIN_GROWTH_WIN
-from workbench.core import DATA, TODAY, log, retry, stamp_manifest, throttle
+from workbench.core import DATA, guarded_write_frame, log, retry, stamp_manifest, throttle, today
 
 OUT = DATA / "mood_margin.csv"
 
@@ -268,22 +268,16 @@ def fetch():
     extra = calc_divergence(mnt, fetch_index_close())
     out = out.join(extra, how="left")
     out = out.join(calc_safety_gap(mnt), how="left")
-    out = out[out.index <= TODAY].dropna(subset=["margin_bal"])
+    out = out[out.index <= today()].dropna(subset=["margin_bal"])
     return out
 
 
 def main():
     df = fetch()
-    # 2026-12-18 agent-1 P1：整表覆盖加覆盖度守卫（源降级部分历史时保留旧缓存）。
-    if OUT.exists():
-        try:
-            _old = pd.read_csv(OUT, index_col=0, parse_dates=True)
-            if len(_old) and df.index.max() < _old.index.max():
-                log(f"[margin] 源覆盖倒退（新末 {df.index.max().date()} < 旧缓存末 {_old.index.max().date()}），保留旧缓存")
-                return
-        except Exception as e:
-            log(f"[margin] 覆盖度守卫读取旧缓存失败，按新数据覆盖：{type(e).__name__}")
-    df.to_csv(OUT, date_format="%Y-%m-%d")
+    # 整表覆盖走 core.guarded_write_frame：源降级部分历史时保留旧缓存（只增不减）。
+    df = guarded_write_frame(OUT, df, label="margin")
+    if df is None:
+        return
     stamp_manifest("margin", source="em stock_margin_account_info",
                    collector="workbench.pipeline.build_margin.main",
                    start=str(df.index.min().date()))

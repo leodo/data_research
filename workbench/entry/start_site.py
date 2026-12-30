@@ -663,8 +663,36 @@ _REFRESH_BUSY = False
 # 定时轮当日连续失败计数（2026-12-18 退避机制，agent-2 P2#4）；次日重置。
 _SCHED_FAIL_DAY = ""
 _SCHED_FAIL_N = 0
+SCHED_STATE = os.path.join(DATA, "_scheduler_done.json")
 _BASE_DUE_THREAD = None
 _BASE_DUE_LOCK = threading.Lock()
+
+
+def _sched_state_load() -> dict:
+    """读定时状态文件（重启续跑用）；缺失/坏文件返回空 dict。"""
+    st = _load_json(SCHED_STATE, {})
+    return st if isinstance(st, dict) else {}
+
+
+def _sched_save_done(done) -> None:
+    """持久化当日已触发的时点 tag；写失败只影响重启去重，不阻塞调度。"""
+    try:
+        st = _sched_state_load()
+        st["done"] = sorted(done)
+        _write_json(SCHED_STATE, st)
+    except Exception:
+        pass
+
+
+def _sched_save_fail() -> None:
+    """持久化连续失败计数（当日）；与 done 共用同一状态文件。"""
+    try:
+        st = _sched_state_load()
+        st["fail_day"] = _SCHED_FAIL_DAY
+        st["fail_n"] = _SCHED_FAIL_N
+        _write_json(SCHED_STATE, st)
+    except Exception:
+        pass
 
 
 def _run_base_assets_due():
@@ -727,6 +755,7 @@ def scheduled_refresh(only=()):
         today = datetime.datetime.now().strftime("%Y-%m-%d")
         if _SCHED_FAIL_DAY != today:
             _SCHED_FAIL_DAY, _SCHED_FAIL_N = today, 0
+            _sched_save_fail()
         if _SCHED_FAIL_N >= 3:
             print(f"[定时] 当日已连续 {_SCHED_FAIL_N} 轮整体失败，跳过余下轮次（次日重置）。",
                   flush=True)
@@ -739,6 +768,7 @@ def scheduled_refresh(only=()):
         ok = run_steps(plan)
         if not ok:
             _SCHED_FAIL_N = _SCHED_FAIL_N + 1
+            _sched_save_fail()
         _write_stamp(ok, f"定时增量：执行 {len(plan)} 步 / 共 {len(rows)} 步")
         # 2026-12-18 周六到期归档挂链（agent-7 P2）：snapshot_cleanup 原仅手动运行，
         # 按 AGENTS 调度归属挂进程序自身周六轮；只移动不删除、可恢复、零网络。
@@ -765,7 +795,13 @@ def scheduled_refresh(only=()):
 
 def start_scheduler(only=()):
     """守护线程：按 next_fire 计算下一次每小时检查点（16:10–23:10 + 00:10，周六加 10:10）。"""
-    done = set()
+    global _SCHED_FAIL_DAY, _SCHED_FAIL_N
+    # 重启续跑：只保留当日 tag（次日自动过期），失败计数当日才恢复。
+    st = _sched_state_load()
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    done = {t for t in st.get("done", []) if isinstance(t, str) and t.startswith(today)}
+    if st.get("fail_day") == today and isinstance(st.get("fail_n"), int):
+        _SCHED_FAIL_DAY, _SCHED_FAIL_N = today, st["fail_n"]
 
     def loop():
         while True:
@@ -779,6 +815,8 @@ def start_scheduler(only=()):
                 if tag not in done:
                     done.add(tag)
                     scheduled_refresh(only=only)
+                    # 刷新完成后才落盘：中途崩溃重启时该时点可重跑（增量幂等）。
+                    _sched_save_done(done)
                 time.sleep(1)
 
     threading.Thread(target=loop, daemon=True, name="daily-scheduler").start()

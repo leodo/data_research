@@ -77,6 +77,18 @@ def main() -> int:
         s.check("自身落后步骤不被标记", byk["a"].upstream_only is False)
     src = (Path(__file__).resolve().parents[1] / "workbench/entry/runner.py").read_text(encoding="utf-8")
     s.check("子进程经 logstamp 启动（控制台带时间戳）", "workbench.logstamp" in src)
+    # levels 依赖环兜底：合并一层并打警告，不静默
+    from workbench.entry.runner import levels
+    import io
+    import contextlib
+    plan = [{"key": "a", "depends": ("b",)}, {"key": "b", "depends": ("a",)},
+            {"key": "c", "depends": ()}]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        got = [[s["key"] for s in lvl] for lvl in levels(plan)]
+    s.check("环兜底合并一层", got == [["c"], ["a", "b"]], str(got))
+    s.check("环兜底打警告", "依赖环" in buf.getvalue() and "a" in buf.getvalue()
+            and "b" in buf.getvalue(), buf.getvalue())
     return s.finish()
 
 

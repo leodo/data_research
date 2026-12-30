@@ -59,7 +59,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from workbench.core import (DATA, TODAY_TAG, atomic_write_text, audit_daily_continuity,
+from workbench.core import (DATA, today_tag, atomic_write_text, audit_daily_continuity,
                             log, stamp_manifest, throttle, trade_dates)
 from workbench.clock import CLOSE
 from workbench.factor_utils import write_json_js
@@ -140,7 +140,7 @@ def recent_trade_days(n: int) -> list[str]:
     """最近 n 个已收盘交易日（升序，YYYYMMDD）。"""
     end = _last_closed_day()
     try:
-        cal = trade_dates("20100416", TODAY_TAG)
+        cal = trade_dates("20100416", today_tag())
         days = [d for d in cal if d <= end]
         if days:
             return days[-max(1, int(n)):]

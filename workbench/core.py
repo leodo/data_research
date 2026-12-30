@@ -189,6 +189,50 @@ def merge_series(path, fresh: pd.Series) -> pd.Series:
     return merged
 
 
+def guarded_write_frame(path, df, *, label: str | None = None) -> pd.DataFrame | None:
+    """多列整表写盘：覆盖度守卫 + 只增不减合并 + 原子写（B 类整抓 builder 共用）。
+
+    语义（与旧各 builder 手写守卫一致，2026-12-18 收敛）：
+    - 新表末日 < 旧缓存末日 → 源降级回部分历史，保留旧缓存、返回 None；
+    - 否则按日期索引合并：旧有新无的日期保留（只增不减），同日新值覆盖；
+    - 旧缓存读失败 → 拒绝覆盖（CacheCorrupt 语义），返回 None 待下轮重试；
+    - 空表不写、返回 None。
+    返回合并后的表（调用方用它打统计日志），未写盘时返回 None。
+    """
+    path = Path(path)
+    name = label or path.name
+    if df is None or not len(df):
+        return None
+    df = df.copy()
+    df.index = pd.to_datetime(df.index)
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    if not len(df):
+        return None
+    old = None
+    if path.exists():
+        try:
+            old = pd.read_csv(path, index_col=0, parse_dates=True)
+            if len(old):
+                old.index = pd.to_datetime(old.index)
+                old = old[~old.index.duplicated(keep="last")].sort_index()
+                if df.index.max() < old.index.max():
+                    log(f"[{name}] 源覆盖倒退（新末 {df.index.max().date()} < "
+                        f"旧缓存末 {old.index.max().date()}），保留旧缓存")
+                    return None
+        except Exception as e:  # noqa: BLE001 - 读失败拒绝覆盖（CacheCorrupt 语义）
+            log(f"[{name}] 覆盖度守卫读取旧缓存失败，拒绝覆盖保留原文件：{type(e).__name__}")
+            return None
+    if old is None or not len(old):
+        merged = df
+    else:
+        merged = pd.concat([old, df])
+        merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+    if merged.index.name is None:
+        merged.index.name = "date"
+    atomic_write_text(path, merged.to_csv(date_format="%Y-%m-%d"))
+    return merged
+
+
 def _date_refresh_off() -> bool:
     """日期门控的全局开关：WORKBENCH_NO_DATE_REFRESH=1 时退回旧的纯 mtime 行为。"""
     env = os.environ.get("WORKBENCH_NO_DATE_REFRESH")

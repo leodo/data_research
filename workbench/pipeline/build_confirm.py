@@ -54,7 +54,7 @@ from workbench.config import (CONFIRM_FWD_WINS, CONFIRM_MIN_HIST, CONFIRM_START,
                     VOL_SHRINK_MAX, VRP_ANNUAL_DAYS, VRP_DOWNSIDE_WIN,
                     VRP_EXTREME_HIGH, VRP_EXTREME_LOW, VRP_PANIC_EASE_WIN,
                     VRP_RV_WIN)
-from workbench.core import (DATA, TODAY, atomic_write_text, log,
+from workbench.core import (DATA, today, atomic_write_text, log,
                             stamp_manifest, throttle, write_json_js)
 from workbench import stockcache
 
@@ -91,7 +91,7 @@ def _s(fname: str, col: str) -> pd.Series:
     d[first] = pd.to_datetime(d[first], errors="coerce")
     s = pd.to_numeric(d.set_index(first)[col], errors="coerce").dropna()
     s = s[~s.index.duplicated(keep="last")].sort_index()
-    return s[s.index <= TODAY]
+    return s[s.index <= today()]
 
 
 def _r(x, n=2):
@@ -147,7 +147,7 @@ def build_divergence(hs: pd.Series):
         {pd.Timestamp(h["date"]): float(h["score"])
          for h in mood["composite"]["history"]}, name="mood"
     ).sort_index()
-    comp = comp[comp.index <= TODAY]
+    comp = comp[comp.index <= today()]
     # 周五通常即交易日；非交易日取之前最近收盘（asof，绝不用未来价）
     px_w = hs.reindex(comp.index, method="ffill")
 
@@ -403,7 +403,7 @@ def fetch_qvix_full():
             # 3 日中值滤波，去掉期权流动性差时的孤立异常值（沿用恐贪链口径）
             med = s.rolling(3, center=True, min_periods=1).median()
             s = s.where((s / med - 1).abs() < 0.35, med)
-            s = s[s.index <= TODAY]
+            s = s[s.index <= today()]
             parts.append(s.rename("qvix_" + n))
             names.append(n)
             log(f"    [QVIX] {n}: {len(s)} 行 {s.index[0].date()} ~ {s.index[-1].date()}")
@@ -476,7 +476,7 @@ def load_qvix():
             col = "qvix_300etf" if "qvix_300etf" in d.columns else d.columns[0]
             q = pd.to_numeric(d[col], errors="coerce").dropna().sort_index()
             q = q[~q.index.duplicated(keep="last")]
-            q = q[q.index <= TODAY]
+            q = q[q.index <= today()]
             if "qvix_50etf" in d.columns:
                 r5 = pd.to_numeric(d["qvix_50etf"], errors="coerce").dropna()
                 ref = _r(r5.iloc[-1]) if len(r5) else None
@@ -493,7 +493,7 @@ def load_qvix():
             raise RuntimeError("index_data.json 缺少 hs300 volatility 因子")
         q = pd.Series({pd.Timestamp(x["date"]): float(x["value"])
                        for x in fac["series"] if x.get("value") is not None}).sort_index()
-        q = q[~q.index.duplicated(keep="last")][lambda s: s.index <= TODAY]
+        q = q[~q.index.duplicated(keep="last")][lambda s: s.index <= today()]
         src = "data/index_data.json 恐贪链 hs300 volatility 因子（300ETF QVIX，零请求降级源）"
         start = q.index[0].strftime("%Y-%m-%d")
 
@@ -507,7 +507,7 @@ def load_qvix():
         if fac:
             ext = pd.Series({pd.Timestamp(x["date"]): float(x["value"])
                              for x in fac["series"] if x.get("value") is not None}).sort_index()
-            ext = ext[~ext.index.duplicated(keep="last")][lambda s: s.index <= TODAY]
+            ext = ext[~ext.index.duplicated(keep="last")][lambda s: s.index <= today()]
             # 恐贪链对 qvix 做过 ffill，末尾常出现「假观测日」（如 11-19/11-20 复制 11-18 的
             # 20.46）。去掉连续重复值，只保留真实变动点，否则 VRP 会引入幽灵交易日。
             ext = ext[ext.diff().fillna(1.0) != 0]
@@ -625,7 +625,7 @@ def main():
     log("=" * 66)
 
     hs = _s("mood_hs300.csv", "hs300")
-    cal = hs.index[(hs.index >= pd.Timestamp(CONFIRM_START)) & (hs.index <= TODAY)]
+    cal = hs.index[(hs.index >= pd.Timestamp(CONFIRM_START)) & (hs.index <= today())]
     log(f"基准交易日历 {len(cal)} 日：{cal[0].date()} ~ {cal[-1].date()}；沪深300 {_r(hs.iloc[-1])}")
 
     if "--qvix-full" in sys.argv:

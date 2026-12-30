@@ -204,7 +204,37 @@ def main() -> int:
         finally:
             os.environ.pop("WORKBENCH_NO_DATE_REFRESH", None)
 
-    s.section("9/9 控制台时间戳")
+    s.section("9/10 guarded_write_frame")
+    # guarded_write_frame：B 类整表写盘（覆盖度守卫 + 只增不减 + 原子写）
+    with temp_dir("wb_guard_") as tmp:
+        p = tmp / "demo.csv"
+        old = pd.DataFrame({"v": [1.0, 2.0, 3.0]},
+                           index=pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-03"]))
+        old.index.name = "date"
+        out = core.guarded_write_frame(p, old, label="demo")
+        s.check("首次写入返回表", out is not None and len(out) == 3)
+        s.check("写出 date 首列", p.read_text(encoding="utf-8").splitlines()[0] == "date,v")
+        # 末日倒退 → 保留旧缓存
+        back = pd.DataFrame({"v": [9.0]}, index=pd.to_datetime(["2026-01-02"]))
+        s.check("末日倒退保留旧缓存", core.guarded_write_frame(p, back, label="demo") is None
+                and len(pd.read_csv(p, index_col=0, parse_dates=True)) == 3)
+        # 中间缺日补齐 + 同日覆盖
+        new = pd.DataFrame({"v": [10.0, 4.0]},
+                           index=pd.to_datetime(["2026-01-02", "2026-01-04"]))
+        out2 = core.guarded_write_frame(p, new, label="demo")
+        got = pd.read_csv(p, index_col=0, parse_dates=True)
+        s.check("只增不减合并", len(got) == 4 and got.iloc[1]["v"] == 10.0
+                and got.iloc[2]["v"] == 3.0, str(got))
+        s.check("空表不写", core.guarded_write_frame(p, old.iloc[0:0], label="demo") is None
+                and len(pd.read_csv(p, index_col=0, parse_dates=True)) == 4)
+        s.check("无 tmp 残留", not list(tmp.glob("*.tmp.*")))
+        # 旧缓存读失败 → 拒绝覆盖，返回 None 且原文件不动
+        bad = tmp / "bad.csv"
+        bad.write_text("date,v\n2026-13-45,1.0\n", encoding="utf-8")
+        s.check("读失败拒绝覆盖", core.guarded_write_frame(bad, old, label="demo") is None
+                and bad.read_text(encoding="utf-8") == "date,v\n2026-13-45,1.0\n")
+
+    s.section("10/10 控制台时间戳")
     import io
     import re
     from workbench import logstamp
