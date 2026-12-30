@@ -253,14 +253,16 @@ def _p_futures():
 
 
 def _p_etf_day():
-    """宽基 ETF 当日一览：data/etf_day.js 的 meta.date（YYYYMMDD 转 ISO）。"""
+    """宽基 ETF 当日一览：meta.date（YYYYMMDD 转 ISO）；盘中档（complete=False）不算
+    到位——收盘表未到当日时返回 None，让 16:10 档重算全天口径。"""
     path = os.path.join(DATA, "etf_day.js")
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
         if text.startswith("window.ETF_DAY_DATA="):
             text = text[len("window.ETF_DAY_DATA="):].rstrip(";\n")
-        return _iso((json.loads(text).get("meta") or {}).get("date"))
+        meta = json.loads(text).get("meta") or {}
+        return _iso(meta.get("date")) if meta.get("complete") else None
     except Exception as e:
         return _probe_error(path, e)
 

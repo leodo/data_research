@@ -523,12 +523,18 @@ class EtfTickFeed:
         if date:
             if not _valid_date(date):
                 return {"ok": False, "error": "date 需为 YYYYMMDD"}
-            with self._lock:
-                st = self._states.get(code)
-            if st and st.get("date") == date and st.get("points"):
-                pass  # 实时缓存已是该日：走实时路径（腾讯分笔）
+            today = datetime.now().strftime("%Y%m%d")
+            if date >= today and datetime.now().weekday() < 5:
+                # 今天（或未来）走实时路径：通达信历史只服务完整交易日，盘中查不到；
+                # 实时 worker 从腾讯分笔回填，跨日时 _catchup_sync 整天重拉兜底
+                pass
             else:
-                return self._history_state(code, metric, date)
+                with self._lock:
+                    st = self._states.get(code)
+                if st and st.get("date") == date and st.get("points"):
+                    pass  # 实时缓存已是该日：走实时路径（腾讯分笔）
+                else:
+                    return self._history_state(code, metric, date)
         self._touch(code)
         self._ensure_worker(code)
         with self._lock:

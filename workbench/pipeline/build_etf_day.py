@@ -9,7 +9,8 @@
     分笔合计（price/10 × vol × 100，含 15:05–15:30 盘后定价）。
   * 最放量时段 / 较平时：通达信 get_history_transaction_data 分笔按 30 分钟分箱
     （09:30–10:00 … 14:30–15:00 共 8 段，盘后定价归入 14:30–15:00 段）；较平时 =
-    目标日该段 ÷ 前 20 个有数据交易日同段平均。分箱结果缓存到
+    目标日该段 ÷ 前 20 个有数据交易日同段平均。盘中目标日通达信历史分笔为空，
+    改用东方财富分钟 K（klt=1）实时分箱，收盘后以通达信分笔重算。分箱结果缓存到
     data/cache/etf_day/tdx_bins_<code>_<date>.json，复跑免重拉。
   * 份额变化 / 规模：data/etf_share_wide.csv 截至目标日最后两行（单位：份）；
     份额变化 = 最新 − 上一公布日，规模 = 最新份额 × 目标日收盘，约合 = Δ份额 × 最新份额日收盘。
@@ -19,7 +20,8 @@
 产物：data/etf_day/<YYYYMMDD>.js（window.ETF_DAY_DATA）+ data/etf_day_index.js
 （日期索引，供页面翻页）；最新日同时写 data/etf_day.js 兜底与 data/etf_day.json
 （纯 JSON 镜像，供 workbench.products 契约校验）。
-网络请求走 workbench.core.throttle（全局 ≥0.35s/请求），失败重试 4 次。
+网络请求走 workbench.core.throttle（全局 ≥0.35s/请求）；东财偶发 RemoteDisconnected，
+分钟 K 双域名轮换重试 10 次、快照重试 8 次。
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ from workbench.etf_universe import FUNDS, BY_CODE
 from workbench.paths import DATA
 
 KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+KLINE_URL_ALT = "https://push2.eastmoney.com/api/qt/stock/kline/get"
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
 CACHE_DIR = DATA / "cache" / "etf_day"
 SLOT_LABELS = ["09:30-10:00", "10:00-10:30", "10:30-11:00", "11:00-11:30",
@@ -51,13 +54,13 @@ def _secid(code: str) -> str:
     return ("1." if BY_CODE[code][3] == "SSE" else "0.") + code
 
 
-def _http_get_json(params: dict) -> dict | None:
-    url = KLINE_URL + "?" + urllib.parse.urlencode(params)
+def _http_get_json(params: dict, hosts: tuple[str, ...] = (KLINE_URL, KLINE_URL_ALT)) -> dict | None:
+    """东财接口偶发 RemoteDisconnected（约半数请求），双域名轮换重试 10 次。"""
     last_err: Exception | None = None
-    for _ in range(4):
+    for attempt in range(10):
         _core.throttle()
         try:
-            req = urllib.request.Request(url, headers=HEADERS)
+            req = urllib.request.Request(hosts[attempt % len(hosts)] + "?" + urllib.parse.urlencode(params), headers=HEADERS)
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as exc:  # noqa: BLE001 - 重试后返回 None
@@ -140,7 +143,7 @@ def _fetch_snapshot_turnover(code: str) -> float | None:
     """东财快照 f48 = 当日累计成交额（元）。仅适用于目标日=最新交易日。"""
     q = {"secid": _secid(code),
          "fields": "f43,f44,f45,f47,f48,f49,f50,f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65,f66,f67,f68,f69,f70,f71,f72,f73,f74,f75,f76,f77,f78,f79,f80,f81,f82,f83,f84,f85,f86,f87,f88,f89,f90,f91,f92,f93,f94,f95,f96,f97,f98,f99,f100"}
-    for _ in range(3):
+    for _ in range(8):
         _core.throttle()
         try:
             req = urllib.request.Request(SNAPSHOT_URL + "?" + urllib.parse.urlencode(q),
@@ -174,9 +177,12 @@ def _tdx_connect():
 
 
 def _tdx_day_bins(api, code: str, date: str) -> list[float] | None:
-    """通达信分笔 → 当日 8 个半小时成交额（元）；15:05–15:30 归入最后一箱。"""
+    """通达信分笔 → 当日 8 个半小时成交额（元）；15:05–15:30 归入最后一箱。
+
+    只有过去日期走缓存：今天盘中建档会把半日分箱冻住，收盘后重建必须重拉。
+    """
     cache = CACHE_DIR / f"tdx_bins_{code}_{date}.json"
-    if cache.exists():
+    if date < datetime.now().strftime("%Y%m%d") and cache.exists():
         try:
             return json.loads(cache.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
@@ -216,9 +222,91 @@ def _tdx_day_bins(api, code: str, date: str) -> list[float] | None:
         else:
             continue
         bins[idx] += r.get("price", 0) / 10.0 * vol * 100
+    if not any(bins):
+        return None  # 源返回空（如盘中查历史日）：不缓存，避免把空箱冻住
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(bins), encoding="utf-8")
     return bins
+
+
+def _em_day_bins(code: str, date: str) -> list[float] | None:
+    """东方财富分钟 K（klt=1）→ 当日 8 个半小时成交额（元），盘中可用。
+
+    今天不走缓存（_minute_klines 会把半日数据冻住），每次实时拉；过去日期走缓存。
+    """
+    if date == datetime.now().strftime("%Y%m%d"):
+        obj = _http_get_json({"secid": _secid(code), "klt": "1", "fqt": "0",
+                              "beg": date, "end": date, "lmt": "6000",
+                              "fields1": FIELDS1, "fields2": FIELDS2})
+        klines = ((obj or {}).get("data") or {}).get("klines") or []
+    else:
+        klines = _minute_klines(code, date, date)
+    bins = _bins_by_date(klines).get(date)
+    return bins if bins and any(bins) else None
+
+
+def _tencent_day_bins(code: str, date: str) -> list[float] | None:
+    """腾讯分钟接口（累计成交额差分）→ 当日 8 个半小时成交额（元），仅今天可用。
+
+    东财 push2/push2his 偶发 RemoteDisconnected（约半数请求），分钟 K 全断时兜底。
+    """
+    if date != datetime.now().strftime("%Y%m%d"):
+        return None
+    qcode = ("sh" if BY_CODE[code][3] == "SSE" else "sz") + code
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={qcode}"
+    for _ in range(4):
+        _core.throttle()
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                obj = json.loads(resp.read().decode("utf-8"))
+            rows = ((obj or {}).get("data") or {}).get(qcode, {}).get("data", {})
+            lines = rows.get("data") if isinstance(rows, dict) else None
+        except Exception as exc:  # noqa: BLE001
+            print(f"[etf_day] 腾讯分钟失败 {code}: {exc}", flush=True)
+            time.sleep(1.0)
+            continue
+        bins = [0.0] * 8
+        prev_cum = 0.0
+        for line in lines or []:
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            try:
+                hhmm, cum = int(parts[0]), float(parts[3])
+            except ValueError:
+                continue
+            delta = cum - prev_cum
+            prev_cum = cum
+            m = (hhmm // 100) * 60 + hhmm % 100
+            if 570 <= m <= 690:
+                idx = min((m - 570) // 30, 2)
+            elif 780 <= m <= 900:
+                idx = min(4 + (m - 780) // 30, 7)
+            else:
+                continue
+            bins[idx] += delta
+        return bins if any(bins) else None
+    return None
+
+
+def _tencent_snapshot_turnover(code: str) -> float | None:
+    """腾讯快照 qt.gtimg.cn 字段 35（price/vol/amount）→ 当日累计成交额（元）。"""
+    qcode = ("sh" if BY_CODE[code][3] == "SSE" else "sz") + code
+    for _ in range(3):
+        _core.throttle()
+        try:
+            req = urllib.request.Request(f"http://qt.gtimg.cn/q={qcode}", headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                txt = resp.read().decode("gbk", "replace")
+            body = txt.split('"')[1] if '"' in txt else ""
+            parts = body.split("~")
+            if len(parts) > 35:
+                return float(parts[35].split("/")[-1])
+        except Exception as exc:  # noqa: BLE001
+            print(f"[etf_day] 腾讯快照失败 {code}: {exc}", flush=True)
+            time.sleep(1.0)
+    return None
 
 
 def _load_prices() -> dict[str, list[tuple[str, float]]]:
@@ -277,17 +365,20 @@ def _hs300_meta(date_dash: str) -> dict:
 def build(date: str | None = None) -> dict:
     prices = _load_prices()
     latest_date = max((d for v in prices.values() for d, _ in v), default="")
+    today = datetime.now().strftime("%Y%m%d")
     if date is None:
-        date = latest_date
+        # 工作日且收盘表还没到今天 → 建今天的盘中档（分笔截至目前，close 待收盘表更新）；
+        # 这样页面盘中就显示今天，而不是等 16:10 才有当日数据。
+        date = today if (today > latest_date and datetime.now().weekday() < 5) else latest_date
     if not date:
         raise RuntimeError("etf_price_daily.csv 无数据")
     date = date.replace("-", "")
-    date_dash = f"{date[:4]}-{date[4:6]}-{date[6:]}"
-    is_latest = (date_dash == latest_date)
     shares = _load_shares()
     api = _tdx_connect()
     if api is None:
         print("[etf_day] 通达信行情服务器全部不可达，最放量时段/较平时留空", flush=True)
+    date_dash = f"{date[:4]}-{date[4:6]}-{date[6:]}"
+    is_latest = (date_dash == latest_date)
 
     rows = []
     agg_bins: list[float] = [0.0] * 8          # 目标日全市场（36 只）各段合计
@@ -320,6 +411,14 @@ def build(date: str | None = None) -> dict:
                 got = _tdx_day_bins(api, code, d)
                 if got:
                     bins[d] = got
+        if date == today:
+            got = _em_day_bins(code, date)
+            if got:
+                bins[date] = got  # 盘中分钟 K 优先：通达信历史分笔盘中返回空
+            if date not in bins:
+                got = _tencent_day_bins(code, date)
+                if got:
+                    bins[date] = got  # 东财双域名全断时腾讯分钟兜底
         today_bins = bins.get(date)
         baseline_dates = sorted(d for d in bins if d < date)[-BASELINE_DAYS:]
         busiest_slot = busiest_ratio = None
@@ -338,7 +437,11 @@ def build(date: str | None = None) -> dict:
                 if baseline_dates:
                     agg_baseline[i] += sum(bins[d][i] for d in baseline_dates) / len(baseline_dates)
 
-        turnover = _fetch_snapshot_turnover(code) if is_latest else None
+        # 收盘表已到当日或盘中建档（今天）都取实时快照 f48；通达信历史分笔只服务
+        # 完整交易日，盘中为空，分箱/最放量时段待收盘后补齐。
+        turnover = _fetch_snapshot_turnover(code) if (is_latest or date == today) else None
+        if turnover is None and date == today:
+            turnover = _tencent_snapshot_turnover(code)
         if turnover is None and today_bins:
             turnover = round(sum(today_bins), 2)  # 通达信分笔兜底
         share_change = share_amount = scale = None
@@ -373,6 +476,8 @@ def build(date: str | None = None) -> dict:
     meta = {
         "date": date, "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "n": len(rows),
+        # 收盘表已到当日 = 全天口径完整；盘中档（close 未到）为 False，探针据此每小时重算
+        "complete": is_latest,
         "total_turnover": round(sum(r["turnover"] for r in rows if r["turnover"]), 2),
         "busiest_slot": SLOT_LABELS[agg_busiest] if agg_busiest is not None else None,
         "busiest_amount": round(agg_bins[agg_busiest], 2) if agg_busiest is not None else None,

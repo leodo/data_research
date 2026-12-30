@@ -39,6 +39,18 @@
     var meta = data.meta || {};
     var rows = data.rows;
 
+    // 盘中档（complete=false）或最新日落后于今天（工作日）时，顶部提示数据口径
+    var todayD = new Date();
+    var todayStr = todayD.getFullYear() + String(todayD.getMonth() + 1).padStart(2, "0") +
+      String(todayD.getDate()).padStart(2, "0");
+    var isWeekday = todayD.getDay() >= 1 && todayD.getDay() <= 5;
+    var dayNote = "";
+    if (meta.complete === false) {
+      dayNote = "盘中数据：成交额取当日快照截至目前，半小时分箱为盘中分钟 K 口径（已走时段 vs 前 20 日同段平均），收盘与涨跌待收盘表更新后补齐；收盘后 16:10 以通达信分笔重算全天口径。";
+    } else if (dayIdx === 0 && isWeekday && String(meta.date || "").replace(/-/g, "") < todayStr) {
+      dayNote = "今日（" + fmtDate(todayStr) + "）数据尚未生成，当前显示上一交易日 " + fmtDate(meta.date) + "。";
+    }
+
     // 份额是否已更新到数据日：逐只看 share_date（YYYY-MM-DD）是否等于数据日
     function isShareFresh(r) {
       return !!(r.share_date && String(r.share_date).replace(/-/g, "") === String(r.date || "").replace(/-/g, ""));
@@ -97,7 +109,7 @@
     }
     var heroNote = document.getElementById("heroNote");
     if (heroNote) {
-      heroNote.textContent = (meta.method || "") +
+      heroNote.textContent = (dayNote ? dayNote + " " : "") + (meta.method || "") +
         (meta.caveats && meta.caveats.length ? " " + meta.caveats.join(" ") : "");
     }
 
@@ -122,6 +134,11 @@
       });
     }
     var shown = etfFilter === "all" ? rows : rows.filter(function (r) { return r.group === etfFilter; });
+    // 供逐笔弹框「上一只/下一只 ETF」翻页：当前筛选列表（成交额降序），
+    // 弹框内只在这份列表里翻页；结构卡/复盘打开时弹框回退到同指数全集。
+    window.__ETF_NAV = shown.map(function (r) {
+      return { code: r.code, name: r.name, date: r.date };
+    });
 
     var table = document.getElementById("etfTable");
     if (table) {
@@ -157,7 +174,7 @@
 
     var mn = document.getElementById("methodNote");
     if (mn) {
-      mn.textContent = "方法：" + (meta.method || "") + " 份额口径：" + fmtDate(meta.share_date || "") +
+      mn.textContent = (dayNote ? dayNote + " " : "") + "方法：" + (meta.method || "") + " 份额口径：" + fmtDate(meta.share_date || "") +
         (meta.share_date_prev ? " vs " + fmtDate(meta.share_date_prev) : "") + "。" +
         (meta.caveats && meta.caveats.length ? " " + meta.caveats.join(" ") : "");
     }

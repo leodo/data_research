@@ -62,6 +62,9 @@
       '<button type="button" id="etfTickPrev">‹ 前一交易日</button>' +
       '<input type="date" id="etfTickDate" aria-label="选择日期">' +
       '<button type="button" id="etfTickNext">后一交易日 ›</button>' +
+      '<button type="button" id="etfTickPrevEtf">‹ 上一ETF</button>' +
+      '<span id="etfTickNavPos" class="etf-tick-nav-pos"></span>' +
+      '<button type="button" id="etfTickNextEtf">下一ETF ›</button>' +
       '<button type="button" data-metric="amount" class="etf-tick-metric">净买入·金额</button>' +
       '<button type="button" data-metric="hand" class="etf-tick-metric">净买入·手数</button>' +
       '<button type="button" data-metric="turnover" class="etf-tick-metric">累计成交额</button>' +
@@ -82,6 +85,13 @@
     current = { code: code, name: name, metric: metric, timer: null, chart: null,
                 lastPayload: null,
                 viewDate: /^\d{8}$/.test(date || "") ? date : null, liveDate: null };
+    var navList = navListFor(code);
+    var navIdx = -1;
+    for (var ni = 0; ni < navList.length; ni++) {
+      if (navList[ni].code === code) { navIdx = ni; break; }
+    }
+    current.nav = { list: navList, idx: navIdx >= 0 ? navIdx : 0 };
+    updateNav();
     overlay.querySelectorAll(".etf-tick-metric").forEach(function (b) {
       b.classList.toggle("on", b.getAttribute("data-metric") === metric);
     });
@@ -92,6 +102,8 @@
       if (e.target.id === "etfTickClose") close();
       if (e.target.id === "etfTickPrev") { gotoDate(current.lastPayload && current.lastPayload.prev_date); return; }
       if (e.target.id === "etfTickNext") { gotoDate(current.lastPayload && current.lastPayload.next_date); return; }
+      if (e.target.id === "etfTickPrevEtf") { gotoEtf(-1); return; }
+      if (e.target.id === "etfTickNextEtf") { gotoEtf(1); return; }
       var mb = e.target.closest && e.target.closest(".etf-tick-metric");
       if (mb && current) {
         current.metric = mb.getAttribute("data-metric");
@@ -114,6 +126,51 @@
       if (e.key === "Escape" && current) { close(); document.removeEventListener("keydown", escClose); }
     });
     poll();
+  }
+
+  // 翻页范围：优先当日表当前筛选列表（window.__ETF_NAV，成交额降序）；
+  // 不在其中（如结构卡打开）则回退到当日数据同指数全集；都没有则只此一只。
+  function navListFor(code) {
+    var reg = window.__ETF_NAV;
+    if (Array.isArray(reg) && reg.length) {
+      for (var i = 0; i < reg.length; i++) {
+        if (reg[i] && reg[i].code === code) return reg;
+      }
+    }
+    var data = window.ETF_DAY_DATA;
+    if (data && Array.isArray(data.rows)) {
+      var self = null;
+      data.rows.forEach(function (r) { if (r.code === code) self = r; });
+      if (self) {
+        var pool = self.group
+          ? data.rows.filter(function (r) { return r.group === self.group; })
+          : data.rows;
+        return pool.map(function (r) {
+          return { code: r.code, name: r.name, date: r.date };
+        });
+      }
+    }
+    return [{ code: code, name: "", date: "" }];
+  }
+
+  function updateNav() {
+    var prev = document.getElementById("etfTickPrevEtf");
+    var next = document.getElementById("etfTickNextEtf");
+    var pos = document.getElementById("etfTickNavPos");
+    if (!current || !current.nav) return;
+    var list = current.nav.list, idx = current.nav.idx;
+    if (prev) prev.disabled = idx <= 0;
+    if (next) next.disabled = idx >= list.length - 1;
+    if (pos) pos.textContent = list.length > 1 ? ("同指数 " + (idx + 1) + "/" + list.length) : "";
+  }
+
+  function gotoEtf(delta) {
+    if (!current || !current.nav) return;
+    var idx = current.nav.idx + delta;
+    if (idx < 0 || idx >= current.nav.list.length) return;
+    var entry = current.nav.list[idx];
+    buildModal(entry.code, entry.name || entry.code, current.metric,
+               current.viewDate || entry.date);
   }
 
   function gotoDate(d) {
@@ -151,7 +208,8 @@
         renderMeta(d);
         if (d.ok && d.points && d.points.length) draw(d);
         else if (d.ok) setLoading(d.status === "backfilling"
-          ? "回填中…已收 " + (d.n || 0) + " 笔" : "加载中…");
+          ? "回填中…已收 " + (d.n || 0) + " 笔"
+          : (d.history && !d.n ? "当日暂无分笔数据（历史源未返回）" : "加载中…"));
         else setLoading("加载失败：" + (d.error || "无数据"));
         if (d.history) return;  // 历史日静态，不轮询
         schedule(d.ok && d.status === "ready" ? 10000 : 1000);
@@ -192,7 +250,8 @@
     if (!el || !current) return;
     var idx = current.metric === "amount" ? 2 : (current.metric === "turnover" ? 3 : 1);
     // 横轴用“交易分钟”坐标：09:15–11:30 映射 0–135，13:00 起接续（135+），
-    // 午休段折掉不占宽；轴两端收回到首末数据点，未到时段右侧留空。
+    // 午休段折掉不占宽。横轴固定全天窗口 09:15–15:30（0–285），
+    // 不随首末数据点收窄：未到时段右侧留空，曲线随轮询向右生长。
     function toMin(t) {
       var parts = String(t || "").split(":");
       if (parts.length < 2) return null;
@@ -227,9 +286,8 @@
     var unit = current.metric === "hand" ? "手" : "万元";
     function axisFmt(v) { return current.metric === "hand" ? v.toLocaleString("en-US") : (v / 10000).toFixed(0); }
     function volFmt(v) { return v.toLocaleString("en-US"); }
-    var xMin = data.length ? data[0][0] : 0;
-    var xMax = data.length ? data[data.length - 1][0] : 15;
-    if (xMax <= xMin) xMax = xMin + 15;
+    var xMin = 0;    // 09:15
+    var xMax = 285;  // 15:30（含盘后定价），全天固定窗口
     function ensureDraw() {
       if (!current || !document.getElementById("etfTickChart")) return;
       if (!window.echarts) return;

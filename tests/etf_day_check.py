@@ -43,6 +43,10 @@ def main() -> int:
 
     check(len(rows) == 36, f"行数 {len(rows)} != 36")
     check(meta.get("n") == len(rows), "meta.n 与行数不一致")
+    # complete：全天口径（收盘表已到当日）时每行 close 必有；盘中档允许 close 为空
+    check(isinstance(meta.get("complete"), bool), f"meta.complete 非布尔：{meta.get('complete')!r}")
+    if meta.get("complete"):
+        check(all(r.get("close") is not None for r in rows), "complete 档有行 close 为空")
     # 指数分组：每行 group 在 13 组内且 13 组齐全（前端按组筛选的数据基础）
     GROUPS = {"hs300", "sz50", "zz500", "zz1000", "kcb", "cyb", "a500",
               "cyb50", "sz100", "zz800", "msci_a50", "sh180", "sh180fin"}
